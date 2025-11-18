@@ -1,0 +1,429 @@
+:root {
+  --theme-primary: #0c9349;
+  --theme-danger: #e53935;
+  --theme-muted: #6c757d;
+  --theme-bg: #ffffff;
+  --theme-border: #e5e7eb;
+  --theme-header-bg: #f3f4f6; /* Light gray */
+  --checkbox-col-w: 20px;
+}
+
+/* Sticky columns */
+.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 6; /* above content */
+  background-color: #fff;
+  border-right: 0 !important;
+}
+.sticky-col-2 {
+  position: sticky;
+  left: var(--checkbox-col-w);
+  z-index: 5;
+  background-color: #fff;
+  border-left: 0 !important;
+  border-right: 0 !important;
+}
+.sticky-col-2::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--theme-border, #e5e7eb);
+  pointer-events: none;
+}
+.table-hover tbody tr:hover .sticky-col-2::before,
+.table-active .sticky-col-2::before {
+  background: var(--theme-border, #e5e7eb);
+}
+.table thead th.sticky-col,
+.table thead th.sticky-col-2 {
+  background-color: var(--theme-header-bg, #f3f4f6);
+  z-index: 7;
+}
+
+.bg-header { background: #f7f9fb; }
+.bg-body { background: #fff; }
+
+/* Filter dropdown grid */
+.filter-dropdown {
+  min-width: 560px;
+  max-width: 80vw;
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px 16px;
+}
+@media (max-width: 992px) {
+  .filter-grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
+}
+@media (max-width: 576px) {
+  .filter-grid { grid-template-columns: 1fr; }
+}
+
+/* Column dropdown smaller width */
+.column-dropdown {
+  min-width: 260px;
+}
+
+/* Badges */
+.badge-pill {
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #1f2937;
+  border: 1px solid rgba(0,0,0,0.06);
+}
+.status-badge {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: #fff;
+}
+.badge-success { background: #10b981; }
+.badge-danger  { background: #ef4444; }
+
+/* Table scroll area */
+.table-scroll-wrapper {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 260px); /* adjust as needed */
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  overflow: auto !important; /* ✅ allow dropdowns to escape */
+}
+.table-body-scroll {
+  overflow: visible !important; /* ✅ no clipping */
+  position: relative;
+  border: 1px solid #eef2f7;
+  border-radius: 8px;
+  -webkit-mask-image: linear-gradient(#000, #000);
+}
+
+/* Sortable header */
+th.sortable-col {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Search box */
+.search-wrapper {
+  position: relative;
+}
+.search-icon {
+  position: absolute;
+  left: 10px; top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0.6;
+}
+.search-box {
+  padding-left: 30px;
+}
+
+/* Wrapper */
+.white-wrapper {
+  background-color: white;
+  border: 1px solid var(--theme-border);
+  border-radius: 12px;
+  padding: 1rem;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+.table-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.table-tools .d-flex {
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.search-wrapper { width: 250px; }
+.search-wrapper .search-box {
+  width: 100%;
+  padding: 10px 12px 8px 32px !important;
+  border-radius: 8px;
+  font-size: 14px;
+  background-color: #fff;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  box-shadow: 0 0 0 2px rgba(12, 147, 73, 0.15);
+  outline: none;
+  transition: all 0.3s ease;
+}
+.search-wrapper .search-box:focus {
+  box-shadow: 0 0 0 2px rgba(12, 147, 73, 0.3), 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+.search-wrapper .search-icon {
+  left: 12px;
+  font-size: 14px;
+  color: var(--theme-muted);
+}
+.table-tools .btn-light {
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background-color: #fff;
+  border: 1px solid var(--theme-border);
+  color: #1e1e1e;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+}
+.table-tools .btn-light:hover {
+  background-color: #f8f9fa;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.06);
+}
+.table-tools .btn-primary {
+  background-color: #0a7d3d;
+  padding: 10px 14px;
+  font-weight: 500;
+  font-size: 13px;
+  border-radius: 8px;
+  color: white;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  box-shadow: 0 3px 10px rgba(12, 147, 73, 0.2);
+  transition: all 0.2s ease;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.table-tools .btn-primary:hover {
+  background-color: #09833c;
+  box-shadow: 0 4px 14px rgba(12, 147, 73, 0.3);
+}
+
+.table thead {
+  background-color: white !important;
+  z-index: 2;
+}
+.table {
+  font-size: 14px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.table th {
+  background: var(--theme-header-bg);
+  font-weight: 600;
+  color: #1e1e1e;
+  border-bottom: 1px solid var(--theme-border);
+  padding: 12px;
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 250px;
+}
+.table tbody tr td {
+  height: 52px;
+  line-height: 1.5;
+}
+.table td {
+  background: transparent;
+  border-top: 1px solid var(--theme-border);
+  padding: 12px;
+  vertical-align: middle;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 250px;
+}
+.sortable-col { cursor: pointer; user-select: none; }
+.badge-success {
+  background-color: #daf5e6;
+  color: var(--theme-primary);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+.badge-danger {
+  background-color: #ffe0e0;
+  color: var(--theme-danger);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+.badge-pill {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background-color: #f0f0f0;
+  transition: background-color 0.3s ease;
+}
+img.rounded {
+  border-radius: 6px;
+  object-fit: cover;
+}
+.table-hover tbody tr:hover { background-color: rgba(12, 147, 73, 0.03); }
+.table-active { background-color: rgba(12, 147, 73, 0.07); }
+
+.empty-state img { opacity: 0.4; max-width: 64px; }
+.empty-state p { font-size: 14px; color: var(--theme-muted); }
+
+.dropdown-menu {
+  min-width: 500px !important;
+  max-height: 400px;
+  overflow-y: auto;
+  border: 1px solid #e0e0e0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+.column-dropdown {
+  min-width: 220px !important;
+  max-width: 260px;
+  background-color: white;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  padding: 1rem;
+}
+.filter-dropdown {
+  min-width: 600px !important;
+  max-height: 500px;
+  overflow-y: auto;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+  background-color: white;
+  border: 1px solid var(--theme-border);
+  border-radius: 8px;
+}
+.filter-dropdown input[type="date"] { width: 100%; margin-bottom: 4px; }
+.filter-dropdown .btn-sm.w-100 { margin-top: 0; }
+.dropdown-menu.show.filter-dropdown { display: grid !important; }
+
+.tag-multiselect {
+  column-count: 2;
+  column-gap: 1rem;
+}
+.tag-multiselect .form-check { break-inside: avoid; margin-bottom: 6px; }
+.tag-multiselect input[type='checkbox'] { cursor: pointer; }
+.tag-multiselect label { cursor: pointer; font-size: 13px; }
+
+.pagination-controls {
+  margin-top: 0.2rem;
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.table-scroll-wrapper table,
+.table-body-scroll table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+}
+.table-scroll-wrapper thead th {
+  top: 0;
+  background-color: #f3f4f6;
+  border-bottom: 1px solid var(--theme-border);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  z-index: 5;
+}
+.table-footer {
+  background: white;
+  padding: 0.75rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--theme-border);
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+
+.checkbox-col {
+  width: var(--checkbox-col-w);
+  max-width: var(--checkbox-col-w);
+  min-width: var(--checkbox-col-w);
+  text-align: center;
+  padding-left: 0.5rem !important;
+  padding-right: 0.5rem !important;
+}
+.checkbox-col input[type='checkbox'] { transform: scale(1.1); }
+
+/* Tooltip appearance */
+td span, td .badge-pill, td .badge {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  display: inline-block;
+  vertical-align: middle;
+  cursor: default;
+}
+td span[title]:hover,
+td .badge-pill[title]:hover,
+td .badge[title]:hover {
+  position: relative;
+}
+td span[title]:hover::after,
+td .badge-pill[title]:hover::after,
+td .badge[title]:hover::after {
+  content: attr(title);
+  position: absolute;
+  background: #333;
+  color: #fff;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 4px;
+  top: -36px;
+  white-space: nowrap;
+  left: 0;
+  z-index: 100;
+}
+
+.date-range-wrapper .form-control { font-size: 13px; }
+.date-range-wrapper button { font-size: 12px; padding: 4px 6px; }
+
+.img-thumbnail { max-height: 40px !important; border: none !important; }
+.bg-light-danger { background-color: #f8d7da !important; }
+
+/* ✅ Dropdown fix */
+.table .dropdown-menu {
+  z-index: 9999999999999 !important;
+}
+.table td .dropdown {
+  position: relative;
+  overflow: visible;
+}
+
+
+
+.table td:has(.dropdown) {
+  overflow: visible !important;   /* override .table td { overflow:hidden } */
+  position: relative;             /* anchor the menu */
+}
+
+/* Make sure the menu stacks above rows and positions from the cell */
+.table td .dropdown-menu {
+  position: absolute;             /* avoid scroll-context weirdness */
+  right: 0;                       /* align to button's right */
+  left: auto;
+  z-index: 2000;                  /* above sticky headers/rows */
+}
+
+/* If your table body wrapper also clips, ensure it's not hiding menus */
+.table-body-scroll { overflow: visible !important; }
+
+/* Bonus: keep sticky bits above but below menus */
+.table thead th { z-index: 5; }
+.table .dropdown-menu { z-index: 2000 !important; }

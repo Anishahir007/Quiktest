@@ -1,0 +1,316 @@
+<div class="white-wrapper">
+  <div class="table-tools d-flex flex-wrap align-items-center justify-content-between">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="search-wrapper">
+        <i class="bi bi-search search-icon"></i>
+        <input
+          type="text"
+          class="form-control search-box"
+          placeholder="Search records..."
+          [(ngModel)]="searchText"
+          (input)="onQueryChange()" />
+      </div>
+
+      @if (filters.length > 0) {
+        <div class="dropdown">
+          <button class="btn btn-light border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-funnel"></i> Filter
+          </button>
+
+          <div class="dropdown-menu p-3 shadow-sm filter-dropdown">
+            <div class="filter-grid">
+              @for (filter of filters; track $index) {
+                <div class="mb-3">
+                  <label class="form-label d-block mb-1">{{ filter.label }}</label>
+
+                  @if (filter.type === 'text') {
+                    <input
+                      class="form-control form-control-sm"
+                      [(ngModel)]="columnFilters[filter.field]"
+                      (input)="onQueryChange()" />
+                  } @else if (filter.type === 'select') {
+                    <select
+                      class="form-select form-select-sm"
+                      [(ngModel)]="columnFilters[filter.field]"
+                      (change)="onQueryChange()">
+                      <option value="">All</option>
+                      @for (opt of filter.options; track $index) {
+                        <option [value]="opt">{{ opt }}</option>
+                      }
+                    </select>
+                  } @else if (filter.type === 'dateRange') {
+                    <input type="date" class="form-control form-control-sm mb-1" [(ngModel)]="fromDate" />
+                    <input type="date" class="form-control form-control-sm" [(ngModel)]="toDate" />
+                    <button class="btn btn-success btn-sm mt-2 w-100" (click)="applyDateFilter()">Apply</button>
+                  } @else if (filter.type === 'multiselect') {
+                    <div class="tag-multiselect">
+                      @for (opt of filter.options; track $index) {
+                        <div class="form-check">
+                          <input
+                            type="checkbox"
+                            class="form-check-input"
+                            [id]="filter.field + '_' + opt"
+                            [value]="opt"
+                            [checked]="columnFilters[filter.field]?.includes(opt)"
+                            (change)="onTagToggle(filter.field, opt, getCheckedValue($event))" />
+                          <label class="form-check-label" [for]="filter.field + '_' + opt">{{ opt }}</label>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-success btn-sm flex-fill" (click)="onQueryChange()">Apply Filters</button>
+              <button class="btn btn-outline-secondary btn-sm flex-fill" (click)="resetFilters()">Reset Filters</button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (allColumns.length > 0) {
+        <div class="dropdown">
+          <button class="btn btn-light border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-layout-three-columns"></i> Columns
+          </button>
+          <div class="dropdown-menu p-3 shadow-sm column-dropdown">
+            @for (col of allColumns; track col.field) {
+              <div class="form-check">
+                <input
+                  type="checkbox"
+                  class="form-check-input"
+                  [id]="'col_' + col.field"
+                  [checked]="visibleColumns.includes(col.field)"
+                  (change)="toggleColumn(col.field)" />
+                <label class="form-check-label" [for]="'col_' + col.field">{{ col.label }}</label>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <button class="btn btn-light border d-flex align-items-center gap-1" (click)="resetFilters()">
+        Reset
+      </button>
+
+      <button style="font-size: 12px !important;" class="btn btn-outline-success d-flex align-items-center gap-1" (click)="exportCSV()">
+        <i class="bi bi-filetype-csv"></i> Export CSV
+      </button>
+
+      @if (enableBulkStatusToggle) {
+        <div class="btn-group ms-2">
+          <button style="" class="btn btn-sm btn-outline-success" [disabled]="selectedRows.length === 0" (click)="bulkActivate()">
+            Active
+          </button>
+          <button class="btn btn-sm btn-outline-danger" [disabled]="selectedRows.length === 0" (click)="bulkDeactivate()">
+            Inactive
+          </button>
+        </div>
+        <small class="text-muted ms-1" *ngIf="selectedRows.length">({{ selectedRows.length }})</small>
+      }
+    </div>
+
+    @if (showAddButton && buttonLabel && buttonRoute) {
+      <a [routerLink]="buttonRoute" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> {{ buttonLabel }}
+      </a>
+    }
+  </div>
+
+  @if (loading) {
+    <div class="d-flex justify-content-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+    </div>
+  } @else {
+    <div class="table-scroll-wrapper">
+      <div class="table-body-scroll">
+        <table class="table table-hover align-middle">
+          <thead>
+            <tr>
+              <th class="checkbox-col sticky-col bg-header">
+                <input
+                  type="checkbox"
+                  [(ngModel)]="allSelected"
+                  (change)="toggleAll()"
+                  (click)="$event.stopPropagation()" />
+              </th>
+
+              @for (col of columns; track col.field) {
+                @if (visibleColumns.includes(col.field)) {
+                  <th
+                    (click)="toggleSort(col)"
+                    class="sortable-col"
+                    [class.sticky-col-2]="isFirstVisible(col.field)">
+                    {{ col.label }}
+                    @if (sortField === col.field) {
+                      <i
+                        class="bi ms-1"
+                        [ngClass]="{
+                          'bi-caret-up-fill': sortDirection === 'asc',
+                          'bi-caret-down-fill': sortDirection === 'desc'
+                        }"></i>
+                    }
+                  </th>
+                }
+              }
+
+              @if (hasActions) {
+                <th class="text-end">Actions</th>
+              }
+            </tr>
+          </thead>
+
+          <tbody>
+            @if ((serverMode ? data.length === 0 : paginatedData.length === 0)) {
+              <tr>
+                <td
+                  [attr.colspan]="visibleColumns.length + 1 + (hasActions ? 1 : 0)"
+                  class="text-center py-4 text-muted"
+                  style="min-width: 100%; ">
+                  <i class="bi bi-box-seam"></i> No data found.
+                </td>
+              </tr>
+            } @else {
+              @for (row of (serverMode ? data : paginatedData); track row[rowIdField]) {
+                <tr
+                  [class.table-active]="isSelected(row)"
+                  [ngClass]="row['rowHighlightClass']" 
+                  (click)="onRowClick(row)">
+                  <td class="checkbox-col sticky-col bg-body" (click)="$event.stopPropagation()">
+                    <input
+                      type="checkbox"
+                      [(ngModel)]="row.selected"
+                      (change)="updateSelected(row)" />
+                  </td>
+
+                  @for (col of columns; track col.field) {
+                    @if (visibleColumns.includes(col.field)) {
+                      <td [class.sticky-col-2]="isFirstVisible(col.field)">
+                        
+                        @if (col.field === 'inventoryStatusText') {
+                          <span 
+                            class="inventory-chip"
+                            [ngClass]="row['inventoryStatusClass']">
+                            
+                            @if (row[col.field].startsWith('CRITICAL')) {
+                              <i class="bi bi-x-circle-fill"></i>
+                            } @else if (row[col.field].startsWith('LOW')) {
+                              <i class="bi bi-exclamation-triangle-fill"></i>
+                            } @else {
+                              <i class="bi bi-check-circle-fill"></i>
+                            }
+                            
+                            {{ row[col.field] }}
+                          </span>
+                        } 
+                        @else if (col.field === 'photos') {
+                          @if (row[col.field]?.length > 0) {
+                            <img
+                              [src]="row[col.field][0]"
+                              alt="Product"
+                              class="img-thumbnail"
+                              width="40"
+                              height="40"
+                              (error)="onImageError($event)" />
+                          } @else {
+                            <span class="text-muted">No Image</span>
+                          }
+                        } @else if (col.field === 'activeStatus') {
+                          <span
+                            class="badge status-badge"
+                            [class.badge-success]="row[col.field]"
+                            [class.badge-danger]="!row[col.field]"
+                            [title]="row[col.field] ? 'Active' : 'Inactive'">
+                            {{ row[col.field] ? 'Active' : 'Inactive' }}
+                          </span>
+                        } @else if (col.field === 'tags') {
+                          @if (isArray(row[col.field]) && row[col.field].length) {
+                            <ng-container>
+                              @for (t of row[col.field]; track t) {
+                                <span
+                                  class="badge-pill me-1 mb-1 d-inline-block"
+                                  [attr.title]="t"
+                                  [ngStyle]="{ 'background-color': generateBadgeColor(t) }">
+                                  {{ t }}
+                                </span>
+                              }
+                            </ng-container>
+                          } @else {
+                            <span class="text-muted">—</span>
+                          }
+                        } @else if (col.field === 'category') {
+                          <span
+                            class="badge-pill"
+                            [attr.title]="getTooltipValue(row[col.field])"
+                            [ngStyle]="{ 'background-color': generateBadgeColor(row[col.field]) }">
+                            {{ row[col.field] }}
+                          </span>
+                        } @else {
+                          <span [attr.title]="getTooltipValue(row[col.field])">
+                            {{ row[col.field] }}
+                          </span>
+                        }
+                      </td>
+                    }
+                  }
+
+                  @if (hasActions) {
+                    <td class="text-end" (click)="$event.stopPropagation()">
+                      <div  class="dropdown">
+                       <button
+  class="btn btn-sm btn-outline-secondary dropdown-toggle"
+  type="button"
+  data-bs-toggle="dropdown"
+  data-bs-boundary="viewport"
+  data-bs-auto-close="outside">
+  Actions
+</button>
+                        <ul style="min-width: 100px !important;" class="dropdown-menu dropdown-menu-end">
+                          @if(actionViewUrlBuilder){
+                            <li><a class="dropdown-item" [href]="actionViewUrlBuilder!(row)" target="_blank">View</a></li>
+                          }
+                          <li><a class="dropdown-item" (click)="onRowClick(row)">Edit</a></li>
+                        </ul>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="table-footer d-flex justify-content-between align-items-center">
+      <div class="d-flex align-items-center gap-2">
+        <label class="text-muted mb-0">Items per page:</label>
+        <select
+          [(ngModel)]="pageSize"
+          (change)="onPageSizeChange()
+          "
+          class="form-select form-select-sm"
+          style="width: 60px">
+          @for (size of [5, 10, 20, 50]; track size) {
+            <option [value]="size">{{ size }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <small class="text-muted">
+          Page {{ (serverMode ? pageIndex : currentPage) + 1 }} of {{ totalPages }}
+        </small>
+        <button
+          class="btn btn-sm btn-outline-secondary"
+          [disabled]="(serverMode ? pageIndex : currentPage) === 0"
+          (click)="prevPage()">Previous</button>
+        <button
+          class="btn btn-sm btn-outline-secondary"
+          [disabled]="(serverMode ? (pageIndex + 1) : (currentPage + 1)) >= totalPages"
+          (click)="nextPage()">Next</button>
+      </div>
+    </div>
+  }
+</div>

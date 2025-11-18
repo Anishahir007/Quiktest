@@ -1,0 +1,868 @@
+import { Component, OnInit, ViewChild, ElementRef, OnDestroy } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  writeBatch,
+  doc,
+  setDoc,
+  getDoc,
+  Timestamp,
+  updateDoc,
+  Firestore,
+  runTransaction
+} from '@angular/fire/firestore';
+import { FormsModule } from '@angular/forms';
+import { CommonModule } from '@angular/common';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
+import { slugify, buildKeywords } from '../../search-keywords.util';
+import { AuthService } from '../../services/auth.service';
+
+type ProductRow = {
+  id: string;
+  photos: string[];
+  name?: string;
+  sku?: string;
+  category?: string;
+  description?: string;
+  fabric?: string;
+  color?: string;
+  fit?: string;
+  pattern?: string;
+  neckline?: string;
+  sleeveType?: string;
+  price?: number;
+  discount?: number;
+  selectedSizes?: string[]; // Kept for display/filtering purposes
+  sizeInventory?: string;
+  tags?: string[];
+  trackInventory?: boolean;
+  totalInventory?: number;
+  activeStatus?: boolean;
+  costPerItem?: number;
+  setConfig?: any;
+  slug?: string;
+  nameKeywords?: string[];
+  createdAt?: Date | null;
+  
+  rowHighlightClass?: string; // Field to hold the conditional CSS class
+  
+  // NEW Status fields
+  inventoryStatusText: string;
+  inventoryStatusClass: string;
+};
+
+@Component({
+  selector: 'app-products',
+  standalone: true,
+  imports: [CommonModule, FormsModule, DynamicTableComponent, RouterLink],
+  templateUrl: './products.component.html',
+  styleUrls: ['./products.component.css']
+})
+export class ProductsComponent implements OnInit {
+  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+
+  storeId!: string;
+  products: ProductRow[] = [];
+  loading = true;
+
+  addProductRoute = '/';
+  rowRouteBase = '';
+  
+  // --- New Category/Attribute Management ---
+  allCategories: string[] = []; 
+
+  // CSV modal state
+  csvPreview: Record<string, string>[] = [];
+  csvHeaders: string[] = [];
+  showCsvModal = false;
+  importing = false;
+  progress = 0;
+
+  userRole: string | null = null;
+  db: Firestore;
+
+  // UPDATED: Reordered and renamed 'Inventory' column field to use the new status field
+  tableColumns = [
+    { field: 'photos', label: 'Image' },
+    { field: 'name', label: 'Name' },
+    { field: 'sku', label: 'SKU' },
+    { field: 'category', label: 'Category' },
+    { field: 'inventoryStatusText', label: 'Stock Status' }, // 👈 MODIFIED FIELD
+    { field: 'description', label: 'Description' },
+    { field: 'fabric', label: 'Fabric' },
+    { field: 'color', label: 'Color' },
+    { field: 'fit', label: 'Fit' },
+    { field: 'pattern', label: 'Pattern' },
+    { field: 'neckline', label: 'Neckline' },
+    { field: 'sleeveType', label: 'Sleeve Type' },
+    { field: 'price', label: 'Price' },
+    { field: 'selectedSizes', label: 'Sizes' }, 
+    { field: 'tags', label: 'Tags' },
+    { field: 'trackInventory', label: 'Inventory Tracking' },
+    { field: 'activeStatus', label: 'Status' },
+    { field: 'createdAt', label: 'Created At' }
+  ];
+
+  productFilters: {
+    field: string;
+    label: string;
+    type: 'select' | 'text' | 'dateRange' | 'multiselect';
+    options?: string[];
+  }[] = [];
+
+  viewUrlBuilder = (row: any) =>
+    `https://quiklog.in/${this.storeId}/products/${row?.id}`;
+
+  constructor(
+    private route: ActivatedRoute,
+    private authSvc: AuthService
+  ) {
+    this.db = getFirestore();
+  }
+
+  async ngOnInit(): Promise<void> {
+    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    if (!slug) {
+      alert('Invalid store ID');
+      return;
+    }
+    this.storeId = slug;
+
+    this.rowRouteBase = `stores/${this.storeId}/products/edit`;
+    this.addProductRoute = `add`;
+
+    await this.loadCategories();
+    this.loadProducts();
+    this.loadUserRole();
+  }
+  
+  private async loadCategories() {
+    try {
+      const catCol = collection(this.db, `stores/${this.storeId}/category`);
+      const snap = await getDocs(catCol);
+      this.allCategories = snap.docs.map(d => d.data()['name']?.trim()).filter(Boolean);
+    } catch (e) {
+      console.error('Failed to load categories', e);
+    }
+  }
+
+  private async loadUserRole() {
+    this.userRole = await this.authSvc.getCurrentUserRole();
+    console.log(this.userRole);
+  }
+
+  async loadProducts() {
+    try {
+      this.loading = true;
+      const productSnap = await getDocs(
+        collection(this.db, 'stores', this.storeId, 'products')
+      );
+      this.products = productSnap.docs.map((snap) => {
+        const data: any = snap.data();
+        const totalInventory = Number(data.totalInventory) || 0; 
+        
+        // --- ROW HIGHLIGHT LOGIC (Kept but not used for inventory) ---
+        let highlightClass = '';
+        // if (totalInventory < 10) { highlightClass = 'low-stock-highlight'; } // REMOVED INVENTORY CHECK
+        // -----------------------------------------
+
+        // === NEW CELL STATUS GENERATION LOGIC ===
+        let inventoryStatusText: string;
+        let inventoryStatusClass: string;
+
+        if (totalInventory === 0) {
+          inventoryStatusText = `CRITICAL (${totalInventory})`;
+          inventoryStatusClass = 'inventory-critical'; // Red
+        } else if (totalInventory < 10) {
+          inventoryStatusText = `LOW (${totalInventory})`;
+          inventoryStatusClass = 'inventory-low'; // Yellow
+        } else {
+          inventoryStatusText = `OK (${totalInventory})`;
+          inventoryStatusClass = 'inventory-ok'; // Green
+        }
+        // ========================================
+
+        return {
+          id: snap.id,
+          ...data,
+          createdAt: data.createdAt?.toDate?.() || null,
+          selectedSizes: Array.isArray(data.sizes)
+            ? data.sizes.map((s: { label: string }) => s.label)
+            : [],
+          tags: Array.isArray(data.tags) ? data.tags : [],
+          photos: Array.isArray(data.photos) ? data.photos : [],
+          rowHighlightClass: highlightClass,
+          totalInventory: totalInventory,
+          
+          inventoryStatusText: inventoryStatusText,
+          inventoryStatusClass: inventoryStatusClass
+
+        } as ProductRow;
+      });
+      this.generateFilterOptions();
+    } catch (err) {
+      console.error('Failed to load products:', err);
+      alert('Failed to load products — see console.');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  generateFilterOptions() {
+    const getUnique = (field: keyof ProductRow) =>
+      [...new Set(this.products.map((p) => (p[field] as any)).filter(Boolean))];
+
+    this.productFilters = [
+      {
+        field: 'activeStatus',
+        label: 'Status',
+        type: 'select',
+        options: ['Active', 'Inactive']
+      },
+      {
+        field: 'category',
+        label: 'Category',
+        type: 'select',
+        options: getUnique('category') as string[]
+      },
+      {
+        field: 'color',
+        label: 'Color',
+        type: 'select',
+        options: getUnique('color') as string[]
+      },
+      {
+        field: 'fabric',
+        label: 'Fabric',
+        type: 'select',
+        options: getUnique('fabric') as string[]
+      },
+      {
+        field: 'fit',
+        label: 'Fit',
+        type: 'select',
+        options: getUnique('fit') as string[]
+      },
+      {
+        field: 'neckline',
+        label: 'Neckline',
+        type: 'select',
+        options: getUnique('neckline') as string[]
+      },
+      {
+        field: 'pattern',
+        label: 'Pattern',
+        type: 'select',
+        options: getUnique('pattern') as string[]
+      },
+      {
+        field: 'sleeveType',
+        label: 'Sleeve Type',
+        type: 'select',
+        options: getUnique('sleeveType') as string[]
+      },
+      { field: 'sku', label: 'SKU', type: 'text' },
+      { field: 'name', label: 'Product Name', type: 'text' },
+      { field: 'createdAt', label: 'Created Date', type: 'dateRange' },
+      {
+        field: 'selectedSizes',
+        label: 'Size',
+        type: 'multiselect',
+        options: [
+          ...new Set(this.products.flatMap((p) => p.selectedSizes || []))
+        ]
+      },
+      {
+        field: 'tags',
+        label: 'Tags',
+        type: 'multiselect',
+        options: [
+          ...new Set(this.products.flatMap((p) => p.tags || []))
+        ]
+      }
+    ];
+  }
+
+  // --------------------
+  // CSV Bulk Upload
+  // --------------------
+  triggerBulkUpload() {
+    this.fileInput?.nativeElement?.click();
+  }
+
+  async handleBulkFile(evt: Event) {
+    const input = evt.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      let rows = this.parseCSV(text);
+      if (!rows.length) {
+        alert('Empty CSV.');
+        input.value = '';
+        return;
+      }
+
+      // Calculate and generate SKUs in the preview rows
+      for (const row of rows) {
+        const category = (row['category'] || '').trim();
+        const id = (row['id'] || '').trim();
+        
+        // Clean up preview row
+        delete row['discount']; 
+        delete row['selectedSizes'];
+        
+        // SKU generation logic: ONLY mark for generation if it's a NEW product (no ID) and has a category.
+        // We use a placeholder to signal that an SKU must be generated during confirmation.
+        if (!id && category) {
+          row['sku'] = '_GENERATE_SKU_'; // 👈 Placeholder for atomic generation
+        } else if (id && category && !row['sku']) {
+           // If it's an update (has ID) but the SKU is missing, leave it blank for merge:true
+           row['sku'] = '';
+        }
+      }
+      
+      this.csvPreview = rows;
+      this.csvHeaders = Object.keys(rows[0] || {}).filter(h => 
+          h.toLowerCase() !== 'discount' && h.toLowerCase() !== 'selectedsizes'
+      );
+      this.showCsvModal = true;
+    } catch (e) {
+      console.error('CSV parse failed', e);
+      alert('CSV parse failed — see console.');
+    } finally {
+      input.value = '';
+    }
+  }
+  
+  /**
+   * 💡 NEW: Handles category changes in the CSV preview modal.
+   * If a category is updated for a new product, the SKU must be re-marked for generation.
+   * @param index The index of the row being edited.
+   */
+  async onCategoryChangeInPreview(index: number) {
+    const row = this.csvPreview[index];
+    const category = (row['category'] || '').trim();
+    const id = (row['id'] || '').trim();
+
+    // Only update SKU placeholder for NEW products
+    if (!id && category) {
+        // Mark for atomic generation
+        row['sku'] = '_GENERATE_SKU_'; 
+    } else if (!id && !category) {
+        // If the category is cleared, clear the SKU preview for a new product
+         row['sku'] = '';
+    }
+  }
+
+  // Add a blank row to the preview
+  addRowToPreview() {
+    if (!this.csvHeaders.length) {
+      this.csvHeaders = [
+        'name', 'sku', 'category', 'description', 'price', 
+        'costPerItem', 'sizeInventory', 'tags', 'activeStatus'
+      ];
+    }
+    
+    const newRow: Record<string, string> = {};
+    this.csvHeaders.forEach(h => {
+        if (h === 'activeStatus') newRow[h] = 'true';
+        else if (h === 'trackInventory') newRow[h] = 'true';
+        else if (h === 'price') newRow[h] = '0';
+        else newRow[h] = '';
+    });
+    
+    // Automatically mark new rows for SKU generation if they have a category (or will have one)
+    if (newRow['category']) {
+         newRow['sku'] = '_GENERATE_SKU_';
+    } else {
+         // Default to an empty sku until a category is chosen
+         newRow['sku'] = '';
+    }
+
+    this.csvPreview.push(newRow);
+  }
+  
+  /**
+   * Removes a row from the csvPreview array by index.
+   * @param index The index of the row to delete.
+   */
+  deleteRowFromPreview(index: number) {
+    if (index >= 0 && index < this.csvPreview.length) {
+      this.csvPreview.splice(index, 1);
+    }
+  }
+
+  hasValidationErrors(): boolean {
+    return this.csvPreview.some((row) => {
+      // Basic checks for required fields
+      if (!row['name'] || !row['category'] || !row['price']) return true;
+      
+      // Check if a new product lacks the generation placeholder
+      const id = (row['id'] || '').trim();
+      if (!id && row['category'] && row['sku'] !== '_GENERATE_SKU_') return true;
+      if (!id && !row['category'] && row['sku'] !== '') return true;
+
+      const price = Number(row['price']);
+      const cost = Number(row['costPerItem']);
+      
+      // Price check
+      if (isNaN(price) || price < 0) return true;
+      
+      // Cost check
+      if (row['costPerItem'] && (isNaN(cost) || cost < 0)) return true;
+      
+      // SizeInventory format check
+      if (row['sizeInventory']) {
+          const sizeInvString = row['sizeInventory'];
+          const parts = sizeInvString.split(',');
+          for (const part of parts) {
+              const [label, inv] = part.split(':').map(s => s.trim());
+              if (!label || isNaN(Number(inv)) || Number(inv) < 0) return true;
+          }
+      }
+      
+      return false;
+    });
+  }
+
+  isCellInvalid(row: Record<string, string>, header: string): boolean {
+    const value = row[header];
+    const price = Number(row['price']);
+    const cost = Number(row['costPerItem']);
+    const id = (row['id'] || '').trim();
+
+    if (['name', 'category'].includes(header)) {
+      return !value;
+    }
+    
+    // Check for SKU generation placeholder status
+    if (header === 'sku' && !id) {
+        if (row['category'] && value !== '_GENERATE_SKU_') return true; // Needs generation
+        if (!row['category'] && value !== '') return true; // Should be blank if no category
+    }
+
+    if (header === 'price') {
+      return !value || isNaN(price) || price < 0;
+    }
+    if (header === 'costPerItem' && value) {
+      return isNaN(cost) || cost < 0;
+    }
+    // validation for sizeInventory
+    if (header === 'sizeInventory' && value) {
+        const parts = value.split(',');
+        for (const part of parts) {
+            const [label, inv] = part.split(':').map(s => s.trim());
+            if (!label || isNaN(Number(inv)) || Number(inv) < 0) return true;
+        }
+    }
+    return false;
+  }
+
+  async confirmBulkUpload() {
+    if (!this.csvPreview.length) return;
+    if (this.hasValidationErrors()) {
+      alert('Please fix validation errors before importing.');
+      return;
+    }
+
+    const normalized = this.csvPreview.map((r) => this.normalizeCSVRow(r));
+    const newCategories: Set<string> = new Set();
+    
+    // Store categories that need new SKUs, and the rows that belong to them
+    const newSkuRequests: Record<string, number[]> = {}; // category -> row index array
+    const categoryPrefixes: Record<string, string> = {}; // category -> prefix string
+    const generatedSkus: Record<number, string> = {}; // row index -> generated SKU
+
+    try {
+      this.importing = true;
+      this.progress = 0;
+      
+      // PRE-STEP: Identify new categories and rows needing new SKUs
+      normalized.forEach((row, index) => {
+          const category = row.category?.trim();
+          const id = row.id?.trim();
+          
+          if (category && !this.allCategories.includes(category)) {
+              newCategories.add(category);
+          }
+          
+          // Check for new products marked for SKU generation
+          if (!id && category && row.sku === '_GENERATE_SKU_') {
+              if (!newSkuRequests[category]) {
+                  newSkuRequests[category] = [];
+                  categoryPrefixes[category] = (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
+              }
+              newSkuRequests[category].push(index);
+          }
+      });
+      
+      // 1. ATOMICALLY Create new categories AND Generate/Reserve all required SKUs
+      // This is the CRITICAL change to ensure uniqueness and sequencing.
+      if (newCategories.size > 0 || Object.keys(newSkuRequests).length > 0) {
+          await runTransaction(this.db, async (transaction) => {
+              // A. Handle New Categories
+              for (const category of Array.from(newCategories)) {
+                  const catRef = doc(this.db, `stores/${this.storeId}/category/${category}`);
+                  const catSnap = await transaction.get(catRef);
+
+                  if (!catSnap.exists()) {
+                      // Create the new category document
+                      transaction.set(catRef, { name: category, createdAt: Timestamp.now() });
+                      
+                      // Also initialize the SKU counter for this new category
+                      const prefix = categoryPrefixes[category] || (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
+                      const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${prefix}`);
+                      // Initialize counter with last: 0
+                      transaction.set(counterRef, { last: 0 }, { merge: true });
+                  }
+              }
+              
+              // B. Generate and Reserve SKUs for new products
+              for (const category in newSkuRequests) {
+                  const indices = newSkuRequests[category];
+                  const prefix = categoryPrefixes[category];
+                  const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${prefix}`);
+                  const counterSnap = await transaction.get(counterRef);
+                  
+                  let lastUsedNumber = counterSnap.exists() ? counterSnap.data()?.['last'] || 0 : 0;
+                  
+                  // Generate SKUs sequentially and reserve the counter value
+                  for (const index of indices) {
+                      lastUsedNumber++;
+                      const newSku = `${prefix}-${String(lastUsedNumber).padStart(4, '0')}`;
+                      generatedSkus[index] = newSku; // Store the generated SKU
+                  }
+                  
+                  // Write the new, reserved counter value back in the same transaction
+                  // Use set/merge in case the counter didn't exist previously.
+                  transaction.set(counterRef, { last: lastUsedNumber }, { merge: true });
+              }
+          });
+          
+          // Update local list after transaction succeeds
+          this.allCategories.push(...Array.from(newCategories));
+          this.allCategories = Array.from(new Set(this.allCategories));
+      }
+
+      // 2. Commit all products in batches
+      const total = normalized.length;
+      let done = 0;
+      const colRef = collection(this.db, 'stores', this.storeId, 'products');
+      let batch = writeBatch(this.db);
+      let ops = 0;
+
+      for (const row of normalized) {
+        // --- Apply Generated SKU ---
+        const index = normalized.indexOf(row); // Get the current row index
+        if (generatedSkus[index]) {
+            row.sku = generatedSkus[index]; // Use the guaranteed unique SKU
+        }
+        // -------------------------
+
+        const id = (row.id && String(row.id).trim()) || undefined;
+        const docRef = id
+          ? doc(this.db, `stores/${this.storeId}/products/${id}`)
+          : doc(colRef);
+
+        const { id: _omit, discount: _omitDiscount, sizeInventory, ...rowData } = row; 
+        const tagsLower = (row.tags || []).map((t: string) => t.toLowerCase());
+        
+        // 💡 FIX: Get selling price for variants
+        const defaultPrice = rowData.price || 0; 
+
+        // 💡 FIX: Pass the selling price to the size parser
+        const sizes = this.parseSizeInventory(sizeInventory, defaultPrice);
+        
+        const trackInventory = rowData.trackInventory ?? (sizes.length > 0);
+        const totalInventory = sizes.reduce((sum, s) => sum + s.inventory, 0);
+        
+        const basePayload: any = {
+          ...rowData,
+          description: rowData.description ?? '',
+          tags: tagsLower,
+          sizes, 
+          trackInventory,
+          totalInventory,
+          setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null },
+          slug: row.name ? slugify(row.name) : '',
+          nameKeywords: row.name ? buildKeywords(row.name, tagsLower) : [],
+          createdAt: row.createdAt
+            ? Timestamp.fromDate(row.createdAt as any)
+            : Timestamp.now()
+        };
+        
+        const payload: any = {};
+        for (const key in basePayload) {
+            const value = basePayload[key];
+            if (value !== undefined) {
+                payload[key] = value;
+            }
+        }
+        
+        if (payload['costPerItem'] === undefined || payload['costPerItem'] === null) {
+            delete payload['costPerItem'];
+        }
+
+        batch.set(docRef, payload, { merge: true });
+        ops++;
+        done++;
+        this.progress = Math.round((done / total) * 100);
+        
+        if (ops >= 400) {
+          await batch.commit();
+          batch = writeBatch(this.db);
+          ops = 0;
+        }
+      }
+      if (ops > 0) await batch.commit();
+      
+      // The counter update is already handled atomically in step 1.
+
+      alert('✅ Bulk upload complete!');
+      this.showCsvModal = false;
+      this.csvPreview = [];
+      this.csvHeaders = [];
+      await this.loadProducts();
+    } catch (e) {
+      console.error('Bulk upload failed', e);
+      alert('Bulk upload failed — see console.');
+    } finally {
+      this.importing = false;
+      this.progress = 0;
+    }
+  }
+
+  // Helper to parse the sizeInventory string (e.g., "S:10, M:20")
+  private parseSizeInventory(sizeInventory?: string, defaultPrice: number = 0): { label: string; inventory: number; price: number; moq: number }[] {
+      if (!sizeInventory) return [];
+      
+      return sizeInventory.split(',')
+          .map(part => {
+              const [label, inv] = part.split(':').map(s => s.trim());
+              const inventory = Number(inv);
+              
+              if (label && !isNaN(inventory) && inventory >= 0) {
+                  return {
+                      label: label.toUpperCase(), 
+                      inventory: Math.floor(inventory),
+                      // 💡 FIX: Use the defaultPrice passed from the main row
+                      price: defaultPrice, 
+                      moq: 1, 
+                  };
+              }
+              return null;
+          })
+          .filter((s): s is { label: string; inventory: number; price: number; moq: number } => s !== null);
+  }
+
+  private normalizeCSVRow(row: Record<string, string>): Partial<ProductRow> {
+    const pick = (k: string) =>
+      row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()];
+    const toNumber = (v: any) => {
+      const s = String(v ?? '').trim();
+      if (s === '') return undefined;
+      const n = Number(s);
+      return isNaN(n) ? undefined : n;
+    };
+    const toBool = (v: any) => {
+      const s = String(v ?? '').trim().toLowerCase();
+      return ['1', 'true', 'yes', 'y'].includes(s)
+        ? true
+        : ['0', 'false', 'no', 'n'].includes(s)
+        ? false
+        : undefined;
+    };
+    const toArray = (v: any) =>
+      String(v ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    const createdAtRaw = pick('createdAt');
+    const createdAt = createdAtRaw ? new Date(createdAtRaw) : undefined;
+    
+    // Ensure moqSets is at least 1 if setConfig is mentioned
+    const moqSets = toNumber(pick('moqSets'));
+
+    return {
+      id: (pick('id') || '').trim() || undefined,
+      name: (pick('name') || '').trim() || undefined,
+      sku: (pick('sku') || '').trim() || undefined,
+      category: (pick('category') || '').trim() || undefined,
+      description: (pick('description') || '').trim() || undefined,
+      fabric: (pick('fabric') || '').trim() || undefined,
+      color: (pick('color') || '').trim() || undefined,
+      fit: (pick('fit') || '').trim() || undefined,
+      pattern: (pick('pattern') || '').trim() || undefined,
+      neckline: (pick('neckline') || '').trim() || undefined,
+      sleeveType: (pick('sleeveType') || '').trim() || undefined,
+      price: toNumber(pick('price')),
+      costPerItem: toNumber(pick('costPerItem')),
+      sizeInventory: (pick('sizeInventory') || '').trim() || undefined,
+      tags: toArray(pick('tags')),
+      trackInventory: toBool(pick('trackInventory')),
+      totalInventory: toNumber(pick('totalInventory')),
+      activeStatus: toBool(pick('activeStatus')),
+      photos: toArray(pick('photos')),
+      createdAt:
+        createdAt && !isNaN(createdAt.getTime()) ? createdAt : undefined,
+      // NOTE: We don't fully parse setConfig here, we only ensure moqSets > 0 if present.
+      // Full setConfig logic should be handled by the admin interface if needed, or derived on read.
+      // This helps prevent accidental overrides.
+    };
+  }
+
+  private parseCSV(text: string): Record<string, string>[] {
+    const lines = text
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .split('\n')
+      .filter((l) => l.trim().length);
+    if (!lines.length) return [];
+    const headers = this.splitCSVLine(lines[0]).map((h) =>
+      h.replace(/^\uFEFF/, '').trim()
+    );
+    const rows: Record<string, string>[] = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cells = this.splitCSVLine(lines[i]);
+      const row: Record<string, string> = {};
+      headers.forEach((h, idx) => {
+          const lowerH = h.toLowerCase();
+          if (lowerH !== 'discount' && lowerH !== 'selectedsizes') { 
+              row[h] = (cells[idx] ?? '').trim();
+          } else if (lowerH === 'selectedsizes') {
+              if (cells[idx]) {
+                  const sizes = (cells[idx] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+                  if (sizes.length) {
+                      if (!row['sizeInventory']) {
+                         row['sizeInventory'] = sizes.map(s => `${s}:0`).join(',');
+                      }
+                  }
+              }
+          }
+      });
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private splitCSVLine(line: string): string[] {
+    const out: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  downloadTemplate() {
+    const headers = [
+      'id',
+      'name',
+      'sku',
+      'category',
+      'description',
+      'fabric',
+      'color',
+      'fit',
+      'pattern',
+      'neckline',
+      'sleeveType',
+      'price',
+      'costPerItem',
+      'sizeInventory', // Combined size and inventory
+      'tags',
+      'trackInventory',
+      'totalInventory',
+      'activeStatus',
+      'photos',
+      'createdAt'
+    ];
+
+    const sample = [
+      '',
+      'Example Red Silk Kurta',
+      '', // SKU is left blank for new product generation
+      'Kurta',
+      'This is a sample product description',
+      'Silk',
+      'Red',
+      'Regular',
+      'Floral',
+      'V-Neck',
+      'Full Sleeves',
+      '1999',
+      '500',
+      'S:10,M:20,L:30', // Sample format
+      'Festive,New Arrival',
+      'true',
+      '60',
+      'true',
+      'https://example.com/img1.jpg,https://example.com/img2.jpg',
+      new Date().toISOString()
+    ];
+
+    const csv =
+      [headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'products_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private escapeCSV(val: string) {
+    const needs = /[",\n]/.test(val);
+    return needs ? `"${val.replace(/"/g, '""')}"` : val;
+  }
+
+  async onBulkSetActive(event: { rows: any[]; active: boolean }) {
+    if (!event || !event.rows?.length) return;
+    const { rows, active } = event;
+
+    let success = 0;
+    let failed = 0;
+
+    for (const row of rows) {
+      try {
+        const ref = doc(this.db, `stores/${this.storeId}/products/${row.id}`);
+        await updateDoc(ref, { activeStatus: active });
+        success++;
+        const found = this.products.find(p => p.id === row.id);
+        if (found) found.activeStatus = active;
+      } catch (err) {
+        console.error('Failed to update status:', row.id, err);
+        failed++;
+      }
+    }
+
+    alert(`✅ Updated ${success} products ${active ? 'Active' : 'Inactive'}${failed ? `, ${failed} failed` : ''}`);
+  }
+   cancelBulkUpload() {
+    this.csvPreview = [];
+    this.csvHeaders = [];
+    this.showCsvModal = false;
+  }
+}

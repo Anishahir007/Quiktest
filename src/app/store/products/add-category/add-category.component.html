@@ -1,0 +1,66 @@
+<div class="container-fluid">
+    <form (ngSubmit)="saveCategory()" enctype="multipart/form-data" class="row gx-5 gy-4">
+      <div class="col-lg-8">
+        <div class="shopify-card">
+          <div class="mb-3">
+            <label class="form-label">Category Name</label>
+            <input type="text" class="form-control" [(ngModel)]="category.name" name="name" required />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">Description</label>
+            <textarea class="form-control" rows="3" [(ngModel)]="category.description" name="description"></textarea>
+          </div>
+        </div>
+  
+        <div class="shopify-card">
+          <label class="form-label">Category Image</label>
+          <div class="media-dropzone text-center" (dragover)="onDragOver($event)" (drop)="onDrop($event)" (dragleave)="onDragLeave($event)" [class.dragover]="isDragOver">
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="fileInput.click()">Upload Image</button>
+            <small class="d-block text-muted mt-2">Only JPG, PNG or WebP. Max 800px width.</small>
+            <input #fileInput type="file" accept="image/*" class="d-none" (change)="handleImageUpload($event)" />
+          </div>
+  
+          @if (previewUrls.length > 0) {
+            <div class="media-preview-wrapper">
+              <img [src]="previewUrls[0]" class="media-preview-img" />
+              <button type="button" class="remove-btn" (click)="removePreview()">×</button>
+            </div>
+          }
+        </div>
+      </div>
+  
+      <div class="col-lg-4">
+        
+        <div class="shopify-card">
+          <label class="form-label">Active Status</label>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="activeStatusSwitch" [(ngModel)]="category.activeStatus" name="activeStatus">
+            <label class="form-check-label" for="activeStatusSwitch">
+              {{ category.activeStatus ? 'Visible (Active)' : 'Hidden (Inactive)' }}
+            </label>
+          </div>
+          <small class="text-muted d-block mt-2">If inactive, the category will be hidden from the storefront.</small>
+        </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Display Priority</label>
+          <input 
+            type="number" 
+            class="form-control" 
+            [(ngModel)]="category.priority" 
+            name="priority" 
+            min="0" 
+            placeholder="e.g., 1, 2, 3 (lower is higher priority)"
+          />
+          <small class="text-muted d-block mt-2">Set a number (e.g., 1 for highest priority, 0 for default/low).</small>
+        </div>
+
+        <div class="shopify-card text-end mt-3">
+          <button type="submit" class="btn btn-primary px-4 w-100" [disabled]="loading">
+            {{ categoryId ? (loading ? 'Updating...' : 'Update Category') : (loading ? 'Saving...' : 'Add Category') }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>

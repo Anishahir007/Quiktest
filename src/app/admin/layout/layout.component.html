@@ -1,0 +1,63 @@
+<div class="layout-wrapper" [class.collapsed]="isSidebarCollapsed">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo-section">
+        <img src="https://firebasestorage.googleapis.com/v0/b/quiklog-387e8.firebasestorage.app/o/logo.png?alt=media&token=c01b1295-8644-47f6-8e7b-443892ca170d" alt="Quiklog" class="logo" />
+        <button class="toggle-btn" (click)="toggleSidebar()">
+          <i class="bi bi-list"></i>
+        </button>
+       
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn logout-btn" (click)="logout()">
+          <i class="bi bi-box-arrow-right"></i>
+        </button>
+      </div>
+    </header>
+  
+    <!-- Body -->
+    <div class="layout-body">
+      <!-- Sidebar -->
+      <aside class="sidebar" [class.collapsed]="isSidebarCollapsed">
+        <ul class="nav-menu">
+          @for (item of navItems; track item.route) {
+            <li routerLinkActive="active">
+              <a [routerLink]="item.route">
+                <i class="bi" [ngClass]="item.icon"></i>
+                @if (!isSidebarCollapsed) {
+                  <span class="nav-label">{{ item.label }}</span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </aside>
+  
+      <!-- Main Content -->
+      <main class="main-content">
+        <div class="breadcrumb-wrapper">
+            <nav class="breadcrumb">
+              <!-- Home icon link -->
+              <a [routerLink]="'/admin'" class="breadcrumb-home-icon">
+                <i class="bi bi-house-door-fill"></i>
+              </a>
+              <span class="separator">›</span>
+          
+              <!-- Loop through dynamic breadcrumbs -->
+              @for (bc of breadcrumbs; let i = $index; track bc.label) {
+                @if (!isLast(i)) {
+                  <a [routerLink]="bc.link">{{ bc.label }}</a>
+                  <span class="separator">›</span>
+                } @else {
+                    <span class="breadcrumb-current">{{ bc.label }}</span>
+
+                }
+              }
+            </nav>
+          </div>
+        <div class="page-container">
+          <router-outlet></router-outlet>
+        </div>
+      </main>
+    </div>
+  </div>

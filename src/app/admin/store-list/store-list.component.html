@@ -1,0 +1,12 @@
+<app-dynamic-table
+  [data]="storeData"
+  [columns]="columns"
+  [filters]="filters"
+  [pageSize]="10"
+  [hasActions]="false"
+  [buttonLabel]="'Add Store'"
+  [buttonRoute]="'/admin/stores/new'"
+  (rowClick)="onRowClick($event)"
+  [rowRouteBase]="'/admin/stores'"   
+  [rowIdField]="'id'"         
+></app-dynamic-table>

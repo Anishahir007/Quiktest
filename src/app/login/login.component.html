@@ -1,0 +1,52 @@
+<div class="d-flex justify-content-center align-items-center" style="min-height: 100vh; background: #fafafa;">
+  <div class="w-100 px-3" style="max-width: 100%;">
+    <div class="mx-auto" style="max-width: 380px;">
+
+      <!-- Logo -->
+      <div class="text-center my-4">
+        <img src="https://firebasestorage.googleapis.com/v0/b/quiklog-387e8.firebasestorage.app/o/logo.png?alt=media&token=c01b1295-8644-47f6-8e7b-443892ca170d" alt="Quiklog Admin Logo" style="height: 60px !important;" />
+      </div>
+
+      <!-- Form Card -->
+      <div class="bg-white border p-4" style="border-radius: 8px;">
+
+        <!-- Toast -->
+         @if(toastMsg){
+          <div  class="alert alert-danger text-center small py-2 mb-3">{{ toastMsg }}</div>
+         }
+
+        <!-- Loader -->
+        <div *ngIf="loading" class="text-center mb-3">
+          <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+          </div>
+        </div>
+
+        <!-- Login Form -->
+        <form autocomplete="off" class="d-grid gap-3">
+          <!-- Email -->
+          <input type="email" class="form-control" placeholder="Email address" [(ngModel)]="email" name="email" required />
+
+          <!-- Password -->
+          <div class="position-relative">
+            <input [type]="showPassword ? 'text' : 'password'" class="form-control" placeholder="Password" [(ngModel)]="password" name="password" required />
+            <span (click)="togglePassword()" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; cursor: pointer; color: #555;">
+              {{ showPassword ? 'Hide' : 'Show' }}
+            </span>
+          </div>
+
+          <!-- Login Button -->
+          <button class="btn btn-primary w-100 fw-semibold" type="button" (click)="login()" [disabled]="loading">
+            Log in
+          </button>
+
+          <!-- Forgot Password Link -->
+          <div class="text-center mt-2">
+            <a class="text-primary small" style="cursor: pointer;">Forgotten your password?</a>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
+</div>

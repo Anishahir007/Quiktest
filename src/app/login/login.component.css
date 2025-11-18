@@ -1,0 +1,45 @@
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  }
+  
+  input.form-control {
+    border-radius: 6px;
+    font-size: 14px;
+    height: 44px;
+    background-color: #fafafa;
+    border: 1px solid #dbdbdb;
+  }
+  
+  input.form-control:focus {
+    background-color: #fff;
+    box-shadow: none;
+    border-color: #ccc;
+  }
+  
+  button.btn-primary {
+    background-color: #3897f0;
+    border: none;
+    height: 42px;
+    font-size: 14px;
+  }
+  
+  @media (max-width: 576px) {
+    .form-control {
+      font-size: 13px;
+      height: 42px;
+    }
+  
+    button.btn-primary {
+      height: 40px;
+      font-size: 13.5px;
+    }
+  
+    .text-center img {
+      max-width: 140px;
+    }
+  }
+
+  .transition-box {
+    transition: all 0.3s ease-in-out;
+    will-change: opacity, transform;
+  }

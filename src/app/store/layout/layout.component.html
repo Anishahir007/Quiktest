@@ -1,0 +1,208 @@
+<div class="layout-wrapper">
+  <header class="header">
+    <div class="header-left">
+      <div style="cursor: pointer;" [routerLink]="'/stores/' + slug" class="logo-area">
+        <span  class="store-title cursive">{{ storeName }}</span>
+      </div>
+    </div>
+
+    <div class="search-container position-relative">
+      <i class="bi bi-search search-icon"></i>
+      <input
+        type="text"
+        placeholder="Search products by name or SKU..."
+        class="search-bar"
+        [(ngModel)]="searchQuery"
+        (input)="onSearchChange()"
+      />
+
+      @if (searchQuery) {
+        <div class="search-results">
+          @if (searchLoading) {
+            <div class="result-item text-center">
+              <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+              <span class="ms-2">Searching...</span>
+            </div>
+          }
+
+          @if (!searchLoading && searchResults.length) {
+            @for (r of searchResults; track r.id) {
+              <div class="result-item" (click)="onResultClick(r)">
+                @if (r.photos?.length) {
+                  <img [src]="r.photos?.[0]" class="result-thumb" />
+                }
+                <div class="d-flex flex-column" style="min-width:0;">
+                  <div style="color: black !important;" class="text-truncate fw-medium">{{ r.name }}</div>
+                  <small class="text-muted text-truncate">({{ r.sku }})</small>
+                </div>
+              </div>
+            }
+          }
+
+          @if (!searchLoading && !searchResults.length) {
+            <div class="result-item text-muted">No products found</div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="header-right">
+      <div class="view-store-actions">
+        <a
+          class="btn-view-store"
+          [href]="storeLinkBySlug"
+          target="_blank"
+          rel="noopener"
+          title="Open public storefront (by slug)"
+        >
+          <i class="bi bi-box-arrow-up-right me-1"></i>
+          <span class="hide-sm">View Store</span>
+          <span class="show-sm">Open</span>
+        </a>
+
+        </div>
+
+      <div class="notification-wrap" [class.open]="notificationsOpen">
+          <button 
+            class="icon-btn" 
+            title="Notifications" 
+            aria-label="Notifications" 
+            (click)="toggleNotifications()"
+          >
+            <i class="bi bi-bell" [class.bi-bell-fill]="unreadCount() > 0"></i>
+            @if (unreadCount() > 0) {
+              <span class="notification-badge">{{ unreadCount() }}</span>
+            }
+          </button>
+          
+          @if (notificationsOpen) {
+              <div class="notification-menu">
+                  <div class="nm-header">
+                      <h6>Notifications ({{ unreadCount() }} unread)</h6>
+                  </div>
+                  <div class="nm-body">
+                      @if (notifications().length === 0) {
+                          <div class="nm-item text-center text-muted">No recent notifications.</div>
+                      }
+                      @for (n of notifications(); track n.id) {
+                          <div 
+                              class="nm-item" 
+                              [class.unread]="!n.isRead"
+                              (click)="markNotificationAsRead(n)"
+                          >
+                              <div class="nm-title">{{ n.title }}</div>
+                              <div class="nm-message">{{ n.message }}</div>
+                              <small class="nm-time">{{ n.createdAt?.toDate() | date:'shortTime' }}</small>
+                          </div>
+                      }
+                  </div>
+              </div>
+          }
+      </div>
+
+
+      <div
+        class="profile-wrap"
+        [class.open]="profileMenuOpen"
+        (keydown.escape)="closeProfileMenu()"
+      >
+        <button
+          class="avatar-btn"
+          #avatarBtn
+          type="button"
+          [ngStyle]="{ 'background-color': avatarBgColor }"
+          (click)="toggleProfileMenu()"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="profileMenuOpen"
+          title="Account"
+        >
+          <span class="avatar-text">{{ avatarText }}</span>
+          <i class="bi" [ngClass]="profileMenuOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+
+        @if (profileMenuOpen) {
+          <div class="profile-menu" #profileMenu role="menu">
+            <div style="cursor: pointer;" [routerLink]="'/stores/' + slug + '/settings/profile'" class="pm-head">
+              <div class="pm-avatar" [ngStyle]="{ 'background-color': avatarBgColor }">
+                {{ avatarText }}
+              </div>
+              <div class="pm-meta">
+                <div class="pm-name">{{ storeName }}</div>
+                <div class="pm-sub">Store</div>
+              </div>
+            </div>
+            <div class="pm-divider"></div>
+            <button role="menuitem" class="pm-item danger" (click)="logout()">
+              <i class="bi bi-box-arrow-right me-2"></i> Logout
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+  </header>
+
+  <div class="layout-body">
+    <aside class="sidebar" [class.collapsed]="isSidebarCollapsed">
+      <ul class="nav-menu">
+        @for (item of visibleNavItems; track item.label) {
+          <li class="nav-item" [class.active]="!item.children && isRouteActive(item)">
+            @if (!item.children) {
+              <a
+                [routerLink]="item.route"
+                routerLinkActive="router-link-active"
+                [routerLinkActiveOptions]="{ exact: true }"
+              >
+                <i class="bi" [ngClass]="item.icon"></i>
+                <span class="nav-label">{{ item.label }}</span>
+              </a>
+            } @else {
+              <div class="submenu-toggle" (click)="toggleSubmenu(item)">
+                <i class="bi" [ngClass]="item.icon"></i>
+                <span class="nav-label">{{ item.label }}</span>
+                <i class="bi submenu-arrow" [ngClass]="item.isOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+              </div>
+              @if (item.isOpen) {
+                <ul class="submenu">
+                  @for (child of item.children; track child.label) {
+                    <li [class.active]="isRouteActive(child)">
+                      <a
+                        [routerLink]="child.route"
+                        routerLinkActive="router-link-active"
+                        [routerLinkActiveOptions]="{ exact: true }"
+                      >
+                        {{ child.label }}
+                      </a>
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </li>
+        }
+      </ul>
+    </aside>
+
+    <main class="main-content">
+      <div class="breadcrumb-wrapper">
+        <nav class="breadcrumb">
+          <a [routerLink]="'/stores/' + slug" class="breadcrumb-home-icon">
+            <i class="bi bi-house-door-fill"></i>
+          </a>
+          <span class="separator">›</span>
+          @for (bc of breadcrumbs; let i = $index; track bc.label) {
+            @if (!isLast(i)) {
+              <a [routerLink]="bc.link">{{ bc.label }}</a>
+              <span class="separator">›</span>
+            } @else {
+              <span class="breadcrumb-current">{{ bc.label }}</span>
+            }
+          }
+        </nav>
+      </div>
+
+      <div class="page-container">
+        <router-outlet></router-outlet>
+      </div>
+    </main>
+  </div>
+</div>

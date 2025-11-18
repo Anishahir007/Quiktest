@@ -1,0 +1,505 @@
+:root {
+  --brand: #009245;
+  --brand-light: #00b65c;
+  --bg: #fafbfb;
+  --card: #ffffff;
+  --text: #1c1c1c;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --radius: 10px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --transition: 0.25s ease;
+}
+
+/* Base Container */
+.crm-container {
+  max-width: 1400px;
+  margin: auto;
+ 
+  background: var(--bg);
+  font-family: "Inter", "SF Pro Display", system-ui, sans-serif;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+/* Loading */
+.loading {
+  text-align: center;
+  padding: 100px 0;
+  color: var(--muted);
+}
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #d1fae5;
+  border-left-color: var(--brand);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 12px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* HEADER */
+.crm-header {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 24px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.store-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.logo1,
+.logo1-placeholder {
+  width: 70px;
+  height: 70px;
+  border-radius: 12px;
+  background: #f3f4f6;
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.identity-meta {
+  display: flex;
+  flex-direction: column;
+}
+.store-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.slug-url {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Badges */
+.badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.badge {
+  background: #f3f4f6;
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.badge.active {
+  background: var(--brand);
+  color: #fff;
+}
+.badge.verified {
+  background: #def7ec;
+  color: #03543f;
+}
+.badge.unverified {
+  background: #fef3c7;
+  color: #92400e;
+}
+.mark-verify {
+  border: none;
+  background: none;
+  color: var(--brand);
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Stats */
+.store-stats {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.stat {
+  background: #f9fafb;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  text-align: center;
+  flex: 1;
+  min-width: 100px;
+}
+.stat-value {
+  font-weight: 700;
+  color: var(--brand);
+  font-size: 18px;
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Header Actions */
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+.btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.btn.primary {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+.btn.primary:hover {
+  background: var(--brand-light);
+}
+.btn.outline:hover {
+  background: #f3f4f6;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 28px 0 20px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab {
+  background: none;
+  border: none;
+  padding: 10px 16px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  transition: var(--transition);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab.active {
+  color: var(--brand);
+  border-bottom-color: var(--brand);
+}
+
+/* Card Base */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  transition: var(--transition);
+}
+.card:hover {
+  transform: translateY(-2px);
+}
+.card h4 {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: var(--text);
+}
+
+/* Grid Layouts */
+.overview-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr 0.8fr;
+  gap: 20px;
+}
+@media (max-width: 1024px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Chart Area */
+.chart-card {
+  min-height: 320px;
+}
+.chart-area {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  padding: 8px;
+  background: #fafafa;
+  height: 220px;
+}
+.chart-summary {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+.summary-item {
+  flex: 1;
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+}
+.summary-item .label {
+  font-size: 12px;
+  color: var(--muted);
+}
+.summary-item .value {
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--brand);
+}
+
+/* Meta Info */
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Top Products */
+.top-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.top-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tp-name {
+  font-weight: 600;
+  color: var(--text);
+}
+.tp-rev {
+  color: var(--brand);
+  font-weight: 700;
+}
+.tp-percent {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+.table th {
+  background: #f3f4f6;
+  text-align: left;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: var(--muted);
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+/* Status Pills */
+.status-pill {
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.status-pill.active,
+.status-pill.Completed {
+  background: #def7ec;
+  color: #03543f;
+}
+.status-pill.inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* Card Grid (Subscriptions) */
+.card-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+/* Activity List */
+.activity-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.activity-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.activity-type {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.text-success {
+  color: var(--brand);
+}
+.text-danger {
+  color: #dc2626;
+}
+.text-brand {
+  color: var(--brand);
+}
+
+/* Forms */
+.form-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 4px;
+}
+.form-group input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 14px;
+  width: 100%;
+}
+.form-group input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(0, 146, 69, 0.1);
+}
+.form-actions {
+  margin-top: 16px;
+  text-align: right;
+}
+.form-actions button {
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.form-actions button:hover {
+  background: var(--brand-light);
+}
+
+/* Search bars */
+.search-filter-bar input {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  width: 200px;
+  font-size: 14px;
+}
+.search-filter-bar input:focus {
+  border-color: var(--brand);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(0, 146, 69, 0.1);
+}
+
+/* Empty State */
+.empty-state {
+  text-align: center;
+  padding: 28px 0;
+  color: var(--muted);
+}
+
+/* Utilities */
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 12px;
+}
+
+/* Responsive Adjustments */
+@media (max-width: 768px) {
+  .crm-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .store-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .table th,
+  .table td {
+    font-size: 13px;
+  }
+}
+
+/* Subtle Hover Animations */
+.card,
+.table tr {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.table tr:hover {
+  background: #f9fafb;
+}
+
+/* Smooth Fade for Tab Switching */
+.overview-grid,
+.card,
+.table-wrap {
+  animation: fadeIn 0.4s ease;
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

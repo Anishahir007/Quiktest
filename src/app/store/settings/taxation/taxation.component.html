@@ -1,0 +1,135 @@
+<form (ngSubmit)="saveTaxSettings()" class="row gx-5 gy-4">
+  <!-- LEFT PANEL -->
+  <div class="col-lg-8">
+    <!-- HSN/SAC Codes -->
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">📦 HSN/SAC Codes</h5>
+      <div class="mb-3">
+        <div class="d-flex gap-3">
+          <input type="text" class="form-control" placeholder="HSN/SAC Code" [(ngModel)]="newHsn.code" name="hsnCode" />
+          <input type="text" class="form-control" placeholder="Description" [(ngModel)]="newHsn.description" name="hsnDesc" />
+          <button type="button" class="btn btn-outline-primary" (click)="addHsnCode()">Add</button>
+        </div>
+      </div>
+      <ul class="list-group mt-2">
+        @for (hsn of taxSettingsUI.hsnCodes; let i = $index; track i) {
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div><strong>{{ hsn.code }}</strong> – {{ hsn.description }}</div>
+            <button type="button" class="btn btn-sm btn-danger" (click)="removeHsnCode(i)">Remove</button>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <!-- Category-Specific Tax -->
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">🏷️ Category Specific Tax</h5>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="form-label">Category</label>
+          <select class="form-select" [(ngModel)]="newCategoryTax.category" name="categorySelect">
+            <option value="" disabled>Select Category</option>
+            @for (cat of categories; track cat) {
+              <option [value]="cat">{{ cat }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">CGST %</label>
+          <input type="number" class="form-control" [(ngModel)]="newCategoryTax.cgst" name="cgstVal" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">SGST %</label>
+          <input type="number" class="form-control" [(ngModel)]="newCategoryTax.sgst" name="sgstVal" />
+        </div>
+        <div class="col-md-12 text-end">
+          <button type="button" class="btn btn-outline-primary" (click)="addCategoryTax()">Add</button>
+        </div>
+      </div>
+      <ul class="list-group mt-3">
+        @for (entry of taxSettingsUI.categoryTax; let i = $index; track i) {
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>{{ entry.category }} → CGST: {{ entry.cgst }}% | SGST: {{ entry.sgst }}%</div>
+            <button class="btn btn-sm btn-danger" (click)="removeCategoryTax(i)">Remove</button>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <!-- Region-Based Tax -->
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">🌍 Region Based Tax Rules</h5>
+      <div class="row g-2">
+        <div class="col-md-6">
+          <label class="form-label">State/Region (e.g., KA, MH)</label>
+          <input type="text" class="form-control" [(ngModel)]="newRegionTax.region" name="regionName" placeholder="KA" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">CGST %</label>
+          <input type="number" class="form-control" [(ngModel)]="newRegionTax.cgst" name="regionCgst" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">SGST %</label>
+          <input type="number" class="form-control" [(ngModel)]="newRegionTax.sgst" name="regionSgst" />
+        </div>
+        <div class="col-md-12 text-end">
+          <button type="button" class="btn btn-outline-primary" (click)="addRegionTax()">Add</button>
+        </div>
+      </div>
+      <ul class="list-group mt-3">
+        @for (rule of taxSettingsUI.regionRules; let i = $index; track i) {
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>{{ rule.region.toUpperCase() }} → CGST: {{ rule.cgst }}% | SGST: {{ rule.sgst }}%</div>
+            <button class="btn btn-sm btn-danger" (click)="removeRegionTax(i)">Remove</button>
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+
+  <!-- RIGHT ACTION PANEL -->
+  <div class="col-lg-4">
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">⚙️ Global Tax Settings</h5>
+
+      <div class="mb-2">
+        <label class="form-label">Store State (home state, e.g., KA)</label>
+        <input type="text" class="form-control" [(ngModel)]="taxSettingsUI.storeState" name="storeState" placeholder="KA" />
+        <div class="text-muted mt-1">Used to decide CGST+SGST (intrastate) vs IGST (interstate).</div>
+      </div>
+
+      <div class="form-check mb-2">
+        <input type="checkbox" class="form-check-input" id="includeTax" [(ngModel)]="taxSettingsUI.includeTaxInTotal" name="includeTaxInTotal" />
+        <label class="form-check-label" for="includeTax">Prices include tax (MRP includes GST)</label>
+      </div>
+
+      <div class="form-check mb-2">
+        <input type="checkbox" class="form-check-input" id="defaultTax" [(ngModel)]="taxSettingsUI.applyDefaultTax" name="applyDefaultTax" />
+        <label class="form-check-label" for="defaultTax">Use default tax when no region/category match</label>
+      </div>
+
+      @if(taxSettingsUI.applyDefaultTax){
+        <div class="row mt-3">
+          <div class="col-md-4">
+            <label class="form-label">Default CGST %</label>
+            <input type="number" class="form-control" [(ngModel)]="taxSettingsUI.defaultCGST" name="defaultCGST" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Default SGST %</label>
+            <input type="number" class="form-control" [(ngModel)]="taxSettingsUI.defaultSGST" name="defaultSGST" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Default IGST %</label>
+            <input type="number" class="form-control" [(ngModel)]="taxSettingsUI.defaultIGST" name="defaultIGST" />
+          </div>
+        </div>
+      }
+    </div>
+
+    <div class="shopify-card text-end">
+      <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+        {{ loading ? 'Saving...' : 'Save Tax Settings' }}
+      </button>
+    </div>
+  </div>
+</form>

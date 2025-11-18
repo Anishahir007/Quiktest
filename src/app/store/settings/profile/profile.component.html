@@ -1,0 +1,99 @@
+<div >
+    <!-- 🔎 Store Meta Overview -->
+    <div class="shopify-card mb-4">
+      <h5 class="mb-3">📋 Store Information</h5>
+      <div class="row gy-2">
+        <div class="col-md-6"><strong>Store Name:</strong> {{ storeMeta.name }}</div>
+        <div class="col-md-6"><strong>Slug:</strong> {{ storeMeta.slug }}</div>
+        <div class="col-md-6"><strong>Type:</strong> {{ storeMeta.type }}</div>
+        <div class="col-md-6"><strong>Status:</strong> {{ storeMeta.status }}</div>
+        <div class="col-md-6"><strong>Verification:</strong> {{ storeMeta.verificationStatus }}</div>
+        <div class="col-md-6"><strong>Email Verified:</strong>
+          <span [class.text-success]="storeMeta.emailVerified">
+            {{ storeMeta.emailVerified ? 'Yes' : 'No' }}
+          </span>
+        </div>
+        <div class="col-md-6"><strong>Plan:</strong> {{ storeMeta.subscriptionPlan }}</div>
+        <div class="col-md-6"><strong>Valid Upto:</strong> {{ storeMeta.validUpto?.toDate() | date:'mediumDate' }}</div>
+      </div>
+    </div>
+  
+    <!-- ✏️ Editable Profile Form -->
+    <form (ngSubmit)="saveProfile()" class="row gx-5 gy-4">
+      <!-- LEFT: Profile Fields -->
+      <div class="col-lg-8">
+        <div class="shopify-card">
+          <h5 class="mb-3">🧾 Business Profile</h5>
+  
+          <div class="mb-3">
+            <label class="form-label">Brand Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" [value]="storeMeta.name" readonly name="brandName"  />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">Company Name</label>
+            <input type="text" class="form-control" [(ngModel)]="profile.companyName" name="companyName" />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">GST Number</label>
+            <input type="text" class="form-control" [(ngModel)]="profile.gstNo" name="gstNo" />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">Email <span class="text-danger">*</span></label>
+            <input type="email" class="form-control" [(ngModel)]="profile.email" name="email" required />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">Contact Number</label>
+            <input type="text" class="form-control" [(ngModel)]="profile.contactNo" name="contactNo" />
+          </div>
+  
+          <div class="mb-3">
+            <label class="form-label">Address</label>
+            <textarea class="form-control" rows="3" [(ngModel)]="profile.address" name="address"></textarea>
+          </div>
+        </div>
+  
+       
+      </div>
+  
+      <!-- RIGHT: Action -->
+      <div class="col-lg-4">
+        <div class="shopify-card">
+            <h5 class="mb-3">🔗 Social Media</h5>
+    
+            <div class="mb-3">
+              <label class="form-label">Instagram</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.instagram" name="instagram" placeholder="https://instagram.com/yourstore" />
+            </div>
+    
+            <div class="mb-3">
+              <label class="form-label">Facebook</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.facebook" name="facebook" placeholder="https://facebook.com/yourstore" />
+            </div>
+    
+            <div class="mb-3">
+              <label class="form-label">LinkedIn</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.linkedin" name="linkedin" placeholder="https://linkedin.com/company/yourstore" />
+            </div>
+    
+            <div class="mb-3">
+              <label class="form-label">YouTube</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.youtube" name="youtube" placeholder="https://youtube.com/@yourstore" />
+            </div>
+    
+            <div class="mb-3">
+              <label class="form-label">WhatsApp Number</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.whatsapp" name="whatsapp" placeholder="e.g. 91XXXXXXXXXX" />
+            </div>
+          </div>
+        <div class="shopify-card text-end">
+          <button type="submit" class="btn btn-primary px-4 w-100" [disabled]="loading">
+            {{ loading ? 'Saving...' : 'Save Profile' }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>

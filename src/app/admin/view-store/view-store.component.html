@@ -1,0 +1,257 @@
+<div class="crm-container">
+  @if (loading) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading store details...</p>
+    </div>
+  } @else if (storeData) {
+    <!-- HEADER -->
+    <div class="crm-header">
+      <div class="store-identity">
+        @if (storeData.logoUrl) {
+          <img [src]="storeData.logoUrl" class="logo1" alt="Store Logo" />
+        } @else {
+          <div class="logo1-placeholder">{{ storeData.name?.slice(0,2) | uppercase }}</div>
+        }
+
+        <div class="identity-meta">
+          <h2 class="store-name">{{ storeData.name }}</h2>
+          <p class="slug-url">https://quiklog.in/{{ storeData.slug }}</p>
+
+          <div class="badges">
+            <span class="badge" [class.active]="storeData.status === 'active'">{{ storeData.status | titlecase }}</span>
+            <span class="badge" [class.verified]="storeData.emailVerified" [class.unverified]="!storeData.emailVerified">
+              {{ storeData.emailVerified ? 'Email Verified' : 'Unverified' }}
+            </span>
+
+            <button class="mark-verify" *ngIf="!storeData.emailVerified" (click)="markEmailAsVerified()">Mark Verified</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="store-stats">
+        <div class="stat">
+          <div class="stat-value">{{ productsCount }}</div>
+          <div class="stat-label">Products</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">{{ ordersCount }}</div>
+          <div class="stat-label">Orders</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">{{ totalRevenue | currency:'INR' }}</div>
+          <div class="stat-label">Revenue</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">{{ subscriptions.length > 0 ? (subscriptions[0].status || 'N/A') : 'N/A' }}</div>
+          <div class="stat-label">Subscription</div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button class="btn primary" (click)="toggleStoreStatus()">
+          {{ storeData.status === 'active' ? 'Mark Inactive' : 'Mark Active' }}
+        </button>
+        <button class="btn outline" (click)="refreshAll()">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- TABS -->
+    <div class="tabs">
+      @for (tab of tabs; track tab) {
+        <button class="tab" [class.active]="activeTab() === tab" (click)="activeTab.set(tab)">
+          {{ tab | titlecase }}
+        </button>
+      }
+    </div>
+
+    <!-- OVERVIEW TAB -->
+    @if (activeTab() === 'overview') {
+      <div class="overview-grid">
+        <div class="card chart-card">
+          <div class="card-head">
+            <h4>Sales Overview (Last 30 Days)</h4>
+          </div>
+          <div class="chart-area">
+            <canvas baseChart [data]="salesChartData" [options]="salesChartOptions" chartType="line"></canvas>
+          </div>
+          <div class="chart-summary">
+            <div class="summary-item"><div class="label">Total Revenue</div><div class="value">{{ totalRevenue | currency:'INR' }}</div></div>
+            <div class="summary-item"><div class="label">Orders</div><div class="value">{{ ordersCount }}</div></div>
+            <div class="summary-item"><div class="label">Products</div><div class="value">{{ productsCount }}</div></div>
+          </div>
+        </div>
+
+        <div class="card quick-meta">
+          <h4>Store Info</h4>
+          <div class="meta-row"><strong>Email</strong><div class="muted">{{ storeData.email }}</div></div>
+          <div class="meta-row"><strong>Phone</strong><div class="muted">{{ storeData.phone }}</div></div>
+          <div class="meta-row"><strong>Type</strong><div class="muted">{{ storeData.type }}</div></div>
+          <div class="meta-row"><strong>GST</strong><div class="muted">{{ storeData.gstNo || 'N/A' }}</div></div>
+          <div class="meta-row"><strong>Valid Upto</strong><div class="muted">{{ storeData.validUpto?.toDate() | date:'mediumDate' }}</div></div>
+          <hr />
+          <div class="quick-actions">
+            <button class="btn outline" (click)="activeTab.set('orders')">View Orders</button>
+            <button class="btn primary" (click)="activeTab.set('products')">View Products</button>
+            <button class="btn outline" (click)="activeTab.set('settings')">Edit Settings</button>
+          </div>
+        </div>
+
+        <div class="card top-products">
+          <h4>Top Products</h4>
+          @if (topProducts && topProducts.length > 0) {
+            <ul class="top-list">
+              @for (p of topProducts; track p.id) {
+                <li>
+                  <div class="tp-left">
+                    <div class="tp-name">{{ p.name }}</div>
+                    <div class="muted small">{{ p.qty }} sold</div>
+                  </div>
+                  <div class="tp-right">
+                    <div class="tp-rev">₹{{ p.revenue | number:'1.0-0' }}</div>
+                    <div class="tp-percent">{{ p.percent }}%</div>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty-state">No product sales yet.</div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- PRODUCTS TAB -->
+    @if (activeTab() === 'products') {
+      <div class="card">
+        <div class="list-header">
+          <h4>Products</h4>
+          <div class="search-filter-bar">
+            <input type="text" placeholder="Search products..." [(ngModel)]="productSearchTerm" />
+          </div>
+        </div>
+
+        @if (filteredProducts.length > 0) {
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr><th>Product</th><th>Category</th><th>Price</th><th>Status</th><th>Created</th></tr>
+              </thead>
+              <tbody>
+                @for (p of filteredProducts; track p.id) {
+                  <tr>
+                    <td>{{ p.name }}</td>
+                    <td>{{ p.category || 'N/A' }}</td>
+                    <td>{{ p.price | currency:'INR' }}</td>
+                    <td><span class="status-pill" [class.active]="p.status === 'Active'">{{ p.status || 'Active' }}</span></td>
+                    <td>{{ p.createdAt ? (p.createdAt.toDate ? p.createdAt.toDate() : (p.createdAt | date)) : '-' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-state">No products found.</div>
+        }
+      </div>
+    }
+
+    <!-- ORDERS TAB -->
+    @if (activeTab() === 'orders') {
+      <div class="card">
+        <div class="list-header">
+          <h4>Orders</h4>
+          <div class="search-filter-bar">
+            <input type="text" placeholder="Search orders..." [(ngModel)]="orderSearchTerm" />
+          </div>
+        </div>
+
+        @if (filteredOrders.length > 0) {
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Customer</th><th>Order ID</th><th>Total</th><th>Status</th><th>Date</th></tr></thead>
+              <tbody>
+                @for (o of filteredOrders; track o.id) {
+                  <tr>
+                    <td>{{ o.customerName || 'Guest' }}</td>
+                    <td>{{ o.id }}</td>
+                    <td>{{ o.total | currency:'INR' }}</td>
+                    <td><span class="status-pill" [class.Completed]="o.status === 'Completed'">{{ o.status || 'Pending' }}</span></td>
+                    <td>{{ o.createdAt ? (o.createdAt.toDate ? o.createdAt.toDate() : (o.createdAt | date)) : '-' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-state">No orders found.</div>
+        }
+      </div>
+    }
+
+    <!-- SUBSCRIPTIONS TAB -->
+    @if (activeTab() === 'subscriptions') {
+      <div class="card-grid">
+        @for (sub of subscriptions; track sub.id) {
+          <div class="card">
+            <h4>{{ sub.plan || 'Plan' }}</h4>
+            <p><strong>Status:</strong> <span class="status-pill" [class.active]="sub.status === 'Active'">{{ sub.status || 'Inactive' }}</span></p>
+            <p><strong>Start:</strong> {{ sub.startDate?.toDate() | date:'mediumDate' }}</p>
+            <p><strong>End:</strong> {{ sub.endDate?.toDate() | date:'mediumDate' }}</p>
+            <p><strong>Amount:</strong> {{ sub.amount ? (sub.amount | currency:'INR') : 'N/A' }}</p>
+            <p><strong>ID:</strong> {{ sub.id }}</p>
+          </div>
+        } @empty {
+          <div class="card">
+            <h4>No Subscriptions</h4>
+            <p>The store is currently on a free or expired plan.</p>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- ACTIVITY TAB -->
+    @if (activeTab() === 'activity') {
+      <div class="card">
+        <h4>Recent Activity</h4>
+        @if (storeActivities.length > 0) {
+          <ul class="activity-list">
+            @for (act of storeActivities; track act.id) {
+              <li>
+                <div>
+                  <div class="activity-type" [ngClass]="{'text-success': act.type === 'order','text-danger': act.type === 'status_change','text-brand': act.type === 'setting_update'}">{{ act.type }}</div>
+                  <div class="muted">{{ act.description }}</div>
+                </div>
+                <div class="muted">{{ timeAgo(act.timestamp) }}</div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="empty-state">No recent activity.</div>
+        }
+      </div>
+    }
+
+    <!-- SETTINGS TAB -->
+    @if (activeTab() === 'settings') {
+      <div class="card settings-card">
+        <h4>Edit Store Settings</h4>
+        <form (ngSubmit)="saveSettings()">
+          <div class="form-grid">
+            <div class="form-group"><label>Store Name</label><input type="text" [(ngModel)]="editableSettings['name']" name="name" /></div>
+            <div class="form-group"><label>Email</label><input type="email" [(ngModel)]="editableSettings['email']" name="email" /></div>
+            <div class="form-group"><label>Phone</label><input type="text" [(ngModel)]="editableSettings['phone']" name="phone" /></div>
+            <div class="form-group"><label>Type</label><input type="text" [(ngModel)]="editableSettings['type']" name="type" /></div>
+            <div class="form-group"><label>GST No.</label><input type="text" [(ngModel)]="editableSettings['gstNo']" name="gstNo" /></div>
+            <div class="form-group"><label>Address</label><input type="text" [(ngModel)]="editableSettings['address']" name="address" /></div>
+            <div class="form-group"><label>Currency</label><input type="text" [(ngModel)]="editableSettings['currency']" name="currency" /></div>
+            <div class="form-group"><label>Valid Upto</label><input type="date" [(ngModel)]="editableSettings['validUpto']" name="validUpto" /></div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" [disabled]="savingSettings">{{ savingSettings ? 'Saving...' : 'Save Changes' }}</button>
+          </div>
+        </form>
+      </div>
+    }
+  }
+</div>

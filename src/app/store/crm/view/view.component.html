@@ -1,0 +1,376 @@
+<div class="crm wrapper">
+  <div class="">
+    <header class="header1">
+      <div class="id-block">
+        <div class="avatar">{{ getInitials((customer?.firstName || '') + ' ' + (customer?.lastName || '')) }}</div>
+        <div class="id-meta">
+          <div class="title-row">
+            <h3 class="title">{{ customer?.firstName }} {{ customer?.lastName }}</h3>
+            <span class="chip" [ngClass]="leadChipClass(leadScore)">
+              <i class="bi bi-stars me-1"></i> Lead: {{ leadScore }}
+            </span>
+          </div>
+
+          <div class="sub">
+            <span><i class="bi bi-envelope me-1"></i>{{ customer?.email || '—' }}</span>
+            <span class="dot">•</span>
+            <span><i class="bi bi-telephone me-1"></i>{{ customer?.phone || '—' }}</span>
+            <span class="dot">•</span>
+            <span><i class="bi bi-geo-alt me-1"></i>{{ customer?.address || '—' }}, {{ customer?.city || '—' }} ({{ customer?.pin || '—' }})</span>
+          </div>
+
+          <div class="pill-row">
+            @if ((clv || 0) > 20000) { <span class="pill vip">💎 VIP</span> }
+            @if ((orders?.length || 0) >= 4) { <span class="pill frequent">🔁 Frequent</span> }
+            @if (isDormant()) { <span class="pill dormant">🛑 Dormant</span> }
+          </div>
+
+          <div class="assignee-row">
+            <span class="label">Owner:</span>
+            @if (assignedToUserId) {
+              <span class="assignee-pill">
+                <i class="bi bi-person-check me-1"></i>{{ assignedToName || 'Unknown' }}
+              </span>
+              <button class="btn tiny ghost ms-2" (click)="openAssignModal()">Change</button>
+              <button class="btn tiny danger ghost ms-1" (click)="unassignLead()">Unassign</button>
+            } @else {
+              <button class="btn tiny primary" (click)="openAssignModal()">+ Assign Owner</button>
+            }
+            <small class="muted ms-2" *ngIf="assignedAt">since {{ assignedAt | date:'dd MMM yyyy, h:mm a' }}</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><span>CLV</span><strong>₹{{ clv | number }}</strong></div>
+        <div class="metric"><span>AOV</span><strong>₹{{ aov | number }}</strong></div>
+        <div class="metric"><span>Orders</span><strong>{{ (orders?.length || 0) }}</strong></div>
+        <div class="metric"><span>Last Purchase</span><strong>{{ lastPurchaseDate || 'N/A' }}</strong></div>
+        <div class="metric">
+          <span>Est. Close</span>
+          <strong>{{ estCloseDays }}d</strong>
+          <small>{{ estCloseText }}</small>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="col">
+        <div class="card">
+          <div class="card-head">
+            <h5>Pipeline</h5>
+            <div class="row-actions">
+              <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Reminder</button>
+              <button style="margin-left: 5px !important;" class="btn ghost" (click)="addNoteFromQuick()">+ Note</button>
+            </div>
+          </div>
+
+          <div class="pipeline">
+            <div class="stage" [class.active]="pipelineStage==='new'">New</div>
+            <div class="stage" [class.active]="pipelineStage==='contacted'">Contacted</div>
+            <div class="stage" [class.active]="pipelineStage==='qualified'">Qualified</div>
+            <div class="stage" [class.active]="pipelineStage==='won'">Won</div>
+            <div class="stage" [class.active]="pipelineStage==='lost'">Lost</div>
+          </div>
+
+          <div class="inline-controls">
+            <label>Stage</label>
+            <select [(ngModel)]="pipelineStage" (change)="savePipelineStage()">
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="qualified">Qualified</option>
+              <option value="won">Won</option>
+              <option value="lost">Lost</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h5>Reminders</h5>
+            <div class="toggle">
+              <label>List</label>
+              <input type="checkbox" [(ngModel)]="showCalendarView" />
+              <label>Calendar</label>
+            </div>
+          </div>
+
+          @if (showCalendarView) {
+            <div id="calendar" class="calendar"></div>
+          } @else {
+            <div class="list">
+              <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Add</button>
+
+              @for (reminder of reminders; track reminder.id) {
+                <div class="item">
+                  <div class="left">
+                    <span class="avatar mini">📅</span>
+                    <div class="txt">
+                      <div class="line">{{ reminder.text }}</div>
+                      <small class="muted">Type: {{ reminder.type || 'general' }} • Due: {{ formatDate(reminder.dueDate) }}</small>
+                    </div>
+                  </div>
+                  <div class="right">
+                    <button class="btn tiny" (click)="snoozeReminder(reminder.id, 7)">⏳ 7d</button>
+                    <button class="btn tiny ghost" (click)="openReminder(reminder)">Edit</button>
+                  </div>
+                </div>
+              }
+
+              @if ((reminders?.length || 0) === 0) {
+                <p class="muted small">No reminders yet.</p>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h5>Notes</h5>
+            <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#noteModal">+ Add</button>
+          </div>
+
+          <ul class="timeline">
+            @for (note of notes; track note.id) {
+              <li class="tl-item">
+                <span class="avatar mini">✍️</span>
+                <div class="bubble">
+                  <div class="line">{{ note.text }}</div>
+                  <small class="muted">{{ formatDate(note.createdAt) }} • <span class="tag light">{{ note.type || 'General' }}</span></small>
+                </div>
+              </li>
+            }
+          </ul>
+
+          @if ((notes?.length || 0) === 0) {
+            <p class="muted small">No notes yet.</p>
+          }
+        </div>
+
+       <div class="card">
+          <div class="card-head">
+            <h5>Tags</h5> <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#manualTagModal">+ Add Manual Tag</button>
+          </div>
+          
+          @if ((autoTags?.length || 0) === 0) {
+            <p class="muted small">No tags</p>
+          } @else {
+            <div class="tags">
+              @for (tag of autoTags; track tag) { 
+                <span class="tag">{{ tag }}</span> 
+              }
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="col">
+        <div class="grid two">
+          <div class="card">
+            <div class="card-head"><h5>Lead Score</h5></div>
+            <div class="gauge">
+              <canvas
+                baseChart
+                [type]="'doughnut'"
+                [data]="leadGaugeData"
+                [options]="leadGaugeOptions"
+                height="220">
+              </canvas>
+              <div class="gauge-center">
+                <div class="big">{{ leadScore }}</div>
+                <div class="muted tiny">out of 100</div>
+              </div>
+            </div>
+            <p class="muted tiny mt-2">Stage, recency, engagement & value blended.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h5>Payment Breakdown</h5></div>
+            <div class="mini-metrics">
+              <div class="metric"><span>Received</span><strong>₹{{ paymentReceived | number }}</strong></div>
+              <div class="metric"><span>Pending</span><strong>₹{{ paymentPending | number }}</strong></div>
+            </div>
+            <div class="chart-wrap">
+              <canvas baseChart [type]="'doughnut'" [data]="paymentDoughnutData" [options]="doughnutOptions" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+        
+        <div class="card">
+          <div class="card-head">
+            <h5>Revenue Over Time</h5>
+            <button class="btn tiny" (click)="toggleChartType()">
+              Switch to {{ chartType === 'line' ? 'Bar' : 'Line' }}
+            </button>
+          </div>
+          @if (chartLoading) {
+            <div class="center pad"><div class="spinner-border text-primary" role="status"></div></div>
+          } @else {
+            <div class="chart-wrap">
+              <canvas baseChart [data]="revenueChartData" [options]="revenueChartOptions" [type]="chartType" height="260"></canvas>
+            </div>
+          }
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h5>Forecast Probability</h5></div>
+          <div class="chart-wrap">
+            <canvas
+              baseChart
+              [type]="'bar'"
+              [data]="forecastBarData"
+              [options]="forecastBarOptions"
+              height="220">
+            </canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div class="modal fade" id="noteModal" tabindex="-1" aria-labelledby="noteModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="noteModalLabel">Add Note</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <label class="form-label">Note</label>
+        <textarea
+          [(ngModel)]="newNote"
+          class="form-control"
+          rows="4"
+          placeholder="Type your note..."></textarea>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm btn-primary"
+                (click)="addNote()"
+                data-bs-dismiss="modal"
+                [disabled]="!(newNote?.trim()?.length)">
+          Save Note
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="assignOwnerModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Assign Lead Owner</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <label class="form-label">Select User</label>
+        <select [(ngModel)]="selectedAssigneeId" class="form-select">
+          <option [ngValue]="''">— Select —</option>
+          @for (u of teamUsers; track u.id) {
+            <option [ngValue]="u.id">{{ u.name }} — {{ u.role || 'User' }}</option>
+          }
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm btn-primary" (click)="assignLead()" [disabled]="!selectedAssigneeId" data-bs-dismiss="modal">Assign</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="reminderModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Add Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <label class="form-label">Reminder Text</label>
+        <textarea [(ngModel)]="newReminder" class="form-control mb-3" rows="3" placeholder="Reminder text..."></textarea>
+
+        <label class="form-label">Type</label>
+        <select [(ngModel)]="newReminderType" class="form-select mb-3">
+          <option value="follow-up">📞 Follow-up</option>
+          <option value="payment">💸 Payment</option>
+          <option value="meeting">📅 Meeting</option>
+          <option value="issue">🛠 Issue</option>
+          <option value="general">📝 General</option>
+        </select>
+
+        <label class="form-label">Due Date</label>
+        <input [(ngModel)]="reminderDate" type="datetime-local" class="form-control" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm btn-primary" (click)="addReminder()" data-bs-dismiss="modal">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="viewReminderModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title">Edit Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <label class="form-label">Text</label>
+        <textarea [(ngModel)]="selectedReminder.text" class="form-control mb-3" rows="3"></textarea>
+
+        <label class="form-label">Type</label>
+        <select [(ngModel)]="selectedReminder.type" class="form-select mb-3">
+          <option value="follow-up">📞 Follow-up</option>
+          <option value="payment">💸 Payment</option>
+          <option value="meeting">📅 Meeting</option>
+          <option value="issue">🛠 Issue</option>
+          <option value="general">📝 General</option>
+        </select>
+
+        <label class="form-label">Due Date</label>
+        <input [(ngModel)]="selectedReminderDate" type="datetime-local" class="form-control" />
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-danger me-auto" (click)="deleteReminder()" data-bs-dismiss="modal">🗑 Delete</button>
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-sm btn-primary" (click)="updateReminder()" data-bs-dismiss="modal">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="manualTagModal" tabindex="-1" aria-labelledby="manualTagModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="manualTagModalLabel">Add Manual Tag</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <label class="form-label">New Tag (Press Enter to add)</label>
+        <div class="form-control d-flex flex-wrap align-items-center gap-2 p-2">
+          @for (tag of manualTags; track tag) {
+            <span class="tag-badge manual-tag-badge">
+              {{ tag }}
+              <button type="button" class="btn-close" (click)="removeManualTag(tag)">×</button>
+            </span>
+          }
+          <input type="text"
+                 class="border-0 flex-grow-1 bg-transparent"
+                 style="min-width: 120px; outline: none;"
+                 placeholder="Type tag name"
+                 [(ngModel)]="manualTagInput"
+                 (keydown.enter)="addManualTag($event)"
+                 autocomplete="off" />
+        </div>
+        <small class="text-muted d-block mt-2">These tags are manually assigned by you and saved separately on the customer record.</small>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button class="btn btn-sm btn-primary" (click)="saveManualTags()" data-bs-dismiss="modal">
+          Save Tags
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

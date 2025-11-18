@@ -1,0 +1,31 @@
+.store-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+  
+  .store-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  }
+  
+  .store-table th, .store-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #eee;
+    text-align: left;
+  }
+  
+  .store-table th {
+    background: #f8f9fb;
+    font-weight: 600;
+    color: #333;
+  }
+  
+  .store-table td {
+    font-size: 0.95rem;
+  }

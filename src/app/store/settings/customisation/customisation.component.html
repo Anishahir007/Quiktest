@@ -1,0 +1,220 @@
+<form (ngSubmit)="saveCustomisation()" enctype="multipart/form-data" class="row gx-5 gy-4">
+    <div class="col-lg-8">
+  
+      <div class="preview-header mb-4" [ngStyle]="{
+        'background-color': customisation.primaryColor,
+        'color': customisation.secondaryColor,
+        'font-family': customisation.font,
+        'padding': '20px',
+        'border-radius': '12px'
+      }">
+      @if(customisation.logo){
+        <img style="width: 100px !important; padding: 10px !important; background-color: white !important; border-radius: 5px !important;" [src]="customisation.logo" class="preview-logo me-3" />
+      }
+       
+        @if (customisation.showBannerInfo) { 
+          <div>
+            <h3 class="mb-2" [ngStyle]="{ 'font-size': customisation.headingSize + 'px' }">{{ storeName }}</h3>
+            <p class="mb-2" [ngStyle]="{ 'font-size': customisation.bodySize + 'px' }">{{ customisation.tagline || 'Your store tagline here' }}</p>
+            <button class="btn" [ngClass]="{ 'rounded-pill': customisation.roundedButtons }"
+              [ngStyle]="{
+                'background-color': customisation.secondaryColor,
+                'color': customisation.primaryColor,
+                'font-family': customisation.font
+              }">Explore Now</button>
+          </div>
+        } @else {
+          <div>
+            <h3 class="mb-2" [ngStyle]="{ 'font-size': customisation.headingSize + 'px' }">Banner Text Hidden</h3>
+          </div>
+        }
+      </div>
+  
+      <div class="row">
+        <div class="col-6">
+            <div class="shopify-card">
+                <label class="form-label">Store Logo</label>
+                <div class="media-dropzone text-center" (click)="logoInput.click()">
+                  <input #logoInput type="file" accept="image/*" class="d-none" (change)="uploadLogo($event)" />
+                  <small class="text-muted">Upload JPG, PNG or WebP</small>
+                </div>
+                @if (customisation.logo) {
+                  <div class="media-preview-wrapper mt-2">
+                    <img [src]="customisation.logo" class="media-preview-img" />
+                    <button type="button" class="remove-btn" (click)="removeLogo()">&times;</button>
+                  </div>
+                }
+              </div>
+        </div>
+        <div class="col-6">
+            <div class="shopify-card">
+                <label class="form-label">Favicon (16x16 or 32x32)</label>
+                <div class="media-dropzone text-center" (click)="faviconInput.click()">
+                  <input #faviconInput type="file" accept="image/*" class="d-none" (change)="uploadFavicon($event)" />
+                  <small class="text-muted">Upload PNG, ICO or WebP.</small>
+                </div>
+                @if (customisation.favicon) {
+                  <div class="media-preview-wrapper mt-2">
+                    <img [src]="customisation.favicon" class="media-preview-img" />
+                    <button type="button" class="remove-btn" (click)="removeFavicon()">&times;</button>
+                  </div>
+                }
+              </div>
+        </div>
+      </div>
+     
+
+  
+      <div class="shopify-card">
+        <label class="form-label">Store Banners</label>
+        <div class="media-dropzone text-center" (click)="bannerInput.click()">
+          <input #bannerInput type="file" accept="image/*" class="d-none" multiple (change)="uploadBanner($event)" />
+          <small class="text-muted">Upload up to 3 banners (JPG, PNG, WebP)</small>
+          <p class="text-muted mt-2 mb-0" style="font-size: 0.85em; font-weight: 600;">
+            **Recommended Size: 1920x600 pixels (3.2:1 aspect ratio)**
+          </p>
+        </div>
+        <div class="d-flex gap-3 mt-3 flex-wrap banner-list">
+          @for (banner of customisation.banners; let i = $index; track i) {
+            <div class="media-preview-wrapper">
+              <img [src]="banner" class="media-preview-img" />
+              <button type="button" class="remove-btn" (click)="removeBanner(i)">&times;</button>
+            </div>
+          }
+        </div>
+      </div>
+      
+      <div class="shopify-card">
+        <label class="form-label mb-3">Homepage Benefits (USPs)</label>
+        <div class="row g-3">
+          @for (usp of customisation.usps; let i = $index; track i) {
+            <div class="col-6">
+              <label class="form-label mb-1">USP {{ i + 1 }} Text</label>
+              <input 
+                type="text" 
+                class="form-control mb-1" 
+                [(ngModel)]="usp.text" 
+                name="uspText{{i}}" 
+                maxlength="30"
+              />
+              <label class="form-label mb-1">Icon (e.g., bi-truck)</label>
+              <input 
+                type="text" 
+                class="form-control form-control-sm" 
+                [(ngModel)]="usp.icon" 
+                name="uspIcon{{i}}" 
+                placeholder="bi-icon-name"
+              />
+            </div>
+          }
+        </div>
+        <p class="text-muted mt-3 mb-0" style="font-size: 0.85em;">
+          Note: Use <code style="font-size: 0.85em;">bi-</code> classes from Bootstrap Icons (or your equivalent).
+        </p>
+      </div>
+      </div>
+  
+    <div class="col-lg-4">
+      
+      <div class="shopify-card">
+        <label class="form-label">Price Display & Tax Calculation</label>
+        <div class="mb-3">
+          <select class="form-select" [(ngModel)]="customisation.pricingMode" name="pricingMode">
+            <option value="inclusive">Product Price is Tax Inclusive (Gross)</option>
+            <option value="exclusive">Product Price is Tax Exclusive (Net)</option>
+          </select>
+        </div>
+        <p class="text-muted mb-0 small" style="font-size: 0.85em;">
+          This setting dictates how prices are calculated at checkout. If **Exclusive**, tax will be added on top of the listed price.
+        </p>
+      </div>
+      <div class="shopify-card">
+        <label class="form-label mb-2">Header Logo Size</label>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Width (px)</label>
+            <input type="number" class="form-control" min="50" max="300" 
+                   [(ngModel)]="customisation.logoWidth" name="logoWidth" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Height (px)</label>
+            <input type="number" class="form-control" min="20" max="100" 
+                   [(ngModel)]="customisation.logoHeight" name="logoHeight" />
+          </div>
+        </div>
+      </div>
+      <div class="shopify-card">
+        <label class="form-label">Banner Text Visibility</label>
+        <div class="form-check form-switch">
+          <input 
+            class="form-check-input" 
+            type="checkbox" 
+            id="bannerInfoToggle" 
+            [(ngModel)]="customisation.showBannerInfo" 
+            name="showBannerInfo" 
+          />
+          <label class="form-check-label" for="bannerInfoToggle">
+            {{ customisation.showBannerInfo ? 'Show Banner Text' : 'Hide Banner Text' }}
+          </label>
+        </div>
+      </div>
+      <div class="shopify-card">
+        <div class="mb-3">
+          <label class="form-label">Store Tagline</label>
+          <input type="text" class="form-control" [(ngModel)]="customisation.tagline" name="tagline" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Font Family</label>
+          <select class="form-select" [(ngModel)]="customisation.font" name="font">
+            @for (font of fontOptions; track font) {
+              <option [value]="font" [ngStyle]="{ 'font-family': font }">{{ font }}</option>
+            }
+          </select>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Heading Font Size</label>
+            <input type="range" class="form-range" min="16" max="40" [(ngModel)]="customisation.headingSize" name="headingSize" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Body Font Size</label>
+            <input type="range" class="form-range" min="12" max="24" [(ngModel)]="customisation.bodySize" name="bodySize" />
+          </div>
+        </div>
+      </div>
+  
+      <div class="shopify-card">
+       <div class="row">
+        <div class="col-md-6">
+            <label class="form-label">Primary Color</label>
+            <input type="color" class="form-control form-control-color flex-shrink-0"
+            [(ngModel)]="customisation.primaryColor" name="primaryColor" />
+     <input type="text" class="form-control" maxlength="7"
+            [(ngModel)]="customisation.primaryColor" name="primaryColorHex"
+            placeholder="#000000" />          </div>
+          <div class="col-md-6">
+            <label class="form-label">Secondary Color</label>
+            <input type="color" class="form-control form-control-color flex-shrink-0"
+            [(ngModel)]="customisation.secondaryColor" name="secondaryColor" />
+     <input type="text" class="form-control" maxlength="7"
+            [(ngModel)]="customisation.secondaryColor" name="secondaryColorHex"
+            placeholder="#ffffff" />          </div>
+       </div>
+      </div>
+  
+      <div class="shopify-card">
+        <label class="form-label">Button Style</label>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" id="btnToggle" [(ngModel)]="customisation.roundedButtons" name="roundedButtons" />
+          <label class="form-check-label" for="btnToggle">
+            {{ customisation.roundedButtons ? 'Rounded Buttons' : 'Sharp Buttons' }}
+          </label>
+        </div>
+      </div>
+      <div class="shopify-card text-end">
+        <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+          {{ loading ? 'Saving...' : 'Save Customisation' }}
+        </button>
+      </div>
+    </div>
+  </form>

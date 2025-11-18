@@ -1,0 +1,419 @@
+<div class="reports-shell">
+  <!-- Header / Controls -->
+  <div class="sheet card">
+    <div class="sheet-row">
+      <div class="title-wrap">
+        <h1>Smart Reports</h1>
+        <p class="sub">Data-driven insights for {{ storeId || 'your store' }}</p>
+      </div>
+
+      <div class="control-row">
+        <div class="control-group">
+          <label>Report</label>
+          <select [(ngModel)]="reportType" (ngModelChange)="setReportType($event)">
+            <option value="sales-summary">Sales Summary</option>
+            <option value="product-performance">Product Performance</option>
+            <option value="category-performance">Category Performance</option>
+            <option value="customers-ltv">Customers (LTV)</option>
+            <option value="orders-detailed">Orders (Detailed)</option>
+            <option value="inventory-snapshot">Inventory Snapshot</option>
+            <option value="gst-monthly">GST (Monthly)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>Group by</label>
+          <select [(ngModel)]="groupBy" (ngModelChange)="setGroupBy($event)">
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>From</label>
+          <input type="date" [(ngModel)]="startStr" (change)="onDateChange()">
+        </div>
+
+        <div class="control-group">
+          <label>To</label>
+          <input type="date" [(ngModel)]="endStr" (change)="onDateChange()">
+        </div>
+
+        <div class="presets">
+          <button class="btn ghost" (click)="setPresetDays(7)">Last 7d</button>
+          <button class="btn ghost" (click)="setPresetDays(30)">Last 30d</button>
+          <button class="btn ghost" (click)="setPresetDays(90)">Last 90d</button>
+        </div>
+
+        <div class="spacer"></div>
+
+        <!-- Column manager + filter drawer + presets -->
+        <div class="toolbar">
+          <div class="search-wrap">
+            <span class="lens">🔎</span>
+            <input class="search" placeholder="Search rows…" [(ngModel)]="tableQuery">
+          </div>
+
+          <div class="menu">
+            <button class="btn secondary" (click)="drawerOpen = !drawerOpen">
+              <span class="icon">🎛️</span>Filters
+            </button>
+            <div class="dropdown" [class.open]="colPickerOpen">
+              <button class="btn secondary" (click)="toggleColPicker()">
+                <span class="icon">🧱</span>Columns
+              </button>
+              @if (colPickerOpen && rows?.length) {
+                <div class="dropdown-panel">
+                  <div class="dd-title">Visible Columns</div>
+                  <div class="dd-list">
+                    @for (c of (rows[0] | keyvalue); track c.key) {
+                      <label class="chk">
+                       <input
+  type="checkbox"
+  [checked]="isColVisible(c.key)"
+  (change)="onColumnToggleChange(c.key, $event)"
+/>
+<span>{{ c.key }}</span>
+                      </label>
+                    }
+                  </div>
+                  <div class="dd-actions">
+                    <button class="btn ghost" (click)="showAllColumns()">Show all</button>
+                    <button class="btn ghost" (click)="hideAllColumns()">Hide all</button>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="dropdown" [class.open]="presetOpen">
+              <button class="btn secondary" (click)="presetOpen = !presetOpen">
+                <span class="icon">💾</span>Presets
+              </button>
+              @if (presetOpen) {
+                <div class="dropdown-panel wide">
+                  <div class="dd-title">Save current setup</div>
+                  <div class="preset-save">
+                    <input placeholder="Preset name" [(ngModel)]="presetName">
+                    <button class="btn primary" (click)="savePreset()">Save</button>
+                  </div>
+                  <div class="dd-title mt8">Your presets</div>
+                  <div class="dd-list vertical">
+                    @for (p of presetList; track p) {
+                      <div class="preset-row">
+                        <button class="btn ghost" (click)="loadPreset(p)">{{ p }}</button>
+                        <button class="btn secondary danger" (click)="deletePreset(p)">Delete</button>
+                      </div>
+                    }
+                    @if (!presetList?.length) { <div class="muted">No presets yet.</div> }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="btn secondary" (click)="showAiPanel = !showAiPanel">
+              <span class="icon">✨</span>{{ showAiPanel ? 'Hide AI' : 'AI Search' }}
+            </button>
+            <button class="btn primary" (click)="exportCSV()">Export CSV</button>
+            <button class="btn secondary" (click)="printPDF()">Print / PDF</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Drawer -->
+  @if (drawerOpen) {
+    <div class="drawer card">
+      <div class="drawer-row">
+        <div class="drawer-col">
+          <div class="section-head">
+            <h4>Status</h4><span class="muted">toggle to filter</span>
+          </div>
+          <div class="chips">
+            @for (s of availableStatuses; track s) {
+              <button class="chip"
+                      [class.active]="statusFilter.includes(s)"
+                      (click)="toggleStatus(s)">
+                {{ s || '—' }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="drawer-col">
+          <div class="section-head">
+            <h4>Channel</h4><span class="muted">toggle to filter</span>
+          </div>
+          <div class="chips">
+            @for (s of availableChannels; track s) {
+              <button class="chip"
+                      [class.active]="channelFilter.includes(s)"
+                      (click)="toggleChannel(s)">
+                {{ s || '—' }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="drawer-col">
+          <div class="section-head">
+            <h4>Category</h4><span class="muted">toggle to filter</span>
+          </div>
+          <div class="chips">
+            @for (s of availableCategories; track s) {
+              <button class="chip"
+                      [class.active]="categoryFilter.includes(s)"
+                      (click)="toggleCategory(s)">
+                {{ s || '—' }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="drawer-col small">
+          <div class="section-head">
+            <h4>Min Order Total</h4>
+            <span class="muted">₹</span>
+          </div>
+          <input class="mini" type="number" min="0" [(ngModel)]="minTotalFilter">
+        </div>
+
+        <div class="drawer-actions">
+          <button class="btn ghost" (click)="clearAllFilters()">Clear</button>
+          <button class="btn primary" (click)="applyFilters()">Apply</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- AI Panel -->
+  @if (showAiPanel) {
+    <div class="ai card">
+      <div class="ai-head">
+        <div class="ai-title">
+          <span class="spark">✨</span>
+          <div>
+            <h3>Ask AI for a report</h3>
+            <p class="muted">Describe what you want. We’ll configure the report automatically.</p>
+          </div>
+        </div>
+        @if (aiPlan) {
+          <div class="ai-plan">
+            <span class="pill">Plan</span>
+            <div class="plan-pairs">
+              <div><b>Type</b><span>{{ aiPlan?.reportType }}</span></div>
+              <div><b>Group</b><span>{{ aiPlan?.groupBy || 'day' }}</span></div>
+              <div><b>Range</b><span>{{ aiPlan?.timeRange?.preset || (aiPlan?.timeRange?.start + ' → ' + aiPlan?.timeRange?.end) }}</span></div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="ai-body">
+        <div class="prompt">
+          <textarea
+            rows="2"
+            [(ngModel)]="aiPrompt"
+            placeholder="e.g., compare weekend vs weekdays for last 60 days by category; call out low AOV hours">
+          </textarea>
+          <div class="chips">
+            @for (s of aiSuggestions; track s) {
+              <button class="chip" (click)="aiPrompt = s">{{ s }}</button>
+            }
+          </div>
+        </div>
+
+        <div class="ai-actions">
+          <button class="btn primary big" [disabled]="aiLoading" (click)="aiSearchReport(aiPrompt)">
+            {{ aiLoading ? 'Thinking…' : 'Ask Yash' }}
+          </button>
+          <div class="muted tiny">Yash: Your New AI Assistant</div>
+        </div>
+
+        @if (aiNarrativeMd) {
+          <div class="ai-narrative">
+            <h4>AI Narrative</h4>
+            <div class="md" [innerHTML]="aiNarrativeMd"></div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- KPI Strip (hidden for Inventory Snapshot) -->
+  @if (reportType !== 'inventory-snapshot') {
+    <div class="kpis">
+      <div class="kpi card"><div class="k-label">Revenue</div><div class="k-value">₹{{ kpi.revenue | number:'1.0-0' }}</div></div>
+      <div class="kpi card"><div class="k-label">Orders</div><div class="k-value">{{ kpi.orders }}</div></div>
+      <div class="kpi card"><div class="k-label">AOV</div><div class="k-value">₹{{ kpi.aov | number:'1.0-0' }}</div></div>
+      <div class="kpi card"><div class="k-label">Customers</div><div class="k-value">{{ kpi.customers }}</div></div>
+      <div class="kpi card wide"><div class="k-label">Top Product</div><div class="k-value small">{{ kpi.topProduct }}</div></div>
+      <div class="kpi card wide"><div class="k-label">Top Category</div><div class="k-value small">{{ kpi.topCategory }}</div></div>
+    </div>
+  }
+
+  <!-- Inventory KPIs -->
+  @if (reportType === 'inventory-snapshot') {
+    <div class="kpis">
+      <div class="kpi card"><div class="k-label">Products</div><div class="k-value">{{ invKpi.products }}</div></div>
+      <div class="kpi card"><div class="k-label">Total Stock</div><div class="k-value">{{ invKpi.totalStock }}</div></div>
+      <div class="kpi card"><div class="k-label">Low Stock (≤5)</div><div class="k-value">{{ invKpi.lowStock }}</div></div>
+      <div class="kpi card"><div class="k-label">Sold This Period</div><div class="k-value">{{ invKpi.soldThisPeriod }}</div></div>
+    </div>
+  }
+
+  <!-- Trend -->
+  @if (reportType !== 'inventory-snapshot') {
+    <div class="chart card">
+      <div class="card-head">
+        <h3>{{ labelForType(reportType) }}</h3>
+        <span class="muted">{{ labelForGroup(groupBy) }}</span>
+      </div>
+      <div class="chart-wrap">
+        @if (salesTrendData?.labels?.length) {
+          <canvas baseChart [data]="salesTrendData" [options]="salesTrendOptions" chartType="line"></canvas>
+        } @else {
+          <div class="empty">No trend data</div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Insights -->
+  @if (reportType !== 'inventory-snapshot') {
+    <div class="insights card">
+      <div class="card-head">
+        <h3>Smart Insights</h3>
+        <span class="muted">Auto-generated highlights</span>
+      </div>
+
+      @if (insights.length) {
+        <ul class="bullets">
+          @for (i of insights; track i) { <li>• <span [innerHTML]="i"></span></li> }
+        </ul>
+      } @else {
+        <div class="empty">No notable patterns yet.</div>
+      }
+    </div>
+  }
+
+  <!-- Weekday / Hour heat -->
+  @if (reportType === 'sales-summary' || reportType === 'product-performance' || reportType === 'category-performance' || reportType === 'customers-ltv') {
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>Weekday Performance</h3><span class="muted">Orders · Revenue · AOV</span></div>
+        <table class="grid-table">
+          <thead><tr><th>Weekday</th><th>Orders</th><th>Revenue</th><th>AOV</th></tr></thead>
+          <tbody>
+            @for (r of weekdayPerf; track r.weekday) {
+              <tr>
+                <td>{{ r.weekday }}</td>
+                <td>{{ r.orders }}</td>
+                <td>₹{{ r.revenue | number:'1.0-0' }}</td>
+                <td>₹{{ r.aov | number:'1.0-0' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="heat-row">
+          @for (r of weekdayPerf; track r.weekday) {
+            <div class="heat-chip" [ngStyle]="{ 'opacity': opacityWeekday(r) }">{{ r.weekday }}</div>
+          }
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>Hour-of-Day AOV</h3><span class="muted">Best buying hours</span></div>
+        <table class="grid-table">
+          <thead><tr><th>Hour</th><th>Orders</th><th>Revenue</th><th>AOV</th></tr></thead>
+          <tbody>
+            @for (h of hourPerf; track h.hour) {
+              <tr>
+                <td>{{ h.hour }}:00</td>
+                <td>{{ h.orders }}</td>
+                <td>₹{{ h.revenue | number:'1.0-0' }}</td>
+                <td>₹{{ h.aov | number:'1.0-0' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div class="heat-grid">
+          @for (h of hourPerf; track h.hour) {
+            <div class="heat-box" [ngStyle]="{ 'opacity': opacityHour(h) }">{{ h.hour }}</div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Data table + Row Inspector -->
+  <div class="card data-with-inspector">
+    <div class="card-head">
+      <h3>
+        @if (reportType === 'inventory-snapshot') { Inventory Snapshot }
+        @else if (reportType === 'gst-monthly')   { GST Monthly }
+        @else if (reportType === 'orders-detailed') { Orders (Detailed) }
+        @else { Data Table }
+      </h3>
+      <span class="muted">Ready to export</span>
+    </div>
+
+    @if (loading) {
+      <div class="skeleton">
+        <div class="row"></div><div class="row"></div><div class="row"></div><div class="row short"></div>
+      </div>
+    } @else {
+      <div class="table-inspector">
+        <div class="table-wrap">
+          @if (filteredRows()?.length) {
+            <table>
+              <thead>
+                <tr>
+                  @for (col of (rows[0] | keyvalue); track col.key) {
+                    @if (isColVisible(col.key)) { <th>{{ col.key }}</th> }
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredRows(); track row) {
+                  <tr (click)="selectRow(row)" [class.active]="row === selectedRow">
+                    @for (col of (rows[0] | keyvalue); track col.key) {
+                      @if (isColVisible(col.key)) { <td>{{ row[col.key] }}</td> }
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <div class="empty big">No data in the selected range.</div>
+          }
+        </div>
+
+        <!-- Inspector dock (hidden where irrelevant, e.g., no selection) -->
+        @if (selectedRow) {
+          <aside class="inspector">
+            <div class="insp-head">
+              <div class="insp-title">Inspector</div>
+              <button class="btn ghost tiny" (click)="selectedRow = null">Close</button>
+            </div>
+
+            <div class="insp-body">
+              @for (col of (rows[0] | keyvalue); track col.key) {
+                @if (isColVisible(col.key)) {
+                  <div class="kv">
+                    <div class="k">{{ col.key }}</div>
+                    <div class="v">{{ selectedRow[col.key] }}</div>
+                    <button class="copy" (click)="copyCell(selectedRow[col.key])">Copy</button>
+                  </div>
+                }
+              }
+            </div>
+          </aside>
+        }
+      </div>
+    }
+  </div>
+</div>

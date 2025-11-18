@@ -1,0 +1,180 @@
+<div class="white-wrapper">
+  <div class="table-tools d-flex flex-wrap align-items-center justify-content-between">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <!-- Global Search -->
+      <div class="search-wrapper">
+        <i class="bi bi-search search-icon"></i>
+        <input
+          type="text"
+          class="form-control search-box"
+          placeholder="Search records..."
+          [(ngModel)]="searchText"
+          (input)="applyFilter()"
+        />
+      </div>
+
+      <!-- Dynamic Filters -->
+      @if (filters.length > 0) {
+        <div class="dropdown">
+          <button class="btn btn-light border d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-funnel"></i> Filter
+          </button>
+          <div class="dropdown-menu p-3 shadow-sm" style="min-width: 250px">
+            @for (filter of filters; track $index) {
+              <div class="mb-2">
+                <label class="form-label d-block mb-1">{{ filter.label }}</label>
+
+                @if (filter.type === 'text') {
+                  <input class="form-control form-control-sm" [(ngModel)]="columnFilters[filter.field]" (input)="applyFilter()" />
+                } @else if (filter.type === 'select') {
+                  <select class="form-select form-select-sm" [(ngModel)]="columnFilters[filter.field]" (change)="applyFilter()">
+                    <option value="">All</option>
+                    @for (opt of filter.options; track $index) {
+                      <option [value]="opt">{{ opt }}</option>
+                    }
+                  </select>
+                } @else if (filter.type === 'dateRange') {
+                  <input type="date" class="form-control form-control-sm mb-1" [(ngModel)]="fromDate" />
+                  <input type="date" class="form-control form-control-sm" [(ngModel)]="toDate" />
+                  <button class="btn btn-success btn-sm mt-2 w-100" (click)="applyDateFilter()">Apply</button>
+                }
+              </div>
+            }
+
+            <button class="btn btn-outline-secondary btn-sm mt-1 w-100" (click)="resetFilters()">Reset Filters</button>
+          </div>
+        </div>
+      }
+
+      <!-- Reset Button -->
+      <button class="btn btn-light border d-flex align-items-center gap-1" (click)="resetFilters()">
+        Reset
+      </button>
+    </div>
+
+    <!-- Add Button -->
+    @if (buttonLabel && buttonRoute) {
+      <a [routerLink]="buttonRoute" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> {{ buttonLabel }}
+      </a>
+    }
+  </div>
+
+  <!-- Loader -->
+  @if (loading) {
+    <div class="d-flex justify-content-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+    </div>
+  } @else {
+    <!-- Table Scroll -->
+    <div class="table-scroll-wrapper">
+      <!-- Header Table -->
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th style="width: 40px">
+              <input type="checkbox" [(ngModel)]="allSelected" (change)="toggleAll()" />
+            </th>
+            @for (col of columns; track col.field) {
+              <th (click)="toggleSort(col)" class="sortable-col">
+                {{ col.label }}
+                @if (sortField === col.field) {
+                  <i class="bi ms-1"
+                    [ngClass]="{
+                      'bi-caret-up-fill': sortDirection === 'asc',
+                      'bi-caret-down-fill': sortDirection === 'desc'
+                    }"></i>
+                }
+              </th>
+            }
+            @if (hasActions) {
+              <th class="text-end">Actions</th>
+            }
+          </tr>
+        </thead>
+      </table>
+
+      <!-- Scrollable Body -->
+      <div class="table-body-scroll">
+        <table class="table table-hover align-middle">
+          <tbody>
+            @if (paginatedData.length > 0) {
+              @for (row of paginatedData; track row.id) {
+                <tr [class.table-active]="isSelected(row)" (click)="onRowClick(row)"
+                style="cursor: pointer">
+                  <td style="width: 40px">
+                    <input type="checkbox" [(ngModel)]="row.selected" (change)="updateSelected(row)" />
+                  </td>
+                  @for (col of columns; track col.field) {
+                    <td>
+                      @if (col.field === 'status') {
+                        <span class="badge"
+                          [ngClass]="{
+                            'badge-success': row[col.field]?.toLowerCase() === 'active',
+                            'badge-danger': row[col.field]?.toLowerCase() === 'inactive'
+                          }">{{ row[col.field] }}</span>
+                      } @else if (row[col.field]?.toDate) {
+                        {{ row[col.field].toDate() | date: 'shortDate' }}
+                      } @else {
+                        {{ row[col.field] }}
+                      }
+                    </td>
+                  }
+                  @if (hasActions) {
+                    <td class="text-end">
+                      <div class="dropdown">
+                        <button
+                          class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                          type="button"
+                          data-bs-toggle="dropdown"
+                          aria-expanded="false"
+                        >
+                          Actions
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                          <li><a class="dropdown-item">View</a></li>
+                          <li><a class="dropdown-item">Edit</a></li>
+                        </ul>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            } @else {
+              <tr>
+                <td [attr.colspan]="columns.length + 2">
+                  <div class="empty-state text-center py-5">
+                    <p class="text-muted mb-0">No records found</p>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Footer Pagination -->
+    <div class="table-footer d-flex justify-content-between align-items-center">
+      <div class="d-flex align-items-center gap-2">
+        <label for="itemsPerPage" class="text-muted mb-0">Items per page:</label>
+        <select
+          id="itemsPerPage"
+          [(ngModel)]="pageSize"
+          (change)="applyFilter()"
+          class="form-select form-select-sm"
+          style="width: 60px;"
+        >
+          @for (size of [5, 10, 20, 50]; track size) {
+            <option [value]="size">{{ size }}</option>
+          }
+        </select>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <small class="text-muted">Page {{ currentPage + 1 }} of {{ totalPages }}</small>
+        <button class="btn btn-sm btn-outline-secondary" [disabled]="currentPage === 0" (click)="prevPage()">Previous</button>
+        <button class="btn btn-sm btn-outline-secondary" [disabled]="currentPage + 1 >= totalPages" (click)="nextPage()">Next</button>
+      </div>
+    </div>
+  }
+</div>

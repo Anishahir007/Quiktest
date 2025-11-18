@@ -1,0 +1,255 @@
+:root {
+    --theme-primary: #0c9349;
+    --theme-danger: #e53935;
+    --theme-muted: #6c757d;
+    --theme-bg: #ffffff;
+    --theme-border: #e5e7eb;
+    --theme-header-bg: #f3f4f6;
+  }
+  
+  /* Wrapper */
+  .white-wrapper {
+    background-color: white;
+    border: 1px solid var(--theme-border);
+    border-radius: 12px;
+    padding: 1rem;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  }
+  
+  /* Top Tools (Search + Buttons + Add) */
+  .table-tools {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  
+  .table-tools .d-flex {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  
+  /* Search */
+  .search-wrapper {
+    position: relative;
+    width: 250px;
+  }
+  
+  .search-wrapper .search-box {
+    width: 100%;
+    padding: 10px 12px 8px 32px !important;
+    border-radius: 8px;
+    font-size: 14px;
+    background-color: #fff;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    box-shadow: 0 0 0 2px rgba(12, 147, 73, 0.15);
+    outline: none;
+    transition: all 0.3s ease;
+  }
+  
+  .search-wrapper .search-box:focus {
+    box-shadow: 0 0 0 2px rgba(12, 147, 73, 0.3), 0 2px 6px rgba(0, 0, 0, 0.05);
+  }
+  
+  .search-wrapper .search-icon {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    font-size: 14px;
+    color: var(--theme-muted);
+    pointer-events: none;
+  }
+  
+  /* Secondary Buttons (Filter / Date / Reset) */
+  .table-tools .btn-light {
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 8px;
+    padding: 8px 12px;
+    background-color: #fff;
+    border: 1px solid var(--theme-border);
+    color: #1e1e1e;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+  }
+  
+  .table-tools .btn-light:hover {
+    background-color: #f8f9fa;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.06);
+  }
+  
+  /* Primary Add Button */
+  .table-tools .btn-primary {
+    background-color: #0a7d3d;
+    padding: 10px 14px;
+    font-weight: 500;
+    font-size: 13px;
+    border-radius: 8px;
+    color: white;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    box-shadow: 0 3px 10px rgba(12, 147, 73, 0.2);
+    transition: all 0.2s ease;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  
+  .table-tools .btn-primary:hover {
+    background-color: #09833c;
+    box-shadow: 0 4px 14px rgba(12, 147, 73, 0.3);
+  }
+  
+  /* Table */
+  .table {
+    font-size: 14px;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  
+  /* Table Header */
+  .table th {
+    background: var(--theme-header-bg);
+    font-weight: 600;
+    color: #1e1e1e;
+    border-bottom: 1px solid var(--theme-border);
+    padding: 12px;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 250px; /* optional limit */
+  }
+  
+  /* Table Cells */
+  .table td {
+    background: transparent;
+    border-top: 1px solid var(--theme-border);
+    padding: 12px;
+    vertical-align: middle;
+    white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 250px; /* optional limit */
+  }
+  
+  /* Sorting */
+  .sortable-col {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  
+  /* Status Badges */
+  .badge-success {
+    background-color: #daf5e6;
+    color: var(--theme-primary);
+    font-weight: 500;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+  
+  .badge-danger {
+    background-color: #ffe0e0;
+    color: var(--theme-danger);
+    font-weight: 500;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 20px;
+  }
+  
+  /* Row Hover */
+  .table-hover tbody tr:hover {
+    background-color: rgba(12, 147, 73, 0.03);
+  }
+  
+  /* Selected Row */
+  .table-active {
+    background-color: rgba(12, 147, 73, 0.07);
+  }
+  
+  /* Empty State */
+  .empty-state img {
+    opacity: 0.4;
+    max-width: 64px;
+  }
+  
+  .empty-state p {
+    font-size: 14px;
+    color: var(--theme-muted);
+  }
+  
+  /* Dropdown */
+  .dropdown-menu {
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  
+  /* Pagination */
+  .pagination-controls {
+    margin-top: 0.2rem;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  
+
+  .table-scroll-wrapper {
+    border: 1px solid var(--theme-border);
+    border-radius: 8px 8px 0 0;
+    overflow: hidden;
+  }
+  
+  .table-body-scroll {
+    max-height: 340px;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  
+  /* Tables must match width exactly */
+  .table-scroll-wrapper table,
+  .table-body-scroll table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+  }
+  
+  /* Sticky thead */
+  .table-scroll-wrapper thead th {
+    position: sticky;
+    top: 0;
+    background-color: var(--theme-header-bg);
+    z-index: 2;
+  }
+
+  /* Sticky Footer */
+  .table-footer {
+    background: white;
+    padding: 0.75rem 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--theme-border);
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+  }
+
+
+  

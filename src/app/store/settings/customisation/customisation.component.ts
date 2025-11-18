@@ -1,0 +1,212 @@
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { doc, getDoc, setDoc, updateDoc, Firestore, DocumentData } from '@angular/fire/firestore';
+import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
+import { ActivatedRoute } from '@angular/router';
+import { v4 as uuidv4 } from 'uuid';
+import { ToastService } from '../../../services/toast.service';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+
+type USPItem = {
+    text: string;
+    icon: string; // CSS class for the icon (e.g., 'bi-truck')
+};
+
+@Component({
+  selector: 'app-customisation',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './customisation.component.html',
+  styleUrl: './customisation.component.css',
+  encapsulation: ViewEncapsulation.None
+})
+export class CustomisationComponent implements OnInit {
+  storeId: string = '';
+  storeName: string = 'Your Store';
+  loading: boolean = false;
+
+  customisation = {
+    logo: '',
+    banners: [] as string[],
+    tagline: '',
+    font: 'Inter',
+    headingSize: 24,
+    bodySize: 16,
+    primaryColor: '#0c9349',
+    secondaryColor: '#ffffff',
+    roundedButtons: true,
+    favicon: '',
+    showBannerInfo: true,
+    
+    // 💡 NEW FIELD ADDED: Controls whether prices include tax
+    pricingMode: 'inclusive' as 'inclusive' | 'exclusive', 
+
+    // Logo Dimensions
+    logoWidth: 180, 
+    logoHeight: 50,
+    
+    usps: [
+        { text: 'Fast Delivery', icon: 'bi-truck' },
+        { text: 'Easy Returns', icon: 'bi-arrow-repeat' },
+        { text: 'Secure Payments', icon: 'bi-shield-check' },
+        { text: 'Quality Assured', icon: 'bi-stars' }
+    ] as USPItem[]
+  };
+
+  constructor(
+    private firestore: Firestore,
+    private storage: Storage,
+    private route: ActivatedRoute,
+    private toast: ToastService
+  ) {}
+
+  ngOnInit(): void {
+    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    if (!slug) {
+      this.toast.show('Invalid store ID', 'error');
+      return;
+    }
+    this.storeId = slug;
+    this.loadStoreMeta();
+    this.loadCustomisation();
+  }
+
+  async loadStoreMeta() {
+    const docRef = doc(this.firestore, `stores/${this.storeId}`);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      const data = snap.data() as any;
+      this.storeName = data.name || 'Your Store';
+    }
+  }
+
+  async loadCustomisation() {
+    const docRef = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      const data = snap.data() as DocumentData; // Treat as DocumentData
+      
+      this.customisation = { 
+        ...this.customisation, 
+        ...data as any, // Spread data properties
+        
+        banners: Array.isArray(data['banners']) ? data['banners'] as string[] : [],
+        usps: Array.isArray(data['usps']) ? data['usps'] as USPItem[] : this.customisation.usps
+      };
+      
+      // Ensure new properties are set if they exist in data
+      this.customisation.logoWidth = data['logoWidth'] ?? this.customisation.logoWidth;
+      this.customisation.logoHeight = data['logoHeight'] ?? this.customisation.logoHeight;
+      this.customisation.pricingMode = data['pricingMode'] ?? this.customisation.pricingMode; // 👈 Load new property
+    }
+  }
+
+  async uploadLogo(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const blob = await this.compressImage(file, 800, 0.75);
+    const path = `stores/${this.storeId}/customisation/logo_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, blob);
+    const url = await getDownloadURL(snap.ref);
+
+    this.customisation.logo = url;
+  }
+
+  async uploadBanner(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const blob = await this.compressImage(file, 1200, 0.75);
+    const path = `stores/${this.storeId}/customisation/banner_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, blob);
+    const url = await getDownloadURL(snap.ref);
+
+    this.customisation.banners.push(url);
+  }
+
+  removeLogo() {
+    this.customisation.logo = '';
+  }
+
+  removeBanner(index: number) {
+    this.customisation.banners.splice(index, 1);
+  }
+
+
+  compressImage(file: File, maxWidth: number, quality: number): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+
+      reader.onload = () => {
+        const img = new Image();
+        img.src = reader.result as string;
+
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const scale = maxWidth / img.width;
+          canvas.width = maxWidth;
+          canvas.height = img.height * scale;
+
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Image compression failed'));
+          }, 'image/webp', quality);
+        };
+
+        img.onerror = reject;
+      };
+
+      reader.onerror = reject;
+    });
+  }
+
+  async saveCustomisation() {
+    this.loading = true;
+    const docRef = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
+
+    try {
+      await setDoc(docRef, this.customisation, { merge: true });
+      this.toast.show('Customisation saved successfully', 'success');
+    } catch (err) {
+      this.toast.show('Failed to save customisation', 'error');
+    }
+
+    this.loading = false;
+  }
+
+  fontOptions = [
+    'Inter',
+    'Poppins',
+    'Roboto',
+    'Playfair Display',
+    'Montserrat',
+    'Lato',
+    'Open Sans'
+  ];
+  
+  async uploadFavicon(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+  
+    const compressed = await this.compressImage(file, 64, 0.9); // Slight compression
+    const path = `stores/${this.storeId}/customisation/favicon_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+  
+    const snapshot = await uploadBytes(storageRef, compressed);
+    const url = await getDownloadURL(snapshot.ref);
+  
+    this.customisation.favicon = url;
+  }
+  
+  removeFavicon() {
+    this.customisation.favicon = '';
+  }
+
+}

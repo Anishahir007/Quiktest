@@ -1,0 +1,246 @@
+:root {
+  --quikloggreen: #009245;
+}
+
+/* GLOBAL LAYOUT */
+  .layout-wrapper {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: linear-gradient(135deg, #f5f6fa, #eaeef3);
+    font-family: 'Segoe UI', sans-serif;
+    color: #2b2f36;
+    overflow: hidden;
+  }
+  
+  /* HEADER */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 1.5rem;
+    backdrop-filter: blur(14px);
+    background: rgba(255, 255, 255, 0.5);
+    border-bottom: 1px solid rgba(180, 180, 180, 0.25);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  
+  .logo-section {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  
+  .logo {
+    height: 32px;
+  }
+  
+  .page-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #2c2f36;
+  }
+  
+  .toggle-btn {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #555;
+  }
+  
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  
+  .icon-btn {
+    background: none;
+    border: none;
+    font-size: 1.25rem;
+    color: #2b2f36;
+    cursor: pointer;
+    position: relative;
+    transition: color 0.2s ease;
+  }
+  
+  .icon-btn:hover {
+    color: #009245;
+  }
+  
+  /* NOTIFICATION BADGE */
+  .badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    background: #e53935;
+    color: white;
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    border-radius: 10px;
+  }
+  
+  /* MAIN BODY */
+  .layout-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+  
+  /* SIDEBAR */
+  .sidebar {
+    width: 220px;
+    min-width: 60px;
+    background: rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(12px);
+    border-right: 1px solid rgba(210, 210, 210, 0.2);
+    transition: width 0.3s;
+    overflow: hidden;
+    padding-top: 1rem;
+  }
+  
+  .sidebar.collapsed {
+    width: 60px;
+  }
+  
+  .nav-menu {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  
+  .nav-menu li {
+    margin-bottom: 1rem;
+  }
+  
+  .nav-menu a {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    color: #444;
+    text-decoration: none;
+    font-size: 0.95rem;
+    transition: all 0.25s ease-in-out;
+    border-radius: 6px;
+  }
+  
+  .nav-menu a i {
+    font-size: 1.1rem;
+    transition: color 0.25s ease;
+    color: #444;
+  }
+  
+  .nav-menu a:hover i {
+    color: #009245;
+  }
+  
+  .nav-menu li.active a i,
+  .nav-menu li.router-link-active a i {
+    color: #009245;
+    font-size: 1.25rem;
+  }
+  
+  .nav-menu li.active a .nav-label,
+  .nav-menu li.router-link-active a .nav-label {
+    color: #009245;
+    font-weight: 600;
+  }
+  
+  .nav-menu a:hover,
+  .nav-menu li.active a,
+  .nav-menu li.router-link-active a {
+    color: #009245;
+    font-weight: 600;
+    /* border-right: 3px solid #009245; */
+    background-color: transparent;
+  }
+  
+  .nav-label {
+    margin-left: 0.75rem;
+  }
+  
+  /* MAIN CONTENT */
+  .main-content {
+    flex: 1;
+    background: #f9f9fb;
+    padding: 0.5rem 1rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  
+  /* BREADCRUMB WRAPPER */
+  .breadcrumb-wrapper {
+    margin: 0.1rem 0 0.1rem;
+    padding: 0 0.25rem;
+    display: flex;
+    justify-content: flex-start;
+  }
+  
+  /* BREADCRUMB NAV */
+  .breadcrumb {
+    display: flex;
+    align-items: center;
+    font-size: 0.875rem;
+    padding: 0.65rem 1rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.6);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    color: #7a7e85;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+    gap: 0.4rem;
+  }
+  
+  /* HOME ICON — NO background on hover */
+  .breadcrumb-home-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: #009245;
+    background-color: transparent;
+    text-decoration: none;
+    font-size: 1rem;
+    transition: color 0.2s ease;
+  }
+  
+  .breadcrumb-home-icon:hover {
+    color: #007c3c;
+    background-color: transparent;
+  }
+  
+  /* BREADCRUMB LINKS */
+  .breadcrumb a {
+    color: #009245;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.2s ease;
+  }
+  
+  .breadcrumb a:hover {
+    text-decoration: underline;
+  }
+  
+  /* SEPARATOR */
+  .separator {
+    color: #aaa;
+    margin: 0 0.5rem;
+  }
+  
+  /* LAST BREADCRUMB (CURRENT PAGE) */
+  .breadcrumb-current {
+    font-weight: 400;
+    color: black;
+    opacity: 1;
+  }
+  

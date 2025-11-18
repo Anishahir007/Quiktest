@@ -1,0 +1,401 @@
+<div class="">
+  @if (order) {
+    <div
+      class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3 border-bottom pb-3"
+    >
+      <div>
+        <h5 class="fw-semibold mb-1">Order #{{ orderId }}</h5>
+        <div class="text-muted small">
+          {{ order.createdAt?.toDate() | date: "MMM d, y 'at' h:mm a" }} ·
+          Online Order
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <select
+          class="form-select form-select-sm w-auto"
+          [ngModel]="order.status"
+          (ngModelChange)="updateOrderStatus($event)"
+        >
+          @for (status of statuses; track status) {
+            <option
+              [value]="status"
+              [disabled]="!isStatusSelectable(status)"
+              >{{ status }}</option
+            >
+          }
+        </select>
+        <span
+          class="badge bg-light border text-dark px-3 py-2"
+          >💳 {{ order.paymentMethod }}</span
+        >
+        <button
+          class="btn btn-outline-secondary btn-sm"
+          data-bs-toggle="modal"
+          data-bs-target="#paymentModal"
+          [disabled]="getRemainingBalance() <= 0"
+        >
+          ➕ Record Payment
+        </button>
+        <button
+          class="btn btn-outline-secondary btn-sm"
+          (click)="printInvoice()"
+        >
+          🖨️ Print Invoice
+        </button>
+      </div>
+    </div>
+
+    <div class="row gx-4">
+      <div class="col-lg-8">
+        <div class="shopify-card mb-4">
+          <div
+            class="card-header d-flex justify-content-between align-items-center bg-light"
+          >
+            <div class="fw-semibold small">
+              @if (order.status === "Pending") {
+                <span class="badge bg-secondary text-white">🕒 Pending</span>
+              } @else if (order.status === "Accepted") {
+                <span class="badge bg-primary text-white">✅ Accepted</span>
+              } @else if (order.status === "Fulfilled") {
+                <span class="badge bg-success text-white">📦 Fulfilled</span>
+              } @else if (order.status === "Dispatched") {
+                <span class="badge bg-warning text-dark">🚚 Dispatched</span>
+              } @else if (order.status === "Delivered") {
+                <span class="badge bg-dark text-white">📬 Delivered</span>
+              }
+            </div>
+            @if (order.status === "Pending") {
+              <button
+                class="btn btn-outline-primary btn-sm"
+                (click)="isEditingItems = !isEditingItems"
+              >
+                {{ isEditingItems ? "Done" : "Edit Items" }}
+              </button>
+            }
+          </div>
+          <div class="card-body">
+            @for (item of order.items; track item.id) {
+              <div
+                class="d-flex justify-content-between align-items-center border rounded p-3 mb-3"
+              >
+                <div class="d-flex align-items-center gap-3">
+                  <img
+                    [src]="item.photos?.[0] || fallbackImage"
+                    width="60"
+                    height="60"
+                    class="rounded border"
+                  />
+                  <div>
+                    <div class="fw-semibold">{{ item.name }}</div>
+                    <div class="text-muted small">
+                      {{ item.selectedSetSizes?.join(", ") }}
+                    </div>
+                    <div class="text-muted small">
+                      ₹{{ item.unitPrice }} × {{ item.quantity }}
+                    </div>
+                  </div>
+                </div>
+                <div class="text-end">
+                  @if (isEditingItems) {
+                    <div class="input-group input-group-sm" style="width: 120px">
+                      <button
+                        class="btn btn-outline-secondary"
+                        (click)="decreaseQty(item)"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        class="form-control text-center"
+                        [(ngModel)]="item.quantity"
+                        min="1"
+                      />
+                      <button
+                        class="btn btn-outline-secondary"
+                        (click)="increaseQty(item)"
+                      >
+                        +
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="fw-semibold">
+                      ₹{{ item.unitPrice * item.quantity }}
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+
+            @if (isEditingItems) {
+              <div class="text-end mt-3">
+                <button
+                  class="btn btn-success btn-sm px-4"
+                  (click)="saveEditedItems()"
+                >
+                  Save Changes
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="shopify-card mb-4">
+          <h6 class="fw-semibold mb-3">💳 Payment Summary</h6>
+          <div class="d-flex justify-content-between small mb-1">
+            <span>Subtotal</span><span>₹{{ getSubtotal() | number: "1.0-2" }}</span> </div>
+          
+          @if (discount > 0) { <div class="d-flex justify-content-between small mb-1 text-danger fw-medium">
+                  <span>Discount</span><span>- ₹{{ discount | number: "1.0-2" }}</span>
+              </div>
+          }
+          
+          <div class="d-flex justify-content-between small mb-1">
+            <span>Shipping</span><span>₹{{ shipping || 0.00 | number: "1.0-2" }}</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-1">
+            <span>GST</span
+            ><span>₹{{ getTax() | number: "1.0-2" }}</span>
+          </div>
+          <hr />
+          <div class="d-flex justify-content-between fw-semibold small">
+            <span>Total</span
+            ><span>₹{{ getTotal() | number: "1.0-2" }}</span>
+          </div>
+          <div class="d-flex justify-content-between text-muted small">
+            <span>Paid</span
+            ><span>₹{{ getTotalPaid() | number: "1.0-2" }}</span>
+          </div>
+          <div class="d-flex justify-content-between text-muted small">
+            <span>Balance</span
+            ><span>₹{{ getRemainingBalance() | number: "1.0-2" }}</span>
+          </div>
+        </div>
+
+        @if (order.payments?.length > 0) {
+          <div class="shopify-card mb-4">
+            <h6 class="fw-semibold mb-3">📋 Payment History</h6>
+            @for (payment of order.payments; track payment.createdAt?.seconds) {
+              <div
+                class="border rounded p-2 mb-2 d-flex justify-content-between small"
+              >
+                <div>
+                  <div>
+                    <strong>₹{{ payment.amount }}</strong> via
+                    {{ payment.mode }}
+                  </div>
+                  @if (payment.transactionId) {
+                    <div class="text-muted">
+                      Txn ID: {{ payment.transactionId }}
+                    </div>
+                  }
+                </div>
+                <div class="text-muted">
+                  {{ payment.createdAt?.toDate() | date: "short" }}
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        <div class="shopify-card mb-4">
+          <h6 class="fw-semibold mb-3">📜 Timeline</h6>
+          @for (entry of order.timeline; track entry.createdAt?.seconds) {
+            <div class="d-flex align-items-start gap-2 mb-2 small">
+              <span class="badge bg-light border text-dark"
+                >{{ entry.type === "status-update" ? "📦" : "✏️" }}</span
+              >
+              <div>
+                {{ entry.message }} –
+                <span class="text-muted">{{
+                  entry.createdAt?.toDate() | date: "short"
+                }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="shopify-card mb-4">
+          <h6 class="fw-semibold mb-2">👤 Customer Info</h6>
+          <div class="small text-muted">
+            <div class="fw-semibold mb-1">
+              {{ order.firstName }} {{ order.lastName }}
+            </div>
+            <div>Email: {{ order.email || "Not provided" }}</div>
+            <div>Phone: {{ order.phone }}</div>
+            <hr />
+            <div class="fw-semibold">Shipping Address:</div>
+            <address class="text-muted">
+              {{ order.firstName }} {{ order.lastName }}<br />
+              {{ order.apartment }}<br />
+              {{ order.address }}<br />
+              {{ order.city }}, {{ order.state }} – {{ order.pin }}<br />
+              India<br />
+              {{ order.phone }}
+            </address>
+          </div>
+        </div>
+        @if (order.notes) {
+          <div class="shopify-card mb-4">
+            <h6 class="fw-semibold mb-2">📝 Order Notes</h6>
+            <div class="small text-muted" style="white-space: pre-wrap;">
+              {{ order.notes }}
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+
+  @if (order) {
+  <div id="invoicePrint" style="display: none; font-family: Inter, sans-serif;">
+    <div style="max-width: 800px; margin: 0 auto; padding: 24px; border: 1px solid #ddd;">
+      
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px;">
+        <div>
+          <h2 style="margin: 0; font-size: 20px;">{{ storeProfile?.brandName || storeCustomisation?.storeName }}</h2>
+          <div style="font-size: 12px; color: #666; margin-top: 6px;">
+            {{ storeProfile?.companyName }}<br />
+            {{ storeProfile?.address }}<br />
+            Phone: {{ storeProfile?.contactNo }} · Email: {{ storeProfile?.email }}<br />
+            GST: {{ storeProfile?.gstNo || 'N/A' }}
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <h3 style="margin: 0; font-size: 22px;">INVOICE</h3>
+          <div style="font-size: 12px; color: #666;">
+            Order #: {{ orderId }}<br />
+            Date: {{ order.createdAt?.toDate() | date: 'mediumDate' }}
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 20px;">
+        <h4 style="margin-bottom: 6px; font-size: 14px;">Bill To:</h4>
+        <div style="font-size: 13px; color: #333;">
+          {{ order.firstName }} {{ order.lastName }}<br />
+          {{ order.address }}, {{ order.city }}, {{ order.state }} - {{ order.pin }}<br />
+          Phone: {{ order.phone }}<br />
+          Email: {{ order.email || 'N/A' }}
+        </div>
+      </div>
+
+      <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px;">
+        <thead>
+          <tr style="background: #f5f5f5;">
+            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Item</th>
+            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Qty</th>
+            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Unit Price</th>
+            <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of order.items; track item.id) {
+            <tr>
+              <td style="border: 1px solid #ddd; padding: 8px;">
+                {{ item.name }}
+                <div style="color: #777; font-size: 12px;">
+                  {{ item.selectedSetSizes?.join(', ') }}
+                </div>
+              </td>
+              <td style="border: 1px solid #ddd; padding: 8px;">{{ item.quantity }}</td>
+              <td style="border: 1px solid #ddd; padding: 8px;">₹{{ item.unitPrice }}</td>
+              <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">
+                ₹{{ item.unitPrice * item.quantity }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      <div style="text-align: right; font-size: 13px; margin-bottom: 20px;">
+        <div>Subtotal: ₹{{ getSubtotal() | number: "1.0-2" }}</div> 
+        
+        @if (discount > 0) { <div style="color: #c00;">Discount: - ₹{{ discount | number:'1.0-2' }}</div>
+        }
+        
+        <div>Shipping: ₹{{ shipping || 0.00 | number:'1.0-2' }}</div>
+        <div>GST: ₹{{ getTax() | number:'1.0-2' }}</div>
+        <div><strong>Total: ₹{{ getTotal() | number:'1.0-2' }}</strong></div>
+        <div>Paid: ₹{{ getTotalPaid() | number:'1.0-2' }}</div>
+        <div><strong>Balance: ₹{{ getRemainingBalance() | number:'1.0-2' }}</strong></div>
+      </div>
+
+      <div style="font-size: 12px; margin-bottom: 30px;">
+        <em>{{ amountInWords(getTotal()) }}</em>
+      </div>
+
+      <div style="text-align: center; font-size: 12px; color: #999; border-top: 1px solid #ddd; padding-top: 10px;">
+        Thank you for shopping with us!
+      </div>
+    </div>
+  </div>
+}
+
+
+  <div class="modal fade" id="paymentModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h6 class="modal-title">➕ Record Payment</h6>
+          <button
+            type="button"
+            class="btn-close"
+            data-bs-dismiss="modal"
+          ></button>
+        </div>
+        <div class="modal-body small">
+          <div class="mb-3">
+            <label class="form-label">Amount</label>
+            <input
+              type="number"
+              class="form-control form-control-sm"
+              [(ngModel)]="newPayment.amount"
+              min="1"
+              [attr.max]="getRemainingBalance()"
+            />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Mode</label>
+            <select
+              class="form-select form-select-sm"
+              [(ngModel)]="newPayment.mode"
+            >
+              <option value="">Select</option>
+              <option value="UPI">UPI</option>
+              <option value="Cash">Cash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Card">Card</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Transaction ID (optional)</label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              [(ngModel)]="newPayment.transactionId"
+            />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button
+            class="btn btn-secondary btn-sm"
+            data-bs-dismiss="modal"
+          >
+            Cancel
+          </button>
+          <button
+            class="btn btn-dark btn-sm"
+            (click)="submitPaymentEntry()"
+            [disabled]="getRemainingBalance() <= 0"
+            data-bs-dismiss="modal"
+          >
+            Add Payment
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

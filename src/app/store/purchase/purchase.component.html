@@ -1,0 +1,13 @@
+@if (storeId) {
+    <app-dynamic-table
+      [data]="purchases"
+      [columns]="tableColumns"
+      [pageSize]="10"
+      [hasActions]="false"
+      [buttonLabel]="'Add Purchase'"
+      [buttonRoute]="'/stores/' + storeId + '/purchase/add'"
+      [rowRouteBase]="'/stores/' + storeId + '/purchase/add'"
+      [rowIdField]="'id'">
+    </app-dynamic-table>
+  }
+  

@@ -1,0 +1,76 @@
+import { Routes } from '@angular/router';
+import { ProfileComponent } from './profile/profile.component';
+import { CustomisationComponent } from './customisation/customisation.component';
+import { DomainComponent } from './domain/domain.component';
+import { TaxationComponent } from './taxation/taxation.component';
+import { ShippingComponent } from './shipping/shipping.component';
+import { PoliciesComponent } from './policies/policies.component';
+
+export const settingsRoutes: Routes = [
+  {
+    path: 'profile',
+    component: ProfileComponent,
+    data: {
+      title: 'Store Profile',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/profile' },
+        { label: 'Profile', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'customisation',
+    component: CustomisationComponent,
+    data: {
+      title: 'Store Customisation',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/customisation' },
+        { label: 'Customisation', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'domain',
+    component: DomainComponent,
+    data: {
+      title: 'Domain Connection',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/domain' },
+        { label: 'Domain', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'taxation',
+    component: TaxationComponent,
+    data: {
+      title: 'Taxation Settings',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/taxation' },
+        { label: 'Taxation', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'shipping',
+    component: ShippingComponent,
+    data: {
+      title: 'Shipping Settings',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/shipping' },
+        { label: 'Shipping', link: '' }
+      ]
+    }
+  },
+  // {
+  //   path: 'policies',
+  //   component: PoliciesComponent,
+  //   data: {
+  //     title: 'Store Policies',
+  //     breadcrumb: [
+  //       { label: 'Settings', link: 'settings/policies' },
+  //       { label: 'Policies', link: '' }
+  //     ]
+  //   }
+  // }
+];

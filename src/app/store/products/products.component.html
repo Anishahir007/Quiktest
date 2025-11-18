@@ -1,0 +1,167 @@
+<div class="product-list-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+    <div class="d-flex gap-2">
+      @if (['store-admin', 'inventory-manager', 'sales-person'].includes(userRole || '')) {
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-primary"
+          (click)="triggerBulkUpload()"
+        >
+          <i class="bi bi-upload"></i> Bulk Upload (CSV)
+        </button>
+        <input
+          #fileInput
+          type="file"
+          accept=".csv"
+          class="d-none"
+          (change)="handleBulkFile($event)"
+        />
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-secondary"
+          (click)="downloadTemplate()"
+        >
+          <i class="bi bi-filetype-csv"></i> Template
+        </button>
+      } @else {
+        <span class="text-muted small">You don’t have permission to bulk upload.</span>
+      }
+    </div>
+  </div>
+
+<app-dynamic-table
+  [data]="products"
+  [columns]="tableColumns"
+  [filters]="productFilters"
+  [hasActions]="true"
+  [rowRouteBase]="rowRouteBase"
+  [rowIdField]="'id'"
+  [rememberState]="false"
+  [buttonLabel]="'Add Product'"
+  [buttonRoute]="addProductRoute"
+  [enableBulkStatusToggle]="true"
+  [actionViewUrlBuilder]="viewUrlBuilder"
+  [showAddButton]="['store-admin','inventory-manager'].includes(userRole || '')"
+  (bulkSetActive)="onBulkSetActive($event)"
+>
+</app-dynamic-table>
+</div>
+
+@if (showCsvModal && ['store-admin','inventory-manager', 'sales-person'].includes(userRole || '')) {
+  <div class="csv-modal">
+    <div class="csv-modal-content">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5>CSV Preview ({{ csvPreview.length }} rows)</h5>
+        <button class="btn btn-outline-success btn-sm" (click)="addRowToPreview()">
+            <i class="bi bi-plus-lg"></i> Add Row
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm">
+          <thead class="table-light">
+            <tr>
+              @for (h of csvHeaders; track h) {
+                <th [title]="h === 'sizeInventory' ? 'Example: S:10, M:20, L:30' : h">{{ h }}</th>
+              }
+              <th>Actions</th> 
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of csvPreview; let i = $index; track i) {
+              <tr>
+                @for (h of csvHeaders; track h) {
+                  <td>
+                    @if (h === 'description') {
+                      <textarea
+                        class="form-control form-control-sm"
+                        rows="2"
+                        [(ngModel)]="csvPreview[i][h]"
+                      ></textarea>
+                    } @else if (h === 'costPerItem' || h === 'price' || h === 'totalInventory') {
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                      />
+                    } @else if (h === 'sku') {
+                      <input
+                        class="form-control form-control-sm"
+                        [value]="csvPreview[i][h]"
+                        readonly
+                        title="SKU is automatically generated/maintained by the system"
+                      />
+                    } @else if (h === 'category') {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        (ngModelChange)="onCategoryChangeInPreview(i)"
+                        list="categoryOptions"
+                      />
+                    } @else if (h === 'fabric' || h === 'color' || h === 'fit' || h === 'pattern' || h === 'neckline' || h === 'sleeveType') {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        [attr.list]="h + 'Options'"
+                      />
+                    } @else {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                      />
+                    }
+                  </td>
+                }
+                <td class="text-center">
+                    <button 
+                        class="btn btn-sm btn-outline-danger" 
+                        title="Delete Row" 
+                        (click)="deleteRowFromPreview(i)"
+                    >
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      
+      <datalist id="categoryOptions">
+        @for (cat of allCategories; track cat) {
+          <option [value]="cat"></option>
+        }
+      </datalist>
+
+      <div class="modal-footer">
+        @if (importing) {
+          <div class="flex-grow-1">
+            <div class="progress" style="height: 6px;">
+              <div
+                class="progress-bar progress-bar-striped progress-bar-animated"
+                [style.width.%]="progress"
+              ></div>
+            </div>
+          </div>
+        }
+
+        <button class="btn btn-secondary btn-sm" (click)="cancelBulkUpload()">
+          Cancel
+        </button>
+        <button
+          class="btn btn-success btn-sm"
+          (click)="confirmBulkUpload()"
+          [disabled]="importing || hasValidationErrors()"
+        >
+          Import
+        </button>
+      </div>
+    </div>
+  </div>
+}

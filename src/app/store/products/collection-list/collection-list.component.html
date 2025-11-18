@@ -1,0 +1,12 @@
+@if (storeId) {
+    <app-dynamic-table
+      [data]="collections"
+      [columns]="tableColumns"
+      [pageSize]="10"
+      [hasActions]="false"
+      [buttonLabel]="'Add Collection'"
+      [buttonRoute]="'/stores/' + storeId + '/products/collections/add'"
+      [rowRouteBase]="'/stores/' + storeId + '/products/collections/edit'"
+      [rowIdField]="'id'"
+    ></app-dynamic-table>
+  }

@@ -1,0 +1,705 @@
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  Firestore,
+  collection,
+  collectionData,
+  doc,
+  getDoc,
+  getDocs,
+  writeBatch,
+  addDoc,
+  updateDoc
+} from '@angular/fire/firestore';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ToastService } from '../../../services/toast.service';
+
+type Vendor = {
+  id?: string;
+  name: string;
+  email?: string;
+  phone?: string;
+};
+
+type Product = {
+  id: string;
+  name: string;
+  photos?: string[];
+  price?: number;
+  costPerItem?: number;
+  trackInventory?: boolean;
+  totalInventory?: number;
+  sizes?: { label: string; inventory: number; price?: number }[];
+  article?: string | number;
+  sku: string; // SKU is mandatory
+};
+
+type PurchaseLine = {
+  productId: string;
+  productName: string;
+  photo?: string;
+  unitCost: number;
+  sizeQuantities: { label: string; qty: number }[];
+  lineTotal: number;
+  article?: string;
+  skuBase?: string;
+};
+
+// Define the flexible LabelItem type
+type LabelItem = { 
+  sku: string; 
+  textTop?: string; 
+  textMid?: string; 
+  textBottom?: string; 
+  price?: number 
+};
+
+
+@Component({
+  selector: 'app-add-purchase',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink],
+  templateUrl: './add-purchase.component.html',
+  styleUrls: ['./add-purchase.component.css'],
+  encapsulation: ViewEncapsulation.None
+})
+export class AddPurchaseComponent implements OnInit {
+  storeId = '';
+  loading = false;
+
+  purchaseId: string | null = null;
+
+  vendors: Vendor[] = [];
+  selectedVendorId: string = '';
+  invoiceNo = '';
+  invoiceDate: string = new Date().toISOString().slice(0, 10);
+  notes = '';
+
+  products: Product[] = [];
+  productSearch = '';
+  dropdownOpen = false;
+
+  lines: PurchaseLine[] = [];
+
+  subtotal = 0;
+  shippingCharge = 0;
+  otherCharge = 0;
+  discount = 0;
+  grandTotal = 0;
+
+  costingMethod: 'average' | 'replace' = 'average';
+
+  // ===== Label preferences =====
+  labelsPerUnit = true; 
+  labelFormat: 'small' | 'medium' | 'large' = 'small';
+  labelOutput: 'pdf' | 'print' = 'pdf'; 
+
+  // ===== TEMP maintenance tool state (unchanged) =====
+  showFixTools = false;
+  fixRunning = false;
+  fixLog = '';
+  fixError = '';
+
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private firestore: Firestore,
+    private toast: ToastService
+  ) {}
+
+  ngOnInit(): void {
+    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    if (!slug) { alert('Invalid store ID'); return; }
+    this.storeId = slug;
+
+    this.showFixTools = this.route.snapshot.queryParamMap.get('fixInv') === '1';
+    this.purchaseId = this.route.snapshot.paramMap.get('id');
+
+    this.loadVendors();
+    this.loadProducts();
+
+    if (this.purchaseId) {
+      this.loadExistingPurchase(this.purchaseId);
+    } else {
+      this.recalcTotals();
+    }
+  }
+
+  // ---------- Utils ----------
+  private pickNonEmpty(...vals: any[]): string {
+    for (const v of vals) {
+      const s = String(v ?? '').trim();
+      if (s) return s;
+    }
+    return '';
+  }
+
+  private normalizeArticleFromRow(row: any): string {
+    const a = this.pickNonEmpty(
+      row?.sku,
+      row?.article,
+      row?.articleNo, row?.article_no, row?.articleNumber, row?.articleNum,
+      row?.article_code, row?.articleCode, row?.art, row?.code,
+      row?.itemCode, row?.item_code, row?.productCode, row?.product_code,
+      row?.articleId, row?.article_id,
+      row?.details?.article, row?.meta?.article, row?.attributes?.article
+    );
+    return a;
+  }
+
+  // MODIFIED: Hydration logic ensures that if SKU is missing, it's an empty string for the frontend data.
+  private hydrateProduct(raw: any): Product {
+    const article = this.normalizeArticleFromRow(raw);
+    // Use raw.sku or an empty string. The filtering logic in loadProducts handles mandatory check.
+    const sku = raw.sku || ''; 
+    const prod: Product = { ...raw, article, sku };
+    return prod;
+  }
+
+  // ---------- Data loads ----------
+  loadVendors() {
+    const ref = collection(this.firestore, `stores/${this.storeId}/vendors`);
+    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
+      this.vendors = rows as Vendor[];
+    });
+  }
+
+  loadProducts() {
+    const ref = collection(this.firestore, `stores/${this.storeId}/products`);
+    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
+      // Filter products where SKU is missing (p.sku is mandatory)
+      this.products = (rows || []).map(r => this.hydrateProduct(r)).filter(p => p.sku); 
+    });
+  }
+
+  async loadExistingPurchase(id: string) {
+    try {
+      this.loading = true;
+      const pRef = doc(this.firestore, `stores/${this.storeId}/purchases/${id}`);
+      const snap = await getDoc(pRef);
+      if (!snap.exists()) {
+        this.toast.show('Purchase not found', 'error');
+        this.router.navigate([`/stores/${this.storeId}/purchase`]);
+        return;
+      }
+      const data: any = snap.data();
+
+      this.selectedVendorId = data.vendorId || '';
+      this.invoiceNo = data.invoiceNo || '';
+      const invDate = data.invoiceDate?.toDate ? data.invoiceDate.toDate() : (data.invoiceDate || new Date());
+      this.invoiceDate = new Date(invDate).toISOString().slice(0, 10);
+      this.notes = data.notes || '';
+      this.costingMethod = (data.costingMethod as any) || 'average';
+
+      this.shippingCharge = Number(data?.charges?.shipping || 0);
+      this.otherCharge   = Number(data?.charges?.other || 0);
+      this.discount      = Number(data?.charges?.discount || 0);
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      this.lines = items.map((it: any) => {
+        const sizeQs = Array.isArray(it.sizeQuantities) ? it.sizeQuantities : [];
+        const sumQty = sizeQs.reduce((a: number, b: any) => a + (Number(b?.qty) || 0), 0);
+        const unitCost = Number(it.unitCost || 0);
+        const skuBase  = it.sku;
+        return {
+          productId: it.productId,
+          productName: it.productName,
+          photo: it.photo || '',
+          unitCost,
+          sizeQuantities: sizeQs.map((s: any) => ({ label: s.label, qty: Number(s.qty || 0) })),
+          lineTotal: unitCost * sumQty,
+          article: this.pickNonEmpty(it.article),
+          skuBase
+        } as PurchaseLine;
+      });
+
+      this.recalcTotals();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load purchase', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  // ---------- Product search / add ----------
+  onSearchChange() { this.dropdownOpen = !!this.productSearch?.trim(); }
+  private toText(v: any): string { return String(v ?? '').toLowerCase(); }
+
+  filteredProducts(): Product[] {
+    const q = this.toText(this.productSearch).trim();
+    if (!q) return [];
+    const results = this.products.filter(p =>
+      this.toText(p.name).includes(q) ||
+      this.toText(p.article).includes(q) ||
+      this.toText(p.sku).includes(q)
+    );
+    results.sort((a, b) => {
+      const aExact = this.toText(a.sku) === q ? 1 : 0;
+      const bExact = this.toText(b.sku) === q ? 1 : 0;
+      if (bExact !== aExact) return bExact - aExact;
+      const aStarts = (this.toText(a.name).startsWith(q) ? 1 : 0) + (this.toText(a.article).startsWith(q) ? 1 : 0);
+      const bStarts = (this.toText(b.name).startsWith(q) ? 1 : 0) + (this.toText(b.article).startsWith(q) ? 1 : 0);
+      return bStarts - aStarts;
+    });
+    return results;
+  }
+
+  displayProducts(): Product[] { return this.filteredProducts().slice(0, 12); }
+
+  selectProduct(p: Product) {
+    this.dropdownOpen = false;
+    this.productSearch = '';
+    
+    // Enforce SKU check immediately upon selection (though loadProducts filters this)
+    if (!p.sku) {
+        this.toast.show('Error: Selected product is missing a mandatory SKU.', 'error');
+        return;
+    }
+
+    if (this.lines.find(l => l.productId === p.id)) return;
+
+    const sizeQuantities = (p.sizes || []).map(s => ({ label: s.label, qty: 0 }));
+    if (sizeQuantities.length === 0) sizeQuantities.push({ label: 'FS', qty: 0 });
+
+    // FIX: skuBase is strictly p.sku
+    const skuBase = p.sku; 
+    
+    const line: PurchaseLine = {
+      productId: p.id,
+      productName: p.name,
+      photo: p.photos?.[0],
+      unitCost: Number(p.costPerItem || 0),
+      sizeQuantities,
+      lineTotal: 0,
+      article: this.pickNonEmpty(p.article),
+      skuBase
+    };
+    this.lines.push(line);
+    this.recalcLine(line);
+  }
+
+  removeLine(line: PurchaseLine) {
+    this.lines = this.lines.filter(l => l !== line);
+    this.recalcTotals();
+  }
+
+  // ---------- Calculations ----------
+  sumQty(line: PurchaseLine): number {
+    return line.sizeQuantities.reduce((a, b) => a + (Number(b.qty) || 0), 0);
+  }
+
+  recalcLine(line: PurchaseLine) {
+    const qty = this.sumQty(line);
+    line.lineTotal = (Number(line.unitCost) || 0) * qty;
+    this.recalcTotals();
+  }
+
+  recalcTotals() {
+    this.subtotal = this.lines.reduce((sum, l) => sum + (Number(l.lineTotal) || 0), 0);
+    const ship = Number(this.shippingCharge) || 0;
+    const other = Number(this.otherCharge) || 0;
+    const disc = Number(this.discount) || 0;
+    this.grandTotal = Math.max(this.subtotal + ship + other - disc, 0);
+  }
+
+  // ---------- Save (Inventory Logic Implemented) ----------
+  async savePurchase() {
+    if (!this.selectedVendorId) { this.toast.show('Please select a vendor', 'error'); return; }
+    if (this.lines.length === 0) { this.toast.show('Please add at least one product', 'error'); return; }
+    const atLeastOneQty = this.lines.some(l => this.sumQty(l) > 0);
+    if (!atLeastOneQty) { this.toast.show('Please enter quantities for at least one line', 'error'); return; }
+
+    this.loading = true;
+    try {
+      const vendorSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/vendors/${this.selectedVendorId}`));
+      const vendor = vendorSnap.exists() ? (vendorSnap.data() as Vendor) : { name: 'Unknown' as any };
+
+      const payload = {
+        vendorId: this.selectedVendorId,
+        vendorName: (vendor as any)?.name || '',
+        invoiceNo: this.invoiceNo,
+        invoiceDate: this.invoiceDate ? new Date(this.invoiceDate) : new Date(),
+        notes: this.notes || '',
+        costingMethod: this.costingMethod,
+        items: this.lines.map(l => ({
+          productId: l.productId,
+          productName: l.productName,
+          // Use skuBase which is now strictly set to the product's SKU
+          sku: this.pickNonEmpty(l.skuBase), 
+          photo: l.photo || '',
+          unitCost: Number(l.unitCost || 0),
+          sizeQuantities: l.sizeQuantities.map(sq => ({ label: sq.label, qty: Number(sq.qty || 0) })),
+          lineTotal: Number(l.lineTotal || 0),
+          article: this.pickNonEmpty(l.article)
+        })),
+        charges: {
+          shipping: Number(this.shippingCharge || 0),
+          other: Number(this.otherCharge || 0),
+          discount: Number(this.discount || 0)
+        },
+        subtotal: Number(this.subtotal || 0),
+        total: Number(this.grandTotal || 0),
+      };
+
+      if (this.purchaseId) {
+        const pRef = doc(this.firestore, `stores/${this.storeId}/purchases/${this.purchaseId}`);
+        await updateDoc(pRef, { ...payload, updatedAt: new Date() });
+        this.toast.show('Purchase updated', 'success');
+        await this.handleLabelsAfterSave(payload);
+      } else {
+        const batch = writeBatch(this.firestore);
+
+        // --- START: Size-Wise Inventory Update Logic ---
+        for (const line of this.lines) {
+          const pRef = doc(this.firestore, `stores/${this.storeId}/products/${line.productId}`);
+          const pSnap = await getDoc(pRef);
+          if (!pSnap.exists()) continue;
+
+          const prod = pSnap.data() as Product;
+          const addedQtyTotal = this.sumQty(line);
+          const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
+
+          // 1. Calculate New Cost (Applies to the whole product)
+          const currentTotalInventory = Number(prod.totalInventory || 0);
+          const newCost = this.costingMethod === 'average'
+            ? ((Number(prod.costPerItem || 0) * currentTotalInventory) + (Number(line.unitCost || 0) * addedQtyTotal)) / Math.max(currentTotalInventory + addedQtyTotal, 1)
+            : Number(line.unitCost || 0);
+
+          let updatedSizes: { label: string; inventory: number; price?: number }[] = [];
+
+          if (currentSizes.length > 0 || line.sizeQuantities.some(sq => sq.qty > 0)) {
+            // Product has existing sizes OR we are adding sizes -> must track sizes
+
+            // Initialize updatedSizes with existing sizes
+            updatedSizes = currentSizes.map(s => ({ ...s })); 
+
+            // Update/Add sizes based on purchase line
+            line.sizeQuantities.forEach(sq => {
+              const existingIndex = updatedSizes.findIndex(s => s.label === sq.label);
+              if (existingIndex !== -1) {
+                // Update existing size inventory
+                updatedSizes[existingIndex].inventory = Number(updatedSizes[existingIndex].inventory || 0) + Number(sq.qty || 0);
+              } else if (sq.qty > 0) {
+                // Add new size if it has inventory
+                updatedSizes.push({
+                  label: sq.label, 
+                  inventory: sq.qty,
+                  price: prod.price // Use current product price for new size
+                });
+              }
+            });
+            
+          } else {
+            // No size tracking, use simple total inventory update (e.g., product has no size field or only 'FS')
+            updatedSizes = []; 
+          }
+          
+          // 2. Calculate New Total Inventory
+          const newTotalInventory = (updatedSizes.length > 0)
+            ? updatedSizes.reduce((sum, s) => sum + (Number(s.inventory) || 0), 0)
+            : (currentTotalInventory + addedQtyTotal);
+
+          // 3. Update Batch
+          const updatePayload: any = {
+            totalInventory: newTotalInventory, 
+            costPerItem: Number(newCost.toFixed(2))
+          };
+          
+          if (updatedSizes.length > 0) {
+             updatePayload.sizes = updatedSizes; 
+          } 
+          
+          batch.update(pRef, updatePayload);
+        }
+        // --- END: Size-Wise Inventory Update Logic ---
+
+        const purchaseCol = collection(this.firestore, `stores/${this.storeId}/purchases`);
+        await addDoc(purchaseCol, { ...payload, createdAt: new Date() });
+        await batch.commit();
+
+        this.toast.show('Purchase saved & inventory updated', 'success');
+        await this.handleLabelsAfterSave(payload);
+      }
+
+      this.router.navigate([`/stores/${this.storeId}/purchase`]);
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to save purchase', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async handleLabelsAfterSave(payload: any) {
+    const labelItems = this.buildLabelItemsFromPayload(payload);
+    if (!labelItems.length) return;
+
+    if (this.labelOutput === 'pdf') {
+      await this.downloadLabelPDF(labelItems, {
+        vendor: payload.vendorName,
+        invoiceNo: payload.invoiceNo,
+        date: payload.invoiceDate
+      });
+    } else {
+      this.openLabelPrintWindow(labelItems, {
+        vendor: payload.vendorName,
+        invoiceNo: payload.invoiceNo,
+        date: payload.invoiceDate
+      });
+    }
+  }
+
+  // ---------- Labels: build items (CORRECTED SKU PRIORITIZATION) ----------
+  private buildLabelItemsFromPayload(payload: any): LabelItem[] {
+    const items: LabelItem[] = [];
+    
+    for (const it of payload.items || []) {
+      // Base SKU comes from the payload item's 'sku' field, which is guaranteed to be the product SKU
+      const baseSku = it.sku; 
+      
+      for (const sq of it.sizeQuantities || []) {
+        const count = Math.max(Number(sq.qty || 0), 0);
+        
+        // Final SKU/Barcode text is base SKU + Size Label
+        const sizeComponent = (sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '') ? '' : sq.label;
+        const skuFull = [baseSku, sizeComponent].filter(Boolean).join('-');
+        
+        const one: LabelItem = {
+          sku: skuFull,
+          textTop: undefined,
+          textMid: undefined,
+          textBottom: skuFull, // Use final SKU for display
+          price: undefined
+        };
+
+        if (this.labelsPerUnit) {
+          for (let i = 0; i < count; i++) items.push({ ...one });
+        } else {
+          items.push({ ...one }); 
+        }
+      }
+    }
+    return items;
+  }
+
+  // ---------- Labels: PRINT (existing window approach) ----------
+  private openLabelPrintWindow(labelItems: LabelItem[], meta: { vendor: string; invoiceNo?: string; date?: Date }) {
+    const w = window.open('', '_blank', 'noopener,noreferrer,width=1080,height=800');
+    if (!w) return;
+
+    const sizeCSS = this.labelFormat === 'large'
+      ? { w: 62, h: 38, fontTop: 10.5, fontMid: 9.5, fontBot: 9 }
+      : this.labelFormat === 'medium'
+      ? { w: 50, h: 30, fontTop: 10, fontMid: 9, fontBot: 8.5 }
+      : { w: 38, h: 21, fontTop: 9, fontMid: 8.5, fontBot: 8 };
+
+    const mm = (n: number) => Math.round(n * 3.78);
+
+    const styles = `
+      <style>
+        @page { margin: 6mm; }
+        body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji','Segoe UI Emoji', 'Segoe UI Symbol'; }
+        .meta { font-size: 11px; color: #374151; margin-bottom: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(${mm(sizeCSS.w)}px, 1fr)); gap: 8px; }
+        .label { width: ${mm(sizeCSS.w)}px; height: ${mm(sizeCSS.h)}px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 6px 4px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
+        .t1 { font-size: ${sizeCSS.fontTop}px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 0; visibility: hidden; } 
+        .row2 { display:none; }
+        .barcode-wrap { display: flex; justify-content: center; align-items: center; flex-grow: 1; padding: 2px 0; }
+        .barcode { width: 100%; height: 100%; }
+        .bot { font-size: ${sizeCSS.fontBot}px; color:#6b7280; display:flex; justify-content:center; align-items:flex-end; }
+        .sku { font-weight: 600; color:#111827; }
+        @media print { .meta { display:none; } .label { border: 0; } body { margin: 0; } }
+      </style>
+    `;
+
+    const head = `
+      <head>
+        <meta charset="utf-8">
+        <title>Inventory Labels</title>
+        ${styles}
+        <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+      </head>
+    `;
+
+    const labelHtml = labelItems.map((it, i) => {
+      const elId = `bc_${i}`;
+      return `
+        <div class="label">
+          <div class="t1" title="${this.escape(it.textTop)}">${this.escape(it.textTop)}</div>
+          <div class="row2"></div>
+          <div class="barcode-wrap"><svg id="${elId}" class="barcode"></svg></div>
+          <div class="bot"><span class="sku">${this.escape(it.sku)}</span></div>
+        </div>
+      `;
+    }).join('');
+
+    const body = `
+      <body>
+        <div class="grid">${labelHtml}</div>
+        <script>
+          (function init() {
+            function draw() {
+              var items = ${JSON.stringify(labelItems.map(l => l.sku))};
+              for (var i = 0; i < items.length; i++) {
+                var id = 'bc_' + i;
+                var el = document.getElementById(id);
+                if (!el) continue;
+                try { 
+                  JsBarcode(el, items[i], { format:"CODE128", width:1.3, height: 60, displayValue:false, margin:0, textMargin:0 }); 
+                } catch(e) { console.error("Barcode fail:", e); }
+              }
+              setTimeout(function(){ window.print(); }, 250);
+            }
+            if (window.JsBarcode) { draw(); } else { window.addEventListener('load', draw); }
+          })();
+        </script>
+      </body>
+    `;
+
+    w.document.open();
+    w.document.write(`<html>${head}${body}</html>`);
+    w.document.close();
+  }
+
+  // ---------- Labels: PDF DOWNLOAD ----------
+  private async downloadLabelPDF(
+    labelItems: LabelItem[],
+    meta: { vendor: string; invoiceNo?: string; date?: Date }
+  ) {
+    await this.ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
+    await this.ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+
+    // @ts-ignore
+    const { jsPDF } = (window as any).jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+
+    const label = this.labelFormat === 'large'
+      ? { w: 62, h: 38, fBot: 7.8, barH: 26 }
+      : this.labelFormat === 'medium'
+      ? { w: 50, h: 30, fBot: 7.6, barH: 20 }
+      : { w: 38, h: 21, fBot: 7, barH: 12 };
+
+    const page = { w: 210, h: 297, margin: 6, gap: 3 };
+    const innerW = page.w - page.margin * 2;
+    const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
+    const xStart = page.margin;
+    let x = xStart, y = page.margin; 
+
+    const canvas = document.createElement('canvas');
+
+    const skuRowY = label.h - 4; 
+    const barcodeAreaHeight = skuRowY - 1; 
+    const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
+
+    let col = 0;
+    for (let i = 0; i < labelItems.length; i++) {
+      if (y + label.h + page.margin > page.h) {
+        doc.addPage();
+        y = page.margin; 
+        x = xStart; col = 0;
+      }
+
+      const it = labelItems[i];
+      doc.setDrawColor(225); doc.setLineWidth(0.2);
+      doc.roundedRect(x, y, label.w, label.h, 2, 2);
+
+      // --- Barcode ---
+      try {
+        const barcodeText = it.sku || 'N/A';
+        const imgWidth = label.w - 4; 
+        
+        (window as any).JsBarcode(canvas, barcodeText, { 
+          format: 'CODE128', 
+          displayValue: false,
+          width: 1.3,
+          height: barcodeDrawHeight,
+          margin: 0,
+          textMargin: 0 
+        }); 
+        
+        const data = canvas.toDataURL('image/png');
+        
+        const barcodeYCenter = y + (barcodeAreaHeight / 2);
+        
+        doc.addImage(data, 'PNG', x + 2, barcodeYCenter - barcodeDrawHeight / 2, imgWidth, barcodeDrawHeight, undefined, 'FAST');
+      } catch (error) {
+         console.warn(`Barcode failed for SKU ${it.sku}:`, error);
+      }
+
+      // --- SKU Text (Bottom Row) ---
+      doc.setFontSize(label.fBot); doc.setFont('helvetica', 'bold'); doc.setTextColor(20);
+      const skuTxt = it.sku || '';
+      
+      const skuTxtWidth = doc.getTextWidth(skuTxt);
+      const skuXCenter = x + (label.w / 2) - (skuTxtWidth / 2);
+      
+      doc.text(skuTxt, skuXCenter, y + skuRowY);
+
+      // Advance grid
+      col++;
+      if (col >= cols) {
+        col = 0; x = xStart; y += label.h + page.gap;
+      } else {
+        x += label.w + page.gap;
+      }
+    }
+
+    const fname = `labels_${new Date().toISOString().slice(0,10)}_sku_only.pdf`;
+    doc.save(fname);
+  }
+
+  // Fit long text to width: truncate with ellipsis if needed
+  private fitText(doc: any, text: string, maxWidth: number, fontSize: number): string {
+    if (!text) return '';
+    let t = text;
+    while (doc.getTextWidth(t) > maxWidth) {
+      if (t.length <= 1) break;
+      t = t.slice(0, -2) + '…';
+    }
+    return t;
+  }
+
+  // Dynamically load external libs once
+  private ensureLib(globalName: string, src: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      // @ts-ignore
+      if ((window as any)[globalName]) return resolve();
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  private escape(s: any) {
+    return String(s ?? '')
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;');
+  }
+
+
+  private prevProductCount = 0;
+
+rememberProductCount() {
+  this.prevProductCount = this.products?.length || 0;
+}
+
+private refreshProductsIfChanged() {
+  const currentCount = this.products?.length || 0;
+  if (currentCount <= this.prevProductCount) {
+    this.loadProducts(); // re-fetch
+  }
+}
+
+
+  closeSearchDropdownLater() { setTimeout(() => { this.dropdownOpen = false; }, 150); }
+
+  // ===== TEMP tool (unchanged; your existing method body can stay) =====
+  async runRebuildInventoryReplace() { /* ... keep your existing implementation ... */ }
+}

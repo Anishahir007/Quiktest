@@ -1,0 +1,191 @@
+import {
+  Component, OnInit, ViewEncapsulation, inject, computed
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule, NgForm } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+
+import {
+  Firestore, doc, getDoc, setDoc, serverTimestamp
+} from '@angular/fire/firestore';
+import { FirebaseApp } from '@angular/fire/app';
+
+import { initializeApp, deleteApp, type FirebaseApp as RawApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
+
+import { ToastService } from '../../../services/toast.service';
+
+/** Store roles only */
+type Role = 'store-admin' | 'sales-person' | 'inventory-manager';
+
+interface UserDoc {
+  name: string;
+  email: string;
+  phone?: string;
+  role: Role;
+  active: boolean;
+  authUid?: string;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
+@Component({
+  selector: 'app-add-user',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './add-user.component.html',
+  styleUrls: ['./add-user.component.css'],
+  encapsulation: ViewEncapsulation.None,
+})
+export class AddUserComponent implements OnInit {
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  private firestore = inject(Firestore);
+  private toast = inject(ToastService);
+  private ngApp = inject(FirebaseApp);
+
+  storeSlug = '';
+  userId: string | null = null;
+
+  loading = true;
+  saving = false;
+  isEdit = computed(() => !!this.userId);
+
+  roles: Role[] = ['store-admin', 'sales-person', 'inventory-manager'];
+
+  model = {
+    name: '',
+    email: '',
+    phone: '',
+    role: 'sales-person' as Role,
+    active: true,
+    password: '',
+  };
+
+  async ngOnInit() {
+    this.storeSlug =
+      this.route.parent?.parent?.snapshot.paramMap.get('slug') ??
+      this.route.parent?.snapshot.paramMap.get('slug') ??
+      '';
+
+    if (!this.storeSlug) {
+      this.toast.show('Missing store context', 'error');
+      this.router.navigate(['/not-found']);
+      return;
+    }
+
+    this.userId = this.route.snapshot.paramMap.get('id');
+    if (this.userId) {
+      await this.loadForEdit(this.userId);
+    } else {
+      this.loading = false;
+    }
+  }
+
+  private async loadForEdit(id: string) {
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeSlug}/users/${id}`);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        this.toast.show('User not found', 'error');
+        this.router.navigate(['../'], { relativeTo: this.route });
+        return;
+      }
+      const data = snap.data() as UserDoc;
+      this.model.name = data.name || '';
+      this.model.email = data.email || '';
+      this.model.phone = data.phone || '';
+      this.model.role = (data.role as Role) || 'sales-person';
+      this.model.active = data.active ?? true;
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load user', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  async onSubmit(f: NgForm) {
+    if (this.saving) return;
+    if (f.invalid) {
+      this.toast.show('Please fix the highlighted errors.', 'error');
+      return;
+    }
+    this.saving = true;
+
+    try {
+      if (this.isEdit()) {
+        await this.saveOrUpdateUser(this.userId!);  // 🔹 sync both docs
+        this.toast.show('User updated', 'success');
+      } else {
+        const uid = await this.createAuthUserSafely(this.model.email.trim(), this.model.password);
+        await this.saveOrUpdateUser(uid);           // 🔹 sync both docs
+        this.toast.show('User created', 'success');
+      }
+      this.router.navigate(['../'], { relativeTo: this.route });
+    } catch (e: any) {
+      console.error(e);
+      const msg = e?.message?.includes('email-already-in-use')
+        ? 'Email is already in use.' : (e?.message || 'Something went wrong.');
+      this.toast.show(msg, 'error');
+    } finally {
+      this.saving = false;
+    }
+  }
+
+  /** 🔹 Save/Update BOTH store user doc and root mirror */
+  private async saveOrUpdateUser(uid: string) {
+    const payload: UserDoc = {
+      name: this.model.name.trim(),
+      email: this.model.email.trim().toLowerCase(),
+      phone: (this.model.phone || '').trim(),
+      role: this.model.role,
+      active: !!this.model.active,
+      authUid: uid,
+      updatedAt: serverTimestamp(),
+    };
+    if (!this.isEdit()) {
+      payload.createdAt = serverTimestamp();
+    }
+
+    // store-level doc
+    await setDoc(doc(this.firestore, `stores/${this.storeSlug}/users/${uid}`), payload, { merge: true });
+
+    // root mirror
+    await setDoc(doc(this.firestore, `Users/${uid}`), {
+      uid,
+      name: this.model.name.trim(),
+      email: this.model.email.trim().toLowerCase(),
+      phone: (this.model.phone || '').trim(),
+      userRole: this.model.role,
+      slug: this.storeSlug,
+      active: !!this.model.active,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+  }
+
+  /** Create auth user without affecting current admin session */
+  private async createAuthUserSafely(email: string, password: string): Promise<string> {
+    const options = (this.ngApp as any)?.options;
+    if (!options) throw new Error('Firebase options missing');
+    let secondary: RawApp | null = null;
+    try {
+      secondary = initializeApp(options, `secondary-${Date.now()}`);
+      const auth = getAuth(secondary);
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      try { await sendEmailVerification(cred.user); } catch {}
+      try { await signOut(auth); } catch {}
+      return cred.user.uid;
+    } finally {
+      if (secondary) await deleteApp(secondary);
+    }
+  }
+
+  labelFor(role: Role) {
+    switch (role) {
+      case 'store-admin': return 'Store Admin';
+      case 'sales-person': return 'Sales Person';
+      case 'inventory-manager': return 'Inventory Manager';
+    }
+  }
+}

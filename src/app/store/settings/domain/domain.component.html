@@ -1,0 +1,98 @@
+<form (ngSubmit)="saveDomainSettings()" class="row gx-5 gy-4">
+  <!-- LEFT COLUMN -->
+  <div class="col-lg-8">
+    <!-- Default Subdomain -->
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">🔗 Default Subdomain</h5>
+      <p class="text-muted mb-2">
+        Each store gets a default subdomain on <code>quiklog.in</code>
+      </p>
+      <div class="input-group">
+        <span class="input-group-text">https://</span>
+        <input type="text" class="form-control" [value]="'quiklog.in/' + subdomain" disabled />
+      </div>
+    </div>
+
+    <!-- Custom Domain -->
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">🌐 Connect Your Custom Domain</h5>
+      <label class="form-label">Custom Domain</label>
+      <input
+        type="text"
+        class="form-control"
+        placeholder="e.g. mystore.com"
+        [(ngModel)]="domainSettings.customDomain"
+        name="customDomain"
+      />
+
+      @if (domainSettings.customDomain) {
+        <div class="alert alert-warning mt-3 small">
+          Please set your domain’s <strong>CNAME</strong> record to <br />
+          <code>{{ subdomain }}.quiklog.in</code><br />
+          Or an <strong>A record</strong> to <code>199.36.158.100</code>
+        </div>
+      }
+
+      <div class="mt-3 d-flex align-items-center justify-content-between">
+        <div>
+          <label class="form-label mb-1">Connection Status</label><br />
+          @if (status === 'connected') {
+            <span class="badge bg-success">✅ Connected</span>
+          } @else if (status === 'verifying') {
+            <span class="badge bg-info text-dark">Verifying...</span>
+          } @else if (status === 'error') {
+            <span class="badge bg-danger">❌ Error</span>
+          } @else {
+            <span class="badge bg-secondary">Pending</span>
+          }
+        </div>
+        <div>
+          <button
+            class="btn btn-outline-primary me-2"
+            type="button"
+            [disabled]="!domainSettings.customDomain || loading"
+            (click)="connectDomain()"
+          >
+            {{ loading ? 'Connecting...' : 'Connect Domain' }}
+          </button>
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            [disabled]="!domainSettings.customDomain || checking"
+            (click)="checkConnection()"
+          >
+            {{ checking ? 'Checking...' : 'Check Status' }}
+          </button>
+        </div>
+      </div>
+
+      @if (dnsRecords.length > 0) {
+        <div class="mt-3 small">
+          <h6 class="fw-semibold mb-1">DNS Records</h6>
+          <ul class="list-group">
+            @for (r of dnsRecords; track r.name) {
+              <li class="list-group-item">
+                <code>{{ r.type }}</code> → {{ r.name }} = {{ r.rrdata }}
+              </li>
+            }
+          </ul>
+        </div>
+      }
+
+      @if (message) {
+        <div class="alert mt-3" [ngClass]="{ 'alert-success': status==='connected', 'alert-danger': status==='error' }">
+          {{ message }}
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col-lg-4">
+    <div class="shopify-card text-end">
+      <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+        {{ loading ? 'Saving...' : 'Save Domain Settings' }}
+      </button>
+    </div>
+  </div>
+</form>

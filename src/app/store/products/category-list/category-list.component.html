@@ -1,0 +1,12 @@
+@if (storeId) {
+    <app-dynamic-table
+      [data]="categories"
+      [columns]="tableColumns"
+      [pageSize]="10"
+      [hasActions]="false"
+      [buttonLabel]="'Add Category'"
+      [buttonRoute]="'/stores/' + storeId + '/products/categories/add'"
+      [rowRouteBase]="'/stores/' + storeId + '/products/categories/edit'"
+      [rowIdField]="'id'"
+    ></app-dynamic-table>
+  }

@@ -1,0 +1,51 @@
+import { Routes } from '@angular/router';
+import { OrdersComponent } from './orders.component';
+import { UpsertOrderComponent } from './orders/upsert-order/upsert-order.component';
+import { ViewOrderComponent } from './orders/view-order/view-order.component';
+import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-orders.component';
+
+
+export const orderRoutes: Routes = [
+  {
+    path: '',
+    component: OrdersComponent,
+    data: {
+      title: 'Orders',
+      breadcrumb: [
+        { label: 'Orders', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'add',
+    component: UpsertOrderComponent,
+    data: {
+      title: 'Add Order',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Add', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'view/:id',
+    component: ViewOrderComponent,
+    data: {
+      title: 'Order Details',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'View', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'abandoned',
+    component: AbandonedOrdersComponent,
+    data: {
+      title: 'Abandoned Orders',
+      breadcrumb: [
+        { label: 'Abandoned Orders', link: '' }
+      ]
+    }
+  }
+];

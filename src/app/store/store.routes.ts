@@ -1,0 +1,63 @@
+import { Routes } from '@angular/router';
+import { LayoutComponent } from './layout/layout.component';
+import { DashboardComponent } from './dashboard/dashboard.component';
+import { ProductsComponent } from './products/products.component';
+import { OrdersComponent } from './orders/orders.component';
+import { CrmComponent } from './crm/crm.component';
+import { SettingsComponent } from './settings/settings.component';
+import { ReportComponent } from './report/report.component';
+
+
+
+export const dashboardRoutes: Routes = [
+  {
+    path: '',
+    component: LayoutComponent,
+    children: [
+      {
+        path: '',
+        redirectTo: 'dashboard',
+        pathMatch: 'full'
+      },
+      {
+        path: 'dashboard',
+        component: DashboardComponent
+      },
+      {
+        path: 'products',
+        loadChildren: () =>
+          import('./products/products.routes').then((m) => m.productRoutes)
+      },
+      {
+        path: 'orders',
+        loadChildren: () =>
+          import('./orders/orders.routes').then((m) => m.orderRoutes)
+      },
+       {
+        path: 'purchase',
+        loadChildren: () =>
+          import('./purchase/purchase.routes').then((m) => m.purchaseRoutes)
+      },
+      {
+        path: 'crm',
+        loadChildren: () =>
+          import('./crm/crm.routes').then((m) => m.crmRoutes)
+      },
+       {
+        path: 'users',
+        loadChildren: () =>
+          import('./users/user.routes').then((m) => m.userRoute)
+      },
+      
+      {
+        path: 'settings',
+        loadChildren: () =>
+          import('./settings/settings.routes').then((m) => m.settingsRoutes)
+      },
+       {
+        path: 'report',
+        component: ReportComponent
+      },
+    ]
+  }
+];

@@ -1,0 +1,148 @@
+<div class="glass-wrapper">
+    <div class="form-layout">
+      <form #storeForm="ngForm" (ngSubmit)="createStore()" autocomplete="off">
+        <!-- Section: Store Info -->
+        <section class="form-section">
+          <h3>Store Details</h3>
+          <div class="grid-group">
+            <div class="form-group">
+              <label>Store Name</label>
+              <input type="text" name="name" [(ngModel)]="store.name" (blur)="autoGenerateSlug()" required />
+            </div>
+  
+            <div class="form-group">
+              <label>Store Slug (URL)</label>
+              <input type="text" name="slug" [(ngModel)]="store.slug" (ngModelChange)="onSlugInput($event)" required />
+              <div class="status-indicator">
+                @if (isCheckingSlug) {
+                  <span class="spinner"></span> Checking...
+                } @else if (slugExists === true) {
+                  <span class="error-text">store already exists</span>
+                } @else if (slugExists === false) {
+                  <span class="valid-text">✓ Available</span>
+                }
+              </div>
+            </div>
+  
+            <div class="form-group">
+              <label>Store Type</label>
+              <select name="type" [(ngModel)]="store.type" required>
+                @for (type of storeTypes; track type) {
+                  <option [value]="type">{{ type }}</option>
+                }
+              </select>
+            </div>
+          </div>
+        </section>
+  
+        <!-- Section: Owner Info -->
+        <section class="form-section">
+          <h3>Owner Details</h3>
+          <div class="grid-group">
+            <div class="form-group">
+              <label>Owner Email</label>
+              <input type="email" name="email" [(ngModel)]="store.email" required />
+            </div>
+  
+            <div class="form-group">
+              <label>Phone Number</label>
+              <input type="tel" name="phone" [(ngModel)]="store.phone" required />
+            </div>
+  
+            <div class="form-group">
+              <label>Password</label>
+              <input type="password" name="password" [(ngModel)]="store.password" required minlength="6" />
+            </div>
+          </div>
+        </section>
+  
+        <!-- Section: Subscription -->
+        <section class="form-section">
+          <h3>Subscription Info</h3>
+          <div class="grid-group">
+            <div class="form-group">
+              <label>Subscription Plan</label>
+              <input type="text" value="1-Year Plan" disabled />
+            </div>
+  
+            <div class="form-group">
+              <label>Created Date</label>
+              <input type="text" [value]="createdDate | date:'mediumDate'" disabled />
+            </div>
+  
+            <div class="form-group">
+              <label>Valid Upto</label>
+              <input type="text" [value]="validUpto | date:'mediumDate'" disabled />
+            </div>
+  
+            <div class="form-group">
+              <label>Status</label>
+              <select name="status" [(ngModel)]="store.status">
+                <option value="inactive">Inactive</option>
+                <option value="active">Active</option>
+              </select>
+            </div>
+          </div>
+        </section>
+  
+        <button type="submit" [disabled]="storeForm.invalid || slugExists">Create Store</button>
+        @if(showResend){
+            <div class="resend-box">
+                <p>A verification email was sent to <strong>{{ createdUserEmail }}</strong>.</p>
+                <button type="button" (click)="resendVerification()">Resend Email</button>
+              </div>
+        }
+        
+      </form>
+  
+      <!-- Live Preview Panel -->
+      @if (store.name && store.slug && store.type && store.email && store.phone) {
+        <div class="preview-panel green-theme">
+          <h4 class="preview-heading">Token Generation</h4>
+      
+          <div class="preview-card-green">
+            <div class="preview-header">
+              <h3>{{ store.name }}</h3>
+              <span class="badge status" [ngClass]="store.status === 'active' ? 'active' : 'inactive'">
+                {{ store.status | titlecase }}
+              </span>
+            </div>
+      
+            <div class="preview-details">
+              <p><i class="bi bi-shop me-1"></i> {{ store.type }}</p>
+              <p><i class="bi bi-envelope me-1"></i> {{ store.email }}</p>
+              <p><i class="bi bi-telephone me-1"></i> {{ store.phone }}</p>
+              <p><i class="bi bi-link-45deg me-1"></i>{{ store.slug }}.quiklog.in</p>
+              <p><i class="bi bi-calendar-check me-1"></i> Created: {{ createdDate | date:'mediumDate' }}</p>
+              <p><i class="bi bi-hourglass-bottom me-1"></i> Valid Upto: {{ validUpto | date:'mediumDate' }}</p>
+            </div>
+      
+            <div class="license-tag">
+              <i class="bi bi-patch-check-fill text-success me-1"></i> 1-Year License
+            </div>
+      
+            <div class="barcode-wrapper mt-3">
+              <img
+                [src]="'https://bwipjs-api.metafloor.com/?bcid=code128&text=' + store.slug"
+                alt="Store Slug Barcode"
+              />
+            </div>
+      
+            <div class="powered-by">
+              <small>Powered by <strong>Quiklog</strong></small>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  
+    <!-- Loader Overlay -->
+     @if(isCreating){
+        <div class="overlay-loader">
+            <div class="spinner"></div>
+            <p>Creating store...</p>
+          </div>
+     }
+    
+  </div>
+  

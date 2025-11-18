@@ -1,0 +1,29 @@
+<form (ngSubmit)="savePolicies()" class="row gx-5 gy-4">
+    <div class="col-lg-8">
+        @if(storeName){
+            <div class="shopify-card" >
+                @for (policy of policies; let i = $index; track policy.key) {
+                  <div class="mb-4">
+                    <label class="form-label">{{ policy.title }}</label>
+                    <textarea
+                      class="form-control"
+                      rows="8"
+                      [(ngModel)]="policy.content"
+                      [name]="policy.key"
+                    ></textarea>
+                  </div>
+                }
+              </div>
+        }
+      
+    </div>
+  
+    <div class="col-lg-4">
+      <div class="shopify-card text-end">
+        <button class="btn btn-primary w-100" type="submit" [disabled]="loading">
+          {{ loading ? 'Saving...' : 'Save Policies' }}
+        </button>
+      </div>
+    </div>
+  </form>
+  

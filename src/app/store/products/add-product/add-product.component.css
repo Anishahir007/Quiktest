@@ -1,0 +1,277 @@
+:root {
+  --border-color: #e1e3e5;
+  --input-bg: #ffffff;
+  --card-bg: #ffffff;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --text-muted: #6b7280;
+  --text-dark: #1e293b;
+  --badge-bg: #f3f4f6;
+  --primary: #009245;
+  --bg-color: #f9fafb;
+  --radius: 8px;
+  --font: 'Inter', sans-serif;
+}
+
+body {
+  background-color: var(--bg-color);
+  font-family: var(--font);
+}
+
+.shopify-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.form-label {
+  font-weight: 500;
+  color: var(--text-dark);
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+input.form-control,
+select.form-select,
+textarea.form-control {
+  background-color: var(--input-bg);
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 14px;
+  color: var(--text-dark);
+  transition: border 0.2s ease-in-out;
+}
+
+input.form-control:focus,
+select.form-select:focus,
+textarea.form-control:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 0.15rem rgba(0, 146, 69, 0.12);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #9ca3af;
+}
+
+.media-dropzone {
+  border: 1px dashed #ccc;
+  border-radius: 8px;
+  padding: 40px 20px;
+  background: #fafafa;
+  transition: background 0.3s, border-color 0.3s;
+  cursor: pointer;
+}
+
+.media-dropzone.dragover {
+  background: #f0f9f5;
+  border-color: var(--primary);
+}
+
+.media-preview-wrapper {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  background: #fff;
+  border: 1px solid var(--border-color);
+  transition: transform 0.2s ease;
+}
+
+.media-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-actions {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.btn.btn-xs {
+  padding: 2px 6px;
+  font-size: 12px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  border-radius: 6px;
+  line-height: 1.2;
+}
+
+.btn.btn-xs.active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+
+.btn.btn-xs.btn-danger {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+.btn.btn-xs.btn-danger:hover {
+  background: #ef4444;
+  color: #fff;
+}
+
+.feature-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  background: #111827;
+  color: #fff;
+  border-radius: 6px;
+}
+
+.tag-badge {
+  background-color: #d0f2dc;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dark);
+  border: 1px solid #99e2b4;
+}
+
+.btn-close {
+  font-size: 14px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #1e293b;
+  line-height: 1;
+  padding: 0;
+}
+
+.progress {
+  height: 6px;
+  background-color: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-bar {
+  background-color: var(--primary);
+}
+
+.alert {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.list-group-item {
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.list-group-item.active {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+.btn-outline-primary {
+  border-color: var(--primary);
+  color: var(--primary);
+  font-size: 13px;
+  padding: 4px 10px;
+}
+
+.btn-outline-primary:hover {
+  background-color: var(--primary);
+  color: #ffffff;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  font-size: 14px;
+  padding: 8px 20px;
+}
+
+/* Loader */
+.siri-advance-loader-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 30px;
+  margin-top: 10px;
+}
+
+.siri-advance-loader {
+  width: 25px;
+  height: 25px;
+  background: radial-gradient(circle, #00c6ff, #53a0fd, #40b1e4);
+  border-radius: 50%;
+  position: relative;
+  box-shadow: 0 0 10px #00c6ff, 0 0 20px #00c6ff;
+  animation: siri-advance-pulse 2s infinite cubic-bezier(0.65, 0.05, 0.36, 1);
+}
+
+.siri-advance-loader::before,
+.siri-advance-loader::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  transform: translate(-50%, -50%) scale(1);
+  animation: siri-wave 2s infinite ease-in-out;
+}
+
+.siri-advance-loader::after {
+  animation-delay: 1s;
+}
+
+@keyframes siri-advance-pulse {
+
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.8
+  }
+
+  50% {
+    transform: scale(1.1);
+    opacity: 1
+  }
+}
+
+@keyframes siri-wave {
+  0% {
+    transform: translate(-50%, -50%) scale(0.8) rotate(0);
+    opacity: .6
+  }
+
+  50% {
+    transform: translate(-50%, -50%) scale(1.2) rotate(180deg);
+    opacity: 0
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(1.6) rotate(360deg);
+    opacity: 0
+  }
+}
+
+/* Size pills */
+.size-pills .btn.active {
+  background: var(--primary);
+  color: #fff;
+}

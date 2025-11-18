@@ -1,0 +1,127 @@
+<div class="dashboard-container">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading analytics...</p>
+    </div>
+  } @else {
+    <div class="page-header">
+      <select class="store-select" (change)="onStoreSelect($event)">
+        <option value="">All Stores</option>
+        @for (s of stores(); track s.id) {
+          <option [value]="s.id">{{ s.name }}</option>
+        }
+      </select>
+    </div>
+
+    <!-- GLOBAL OVERVIEW -->
+    @if (!selectedStoreId()) {
+      <div class="metrics-grid">
+        @for (m of [
+          {label: 'Total Stores', value: globalStats().totalStores, icon:'🏢'},
+          {label: 'Active Stores', value: globalStats().activeStores, icon:'✅'},
+          {label: 'Expiring Soon', value: globalStats().expiringSoon, icon:'⚠️'},
+          {label: 'Expired Stores', value: globalStats().expiredStores, icon:'⛔'},
+          {label: 'Total Orders', value: globalStats().totalOrders, icon:'📦'},
+          {label: 'Total Revenue', value: globalStats().totalRevenue | currency:'INR', icon:'💰'},
+          {label: 'Total Customers', value: globalStats().totalCustomers, icon:'👥'}
+        ]; track m.label) {
+          <div class="metric-card">
+            <div class="metric-icon">{{ m.icon }}</div>
+            <div class="metric-info">
+              <div class="metric-value">{{ m.value }}</div>
+              <div class="metric-label">{{ m.label }}</div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>Store Health Overview</h4>
+          <canvas baseChart [data]="pieChartData" chartType="doughnut"></canvas>
+        </div>
+
+        <div class="card">
+          <h4>Top 5 Stores by Revenue</h4>
+          @if (topStores().length > 0) {
+            <ul class="leaderboard">
+              @for (s of topStores(); track s.id) {
+                <li>
+                  <strong>{{ s.name }}</strong>
+                  <span>{{ s.revenue | currency:'INR' }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="empty-state">No revenue data yet.</div>
+          }
+        </div>
+      </div>
+
+      <div class="card expiring-list" *ngIf="expiringStores().length > 0">
+        <h4>⚠️ Stores Expiring Soon</h4>
+        <ul>
+          @for (s of expiringStores(); track s.id) {
+            <li>
+              <div>
+                <strong>{{ s.name }}</strong>
+                <small>{{ s.email || '-' }}</small>
+              </div>
+              <span class="badge-warning">{{ formatDate(s.validUpto) }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <div class="card recent-activity">
+        <h4>Recent Platform Orders</h4>
+        @if (recentActivity().length > 0) {
+          <table class="table">
+            <thead><tr><th>Store</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>
+              @for (o of recentActivity(); track o.id) {
+                <tr>
+                  <td>{{ o.store }}</td>
+                  <td>{{ o.customerName || 'Guest' }}</td>
+                  <td>{{ o.total | currency:'INR' }}</td>
+                  <td><span class="status-pill" [class.active]="o.status === 'Completed'">{{ o.status || 'Pending' }}</span></td>
+                  <td>{{ formatDate(o.createdAt) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="empty-state">No recent activity.</div>
+        }
+      </div>
+    }
+
+    <!-- PER-STORE VIEW -->
+    @if (selectedStoreId()) {
+      <div class="metrics-grid">
+        @for (m of [
+          {label: 'Revenue', value: metrics().totalRevenue | currency:'INR', icon:'💰'},
+          {label: 'Orders', value: metrics().totalOrders, icon:'📦'},
+          {label: 'Products', value: metrics().totalProducts, icon:'🧾'},
+          {label: 'Customers', value: metrics().totalCustomers, icon:'👥'}
+        ]; track m.label) {
+          <div class="metric-card">
+            <div class="metric-icon">{{ m.icon }}</div>
+            <div class="metric-info">
+              <div class="metric-value">{{ m.value }}</div>
+              <div class="metric-label">{{ m.label }}</div>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="card chart-card">
+        <h4>Store Revenue (Last 7 Days)</h4>
+        <div class="chart-area">
+          <canvas baseChart [data]="salesChartData" [options]="salesChartOptions" chartType="line"></canvas>
+        </div>
+      </div>
+    }
+  }
+</div>

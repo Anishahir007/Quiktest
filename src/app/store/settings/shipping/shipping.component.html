@@ -1,0 +1,112 @@
+<form (ngSubmit)="saveSettings()" class="row gx-5 gy-4">
+  <!-- LEFT -->
+  <div class="col-lg-8">
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">💸 Price-Range Shipping</h5>
+
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Min Order (₹)</label>
+          <input type="number"
+                 class="form-control"
+                 [(ngModel)]="newTier.min"
+                 (ngModelChange)="newTier.min = toNum($event)"
+                 name="tierMin">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Max Order (₹)</label>
+          <input type="number"
+                 class="form-control"
+                 [(ngModel)]="newTier.max"
+                 (ngModelChange)="newTier.max = toNumOrNull($event)"
+                 name="tierMax"
+                 placeholder="Blank = no limit">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Rate (₹)</label>
+          <input type="number"
+                 class="form-control"
+                 [(ngModel)]="newTier.rate"
+                 (ngModelChange)="newTier.rate = toNum($event)"
+                 name="tierRate">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Label (optional)</label>
+          <input type="text"
+                 class="form-control"
+                 [(ngModel)]="newTier.label"
+                 name="tierLabel"
+                 placeholder="e.g. Free over ₹1499">
+        </div>
+
+        <div class="col-12 text-end mt-2">
+          <button type="button" class="btn btn-outline-primary" (click)="addTier()">Add Tier</button>
+        </div>
+      </div>
+
+      <ul class="list-group mt-3" *ngIf="shippingSettings.tiers.length; else noTiers">
+        @for (t of shippingSettings.tiers; let i = $index; track i) {
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <strong>
+                ₹{{ t.min | number:'1.0-2' }} – {{ t.max == null ? '∞' : ('₹' + (t.max | number:'1.0-2')) }}
+              </strong>
+              <span class="text-muted" *ngIf="t.label">&nbsp;• {{ t.label }}</span>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+              <span class="badge bg-light text-dark">₹{{ t.rate | number:'1.0-2' }}</span>
+              <button type="button" class="btn btn-sm btn-danger" (click)="removeTier(i)">Remove</button>
+            </div>
+          </li>
+        }
+      </ul>
+      <ng-template #noTiers>
+        <div class="text-muted">No tiers yet. Add at least one range above.</div>
+      </ng-template>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="col-lg-4">
+    <div class="shopify-card">
+      <h5 class="section-title mb-3">🚚 Shipping Options</h5>
+
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input"
+               type="checkbox"
+               id="enableShipping"
+               [(ngModel)]="shippingSettings.enabled"
+               name="enabled">
+        <label class="form-check-label" for="enableShipping">Enable Shipping Charges</label>
+      </div>
+
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input"
+               type="checkbox"
+               id="applyDefault"
+               [(ngModel)]="shippingSettings.applyDefaultIfNoTier"
+               name="applyDefaultIfNoTier">
+        <label class="form-check-label" for="applyDefault">Apply Default Rate if No Tier Matches</label>
+      </div>
+
+      <div class="mb-2">
+        <label class="form-label">Default Rate (₹)</label>
+        <input type="number"
+               class="form-control"
+               [(ngModel)]="shippingSettings.defaultRate"
+               (ngModelChange)="shippingSettings.defaultRate = toNum($event)"
+               name="defaultRate">
+        <div class="text-muted" style="font-size:12px;">Used only when no tier matches.</div>
+      </div>
+    </div>
+
+    <div class="shopify-card text-end">
+      <button type="submit" class="btn btn-primary w-100" [disabled]="loading || !storeId">
+        {{ loading ? 'Saving...' : 'Save Shipping Settings' }}
+      </button>
+    </div>
+  </div>
+</form>
