@@ -28,7 +28,7 @@ export class DomainComponent implements OnInit {
   };
 
   // ✅ Full Cloud Function endpoint
-  private functionUrl = 'https://asia-south1-quiklog-387e8.cloudfunctions.net/mapCustomDomain';
+  private functionUrl = 'https://asia-south1-quicklog-f7374.cloudfunctions.net/mapCustomDomain';
 
   constructor(
     private route: ActivatedRoute,

@@ -5,11 +5,11 @@
     <div class="shopify-card">
       <h5 class="section-title mb-3">🔗 Default Subdomain</h5>
       <p class="text-muted mb-2">
-        Each store gets a default subdomain on <code>quiklog.in</code>
+        Each store gets a default subdomain on <code>quiklog.co</code>
       </p>
       <div class="input-group">
         <span class="input-group-text">https://</span>
-        <input type="text" class="form-control" [value]="'quiklog.in/' + subdomain" disabled />
+        <input type="text" class="form-control" [value]="'quiklog.co/' + subdomain" disabled />
       </div>
     </div>
 
@@ -28,7 +28,7 @@
       @if (domainSettings.customDomain) {
         <div class="alert alert-warning mt-3 small">
           Please set your domain’s <strong>CNAME</strong> record to <br />
-          <code>{{ subdomain }}.quiklog.in</code><br />
+          <code>{{ subdomain }}.quiklog.co</code><br />
           Or an <strong>A record</strong> to <code>199.36.158.100</code>
         </div>
       }

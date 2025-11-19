@@ -22,7 +22,7 @@
     "singleProjectMode": true
   },
   "hosting": {
-    "public": "final",
+    "public": "final/browser",
     "ignore": [
       "firebase.json",
       "**/.*",

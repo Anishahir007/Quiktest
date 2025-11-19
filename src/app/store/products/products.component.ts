@@ -113,7 +113,7 @@ export class ProductsComponent implements OnInit {
   }[] = [];
 
   viewUrlBuilder = (row: any) =>
-    `https://quiklog.in/${this.storeId}/products/${row?.id}`;
+    `https://quiklog.co/${this.storeId}/products/${row?.id}`;
 
   constructor(
     private route: ActivatedRoute,

@@ -77,7 +77,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   slug: string = '';
 
   /** ===== Store public links ===== */
-  readonly baseStoreDomain = 'https://quiklog.in';
+  readonly baseStoreDomain = 'https://quiklog.co';
   storeLinkBySlug: string = '';
   storeLinkByName: string = '';
 
