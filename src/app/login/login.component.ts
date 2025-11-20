@@ -1,35 +1,75 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DatePipe } from '@angular/common';
 import { AuthService } from '../services/auth.service';
-import { Firestore, doc, getDoc } from '@angular/fire/firestore';
-import { Auth } from '@angular/fire/auth';
+import { Firestore, doc, getDoc, writeBatch, Timestamp } from '@angular/fire/firestore';
+import { Auth, createUserWithEmailAndPassword, sendEmailVerification } from '@angular/fire/auth';
+import { debounceTime, Subject } from 'rxjs';
+import { initializeApp, FirebaseApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCYBjqkrgoJsRB9SBsBIU-55fkIJEmpOf8",
+  authDomain: "quicklog-f7374.firebaseapp.com",
+  projectId: "quicklog-f7374",
+  storageBucket: "quicklog-f7374.firebasestorage.app",
+  messagingSenderId: "744606274496",
+  appId: "1:744606274496:web:ce11fc6d7b7bc885d1ae25",
+  measurementId: "G-1XBJ9HZRYP"
+};
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule, CommonModule],
+  imports: [FormsModule, CommonModule, DatePipe],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.css'],
 })
-export class LoginComponent {
+export class LoginComponent implements OnInit {
+  // Login fields
   email = '';
   password = '';
   loading = false;
   toastMsg = '';
+  toastType: 'error' | 'success' | 'info' = 'error';
   showPassword = false;
+  isSignupMode = false;
+
+  // Signup fields
+  signupStore = {
+    name: '',
+    slug: '',
+    type: '',
+    email: '',
+    phone: '',
+    password: ''
+  };
+  showSignupPassword = false;
+  isCheckingSlug = false;
+  slugExists: boolean | null = null;
+  private slugInput$ = new Subject<string>();
+
+  // Subscription info (read-only)
+  subscriptionPlan = '1 Year Free';
+  startDate = new Date();
+  endDate = new Date(new Date().setFullYear(new Date().getFullYear() + 1));
+
+  firestore = inject(Firestore);
+  auth = inject(Auth);
 
   constructor(
     private authService: AuthService,
-    private router: Router,
-    private firestore: Firestore,
-    private auth: Auth
+    private router: Router
   ) {}
+
+  ngOnInit(): void {
+    this.slugInput$.pipe(debounceTime(400)).subscribe(slug => this.checkSlug(slug));
+  }
 
   login() {
     if (!this.email || !this.password) {
-      this.showToast('Please fill all fields');
+      this.showToast('Please fill all fields', 'error');
       return;
     }
 
@@ -47,27 +87,205 @@ export class LoginComponent {
 
         if (role === 'admin') {
           this.router.navigate(['/admin/dashboard']);
-        } else if (role === 'store-owner' && slug) {
+        } else if ((role === 'store-owner' || role === 'store-admin') && slug) {
           this.router.navigate([`/stores/${slug}`]);
         } else {
-          this.showToast('Invalid role configuration');
+          this.showToast('Invalid role configuration', 'error');
         }
 
         this.loading = false;
       },
       error: (err: any) => {
         this.loading = false;
-        this.showToast(err.message || 'Login failed');
+        this.showToast(err.message || 'Login failed', 'error');
       }
     });
+  }
+
+  async signup() {
+    // Validate required fields
+    if (!this.signupStore.name || !this.signupStore.type || !this.signupStore.email || 
+        !this.signupStore.phone || !this.signupStore.password || !this.signupStore.slug) {
+      this.showToast('Please fill all required fields', 'error');
+      return;
+    }
+
+    if (this.signupStore.password.length < 6) {
+      this.showToast('Password must be at least 6 characters', 'error');
+      return;
+    }
+
+    if (this.slugExists) {
+      this.showToast('Store slug already exists. Please wait for auto-generation.', 'error');
+      return;
+    }
+
+    try {
+      this.loading = true;
+
+      // 1. Initialize secondary Firebase app to avoid logging out admin
+      const secondaryApp: FirebaseApp = initializeApp(firebaseConfig, 'SecondaryApp');
+      const secondaryAuth = getAuth(secondaryApp);
+
+      // 2. Create user
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, this.signupStore.email, this.signupStore.password);
+
+      // 3. Send email verification
+      await sendEmailVerification(cred.user);
+
+      // 4. Sign out from secondary auth and cleanup
+      await secondaryAuth.signOut();
+      (secondaryApp as any).delete?.(); // Safe TypeScript-compatible cleanup
+
+      // 5. Firestore references
+      const storeRef = doc(this.firestore, 'stores', this.signupStore.slug);
+      const userRef = doc(this.firestore, 'Users', cred.user.uid);
+
+      // 6. Prepare data - Status always inactive for signup
+      const storeData = {
+        name: this.signupStore.name,
+        slug: this.signupStore.slug,
+        type: this.signupStore.type,
+        email: this.signupStore.email,
+        phone: this.signupStore.phone,
+        status: 'inactive', // Always inactive for signup
+        ownerUid: cred.user.uid,
+        createdAt: Timestamp.fromDate(this.startDate),
+        validUpto: Timestamp.fromDate(this.endDate),
+        subscriptionPlan: this.subscriptionPlan,
+        verificationStatus: 'unverified'
+      };
+
+      const userData = {
+        uid: cred.user.uid,
+        email: this.signupStore.email,
+        phone: this.signupStore.phone,
+        userRole: 'store-admin',
+        slug: this.signupStore.slug,
+        createdAt: Timestamp.now()
+      };
+
+      // 7. Batched Firestore writes
+      const batch = writeBatch(this.firestore);
+      batch.set(storeRef, storeData);
+      batch.set(userRef, userData);
+      batch.set(doc(storeRef, 'settings/general'), {
+        currency: 'INR',
+        theme: 'default',
+        createdAt: Timestamp.now()
+      });
+      batch.set(doc(storeRef, 'catalog/default'), {
+        title: 'Default Catalog',
+        createdAt: Timestamp.now()
+      });
+
+      await batch.commit();
+
+      // 8. Show success message
+      this.showToast('Account created successfully! Please check your email for verification.', 'success');
+      
+      // 9. Reset form
+      this.resetSignupForm();
+
+      // 10. Switch to login mode after a delay
+      setTimeout(() => {
+        this.isSignupMode = false;
+      }, 2000);
+
+    } catch (err: any) {
+      console.error(err);
+      let errorMsg = 'Signup failed';
+      if (err.code === 'auth/email-already-in-use') {
+        errorMsg = 'Email is already registered. Please use a different email.';
+      } else if (err.message) {
+        errorMsg = err.message;
+      }
+      this.showToast(errorMsg, 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  autoGenerateSlug() {
+    if (!this.signupStore.slug && this.signupStore.name) {
+      this.signupStore.slug = this.signupStore.name
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9\-]/g, '')
+        + '-' + Math.floor(Math.random() * 1000);
+      this.checkSlug(this.signupStore.slug);
+    }
+  }
+
+  onSlugInput(value: string) {
+    this.slugInput$.next(value);
+  }
+
+  async checkSlug(slug: string) {
+    if (slug != '') {
+      this.isCheckingSlug = true;
+      const ref = doc(this.firestore, 'stores', slug);
+      const snap = await getDoc(ref);
+      this.slugExists = snap.exists();
+      this.isCheckingSlug = false;
+    } else {
+      this.slugExists = null;
+      this.isCheckingSlug = false;
+    }
+  }
+
+  isSignupFormValid(): boolean {
+    return !!(
+      this.signupStore.name &&
+      this.signupStore.slug &&
+      this.signupStore.type &&
+      this.signupStore.email &&
+      this.signupStore.phone &&
+      this.signupStore.password &&
+      this.signupStore.password.length >= 6 &&
+      !this.slugExists
+    );
+  }
+
+  resetSignupForm() {
+    this.signupStore = {
+      name: '',
+      slug: '',
+      type: '',
+      email: '',
+      phone: '',
+      password: ''
+    };
+    this.slugExists = null;
+    this.showSignupPassword = false;
+  }
+
+  switchToLogin() {
+    this.isSignupMode = false;
+    this.toastMsg = '';
+    this.resetSignupForm();
+  }
+
+  switchToSignup() {
+    this.isSignupMode = true;
+    this.toastMsg = '';
+    this.email = '';
+    this.password = '';
   }
 
   togglePassword() {
     this.showPassword = !this.showPassword;
   }
 
-  private showToast(msg: string, duration = 3000) {
+  toggleSignupPassword() {
+    this.showSignupPassword = !this.showSignupPassword;
+  }
+
+  private showToast(msg: string, type: 'error' | 'success' | 'info' = 'error', duration = 3000) {
     this.toastMsg = msg;
-    setTimeout(() => (this.toastMsg = ''), duration);
+    this.toastType = type;
+    setTimeout(() => {
+      this.toastMsg = '';
+    }, duration);
   }
 }

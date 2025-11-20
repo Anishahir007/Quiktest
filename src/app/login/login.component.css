@@ -2,15 +2,27 @@ body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   }
   
-  input.form-control {
+  input.form-control, select.form-control {
     border-radius: 6px;
     font-size: 14px;
-    height: 44px;
+    height: 36px;
+    padding: 6px 12px;
     background-color: #fafafa;
     border: 1px solid #dbdbdb;
   }
+
+  input.form-control[readonly] {
+    background-color: #f8f9fa !important;
+    cursor: not-allowed;
+  }
   
-  input.form-control:focus {
+  input.form-control:focus:not([readonly]) {
+    background-color: #fff;
+    box-shadow: none;
+    border-color: #ccc;
+  }
+
+  select.form-control:focus {
     background-color: #fff;
     box-shadow: none;
     border-color: #ccc;
@@ -19,19 +31,47 @@ body {
   button.btn-primary {
     background-color: #3897f0;
     border: none;
-    height: 42px;
+    height: 36px;
     font-size: 14px;
+    padding: 6px 16px;
+  }
+
+  .btn-group .btn {
+    font-size: 14px;
+    padding: 6px 20px;
+  }
+
+  .form-label {
+    color: #555;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+
+  .form-group, form > div {
+    margin-bottom: 0.5rem;
+  }
+
+  .btn-link {
+    color: #3897f0;
+    font-size: 13px;
+  }
+
+  .btn-link:hover {
+    color: #2d7fc7;
+    text-decoration: underline !important;
   }
   
   @media (max-width: 576px) {
-    .form-control {
+    .form-control, select.form-control {
       font-size: 13px;
-      height: 42px;
+      height: 34px;
+      padding: 5px 10px;
     }
   
     button.btn-primary {
-      height: 40px;
+      height: 34px;
       font-size: 13.5px;
+      padding: 5px 14px;
     }
   
     .text-center img {
@@ -42,4 +82,114 @@ body {
   .transition-box {
     transition: all 0.3s ease-in-out;
     will-change: opacity, transform;
+  }
+
+  /* Signup Form Styles */
+  .signup-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .signup-form .form-label {
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    color: #333;
+  }
+
+  .password-toggle {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    cursor: pointer;
+    color: #3897f0;
+    font-weight: 500;
+  }
+
+  .password-toggle:hover {
+    color: #2d7fc7;
+    text-decoration: underline;
+  }
+
+  /* Subscription Box */
+  .subscription-box {
+    background: #f8f9fa;
+    border-radius: 8px;
+    padding: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e0e0e0;
+  }
+
+  .subscription-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .subscription-icon {
+    font-size: 14px;
+  }
+
+  .subscription-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #3897f0;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .subscription-box .form-label {
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+
+  .subscription-value {
+    font-size: 13px;
+    color: #333;
+    padding: 2px 0;
+  }
+
+  .status-badge {
+    display: inline-block;
+    background-color: #fff3cd;
+    color: #856404;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* Green Signup Button */
+  .btn-signup {
+    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+    border: none;
+    color: white;
+    height: 40px;
+    font-size: 14px;
+    padding: 8px 24px;
+    border-radius: 6px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+  }
+
+  .btn-signup:hover:not(:disabled) {
+    background: linear-gradient(135deg, #218838 0%, #1ea080 100%);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(40, 167, 69, 0.3);
+  }
+
+  .btn-signup:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  .btn-signup:disabled {
+    background: #ccc;
+    cursor: not-allowed;
+    opacity: 0.6;
   }
