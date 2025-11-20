@@ -23,9 +23,10 @@
       <div class="bg-white border p-4" style="border-radius: 8px;">
 
         <!-- Toast -->
-         @if(toastMsg){
-          <div class="alert text-center small py-2 mb-3" [class.alert-danger]="toastType === 'error'" [class.alert-success]="toastType === 'success'" [class.alert-info]="toastType === 'info'">{{ toastMsg }}</div>
-         }
+        <div *ngIf="toastMsg" class="alert text-center small py-2 mb-3"
+             [ngClass]="{ 'alert-danger': toastType === 'error', 'alert-success': toastType === 'success', 'alert-info': toastType === 'info' }">
+          {{ toastMsg }}
+        </div>
 
         <!-- Loader -->
         <div *ngIf="loading" class="text-center mb-3">
@@ -35,131 +36,115 @@
         </div>
 
         <!-- Login Form -->
-        @if(!isSignupMode) {
-          <form autocomplete="off" class="d-grid gap-2">
-            <!-- Email -->
-            <input type="email" class="form-control" placeholder="Email address" [(ngModel)]="email" name="email" required />
+        <form *ngIf="!isSignupMode" autocomplete="off" class="d-grid gap-2">
+          <input type="email" class="form-control" placeholder="Email address" [(ngModel)]="email" name="email" required />
 
-            <!-- Password -->
-            <div class="position-relative">
-              <input [type]="showPassword ? 'text' : 'password'" class="form-control" placeholder="Password" [(ngModel)]="password" name="password" required />
-              <span (click)="togglePassword()" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; cursor: pointer; color: #555;">
-                {{ showPassword ? 'Hide' : 'Show' }}
-              </span>
-            </div>
+          <div class="position-relative">
+            <input [type]="showPassword ? 'text' : 'password'" class="form-control" placeholder="Password" [(ngModel)]="password" name="password" required />
+            <span (click)="togglePassword()" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; cursor: pointer; color: #555;">
+              {{ showPassword ? 'Hide' : 'Show' }}
+            </span>
+          </div>
 
-            <!-- Login Button -->
-            <button class="btn btn-primary w-100 fw-semibold" type="button" (click)="login()" [disabled]="loading">
-              Log in
-            </button>
-          </form>
-        }
+          <button class="btn btn-primary w-100 fw-semibold" type="button" (click)="login()" [disabled]="loading">
+            Log in
+          </button>
+        </form>
 
         <!-- Signup Form -->
-        @if(isSignupMode) {
-          <form autocomplete="off" class="signup-form">
-            <div class="row g-3">
-              <!-- Store Name -->
-              <div class="col-6">
-                <label class="form-label small mb-1 fw-semibold">STORE NAME</label>
-                <input type="text" class="form-control" placeholder="Enter store name" [(ngModel)]="signupStore.name" name="storeName" (blur)="autoGenerateSlug()" required />
-              </div>
+        <form *ngIf="isSignupMode" autocomplete="off" class="signup-form">
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label small mb-1 fw-semibold">STORE NAME</label>
+              <input type="text" class="form-control" placeholder="Enter store name" [(ngModel)]="signupStore.name" name="storeName" (blur)="autoGenerateSlug()" required />
+            </div>
 
-              <!-- Store Type -->
-              <div class="col-6">
-                <label class="form-label small mb-1 fw-semibold">STORE TYPE</label>
-                <select class="form-control" [(ngModel)]="signupStore.type" name="type" required>
-                  <option value="">Select type</option>
-                  <option value="Retailer">Retailer</option>
-                  <option value="Manufacturer">Manufacturer</option>
-                  <option value="Wholesaler">Wholesaler</option>
-                </select>
-              </div>
+            <div class="col-6">
+              <label class="form-label small mb-1 fw-semibold">STORE TYPE</label>
+              <select class="form-control" [(ngModel)]="signupStore.type" name="type" required>
+                <option value="">Select type</option>
+                <option value="Retailer">Retailer</option>
+                <option value="Manufacturer">Manufacturer</option>
+                <option value="Wholesaler">Wholesaler</option>
+              </select>
+            </div>
 
-              <!-- Store Slug -->
-              <div class="col-12">
-                <label class="form-label small mb-1 fw-semibold">STORE SLUG <span class="text-muted">(Auto-generated)</span></label>
-                <input type="text" class="form-control" placeholder="Store slug" [(ngModel)]="signupStore.slug" name="slug" (ngModelChange)="onSlugInput($event)" readonly />
-                <div class="small mt-1">
-                  @if (isCheckingSlug) {
-                    <span class="text-muted">Checking...</span>
-                  } @else if (slugExists === true) {
-                    <span class="text-danger">Store slug already exists</span>
-                  } @else if (slugExists === false && signupStore.slug) {
-                    <span class="text-success">✓ Available</span>
-                  }
-                </div>
-              </div>
-
-              <!-- Email -->
-              <div class="col-6">
-                <label class="form-label small mb-1 fw-semibold">EMAIL</label>
-                <input type="email" class="form-control" placeholder="Enter email" [(ngModel)]="signupStore.email" name="email" required />
-              </div>
-
-              <!-- Phone Number -->
-              <div class="col-6">
-                <label class="form-label small mb-1 fw-semibold">PHONE NUMBER</label>
-                <input type="tel" class="form-control" placeholder="Enter phone number" [(ngModel)]="signupStore.phone" name="phone" required />
-              </div>
-
-              <!-- Password -->
-              <div class="col-12">
-                <label class="form-label small mb-1 fw-semibold">PASSWORD</label>
-                <div class="position-relative">
-                  <input [type]="showSignupPassword ? 'text' : 'password'" class="form-control" placeholder="Enter password (min 6 chars)" [(ngModel)]="signupStore.password" name="password" required minlength="6" />
-                  <span (click)="toggleSignupPassword()" class="password-toggle">
-                    {{ showSignupPassword ? 'Hide' : 'Show' }}
-                  </span>
-                </div>
+            <div class="col-12">
+              <label class="form-label small mb-1 fw-semibold">STORE SLUG <span class="text-muted">(Auto-generated)</span></label>
+              <input type="text" class="form-control" placeholder="Store slug" [(ngModel)]="signupStore.slug" name="slug" (ngModelChange)="onSlugInput($event)" readonly />
+              <div class="small mt-1">
+                <span *ngIf="isCheckingSlug" class="text-muted">Checking...</span>
+                <span *ngIf="slugExists === true" class="text-danger">Store slug already exists</span>
+                <span *ngIf="slugExists === false && signupStore.slug" class="text-success">✓ Available</span>
               </div>
             </div>
 
-            <!-- Subscription Info (Read-only) -->
-            <div class="subscription-box mt-3">
-              <div class="subscription-header">
-                <span class="subscription-icon">📋</span>
-                <h6 class="subscription-title mb-0">SUBSCRIPTION INFORMATION</h6>
+            <div class="col-6">
+              <label class="form-label small mb-1 fw-semibold">EMAIL</label>
+              <input type="email" class="form-control" placeholder="Enter email" [(ngModel)]="signupStore.email" name="email" required />
+            </div>
+
+            <div class="col-6">
+              <label class="form-label small mb-1 fw-semibold">PHONE NUMBER</label>
+              <input type="tel" class="form-control" placeholder="Enter phone number" [(ngModel)]="signupStore.phone" name="phone" required />
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small mb-1 fw-semibold">PASSWORD</label>
+              <div class="position-relative">
+                <input [type]="showSignupPassword ? 'text' : 'password'" class="form-control" placeholder="Enter password (min 6 chars)" [(ngModel)]="signupStore.password" name="password" required minlength="6" />
+                <span (click)="toggleSignupPassword()" class="password-toggle">
+                  {{ showSignupPassword ? 'Hide' : 'Show' }}
+                </span>
               </div>
-              <div class="row g-2 mt-2">
-                <div class="col-3">
-                  <label class="form-label small mb-1 fw-semibold">PLAN</label>
-                  <div class="subscription-value">{{ subscriptionPlan }}</div>
-                </div>
-                <div class="col-3">
-                  <label class="form-label small mb-1 fw-semibold">START DATE</label>
-                  <div class="subscription-value">{{ startDate | date:'MM/dd/yy' }}</div>
-                </div>
-                <div class="col-3">
-                  <label class="form-label small mb-1 fw-semibold">END DATE</label>
-                  <div class="subscription-value">{{ endDate | date:'MM/dd/yy' }}</div>
-                </div>
-                <div class="col-3">
-                  <label class="form-label small mb-1 fw-semibold">STATUS</label>
-                  <div>
-                    <span class="status-badge">INACTIVE</span>
-                  </div>
+            </div>
+          </div>
+
+          <!-- Subscription Info (Read-only) -->
+          <div class="subscription-box mt-3">
+            <div class="subscription-header">
+              <span class="subscription-icon">📋</span>
+              <h6 class="subscription-title mb-0">SUBSCRIPTION INFORMATION</h6>
+            </div>
+            <div class="row g-2 mt-2">
+              <div class="col-3">
+                <label class="form-label small mb-1 fw-semibold">PLAN</label>
+                <div class="subscription-value">{{ subscriptionPlan }}</div>
+              </div>
+              <div class="col-3">
+                <label class="form-label small mb-1 fw-semibold">START DATE</label>
+                <div class="subscription-value">{{ startDate | date:'MM/dd/yy' }}</div>
+              </div>
+              <div class="col-3">
+                <label class="form-label small mb-1 fw-semibold">END DATE</label>
+                <div class="subscription-value">{{ endDate | date:'MM/dd/yy' }}</div>
+              </div>
+              <div class="col-3">
+                <label class="form-label small mb-1 fw-semibold">STATUS</label>
+                <div>
+                  <span class="status-badge">INACTIVE</span>
                 </div>
               </div>
             </div>
-          </form>
-        }
+          </div>
+        </form>
 
         <!-- Action Buttons -->
         <div class="mt-3 d-flex justify-content-between align-items-center">
-          @if(isSignupMode) {
+          <ng-container *ngIf="isSignupMode; else loginActions">
             <button class="btn btn-signup fw-semibold" type="button" (click)="signup()" [disabled]="loading || slugExists || !isSignupFormValid()">
               Signup
             </button>
             <button class="btn btn-link text-decoration-none p-0" type="button">
               Forgot Password?
             </button>
-          } @else {
+          </ng-container>
+          <ng-template #loginActions>
             <div class="w-100"></div>
             <button class="btn btn-link text-decoration-none p-0" type="button">
               Forgot Password?
             </button>
-          }
+          </ng-template>
         </div>
       </div>
 
