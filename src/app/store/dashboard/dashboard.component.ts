@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
 import { BaseChartDirective } from 'ng2-charts';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
 
 /* ---------------------------- Firestore Types ---------------------------- */
@@ -49,7 +49,7 @@ type TopProduct = {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, NgClass, BaseChartDirective],
+  imports: [CommonModule, FormsModule, DatePipe, NgClass, BaseChartDirective, RouterLink],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css'],
   encapsulation: ViewEncapsulation.None
@@ -57,6 +57,7 @@ type TopProduct = {
 export class DashboardComponent implements OnInit {
   /* ------------------------------- Core state ------------------------------ */
   storeId = '';
+  slug = '';
   isLoading = true;
   hasData = false;
 
@@ -192,6 +193,7 @@ topProducts: TopProduct[] = [];
   async ngOnInit() {
     try {
       const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+      this.slug = slug || '';
       if (!slug) { this.toast.show('Invalid store ID', 'error'); return; }
       this.storeId = slug;
 

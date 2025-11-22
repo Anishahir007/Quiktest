@@ -1,0 +1,426 @@
+<div class="pos-container">
+  <div class="pos-layout">
+    <!-- Left Panel: Order Management -->
+    <div class="pos-left-panel">
+      <!-- Add Product Section -->
+      <div class="add-product-section">
+        <div class="search-box">
+          <i class="bi bi-search"></i>
+          <input
+            #productSearchInput
+            type="text"
+            class="form-control"
+            [(ngModel)]="productSearch"
+            (input)="searchProducts()"
+            placeholder="Search product name / SKU / scan bar code"
+          />
+          <i class="bi bi-upc-scan barcode-icon"></i>
+        </div>
+        
+        <!-- Search Results Dropdown -->
+        @if (showSearchResults && searchResults.length > 0) {
+          <div class="search-results">
+            @for (product of searchResults; track product.id) {
+              <div class="search-result-item" (click)="addProductFromSearch(product)">
+                <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="result-image" />
+                <div class="result-info">
+                  <div class="result-name">{{ product.name }}</div>
+                  <div class="result-sku">SKU: {{ product.sku }}</div>
+                  <div class="result-price">₹{{ product.price }}</div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Customer, Status, Invoice Format -->
+      <div class="form-row">
+        <div class="form-group">
+          <label>Customer</label>
+          <div class="customer-dropdown">
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customerSearch"
+              (input)="filterCustomers()"
+              (focus)="filterCustomers()"
+              placeholder="Select customer"
+            />
+            <button class="btn btn-success btn-sm" (click)="openAddCustomerModal()">
+              <i class="bi bi-plus-lg"></i>
+            </button>
+            @if (showCustomerDropdown && customers.length > 0) {
+              <div class="customer-dropdown-menu">
+                @for (customer of customers; track customer.id) {
+                  <div class="customer-item" (click)="selectCustomer(customer)">
+                    <div class="customer-name">{{ customer.fullName }}</div>
+                    <div class="customer-contact">{{ customer.phone }} | {{ customer.email }}</div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Status</label>
+          <select class="form-control" [(ngModel)]="status">
+            <option value="draft">Draft</option>
+            <option value="publish">Publish</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Invoice Format</label>
+          <select class="form-control" [(ngModel)]="invoiceFormat">
+            <option value="format1">Format 1 (Classic) ⭐ Default</option>
+            <option value="format2">Format 2 (Modern)</option>
+            <option value="format3">Format 3 (Compact)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Order Summary -->
+      <div class="order-summary">
+        <h6>Order Summary</h6>
+        <table class="order-table">
+          <thead>
+            <tr>
+              <th>PRODUCT</th>
+              <th>SIZES</th>
+              <th>QTY</th>
+              <th>PRICE</th>
+              <th>TOTAL</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (orderItems.length === 0) {
+              <tr>
+                <td colspan="6" class="text-center text-muted">No items in cart</td>
+              </tr>
+            } @else {
+              @for (item of orderItems; track item.productId + item.selectedSize) {
+                <tr>
+                  <td>
+                    <div class="product-cell">
+                      <img [src]="item.photo || '/assets/placeholder.png'" alt="" class="product-thumb" />
+                      <div>
+                        <div class="product-name">{{ item.name }}</div>
+                        <div class="product-sku">{{ item.sku }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <select class="form-control form-control-sm" [(ngModel)]="item.selectedSize" (change)="calculateTotals()">
+                      @for (size of item.sizes; track size) {
+                        <option [value]="size">{{ size }}</option>
+                      }
+                    </select>
+                  </td>
+                  <td>
+                    <div class="quantity-controls">
+                      <button class="btn btn-sm" (click)="updateQuantity(item, -1)">-</button>
+                      <span>{{ item.qty }}</span>
+                      <button class="btn btn-sm" (click)="updateQuantity(item, 1)">+</button>
+                    </div>
+                  </td>
+                  <td>₹{{ item.price | number:'1.2-2' }}</td>
+                  <td>₹{{ item.total | number:'1.2-2' }}</td>
+                  <td>
+                    <button class="btn btn-sm btn-danger" (click)="removeItem(item)">
+                      <i class="bi bi-x"></i>
+                    </button>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Payment Summary -->
+      <div class="payment-summary">
+        <h6>Payment Summary</h6>
+        <div class="summary-row">
+          <span>Subtotal (Gross Base):</span>
+          <span>₹{{ totals.subtotal | number:'1.2-2' }}</span>
+        </div>
+        <div class="summary-row">
+          <span>Shipping:</span>
+          <span>₹{{ totals.shipping | number:'1.2-2' }}</span>
+        </div>
+        <div class="summary-row">
+          <span>Tax:</span>
+          <span>₹{{ totals.tax | number:'1.2-2' }}</span>
+        </div>
+        <div class="summary-row total-row">
+          <span>Total:</span>
+          <span>₹{{ totals.total | number:'1.2-2' }}</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="action-buttons">
+        <button class="btn btn-success btn-lg" (click)="saveAndPrint()" [disabled]="orderItems.length === 0 || loading">
+          <i class="bi bi-check-circle"></i> Save & Print
+        </button>
+        <button class="btn btn-primary btn-lg" (click)="multiplePay()" [disabled]="orderItems.length === 0 || loading">
+          <i class="bi bi-credit-card"></i> Multiple Pay
+        </button>
+        <button class="btn btn-secondary btn-lg" (click)="cashPay()" [disabled]="orderItems.length === 0 || loading">
+          <i class="bi bi-cash-coin"></i> Cash
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Panel: Product Catalog -->
+    <div class="pos-right-panel">
+      <div class="filter-buttons">
+        <button 
+          class="btn btn-success" 
+          [class.active]="selectedFilter === 'categories'"
+          (click)="filterByCategories()">
+          All Categories
+        </button>
+        <button 
+          class="btn btn-success" 
+          [class.active]="selectedFilter === 'collections'"
+          (click)="filterByCollections()">
+          All Collections
+        </button>
+      </div>
+
+      <div class="products-grid">
+        @if (filteredProducts.length === 0) {
+          <div class="empty-state">
+            <p>No products available</p>
+          </div>
+        } @else {
+          @for (product of filteredProducts; track product.id) {
+            <div class="product-card" (click)="addProductToOrder(product)">
+              <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
+              <div class="product-code">{{ product.sku }}</div>
+              <div class="product-description">{{ product.name }}</div>
+            </div>
+          }
+        }
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Customer Modal -->
+@if (showAddCustomerModal) {
+  <div class="modal-overlay" (click)="closeAddCustomerModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h5>Add New Customer</h5>
+        <button class="btn-close" (click)="closeAddCustomerModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <form (ngSubmit)="saveNewCustomer()">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">First Name *</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.firstName" name="firstName" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Last Name</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.lastName" name="lastName" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Phone *</label>
+              <input type="tel" class="form-control" [(ngModel)]="newCustomer.phone" name="phone" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Email *</label>
+              <input type="email" class="form-control" [(ngModel)]="newCustomer.email" name="email" required />
+            </div>
+            <div class="col-12">
+              <label class="form-label">Address</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.address" name="address" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">City</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.city" name="city" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">State</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.state" name="state" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">PIN</label>
+              <input type="text" class="form-control" [(ngModel)]="newCustomer.pin" name="pin" />
+            </div>
+          </div>
+          <div class="modal-actions mt-3">
+            <button type="button" class="btn btn-secondary" (click)="closeAddCustomerModal()">Cancel</button>
+            <button type="submit" class="btn btn-success" [disabled]="loading">
+              {{ loading ? 'Saving...' : 'Save Customer' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Payment Modal -->
+@if (showPaymentModal) {
+  <div class="modal-overlay" (click)="showPaymentModal = false">
+    <div class="modal-content payment-modal" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h5>Process Payment</h5>
+        <button class="btn-close" (click)="showPaymentModal = false">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="payment-total">
+          <h3>Total: ₹{{ totals.total | number:'1.2-2' }}</h3>
+        </div>
+
+        <div class="payment-methods">
+          <label class="form-label">Payment Method</label>
+          <div class="payment-options">
+            <button 
+              class="btn btn-outline-primary"
+              [class.active]="paymentMethod === 'cash'"
+              [class.disabled]="paymentMethod === 'multiple'"
+              [disabled]="paymentMethod === 'multiple'"
+              (click)="paymentMethod = 'cash'; calculateChange()">
+              <i class="bi bi-cash"></i> Cash
+            </button>
+            <button 
+              class="btn btn-outline-primary"
+              [class.active]="paymentMethod === 'card'"
+              [class.disabled]="paymentMethod === 'multiple'"
+              [disabled]="paymentMethod === 'multiple'"
+              (click)="paymentMethod = 'card'; calculateChange()">
+              <i class="bi bi-credit-card"></i> Card
+            </button>
+            <button 
+              class="btn btn-outline-primary"
+              [class.active]="paymentMethod === 'upi'"
+              [class.disabled]="paymentMethod === 'multiple'"
+              [disabled]="paymentMethod === 'multiple'"
+              (click)="paymentMethod = 'upi'; calculateChange()">
+              <i class="bi bi-phone"></i> UPI
+            </button>
+            <button 
+              class="btn btn-outline-primary"
+              [class.active]="paymentMethod === 'wallet'"
+              [class.disabled]="paymentMethod === 'multiple'"
+              [disabled]="paymentMethod === 'multiple'"
+              (click)="paymentMethod = 'wallet'; calculateChange()">
+              <i class="bi bi-wallet"></i> Wallet
+            </button>
+          </div>
+        </div>
+
+        @if (paymentMethod === 'cash') {
+          <div class="cash-payment">
+            <label class="form-label">Cash Received</label>
+            <input 
+              type="number" 
+              class="form-control form-control-lg"
+              [(ngModel)]="cashAmount"
+              (input)="calculateChange()"
+              placeholder="Enter amount"
+            />
+            @if (change > 0) {
+              <div class="change-amount">
+                <strong>Change: ₹{{ change | number:'1.2-2' }}</strong>
+              </div>
+            }
+          </div>
+        }
+
+        @if (paymentMethod === 'multiple') {
+          <div class="multiple-payment">
+            <label class="form-label">Select Payment Methods</label>
+            <div class="multiple-payment-methods">
+              @for (payment of multiplePayments; track payment.method) {
+                <div class="multiple-payment-item">
+                  <div class="payment-checkbox">
+                    <input 
+                      type="checkbox" 
+                      [id]="'payment-' + payment.method"
+                      [checked]="payment.enabled"
+                      (change)="toggleMultiplePayment(payment.method)"
+                    />
+                    <label [for]="'payment-' + payment.method" class="payment-method-label">
+                      @if (payment.method === 'cash') {
+                        <i class="bi bi-cash"></i> Cash
+                      }
+                      @if (payment.method === 'card') {
+                        <i class="bi bi-credit-card"></i> Card
+                      }
+                      @if (payment.method === 'upi') {
+                        <i class="bi bi-phone"></i> UPI
+                      }
+                      @if (payment.method === 'wallet') {
+                        <i class="bi bi-wallet"></i> Wallet
+                      }
+                    </label>
+                  </div>
+                  @if (payment.enabled) {
+                    <div class="payment-amount-input">
+                      <input 
+                        type="number" 
+                        class="form-control"
+                        [(ngModel)]="payment.amount"
+                        (input)="onMultiplePaymentAmountChange(payment.method)"
+                        (blur)="roundPaymentAmount(payment)"
+                        placeholder="Enter amount"
+                        min="0"
+                        step="0.01"
+                      />
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+            
+            <div class="multiple-payment-summary">
+              <div class="summary-row">
+                <span>Total Paid:</span>
+                <strong>₹{{ calculateMultiplePaymentTotal() | number:'1.2-2' }}</strong>
+              </div>
+              <div class="summary-row">
+                <span>Order Total:</span>
+                <strong>₹{{ totals.total | number:'1.2-2' }}</strong>
+              </div>
+              @if (getMultiplePaymentChange() > 0) {
+                <div class="summary-row change-row">
+                  <span>Change:</span>
+                  <strong>₹{{ getMultiplePaymentChange() | number:'1.2-2' }}</strong>
+                </div>
+              }
+              @if (getRemainingMultiplePayment() > 0) {
+                <div class="summary-row remaining-row">
+                  <span>Remaining:</span>
+                  <strong>₹{{ getRemainingMultiplePayment() | number:'1.2-2' }}</strong>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="modal-actions">
+          <button class="btn btn-secondary" (click)="showPaymentModal = false">Cancel</button>
+          <button 
+            class="btn btn-success btn-lg"
+            (click)="processPayment()"
+            [disabled]="loading || 
+                       (paymentMethod === 'cash' && cashAmount < totals.total) || 
+                       (paymentMethod === 'multiple' && !isMultiplePaymentValid())">
+            <i class="bi bi-check-circle"></i>
+            {{ loading ? 'Processing...' : 'Complete Payment' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+

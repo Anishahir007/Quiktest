@@ -58,6 +58,11 @@ export const dashboardRoutes: Routes = [
         path: 'report',
         component: ReportComponent
       },
+      {
+        path: 'pos',
+        loadChildren: () =>
+          import('./pos/pos.routes').then((m) => m.posRoutes)
+      },
     ]
   }
 ];

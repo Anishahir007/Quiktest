@@ -28,6 +28,9 @@
     </div>
 
     <div class="right">
+      <a [routerLink]="'/stores/' + slug + '/pos'" class="btn btn-primary" style="text-decoration: none; background-color: green; color: white;">
+        <i class="bi bi-cash-register"></i> POS
+      </a>
       <div class="currency-group">
         <select [(ngModel)]="currency" (change)="onCurrencyChange()" aria-label="Currency selector">
           <option value="INR">₹ INR</option>

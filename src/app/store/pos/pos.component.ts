@@ -1,0 +1,809 @@
+import { Component, OnInit, ViewChild, ElementRef, HostListener, ViewEncapsulation } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { 
+  Firestore, 
+  collection, 
+  query, 
+  where, 
+  getDocs, 
+  limit,
+  doc,
+  getDoc,
+  addDoc,
+  Timestamp,
+  runTransaction
+} from '@angular/fire/firestore';
+import { ToastService } from '../../services/toast.service';
+import { AuthService } from '../../services/auth.service';
+import { InvoiceService, InvoiceData } from './services/invoice.service';
+
+interface OrderItem {
+  productId: string;
+  name: string;
+  sku: string;
+  sizes: string[];
+  selectedSize: string;
+  qty: number;
+  price: number;
+  total: number;
+  photo?: string;
+}
+
+interface Totals {
+  subtotal: number;
+  shipping: number;
+  tax: number;
+  total: number;
+}
+
+@Component({
+  selector: 'app-pos',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './pos.component.html',
+  styleUrls: ['./pos.component.css'],
+  encapsulation: ViewEncapsulation.None
+})
+export class PosComponent implements OnInit {
+  @ViewChild('productSearchInput') productSearchInput!: ElementRef<HTMLInputElement>;
+
+  storeId = '';
+  loading = false;
+
+  // Product Search
+  productSearch = '';
+  searchResults: any[] = [];
+  showSearchResults = false;
+
+  // Customer
+  customers: any[] = [];
+  selectedCustomer: any = null;
+  customerSearch = '';
+  showCustomerDropdown = false;
+  showAddCustomerModal = false;
+
+  // Status & Invoice Format
+  status: 'draft' | 'publish' = 'publish';
+  invoiceFormat: 'format1' | 'format2' | 'format3' = 'format1'; // Default/Favorite: format1
+
+  // Order Items
+  orderItems: OrderItem[] = [];
+
+  // Totals
+  totals: Totals = {
+    subtotal: 0,
+    shipping: 0,
+    tax: 0,
+    total: 0
+  };
+
+  // Products Grid (Right Side)
+  allProducts: any[] = [];
+  filteredProducts: any[] = [];
+  selectedFilter: 'all' | 'categories' | 'collections' = 'all';
+  categories: any[] = [];
+  collections: any[] = [];
+
+  // Settings
+  shippingSettings: any = null;
+  taxSettings: any = null;
+  pricingMode: 'inclusive' | 'exclusive' = 'inclusive';
+  storeInfo: any = null;
+
+  // Payment Modal
+  showPaymentModal = false;
+  paymentMethod: 'cash' | 'card' | 'upi' | 'wallet' | 'multiple' = 'cash';
+  cashAmount = 0;
+  change = 0;
+  
+  // Multiple Payment
+  multiplePayments: Array<{method: string, amount: number, enabled: boolean}> = [
+    { method: 'cash', amount: 0, enabled: false },
+    { method: 'card', amount: 0, enabled: false },
+    { method: 'upi', amount: 0, enabled: false },
+    { method: 'wallet', amount: 0, enabled: false }
+  ];
+
+  // New Customer
+  newCustomer: any = {
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: '',
+    pin: ''
+  };
+
+  constructor(
+    private route: ActivatedRoute,
+    private firestore: Firestore,
+    private toast: ToastService,
+    private authService: AuthService,
+    private router: Router,
+    private invoiceService: InvoiceService
+  ) {}
+
+  async ngOnInit(): Promise<void> {
+    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    if (!slug) {
+      this.router.navigate(['/not-found']);
+      return;
+    }
+    this.storeId = slug;
+
+    await Promise.all([
+      this.loadCustomers(),
+      this.loadProducts(),
+      this.loadCategories(),
+      this.loadCollections(),
+      this.loadSettings(),
+      this.loadStoreInfo()
+    ]);
+  }
+
+  @HostListener('document:click', ['$event'])
+  handleClickOutside(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.customer-dropdown') && !target.closest('.search-results')) {
+      this.showCustomerDropdown = false;
+      this.showSearchResults = false;
+    }
+  }
+
+  // ==================== Settings ====================
+  async loadSettings(): Promise<void> {
+    try {
+      // Load shipping settings
+      const shippingRef = doc(this.firestore, `stores/${this.storeId}/settings/shipping`);
+      const shippingSnap = await getDoc(shippingRef);
+      if (shippingSnap.exists()) {
+        this.shippingSettings = shippingSnap.data();
+      }
+
+      // Load customisation settings (pricing mode)
+      const customRef = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
+      const customSnap = await getDoc(customRef);
+      if (customSnap.exists()) {
+        const data = customSnap.data() as any;
+        this.pricingMode = data.pricingMode || 'inclusive';
+      }
+    } catch (error) {
+      console.error('Error loading settings:', error);
+    }
+  }
+
+  async loadStoreInfo(): Promise<void> {
+    try {
+      const storeRef = doc(this.firestore, `stores/${this.storeId}`);
+      const storeSnap = await getDoc(storeRef);
+      if (storeSnap.exists()) {
+        this.storeInfo = storeSnap.data();
+      }
+    } catch (error) {
+      console.error('Error loading store info:', error);
+    }
+  }
+
+  generateOrderNumber(): string {
+    const timestamp = Date.now();
+    const random = Math.floor(Math.random() * 1000);
+    return `ORD-${timestamp}-${random}`;
+  }
+
+  // ==================== Customers ====================
+  async loadCustomers(): Promise<void> {
+    try {
+      const customersRef = collection(this.firestore, `stores/${this.storeId}/customers`);
+      const snap = await getDocs(customersRef);
+      this.customers = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data(),
+        fullName: `${d.data()['firstName'] || ''} ${d.data()['lastName'] || ''}`.trim()
+      }));
+    } catch (error) {
+      console.error('Error loading customers:', error);
+    }
+  }
+
+  filterCustomers(): void {
+    if (!this.customerSearch) {
+      this.showCustomerDropdown = false;
+      return;
+    }
+    this.showCustomerDropdown = true;
+  }
+
+  selectCustomer(customer: any): void {
+    this.selectedCustomer = customer;
+    this.customerSearch = customer.fullName;
+    this.showCustomerDropdown = false;
+  }
+
+  openAddCustomerModal(): void {
+    this.showAddCustomerModal = true;
+  }
+
+  closeAddCustomerModal(): void {
+    this.showAddCustomerModal = false;
+    this.newCustomer = {
+      firstName: '',
+      lastName: '',
+      phone: '',
+      email: '',
+      address: '',
+      city: '',
+      state: '',
+      pin: ''
+    };
+  }
+
+  async saveNewCustomer(): Promise<void> {
+    if (!this.newCustomer.firstName || !this.newCustomer.phone || !this.newCustomer.email) {
+      this.toast.show('Please fill all required fields', 'error');
+      return;
+    }
+
+    this.loading = true;
+    try {
+      const customerRef = collection(this.firestore, `stores/${this.storeId}/customers`);
+      await addDoc(customerRef, {
+        ...this.newCustomer,
+        createdAt: Timestamp.now()
+      });
+      
+      this.toast.show('Customer added successfully', 'success');
+      await this.loadCustomers();
+      this.closeAddCustomerModal();
+    } catch (error: any) {
+      console.error('Error saving customer:', error);
+      this.toast.show('Failed to save customer', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  // ==================== Products ====================
+  async loadProducts(): Promise<void> {
+    try {
+      const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+      const q = query(productsRef, where('activeStatus', '==', true));
+      const snap = await getDocs(q);
+      this.allProducts = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
+      this.filteredProducts = this.allProducts;
+    } catch (error) {
+      console.error('Error loading products:', error);
+    }
+  }
+
+  async searchProducts(): Promise<void> {
+    const searchTerm = this.productSearch.trim().toLowerCase();
+    if (searchTerm.length < 2) {
+      this.searchResults = [];
+      this.showSearchResults = false;
+      return;
+    }
+
+    try {
+      const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+      
+      // Search by name keywords
+      const nameQuery = query(
+        productsRef,
+        where('nameKeywords', 'array-contains', searchTerm),
+        limit(10)
+      );
+      const nameSnap = await getDocs(nameQuery);
+      
+      // Search by SKU
+      const skuQuery = query(
+        productsRef,
+        where('sku', '==', this.productSearch.toUpperCase()),
+        limit(5)
+      );
+      const skuSnap = await getDocs(skuQuery);
+
+      const results = new Map<string, any>();
+      
+      nameSnap.docs.forEach(d => {
+        const data = d.data();
+        results.set(d.id, { id: d.id, ...data });
+      });
+      
+      skuSnap.docs.forEach(d => {
+        const data = d.data();
+        results.set(d.id, { id: d.id, ...data });
+      });
+
+      this.searchResults = Array.from(results.values());
+      this.showSearchResults = this.searchResults.length > 0;
+    } catch (error) {
+      console.error('Search error:', error);
+      this.searchResults = [];
+      this.showSearchResults = false;
+    }
+  }
+
+  addProductFromSearch(product: any): void {
+    this.addProductToOrder(product);
+    this.productSearch = '';
+    this.showSearchResults = false;
+    this.productSearchInput?.nativeElement?.focus();
+  }
+
+  addProductToOrder(product: any, selectedSize?: string): void {
+    const sizes = product.sizes || [];
+    const availableSizes = sizes.filter((s: any) => (s.inventory || 0) > 0);
+    
+    if (availableSizes.length === 0) {
+      this.toast.show('Product out of stock', 'error');
+      return;
+    }
+
+    const sizeToAdd = selectedSize || availableSizes[0].label;
+    const sizeData = availableSizes.find((s: any) => s.label === sizeToAdd);
+    
+    if (!sizeData || (sizeData.inventory || 0) <= 0) {
+      this.toast.show('Selected size out of stock', 'error');
+      return;
+    }
+
+    const price = sizeData.price ?? product.price ?? 0;
+    
+    // Check if same product with same size already exists
+    const existingItem = this.orderItems.find(
+      item => item.productId === product.id && item.selectedSize === sizeToAdd
+    );
+
+    if (existingItem) {
+      existingItem.qty += 1;
+      existingItem.total = existingItem.price * existingItem.qty;
+    } else {
+      this.orderItems.push({
+        productId: product.id,
+        name: product.name || 'Unknown',
+        sku: product.sku || '',
+        sizes: availableSizes.map((s: any) => s.label),
+        selectedSize: sizeToAdd,
+        qty: 1,
+        price: price,
+        total: price,
+        photo: product.photos?.[0] || ''
+      });
+    }
+
+    this.calculateTotals();
+  }
+
+  updateQuantity(item: OrderItem, change: number): void {
+    item.qty = Math.max(1, item.qty + change);
+    item.total = item.price * item.qty;
+    this.calculateTotals();
+  }
+
+  removeItem(item: OrderItem): void {
+    this.orderItems = this.orderItems.filter(i => i !== item);
+    this.calculateTotals();
+  }
+
+  // ==================== Categories & Collections ====================
+  async loadCategories(): Promise<void> {
+    try {
+      const catRef = collection(this.firestore, `stores/${this.storeId}/category`);
+      const snap = await getDocs(catRef);
+      this.categories = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
+    } catch (error) {
+      console.error('Error loading categories:', error);
+    }
+  }
+
+  async loadCollections(): Promise<void> {
+    try {
+      const colRef = collection(this.firestore, `stores/${this.storeId}/collections`);
+      const snap = await getDocs(colRef);
+      this.collections = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
+    } catch (error) {
+      console.error('Error loading collections:', error);
+    }
+  }
+
+  filterByCategories(): void {
+    this.selectedFilter = 'categories';
+    // Show all products (can be filtered by category later)
+    this.filteredProducts = this.allProducts;
+  }
+
+  filterByCollections(): void {
+    this.selectedFilter = 'collections';
+    // Show all products (can be filtered by collection later)
+    this.filteredProducts = this.allProducts;
+  }
+
+  // ==================== Totals Calculation ====================
+  calculateTotals(): void {
+    // Subtotal
+    this.totals.subtotal = this.orderItems.reduce((sum, item) => sum + item.total, 0);
+
+    // Shipping
+    if (this.shippingSettings?.enabled) {
+      const tiers = this.shippingSettings.tiers || [];
+      let shipping = 0;
+      
+      for (const tier of tiers) {
+        if (this.totals.subtotal >= tier.min && (!tier.max || this.totals.subtotal <= tier.max)) {
+          shipping = tier.rate || 0;
+          break;
+        }
+      }
+      
+      if (shipping === 0 && this.shippingSettings.applyDefaultIfNoTier) {
+        shipping = this.shippingSettings.defaultRate || 0;
+      }
+      
+      this.totals.shipping = shipping;
+    } else {
+      this.totals.shipping = 0;
+    }
+
+    // Tax (simplified - using 18% GST, should use tax settings)
+    this.totals.tax = this.totals.subtotal * 0.18;
+
+    // Total
+    this.totals.total = this.totals.subtotal + this.totals.shipping + this.totals.tax;
+  }
+
+  // ==================== Payment ====================
+  openPaymentModal(): void {
+    if (this.orderItems.length === 0) {
+      this.toast.show('Please add products to order', 'error');
+      return;
+    }
+    this.showPaymentModal = true;
+    this.cashAmount = this.totals.total;
+    this.calculateChange();
+  }
+
+  calculateChange(): void {
+    if (this.paymentMethod === 'cash' && this.cashAmount >= this.totals.total) {
+      this.change = Math.round((this.cashAmount - this.totals.total) * 100) / 100;
+    } else {
+      this.change = 0;
+    }
+    // Round cash amount to 2 decimal places
+    if (this.cashAmount) {
+      this.cashAmount = Math.round(this.cashAmount * 100) / 100;
+    }
+  }
+
+  toggleMultiplePayment(method: string): void {
+    const payment = this.multiplePayments.find(p => p.method === method);
+    if (payment) {
+      payment.enabled = !payment.enabled;
+      if (!payment.enabled) {
+        payment.amount = 0;
+      } else {
+        // When enabling a new payment method, check if others need adjustment
+        const enabledCount = this.multiplePayments.filter(p => p.enabled).length;
+        const currentTotal = this.calculateMultiplePaymentTotal();
+        const remaining = this.totals.total - currentTotal;
+        
+        if (enabledCount === 1) {
+          // First enabled method - set to full amount
+          payment.amount = this.totals.total;
+        } else if (enabledCount === 2 && remaining > 0) {
+          // Second enabled method - set remaining to this, adjust first one
+          payment.amount = 0; // Will be auto-filled when user enters amount
+        } else {
+          payment.amount = 0;
+        }
+      }
+    }
+  }
+
+  calculateMultiplePaymentTotal(): number {
+    return this.multiplePayments
+      .filter(p => p.enabled)
+      .reduce((sum, p) => sum + (p.amount || 0), 0);
+  }
+
+  getMaxAmountForPayment(method: string): number {
+    const payment = this.multiplePayments.find(p => p.method === method);
+    if (!payment || !payment.enabled) return 0;
+
+    // Calculate total of other enabled payments
+    const otherPaymentsTotal = this.multiplePayments
+      .filter(p => p.enabled && p.method !== method)
+      .reduce((sum, p) => sum + (p.amount || 0), 0);
+
+    // Max amount = order total - other payments
+    return Math.max(0, this.totals.total - otherPaymentsTotal);
+  }
+
+  roundPaymentAmount(payment: any): void {
+    if (payment.amount !== null && payment.amount !== undefined) {
+      payment.amount = Math.round(payment.amount * 100) / 100;
+    } else {
+      payment.amount = 0;
+    }
+  }
+
+  onMultiplePaymentAmountChange(changedMethod: string): void {
+    const changedPayment = this.multiplePayments.find(p => p.method === changedMethod);
+    if (!changedPayment || !changedPayment.enabled) return;
+
+    // Round the entered amount to 2 decimal places
+    if (changedPayment.amount !== null && changedPayment.amount !== undefined) {
+      changedPayment.amount = Math.round(changedPayment.amount * 100) / 100;
+    }
+
+    const enabledPayments = this.multiplePayments.filter(p => p.enabled && p.method !== changedMethod);
+    
+    if (enabledPayments.length === 0) {
+      // No other enabled methods
+      return;
+    }
+
+    const changedAmount = changedPayment.amount || 0;
+
+    // Simple logic: If other payment has full order total, reduce it by entered amount
+    // Otherwise, set it to remaining amount
+    if (enabledPayments.length === 1) {
+      const otherPayment = enabledPayments[0];
+      // Check if other payment has the full order total (or close to it)
+      if (otherPayment.amount >= this.totals.total - 0.01) {
+        // Reduce by the entered amount
+        otherPayment.amount = Math.max(0, Math.round((this.totals.total - changedAmount) * 100) / 100);
+      } else {
+        // Set to remaining amount
+        const remaining = Math.max(0, this.totals.total - changedAmount);
+        otherPayment.amount = Math.round(remaining * 100) / 100;
+      }
+    } else {
+      // Multiple other enabled methods - apply to first one
+      const firstPayment = enabledPayments[0];
+      if (firstPayment.amount >= this.totals.total - 0.01) {
+        // Reduce by the entered amount
+        firstPayment.amount = Math.max(0, Math.round((this.totals.total - changedAmount) * 100) / 100);
+      } else {
+        // Set to remaining amount
+        const remaining = Math.max(0, this.totals.total - changedAmount);
+        firstPayment.amount = Math.round(remaining * 100) / 100;
+      }
+      // Clear other methods
+      for (let i = 1; i < enabledPayments.length; i++) {
+        enabledPayments[i].amount = 0;
+      }
+    }
+  }
+
+  getRemainingMultiplePayment(): number {
+    const paid = this.calculateMultiplePaymentTotal();
+    return Math.max(0, this.totals.total - paid);
+  }
+
+  getMultiplePaymentChange(): number {
+    const paid = this.calculateMultiplePaymentTotal();
+    return Math.max(0, paid - this.totals.total);
+  }
+
+  isMultiplePaymentValid(): boolean {
+    const totalPaid = this.calculateMultiplePaymentTotal();
+    const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled);
+    return atLeastOneEnabled && totalPaid >= this.totals.total;
+  }
+
+  getMultiplePaymentMethodString(): string {
+    const enabledPayments = this.multiplePayments
+      .filter(p => p.enabled && p.amount > 0)
+      .map(p => `${p.method.charAt(0).toUpperCase() + p.method.slice(1)}: ₹${p.amount.toFixed(2)}`)
+      .join(', ');
+    return `Multiple (${enabledPayments})`;
+  }
+
+  async processPayment(): Promise<void> {
+    // Validate multiple payment
+    if (this.paymentMethod === 'multiple') {
+      if (!this.isMultiplePaymentValid()) {
+        this.toast.show('Total payment amount must equal or exceed the order total', 'error');
+        return;
+      }
+    }
+    
+    if (this.paymentMethod === 'cash' && this.cashAmount < this.totals.total) {
+      this.toast.show('Insufficient cash amount', 'error');
+      return;
+    }
+
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select a customer', 'error');
+      return;
+    }
+
+    this.loading = true;
+    try {
+      const userId = await this.authService.getCurrentUserId();
+      if (!userId) throw new Error('User not authenticated');
+
+      const orderData: any = {
+        channel: 'POS',
+        paymentMethod: this.paymentMethod === 'multiple' 
+          ? this.getMultiplePaymentMethodString() 
+          : this.paymentMethod,
+        pricingMode: this.pricingMode,
+        status: this.status === 'publish' ? 'Completed' : 'Draft',
+        createdAt: Timestamp.now(),
+        firstName: this.selectedCustomer.firstName || '',
+        lastName: this.selectedCustomer.lastName || '',
+        email: this.selectedCustomer.email || '',
+        phone: this.selectedCustomer.phone || '',
+        address: this.selectedCustomer.address || '',
+        apartment: this.selectedCustomer.apartment || '',
+        landmark: this.selectedCustomer.landmark || '',
+        city: this.selectedCustomer.city || '',
+        state: this.selectedCustomer.state || '',
+        pin: this.selectedCustomer.pin || '',
+        customerId: this.selectedCustomer.id,
+        items: this.orderItems.map(item => ({
+          id: item.productId,
+          productId: item.productId,
+          name: item.name,
+          quantity: item.qty,
+          unitPrice: item.price,
+          total: item.total,
+          selectedSize: item.selectedSize,
+          photos: [item.photo].filter(Boolean)
+        })),
+        subtotal: this.totals.subtotal,
+        discount: 0,
+        shipping: this.totals.shipping,
+        tax: {
+          cgst: 0,
+          sgst: 0,
+          igst: this.totals.tax,
+          total: this.totals.tax
+        },
+        total: this.totals.total,
+        invoiceFormat: this.invoiceFormat
+      };
+
+      // Generate order number
+      const orderNumber = this.generateOrderNumber();
+      orderData.orderNumber = orderNumber;
+
+      let savedOrderId = '';
+
+      // Create order in transaction
+      // IMPORTANT: Firestore transactions require ALL reads before ALL writes
+      await runTransaction(this.firestore, async (t) => {
+        // STEP 1: Read all products first (ALL READS FIRST)
+        const productRefs: any[] = [];
+        const productSnaps: any[] = [];
+        
+        for (const item of this.orderItems) {
+          const productRef = doc(this.firestore, `stores/${this.storeId}/products/${item.productId}`);
+          productRefs.push(productRef);
+          const productSnap = await t.get(productRef);
+          productSnaps.push({ ref: productRef, snap: productSnap, item: item });
+        }
+
+        // STEP 2: Now do all writes (ALL WRITES AFTER READS)
+        // Create order
+        const orderRef = doc(collection(this.firestore, `stores/${this.storeId}/orders`));
+        savedOrderId = orderRef.id;
+        t.set(orderRef, orderData);
+
+        // Update inventory for all products
+        for (const { ref: productRef, snap: productSnap, item } of productSnaps) {
+          if (productSnap.exists()) {
+            const product = productSnap.data();
+            const sizes = product?.['sizes'] || [];
+            const updatedSizes = sizes.map((s: any) => {
+              if (s.label === item.selectedSize) {
+                return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+              }
+              return s;
+            });
+            t.update(productRef, { sizes: updatedSizes });
+          }
+        }
+      });
+
+      this.toast.show('Order saved successfully!', 'success');
+      
+      // Download invoice immediately after order is saved
+      try {
+        const invoiceData: InvoiceData = {
+          orderId: savedOrderId,
+          orderNumber: orderNumber,
+          date: new Date(),
+          customer: {
+            name: `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim(),
+            phone: this.selectedCustomer.phone || '',
+            email: this.selectedCustomer.email || '',
+            address: this.selectedCustomer.address || '',
+            city: this.selectedCustomer.city || '',
+            state: this.selectedCustomer.state || '',
+            pin: this.selectedCustomer.pin || ''
+          },
+          items: this.orderItems.map(item => ({
+            name: item.name,
+            sku: item.sku,
+            size: item.selectedSize,
+            quantity: item.qty,
+            unitPrice: item.price,
+            total: item.total
+          })),
+          subtotal: this.totals.subtotal,
+          shipping: this.totals.shipping,
+          tax: this.totals.tax,
+            total: this.totals.total,
+            paymentMethod: this.paymentMethod === 'multiple' 
+              ? this.getMultiplePaymentMethodString() 
+              : this.paymentMethod,
+          storeName: this.storeInfo?.name || 'Store',
+          storeAddress: this.storeInfo?.address || '',
+          storePhone: this.storeInfo?.phone || '',
+          storeEmail: this.storeInfo?.email || ''
+        };
+
+        // Download invoice with selected format immediately
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat);
+      } catch (invoiceError) {
+        console.error('Invoice download error:', invoiceError);
+        // Don't fail the transaction if invoice download fails
+        this.toast.show('Order saved but invoice download failed', 'error');
+      }
+
+      // Reset
+      this.orderItems = [];
+      this.selectedCustomer = null;
+      this.customerSearch = '';
+      this.calculateTotals();
+      this.showPaymentModal = false;
+    } catch (error: any) {
+      console.error('Payment error:', error);
+      let errorMessage = 'Failed to process payment';
+      if (error.message) {
+        errorMessage = error.message;
+      } else if (error.code) {
+        errorMessage = `Error: ${error.code}`;
+      }
+      this.toast.show(errorMessage, 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  saveAndPrint(): void {
+    this.status = 'publish';
+    this.openPaymentModal();
+  }
+
+  multiplePay(): void {
+    this.paymentMethod = 'multiple';
+    // Reset multiple payments
+    this.multiplePayments.forEach(p => {
+      p.enabled = false;
+      p.amount = 0;
+    });
+    this.openPaymentModal();
+  }
+
+  cashPay(): void {
+    this.paymentMethod = 'cash';
+    this.openPaymentModal();
+  }
+}
+
