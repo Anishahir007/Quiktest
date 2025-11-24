@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, collection, collectionData, query, orderBy } from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -48,8 +48,19 @@ export class OrdersComponent implements OnInit, OnDestroy {
     options?: string[];
   }[] = [];
 
+  // Custom actions for orders table
+  orderActions: Array<{ 
+    label: string; 
+    icon?: string; 
+    route?: (row: any) => string; 
+    click?: (row: any) => void; 
+    class?: string; 
+    visible?: (row: any) => boolean;
+  }> = [];
+
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private authSvc: AuthService
   ) {}
@@ -65,8 +76,27 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.rowRouteBase = `stores/${this.storeId}/orders/view`;
     this.addOrderRoute = `/stores/${this.storeId}/orders/add`;
 
+    // Setup custom actions for orders table
+    this.setupOrderActions();
+
     await this.loadUserRole();
     this.loadOrders();
+  }
+
+  setupOrderActions(): void {
+    this.orderActions = [
+      {
+        label: 'Return Items',
+        icon: 'bi bi-arrow-return-left me-1',
+        route: (row: any) => `/stores/${this.storeId}/orders/return/${row.id}`,
+        class: 'text-warning',
+        visible: (row: any) => {
+          // Show return button only for Delivered or Fulfilled orders
+          const status = row.status || '';
+          return status === 'Delivered' || status === 'Fulfilled' || status === 'Processed';
+        }
+      }
+    ];
   }
 
   ngOnDestroy(): void {

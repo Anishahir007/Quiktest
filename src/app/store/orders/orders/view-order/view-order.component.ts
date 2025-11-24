@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -86,7 +87,7 @@ export class ViewOrderComponent implements OnInit {
   get taxIGST(): number { return this.tot.tax.igst; }
   get discount(): number { return this.money(this.tot.discount || 0); } // Use this.tot
 
-  constructor(private route: ActivatedRoute, private firestore: Firestore) {}
+  constructor(private route: ActivatedRoute, private firestore: Firestore, private returnInvoiceService: ReturnInvoiceService) {}
 
   async ngOnInit() {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
@@ -156,6 +157,10 @@ export class ViewOrderComponent implements OnInit {
       this.order.shipping ??= 0; 
       this.order.total ??= 0; 
       this.order.pricingMode ??= 'inclusive'; // Assume default pricing mode
+      this.order.returnHistory ??= [];
+      this.order.returnStatus ??= 'none';
+      this.order.returnTotal ??= 0;
+      this.order.creditNotes ??= [];
       
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
@@ -568,5 +573,205 @@ export class ViewOrderComponent implements OnInit {
   amountInWords(n: number): string {
     // Placeholder implementation
     return 'INR ' + this.money(n).toLocaleString('en-IN') + ' Only';
+  }
+
+  getReturnReasonLabel(reason: string): string {
+    const reasonMap: { [key: string]: string } = {
+      'defective': 'Defective',
+      'wrong-item': 'Wrong Item',
+      'damaged': 'Damaged',
+      'not-as-described': 'Not As Described',
+      'size-issue': 'Size Issue',
+      'color-issue': 'Color Issue',
+      'quality-issue': 'Quality Issue',
+      'customer-request': 'Customer Request',
+      'other': 'Other'
+    };
+    return reasonMap[reason] || reason;
+  }
+
+  getInvoiceItems(): OrderItem[] {
+    if (Array.isArray(this.order?.invoiceItemsSnapshot) && this.order.invoiceItemsSnapshot.length > 0) {
+      return this.order.invoiceItemsSnapshot;
+    }
+
+    const map = new Map<string, OrderItem>();
+
+    if (Array.isArray(this.order?.items)) {
+      for (const item of this.order.items) {
+        const key = item.id || item.productId || item.name;
+        const cloned: OrderItem = {
+          ...item,
+          quantity: Number(item.quantity || 0),
+          unitPrice: Number(item.unitPrice || item.price || 0),
+          total: this.money(Number(item.unitPrice || item.price || 0) * Number(item.quantity || 0))
+        };
+        map.set(key, cloned);
+      }
+    }
+
+    if (Array.isArray(this.order?.returnHistory)) {
+      for (const entry of this.order.returnHistory) {
+        for (const returned of entry.returnItems || []) {
+          const key = returned.orderItemId || returned.id || returned.productId || returned.productName;
+          const existing = map.get(key);
+          if (existing) {
+            existing.quantity = Number(existing.quantity || 0) + Number(returned.quantity || 0);
+            existing.total = this.money(existing.unitPrice * existing.quantity);
+          } else {
+            map.set(key, {
+              id: key,
+              name: returned.productName,
+              photos: returned.photos || [],
+              quantity: Number(returned.quantity || 0),
+              unitPrice: Number(returned.unitPrice || 0),
+              total: this.money(Number(returned.unitPrice || 0) * Number(returned.quantity || 0)),
+              isSet: false,
+              selectedSize: returned.selectedSize || null,
+              selectedSetSizes: returned.selectedSetSizes || []
+            });
+          }
+        }
+      }
+    }
+
+    return Array.from(map.values());
+  }
+
+  private getInvoiceTotalsSnapshot(): {
+    subtotal: number;
+    shipping: number;
+    discount: number;
+    tax: { cgst: number; sgst: number; igst: number; total: number };
+    total: number;
+    payments: any[];
+  } {
+    const sanitizeMoney = (value: any) => this.money(value || 0);
+    const sanitizeTax = (tax: any) => ({
+      cgst: sanitizeMoney(tax?.cgst),
+      sgst: sanitizeMoney(tax?.sgst),
+      igst: sanitizeMoney(tax?.igst),
+      total: sanitizeMoney(tax?.total)
+    });
+
+    if (this.order?.invoiceTotalsSnapshot) {
+      const snapshot = this.order.invoiceTotalsSnapshot;
+      return {
+        subtotal: sanitizeMoney(snapshot.subtotal ?? this.order.subtotal),
+        shipping: sanitizeMoney(snapshot.shipping ?? this.order.shipping),
+        discount: sanitizeMoney(snapshot.discount ?? this.order.discount),
+        tax: sanitizeTax(snapshot.tax ?? this.order.tax),
+        total: sanitizeMoney(snapshot.total ?? this.order.total),
+        payments: Array.isArray(snapshot.payments) ? snapshot.payments : (this.order?.payments || [])
+      };
+    }
+
+    const returnSummary = (this.order?.returnHistory || []).reduce(
+      (acc: any, entry: any) => {
+        acc.subtotal += Number(entry.returnSubtotal || 0);
+        acc.tax.cgst += Number(entry.returnTax?.cgst || 0);
+        acc.tax.sgst += Number(entry.returnTax?.sgst || 0);
+        acc.tax.igst += Number(entry.returnTax?.igst || 0);
+        acc.tax.total += Number(entry.returnTax?.total || 0);
+        acc.total += Number(entry.returnTotal || 0);
+        return acc;
+      },
+      { subtotal: 0, tax: { cgst: 0, sgst: 0, igst: 0, total: 0 }, total: 0 }
+    );
+
+    return {
+      subtotal: this.money((Number(this.order?.subtotal || 0)) + returnSummary.subtotal),
+      shipping: this.shipping,
+      discount: this.discount,
+      tax: {
+        cgst: this.money(this.taxCGST + returnSummary.tax.cgst),
+        sgst: this.money(this.taxSGST + returnSummary.tax.sgst),
+        igst: this.money(this.taxIGST + returnSummary.tax.igst),
+        total: this.money(this.getTax() + returnSummary.tax.total)
+      },
+      total: this.money(this.getTotal() + returnSummary.total),
+      payments: this.order?.payments || []
+    };
+  }
+
+  getInvoiceDiscount(): number {
+    return this.getInvoiceTotalsSnapshot().discount;
+  }
+
+  getInvoiceSubtotal(): number {
+    return this.getInvoiceTotalsSnapshot().subtotal;
+  }
+
+  getInvoiceShipping(): number {
+    return this.getInvoiceTotalsSnapshot().shipping;
+  }
+
+  getInvoiceTax(): number {
+    return this.getInvoiceTotalsSnapshot().tax.total;
+  }
+
+  getInvoiceTotal(): number {
+    return this.getInvoiceTotalsSnapshot().total;
+  }
+
+  getInvoicePaid(): number {
+    const payments = this.getInvoiceTotalsSnapshot().payments;
+    const paidRaw = payments.reduce(
+      (sum: number, p: any) => sum + Number(p.amount || 0),
+      0
+    );
+    return this.money(paidRaw);
+  }
+
+  getInvoiceBalance(): number {
+    return this.money(this.getInvoiceTotal() - this.getInvoicePaid());
+  }
+
+  async downloadCreditNote(note: any): Promise<void> {
+    if (!note || !this.order) {
+      return;
+    }
+
+    const createdAt: Date = note.createdAt?.toDate ? note.createdAt.toDate() : new Date();
+    const tax = note.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 };
+
+    const creditNoteData: CreditNoteData = {
+      creditNoteId: note.id,
+      returnId: note.returnId,
+      orderId: this.orderId,
+      orderNumber: this.order.orderNumber || this.orderId,
+      date: createdAt,
+      customer: {
+        name: this.order.customerName || `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || 'Customer',
+        phone: this.order.phone || '',
+        email: this.order.email || '',
+        address: this.order.address || '',
+        city: this.order.city || '',
+        state: this.order.state || '',
+        pin: this.order.pin || ''
+      },
+      items: (note.items || []).map((item: any) => ({
+        name: item.name,
+        quantity: item.quantity,
+        unitPrice: Number(item.unitPrice || 0),
+        total: Number(item.total || 0)
+      })),
+      subtotal: Number(note.subtotal ?? note.returnSubtotal ?? 0),
+      tax: {
+        cgst: Number(tax.cgst || 0),
+        sgst: Number(tax.sgst || 0),
+        igst: Number(tax.igst || 0),
+        total: Number(tax.total || 0)
+      },
+      total: Number(note.amount ?? note.returnTotal ?? 0),
+      reason: note.reason || `Credit issued for return ${note.returnId || ''}`,
+      notes: note.notes || '',
+      storeName: this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
+      storeAddress: this.storeProfile?.address || '',
+      storePhone: this.storeProfile?.contactNo || '',
+      storeEmail: this.storeProfile?.email || ''
+    };
+
+    await this.returnInvoiceService.downloadCreditNote(creditNoteData);
   }
 }

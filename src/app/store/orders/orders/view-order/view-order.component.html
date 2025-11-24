@@ -8,6 +8,14 @@
         <div class="text-muted small">
           {{ order.createdAt?.toDate() | date: "MMM d, y 'at' h:mm a" }} ·
           Online Order
+          @if (order.returnStatus && order.returnStatus !== 'none') {
+            · <span class="badge" [ngClass]="{
+              'bg-warning text-dark': order.returnStatus === 'partial',
+              'bg-danger': order.returnStatus === 'full'
+            }">
+              {{ order.returnStatus === 'partial' ? 'Partially Returned' : 'Fully Returned' }}
+            </span>
+          }
         </div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
@@ -171,6 +179,80 @@
           </div>
         </div>
 
+        @if (order.returnHistory && order.returnHistory.length > 0) {
+          <div class="shopify-card mb-4">
+            <h6 class="fw-semibold mb-3">🔄 Return History</h6>
+            @for (returnEntry of order.returnHistory; track returnEntry.id) {
+              <div class="border rounded p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                  <div>
+                    <strong>Return #{{ returnEntry.id }}</strong>
+                    <div class="text-muted small">
+                      {{ returnEntry.createdAt?.toDate() | date: "short" }}
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <div class="fw-semibold text-danger">₹{{ returnEntry.returnTotal | number: "1.0-2" }}</div>
+                    <div class="text-muted small">via {{ returnEntry.refundMethod }}</div>
+                  </div>
+                </div>
+                <div class="small mb-2">
+                  @for (item of returnEntry.returnItems; track item.id) {
+                    <div class="mb-1 d-flex justify-content-between">
+                      <span>
+                        {{ item.productName }} × {{ item.quantity }}
+                      </span>
+                      <span class="text-muted ms-2">
+                        {{ getReturnReasonLabel(item.reason) }}
+                      </span>
+                    </div>
+                  }
+                </div>
+                @if (returnEntry.notes) {
+                  <div class="small text-muted mt-2">
+                    <strong>Notes:</strong> {{ returnEntry.notes }}
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (order.creditNotes && order.creditNotes.length > 0) {
+          <div class="shopify-card mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="fw-semibold mb-0">🧾 Credit Notes</h6>
+              <span class="badge bg-secondary text-white">{{ order.creditNotes.length }}</span>
+            </div>
+            @for (note of order.creditNotes; track note.id) {
+              <div class="border rounded p-3 mb-2">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <strong>{{ note.id }}</strong>
+                    <div class="text-muted small">
+                      {{ note.createdAt?.toDate() | date: "short" }}
+                    </div>
+                    <div class="text-muted small">
+                      Ref Return: {{ note.returnId }}
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <div class="fw-semibold">₹{{ note.amount | number: "1.0-2" }}</div>
+                    <button class="btn btn-outline-primary btn-sm mt-2" (click)="downloadCreditNote(note)">
+                      Download
+                    </button>
+                  </div>
+                </div>
+                @if (note.notes) {
+                  <div class="small text-muted mt-2">
+                    {{ note.notes }}
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
         @if (order.payments?.length > 0) {
           <div class="shopify-card mb-4">
             <h6 class="fw-semibold mb-3">📋 Payment History</h6>
@@ -202,7 +284,7 @@
           @for (entry of order.timeline; track entry.createdAt?.seconds) {
             <div class="d-flex align-items-start gap-2 mb-2 small">
               <span class="badge bg-light border text-dark"
-                >{{ entry.type === "status-update" ? "📦" : "✏️" }}</span
+                >{{ entry.type === "return" ? "🔄" : entry.type === "status-update" ? "📦" : "✏️" }}</span
               >
               <div>
                 {{ entry.message }} –
@@ -292,7 +374,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (item of order.items; track item.id) {
+          @for (item of getInvoiceItems(); track item.id) {
             <tr>
               <td style="border: 1px solid #ddd; padding: 8px;">
                 {{ item.name }}
@@ -311,20 +393,20 @@
       </table>
 
       <div style="text-align: right; font-size: 13px; margin-bottom: 20px;">
-        <div>Subtotal: ₹{{ getSubtotal() | number: "1.0-2" }}</div> 
+        <div>Subtotal: ₹{{ getInvoiceSubtotal() | number: "1.0-2" }}</div> 
         
-        @if (discount > 0) { <div style="color: #c00;">Discount: - ₹{{ discount | number:'1.0-2' }}</div>
+        @if (getInvoiceDiscount() > 0) { <div style="color: #c00;">Discount: - ₹{{ getInvoiceDiscount() | number:'1.0-2' }}</div>
         }
         
-        <div>Shipping: ₹{{ shipping || 0.00 | number:'1.0-2' }}</div>
-        <div>GST: ₹{{ getTax() | number:'1.0-2' }}</div>
-        <div><strong>Total: ₹{{ getTotal() | number:'1.0-2' }}</strong></div>
-        <div>Paid: ₹{{ getTotalPaid() | number:'1.0-2' }}</div>
-        <div><strong>Balance: ₹{{ getRemainingBalance() | number:'1.0-2' }}</strong></div>
+        <div>Shipping: ₹{{ getInvoiceShipping() | number:'1.0-2' }}</div>
+        <div>GST: ₹{{ getInvoiceTax() | number:'1.0-2' }}</div>
+        <div><strong>Total: ₹{{ getInvoiceTotal() | number:'1.0-2' }}</strong></div>
+        <div>Paid: ₹{{ getInvoicePaid() | number:'1.0-2' }}</div>
+        <div><strong>Balance: ₹{{ getInvoiceBalance() | number:'1.0-2' }}</strong></div>
       </div>
 
       <div style="font-size: 12px; margin-bottom: 30px;">
-        <em>{{ amountInWords(getTotal()) }}</em>
+        <em>{{ amountInWords(getInvoiceTotal()) }}</em>
       </div>
 
       <div style="text-align: center; font-size: 12px; color: #999; border-top: 1px solid #ddd; padding-top: 10px;">

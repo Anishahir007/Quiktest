@@ -266,11 +266,35 @@
   data-bs-auto-close="outside">
   Actions
 </button>
-                        <ul style="min-width: 100px !important;" class="dropdown-menu dropdown-menu-end">
+                        <ul style="min-width: 120px !important;" class="dropdown-menu dropdown-menu-end">
                           @if(actionViewUrlBuilder){
                             <li><a class="dropdown-item" [href]="actionViewUrlBuilder!(row)" target="_blank">View</a></li>
                           }
                           <li><a class="dropdown-item" (click)="onRowClick(row)">Edit</a></li>
+                          @if(customActions && customActions.length > 0) {
+                            <li><hr class="dropdown-divider" /></li>
+                            @for (action of customActions; track $index) {
+                              @if (!action.visible || action.visible(row)) {
+                                <li>
+                                  @if(action.route) {
+                                    <a class="dropdown-item" [routerLink]="action.route(row)" [class]="action.class || ''">
+                                      @if(action.icon) {
+                                        <i [class]="action.icon"></i>
+                                      }
+                                      {{ action.label }}
+                                    </a>
+                                  } @else {
+                                    <a class="dropdown-item" (click)="onCustomActionClick(action, row)" [class]="action.class || ''">
+                                      @if(action.icon) {
+                                        <i [class]="action.icon"></i>
+                                      }
+                                      {{ action.label }}
+                                    </a>
+                                  }
+                                </li>
+                              }
+                            }
+                          }
                         </ul>
                       </div>
                     </td>

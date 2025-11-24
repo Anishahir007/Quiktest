@@ -3,6 +3,7 @@ import { OrdersComponent } from './orders.component';
 import { UpsertOrderComponent } from './orders/upsert-order/upsert-order.component';
 import { ViewOrderComponent } from './orders/view-order/view-order.component';
 import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-orders.component';
+import { ReturnOrderComponent } from './orders/return-order/return-order.component';
 
 
 export const orderRoutes: Routes = [
@@ -35,6 +36,17 @@ export const orderRoutes: Routes = [
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
         { label: 'View', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'return/:id',
+    component: ReturnOrderComponent,
+    data: {
+      title: 'Return Order',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Return', link: '' }
       ]
     }
   },

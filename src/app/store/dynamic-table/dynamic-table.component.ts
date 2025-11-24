@@ -38,9 +38,18 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() enableBulkStatusToggle: boolean = false;
   @Input() actionViewUrlBuilder?: (row: any) => string;
   @Input() showAddButton: boolean = true; // 👈 Add button toggle
+  @Input() customActions?: Array<{ 
+    label: string; 
+    icon?: string; 
+    route?: (row: any) => string; 
+    click?: (row: any) => void; 
+    class?: string; 
+    visible?: (row: any) => boolean; // 👈 Visibility function
+  }>; // 👈 Custom action buttons
 
   // Outputs
   @Output() rowClick = new EventEmitter<any>();
+  @Output() customActionClick = new EventEmitter<{ action: string; row: any }>(); // 👈 Custom action click event
   @Output() bulkDelete = new EventEmitter<any[]>();
   @Output() filterChange = new EventEmitter<any>();
   @Output() pageChange = new EventEmitter<{ pageIndex: number; pageSize: number }>();
@@ -454,5 +463,12 @@ export class DynamicTableComponent implements OnInit, OnChanges {
 
   private emitSelection(): void {
     this.selectionChange.emit(this.selectedRows);
+  }
+
+  onCustomActionClick(action: any, row: any): void {
+    if (action.click) {
+      action.click(row);
+    }
+    this.customActionClick.emit({ action: action.label, row });
   }
 }

@@ -9,6 +9,8 @@
     [buttonRoute]="addOrderRoute"
     [rowRouteBase]="rowRouteBase"
     [rowIdField]="'id'"
+    [hasActions]="true"
+    [customActions]="orderActions"
     [showAddButton]="['store-admin','sales-person'].includes(userRole || '')">
   </app-dynamic-table>
 }
