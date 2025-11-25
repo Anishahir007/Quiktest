@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, Timestamp, collection, getDocs, query, where, updateDoc } from '@angular/fire/firestore';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -51,6 +51,8 @@ export class ReturnOrderComponent implements OnInit {
   // Store branding (from profile + customisation)
   storeProfile: any = {};
   storeCustomisation: any = {};
+  prefillRequestId: string | null = null;
+  prefillRequest: any = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -70,6 +72,7 @@ export class ReturnOrderComponent implements OnInit {
     }
     this.storeId = slug;
     this.orderId = this.route.snapshot.paramMap.get('id') || '';
+    this.prefillRequestId = this.route.snapshot.queryParamMap.get('requestId');
 
     if (!this.storeId || !this.orderId) {
       this.toast.show('Invalid order ID', 'error');
@@ -79,6 +82,9 @@ export class ReturnOrderComponent implements OnInit {
     this.returnReasons = this.returnService.getReturnReasons();
     await this.loadStoreProfile();
     await this.loadOrder();
+    if (this.prefillRequestId) {
+      await this.prefillFromReturnRequest();
+    }
   }
 
   async loadStoreProfile() {
@@ -147,6 +153,89 @@ export class ReturnOrderComponent implements OnInit {
       console.error('Error loading order:', error);
       this.toast.show('Error loading order: ' + error.message, 'error');
       this.loading = false;
+    }
+  }
+
+  private getAvailableQuantity(item: any): number {
+    const ordered = Number(item?.quantity || 0);
+    const returned = Number(item?.returnedQuantity || 0);
+    return Math.max(0, ordered - returned);
+  }
+
+  private async prefillFromReturnRequest() {
+    if (!this.prefillRequestId) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests/${this.prefillRequestId}`);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        this.toast.show('Return request not found or already processed', 'error');
+        this.prefillRequestId = null;
+        return;
+      }
+      this.prefillRequest = { id: snap.id, ...(snap.data() as any) };
+      const requestItems = Array.isArray(this.prefillRequest.items) ? this.prefillRequest.items : [];
+      for (const item of requestItems) {
+        const orderItem = this.order?.items?.find((i: any) =>
+          i.id === item.orderItemId || i.productId === item.productId
+        );
+        if (!orderItem) continue;
+        const key = orderItem.id || orderItem.productId;
+        const available = this.getAvailableQuantity(orderItem);
+        const quantity = Math.min(available, Number(item.quantity || 0));
+        if (quantity <= 0) continue;
+        this.selectedReturnItems.set(key, {
+          quantity,
+          reason: item.reason as ReturnReason,
+          description: item.notes || '',
+          selectedSize: item.selectedSize || orderItem.selectedSize || orderItem.selectedSetSizes?.[0] || item.selectedSetSizes?.[0] || ''
+        });
+      }
+      if (requestItems.length > 0) {
+        this.returnNotes = this.prefillRequest?.notes || '';
+        this.calculateReturnAmounts();
+        this.toast.show('Loaded customer return request', 'success');
+      }
+      if (this.prefillRequest?.status === 'pending') {
+        await updateDoc(ref, {
+          status: 'approved',
+          approvedAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        });
+      }
+    } catch (error) {
+      console.error('[ReturnOrder] Prefill request failed', error);
+      this.toast.show('Could not load the selected return request', 'error');
+      this.prefillRequestId = null;
+    }
+  }
+
+  private async markReturnRequestProcessed(returnEntryId: string, creditNoteId?: string) {
+    if (!this.prefillRequestId) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests/${this.prefillRequestId}`);
+      await updateDoc(ref, {
+        status: 'processed',
+        returnEntryId,
+        creditNoteId: creditNoteId || null,
+        processedAt: Timestamp.now(),
+        updatedAt: Timestamp.now()
+      });
+      await this.clearPendingReturnRequestsFlag();
+    } catch (error) {
+      console.error('[ReturnOrder] Unable to mark request processed', error);
+    }
+  }
+
+  private async clearPendingReturnRequestsFlag() {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests`);
+      const pendingSnap = await getDocs(query(ref, where('status', 'in', ['pending', 'approved'])));
+      if (pendingSnap.empty) {
+        const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+        await updateDoc(orderRef, { hasPendingReturnRequest: false });
+      }
+    } catch (error) {
+      console.error('[ReturnOrder] Pending flag cleanup failed', error);
     }
   }
 
@@ -363,6 +452,10 @@ export class ReturnOrderComponent implements OnInit {
       const issuedCreditNoteId = result?.creditNoteId || creditNoteId;
       if (this.refundMethod === 'credit-note' && issuedCreditNoteId) {
         await this.downloadCreditNote(issuedCreditNoteId, returnItems, returnEntryId);
+      }
+
+      if (this.prefillRequestId) {
+        await this.markReturnRequestProcessed(returnEntryId, issuedCreditNoteId);
       }
 
       // Navigate back to orders list

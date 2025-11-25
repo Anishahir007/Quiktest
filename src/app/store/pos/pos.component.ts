@@ -801,7 +801,8 @@ export class PosComponent implements OnInit {
       const userId = await this.authService.getCurrentUserId();
       if (!userId) throw new Error('User not authenticated');
 
-      const orderData: any = {
+    const orderTotal = Math.round(this.totals.total * 100) / 100;
+    const orderData: any = {
         channel: 'POS',
         paymentMethod: this.paymentMethod === 'multiple' 
           ? this.getMultiplePaymentMethodString() 
@@ -839,18 +840,27 @@ export class PosComponent implements OnInit {
           igst: this.totals.tax,
           total: this.totals.tax
         },
-        total: payableTotal,
-        originalTotal: this.totals.total,
-        invoiceFormat: this.invoiceFormat
+      total: orderTotal,
+      originalTotal: orderTotal,
+      balance: payableTotal,
+      invoiceFormat: this.invoiceFormat,
+      payments: []
       };
 
       if (appliedCreditNote) {
         orderData.creditNoteAdjustment = {
           creditNoteId: appliedCreditNote.id,
           creditNoteAmount: creditNoteDeduction,
-          originalTotal: this.totals.total,
+          originalTotal: orderTotal,
           appliedAt: Timestamp.now()
         };
+
+        orderData.payments.push({
+          amount: creditNoteDeduction,
+          mode: 'credit-note',
+          creditNoteId: appliedCreditNote.id,
+          createdAt: Timestamp.now()
+        });
       }
 
       // Generate order number
@@ -981,10 +991,10 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
-            total: payableTotal,
-            paymentMethod: this.paymentMethod === 'multiple' 
-              ? this.getMultiplePaymentMethodString() 
-              : this.paymentMethod,
+          total: orderTotal,
+          paymentMethod: this.paymentMethod === 'multiple' 
+            ? this.getMultiplePaymentMethodString() 
+            : this.paymentMethod,
           storeName: this.storeInfo?.name || 'Store',
           storeAddress: this.storeInfo?.address || '',
           storePhone: this.storeInfo?.phone || '',

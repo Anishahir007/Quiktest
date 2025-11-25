@@ -157,9 +157,9 @@
               </div>
           }
           @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
-            <div class="d-flex justify-content-between small mb-1 text-primary fw-medium">
-              <span>Credit Note ({{ order.creditNoteAdjustment?.creditNoteId }})</span>
-              <span>- ₹{{ order.creditNoteAdjustment?.creditNoteAmount | number: "1.0-2" }}</span>
+            <div class="d-flex justify-content-between small mb-1 text-success fw-medium">
+              <span>Credit Note Applied ({{ order.creditNoteAdjustment?.creditNoteId }})</span>
+              <span>₹{{ order.creditNoteAdjustment?.creditNoteAmount | number: "1.0-2" }}</span>
             </div>
           }
           
@@ -184,6 +184,75 @@
             ><span>₹{{ getInvoiceBalance() | number: "1.0-2" }}</span>
           </div>
         </div>
+
+        @if (loadingReturnRequests || returnRequests.length > 0) {
+          <div class="shopify-card mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h6 class="fw-semibold mb-0">🛎️ Return Requests</h6>
+              @if (!loadingReturnRequests) {
+                <span class="badge bg-secondary text-white">{{ returnRequests.length }}</span>
+              }
+            </div>
+            @if (loadingReturnRequests) {
+              <div class="text-muted small">Loading requests…</div>
+            } @else if (returnRequests.length === 0) {
+              <div class="text-muted small">No customer return requests yet.</div>
+            } @else {
+              @for (request of returnRequests; track request.id) {
+                <div class="border rounded p-3 mb-3">
+                  <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                      <strong>Request #{{ request.id }}</strong>
+                      <div class="text-muted small">
+                        {{ request.createdAt?.toDate() | date: "short" }}
+                      </div>
+                      <div class="text-muted small">
+                        {{ request.customerName || request.customerEmail || request.customerPhone }}
+                      </div>
+                    </div>
+                    <span class="badge"
+                      [ngClass]="{
+                        'bg-warning text-dark': request.status === 'pending',
+                        'bg-primary': request.status === 'approved',
+                        'bg-success': request.status === 'processed',
+                        'bg-danger': request.status === 'rejected'
+                      }"
+                    >
+                      {{ request.status | titlecase }}
+                    </span>
+                  </div>
+                  <ul class="list-unstyled small mb-2">
+                    @for (item of request.items || []; track item.orderItemId) {
+                      <li class="d-flex justify-content-between">
+                        <span>{{ item.productName }} × {{ item.quantity }}</span>
+                        <span class="text-muted">{{ item.reason | titlecase }}</span>
+                      </li>
+                    }
+                  </ul>
+                  @if (request.notes) {
+                    <div class="text-muted small mb-2">Customer note: {{ request.notes }}</div>
+                  }
+                  @if (request.decisionNotes) {
+                    <div class="text-muted small mb-2">Decision note: {{ request.decisionNotes }}</div>
+                  }
+                  <div class="d-flex gap-2 flex-wrap">
+                    @if (request.status === 'pending') {
+                      <button class="btn btn-sm btn-primary" (click)="approveReturnRequest(request)">Accept & Process</button>
+                      <button class="btn btn-sm btn-outline-danger" (click)="rejectReturnRequest(request)">Reject</button>
+                    } @else if (request.status === 'approved') {
+                      <button class="btn btn-sm btn-primary" (click)="openReturnForm(request)">Open return form</button>
+                      <button class="btn btn-sm btn-outline-danger" (click)="rejectReturnRequest(request)">Reject</button>
+                    } @else if (request.status === 'processed') {
+                      <div class="text-success small">Processed via return {{ request.returnEntryId }}</div>
+                    } @else if (request.status === 'rejected') {
+                      <div class="text-danger small">Request rejected</div>
+                    }
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        }
 
         @if (order.returnHistory && order.returnHistory.length > 0) {
           <div class="shopify-card mb-4">

@@ -19,10 +19,25 @@ export class ReturnService {
     let returnSubtotal = 0;
     let returnTax = 0;
 
-    // Get original order tax breakdown
-    const originalTax = originalOrder.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 };
-    const originalSubtotal = Number(originalOrder.subtotal || 0);
-    const originalTaxTotal = Number(originalTax.total || 0);
+    const invoiceTotals = originalOrder.invoiceTotalsSnapshot || null;
+    const taxSource =
+      invoiceTotals?.tax ||
+      originalOrder.tax ||
+      { cgst: 0, sgst: 0, igst: 0, total: 0 };
+    const baseSubtotal = Number(
+      invoiceTotals?.subtotal ??
+      originalOrder.invoiceTotalsSnapshot?.subtotal ??
+      originalOrder.subtotal ??
+      0
+    );
+    const originalTaxTotal = Number(taxSource.total || 0);
+    const originalGrossTotal = Number(
+      invoiceTotals?.total ??
+      originalOrder.creditNoteAdjustment?.originalTotal ??
+      originalOrder.originalTotal ??
+      originalOrder.total ??
+      baseSubtotal + originalTaxTotal
+    );
 
     // Best-effort fallback to sum of stored order item totals
     const orderItemsTotal = Array.isArray(originalOrder.items)
@@ -33,13 +48,14 @@ export class ReturnService {
         }, 0)
       : 0;
 
-    const grossItemsTotal = originalSubtotal + originalTaxTotal;
+    const grossItemsTotal = originalGrossTotal > 0
+      ? originalGrossTotal
+      : baseSubtotal + originalTaxTotal;
     const taxBase =
       pricingMode === 'exclusive'
-        ? (originalSubtotal > 0 ? originalSubtotal : orderItemsTotal)
+        ? (baseSubtotal > 0 ? baseSubtotal : orderItemsTotal)
         : (grossItemsTotal > 0 ? grossItemsTotal : orderItemsTotal);
 
-    // Calculate proportional tax ratio (avoid shipping/other charges)
     const taxRatio = taxBase > 0 ? originalTaxTotal / taxBase : 0;
 
     for (const returnItem of items) {
@@ -60,9 +76,9 @@ export class ReturnService {
     const returnTotal = returnSubtotal + returnTax;
 
     // Split tax into CGST/SGST/IGST proportionally
-    const cgstRatio = originalTax.total > 0 ? originalTax.cgst / originalTax.total : 0;
-    const sgstRatio = originalTax.total > 0 ? originalTax.sgst / originalTax.total : 0;
-    const igstRatio = originalTax.total > 0 ? originalTax.igst / originalTax.total : 0;
+    const cgstRatio = originalTaxTotal > 0 ? Number(taxSource.cgst || 0) / originalTaxTotal : 0;
+    const sgstRatio = originalTaxTotal > 0 ? Number(taxSource.sgst || 0) / originalTaxTotal : 0;
+    const igstRatio = originalTaxTotal > 0 ? Number(taxSource.igst || 0) / originalTaxTotal : 0;
 
     return {
       subtotal: Math.round(returnSubtotal * 100) / 100,
@@ -263,7 +279,8 @@ export class ReturnService {
           total: Number(order.tax?.total || 0)
         },
         total: Number(order.total || 0),
-        payments: Array.isArray(order.payments) ? order.payments.map((p: any) => ({ ...p })) : []
+        payments: Array.isArray(order.payments) ? order.payments.map((p: any) => ({ ...p })) : [],
+        pricingMode: order.pricingMode || pricingMode
       };
 
       transaction.update(orderRef, {
@@ -377,14 +394,21 @@ export class ReturnService {
     order: any,
     fallback: 'inclusive' | 'exclusive' = 'inclusive'
   ): 'inclusive' | 'exclusive' {
-    const explicit = order?.pricingMode as 'inclusive' | 'exclusive' | undefined;
-    const taxTotal = Number(order?.tax?.total ?? 0);
-    const shipping = Number(order?.shipping ?? 0);
-    const discount = Number(order?.discount ?? 0);
-    const recordedTotal = Number(order?.total ?? 0);
+    const snapshot = order?.invoiceTotalsSnapshot || null;
+    const explicitSnapshot = snapshot?.pricingMode as 'inclusive' | 'exclusive' | undefined;
+    const explicit = (order?.pricingMode as 'inclusive' | 'exclusive' | undefined) || explicitSnapshot;
 
-    const itemsTotal = Array.isArray(order?.items)
-      ? order.items.reduce((sum: number, item: any) => {
+    const taxTotal = Number(snapshot?.tax?.total ?? order?.tax?.total ?? 0);
+    const shipping = Number(snapshot?.shipping ?? order?.shipping ?? 0);
+    const discount = Number(snapshot?.discount ?? order?.discount ?? 0);
+    const recordedTotal = Number(snapshot?.total ?? order?.total ?? 0);
+
+    const sourceItems = Array.isArray(order?.invoiceItemsSnapshot) && order.invoiceItemsSnapshot.length
+      ? order.invoiceItemsSnapshot
+      : order?.items;
+
+    const itemsTotal = Array.isArray(sourceItems)
+      ? sourceItems.reduce((sum: number, item: any) => {
           const qty = Number(item.quantity ?? 1) || 0;
           const price = Number(item.unitPrice ?? item.price ?? 0) || 0;
           return sum + price * qty;

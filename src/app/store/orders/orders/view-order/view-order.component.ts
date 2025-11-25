@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
-import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where } from '@angular/fire/firestore';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy } from '@angular/fire/firestore';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -54,6 +54,8 @@ export class ViewOrderComponent implements OnInit {
   // Store branding (from profile + customisation)
   storeProfile: any = {};
   storeCustomisation: any = {};
+  returnRequests: any[] = [];
+  loadingReturnRequests = false;
   
   // ✅ SYNCHRONIZED TAX CONSTANTS from CheckoutComponent
   private readonly GROSS_TOTAL_THRESHOLD = 2500; // INR (Unit Price Threshold)
@@ -87,7 +89,12 @@ export class ViewOrderComponent implements OnInit {
   get taxIGST(): number { return this.tot.tax.igst; }
   get discount(): number { return this.money(this.tot.discount || 0); } // Use this.tot
 
-  constructor(private route: ActivatedRoute, private firestore: Firestore, private returnInvoiceService: ReturnInvoiceService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private firestore: Firestore,
+    private returnInvoiceService: ReturnInvoiceService,
+    private router: Router
+  ) {}
 
   async ngOnInit() {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
@@ -109,6 +116,7 @@ export class ViewOrderComponent implements OnInit {
     await this.fetchProductMetadata(); 
     // Recalculate totals immediately after fetching metadata in case of old order structure
     this.refreshTotals(); 
+    await this.loadReturnRequests();
   }
   
   /**
@@ -165,6 +173,78 @@ export class ViewOrderComponent implements OnInit {
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
       this.loading = false;
+    }
+  }
+  
+  async loadReturnRequests() {
+    if (!this.storeId || !this.orderId) return;
+    this.loadingReturnRequests = true;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests`);
+      const snap = await getDocs(query(ref, orderBy('createdAt', 'desc')));
+      this.returnRequests = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    } catch (error) {
+      console.error('[Orders] Failed to load return requests', error);
+    } finally {
+      this.loadingReturnRequests = false;
+    }
+  }
+
+  async approveReturnRequest(request: any) {
+    if (!request?.id) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests/${request.id}`);
+      await updateDoc(ref, {
+        status: 'approved',
+        approvedAt: Timestamp.now(),
+        updatedAt: Timestamp.now()
+      });
+      await this.loadReturnRequests();
+      this.router.navigate([`/stores/${this.storeId}/orders/return/${this.orderId}`], {
+        queryParams: { requestId: request.id }
+      });
+    } catch (error) {
+      console.error('[Orders] Approve return request failed', error);
+      alert('Unable to open the return form. Please try again.');
+    }
+  }
+
+  async openReturnForm(request: any) {
+    if (!request?.id) return;
+    this.router.navigate([`/stores/${this.storeId}/orders/return/${this.orderId}`], {
+      queryParams: { requestId: request.id }
+    });
+  }
+
+  async rejectReturnRequest(request: any) {
+    if (!request?.id) return;
+    const reason = prompt('Add a note for the customer (optional):') || '';
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests/${request.id}`);
+      await updateDoc(ref, {
+        status: 'rejected',
+        decisionNotes: reason,
+        updatedAt: Timestamp.now(),
+        rejectedAt: Timestamp.now()
+      });
+      await this.loadReturnRequests();
+      await this.syncPendingReturnFlag();
+    } catch (error) {
+      console.error('[Orders] Reject return request failed', error);
+      alert('Unable to reject this request at the moment.');
+    }
+  }
+
+  private async syncPendingReturnFlag() {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/orders/${this.orderId}/returnRequests`);
+      const snap = await getDocs(query(ref, where('status', 'in', ['pending', 'approved'])));
+      if (snap.empty) {
+        const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+        await updateDoc(orderRef, { hasPendingReturnRequest: false });
+      }
+    } catch (error) {
+      console.error('[Orders] Pending flag sync failed', error);
     }
   }
   
@@ -662,7 +742,9 @@ export class ViewOrderComponent implements OnInit {
         discount: sanitizeMoney(snapshot.discount ?? this.order.discount),
         tax: sanitizeTax(snapshot.tax ?? this.order.tax),
         total: sanitizeMoney(snapshot.total ?? this.order.total),
-        payments: Array.isArray(snapshot.payments) ? snapshot.payments : (this.order?.payments || [])
+        payments: this.mergeCreditNotePayment(
+          Array.isArray(snapshot.payments) ? snapshot.payments : (this.order?.payments || [])
+        )
       };
     }
 
@@ -690,8 +772,22 @@ export class ViewOrderComponent implements OnInit {
         total: this.money(this.getTax() + returnSummary.tax.total)
       },
       total: this.money(this.getTotal() + returnSummary.total),
-      payments: this.order?.payments || []
+      payments: this.mergeCreditNotePayment(this.order?.payments || [])
     };
+  }
+
+  private mergeCreditNotePayment(payments: any[]): any[] {
+    const list = Array.isArray(payments) ? [...payments] : [];
+    const hasCreditPayment = list.some(p => (p?.mode === 'credit-note') || !!p?.creditNoteId);
+    if (!hasCreditPayment && this.order?.creditNoteAdjustment?.creditNoteAmount > 0) {
+      list.push({
+        amount: this.order.creditNoteAdjustment.creditNoteAmount,
+        mode: 'credit-note',
+        creditNoteId: this.order.creditNoteAdjustment.creditNoteId,
+        createdAt: this.order.creditNoteAdjustment.appliedAt || this.order.createdAt || Timestamp.now()
+      });
+    }
+    return list;
   }
 
   getInvoiceDiscount(): number {
