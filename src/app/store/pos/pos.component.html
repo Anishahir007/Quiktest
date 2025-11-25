@@ -155,9 +155,41 @@
           <span>Tax:</span>
           <span>₹{{ totals.tax | number:'1.2-2' }}</span>
         </div>
+        <div class="credit-note-section" *ngIf="selectedCustomer">
+          <label class="form-label">Credit Note</label>
+          <div class="credit-note-input">
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="creditNoteInput"
+              placeholder="Enter credit note number"
+              [disabled]="creditNoteLookupLoading"
+            />
+            <button class="btn btn-outline-primary" (click)="applyCreditNote()" [disabled]="creditNoteLookupLoading">
+              {{ creditNoteLookupLoading ? 'Checking...' : 'Apply' }}
+            </button>
+            @if (appliedCreditNote) {
+              <button class="btn btn-outline-secondary" (click)="removeCreditNote()">Remove</button>
+            }
+          </div>
+          @if (creditNoteError) {
+            <div class="text-danger small mt-1">{{ creditNoteError }}</div>
+          }
+          @if (appliedCreditNote && !creditNoteError) {
+            <div class="text-success small mt-1">
+              Applied {{ appliedCreditNote.id }} (₹{{ creditNoteDeduction | number:'1.2-2' }})
+            </div>
+          }
+        </div>
+        @if (creditNoteDeduction > 0) {
+          <div class="summary-row credit-note-row">
+            <span>Credit Note:</span>
+            <span>- ₹{{ creditNoteDeduction | number:'1.2-2' }}</span>
+          </div>
+        }
         <div class="summary-row total-row">
-          <span>Total:</span>
-          <span>₹{{ totals.total | number:'1.2-2' }}</span>
+          <span>Payable Total:</span>
+          <span>₹{{ getPayableTotal() | number:'1.2-2' }}</span>
         </div>
       </div>
 
@@ -277,7 +309,12 @@
       </div>
       <div class="modal-body">
         <div class="payment-total">
-          <h3>Total: ₹{{ totals.total | number:'1.2-2' }}</h3>
+          <h3>Total: ₹{{ getPayableTotal() | number:'1.2-2' }}</h3>
+          @if (creditNoteDeduction > 0) {
+            <div class="small text-muted">
+              Original ₹{{ totals.total | number:'1.2-2' }} − Credit Note ₹{{ creditNoteDeduction | number:'1.2-2' }}
+            </div>
+          }
         </div>
 
         <div class="payment-methods">
@@ -389,7 +426,7 @@
               </div>
               <div class="summary-row">
                 <span>Order Total:</span>
-                <strong>₹{{ totals.total | number:'1.2-2' }}</strong>
+                <strong>₹{{ getPayableTotal() | number:'1.2-2' }}</strong>
               </div>
               @if (getMultiplePaymentChange() > 0) {
                 <div class="summary-row change-row">
@@ -413,7 +450,7 @@
             class="btn btn-success btn-lg"
             (click)="processPayment()"
             [disabled]="loading || 
-                       (paymentMethod === 'cash' && cashAmount < totals.total) || 
+                       (paymentMethod === 'cash' && cashAmount < getPayableTotal()) || 
                        (paymentMethod === 'multiple' && !isMultiplePaymentValid())">
             <i class="bi bi-check-circle"></i>
             {{ loading ? 'Processing...' : 'Complete Payment' }}

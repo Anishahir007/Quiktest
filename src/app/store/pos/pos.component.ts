@@ -13,7 +13,9 @@ import {
   getDoc,
   addDoc,
   Timestamp,
-  runTransaction
+  runTransaction,
+  orderBy,
+  setDoc
 } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
@@ -78,6 +80,13 @@ export class PosComponent implements OnInit {
     tax: 0,
     total: 0
   };
+
+  // Credit notes
+  creditNoteInput = '';
+  appliedCreditNote: any = null;
+  creditNoteError = '';
+  creditNoteDeduction = 0;
+  creditNoteLookupLoading = false;
 
   // Products Grid (Right Side)
   allProducts: any[] = [];
@@ -221,6 +230,7 @@ export class PosComponent implements OnInit {
     this.selectedCustomer = customer;
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
+    this.resetCreditNote(true);
   }
 
   openAddCustomerModal(): void {
@@ -462,6 +472,155 @@ export class PosComponent implements OnInit {
 
     // Total
     this.totals.total = this.totals.subtotal + this.totals.shipping + this.totals.tax;
+
+    this.recalculateCreditNoteAdjustment();
+    if (this.showPaymentModal) {
+      this.calculateChange();
+    }
+  }
+
+  getPayableTotal(): number {
+    return Math.max(0, this.totals.total - this.creditNoteDeduction);
+  }
+
+  private recalculateCreditNoteAdjustment(): void {
+    if (!this.appliedCreditNote) {
+      this.creditNoteDeduction = 0;
+      return;
+    }
+    const availableAmount = Number(this.appliedCreditNote.amount || 0);
+    const deduction = Math.min(availableAmount, this.totals.total);
+    this.creditNoteDeduction = Math.max(0, deduction);
+    if (this.creditNoteDeduction === 0) {
+      this.appliedCreditNote = null;
+      this.creditNoteInput = '';
+    }
+  }
+
+  async applyCreditNote(): Promise<void> {
+    if (!this.selectedCustomer) {
+      this.toast.show('Select a customer first', 'error');
+      return;
+    }
+    const noteId = this.creditNoteInput.trim().toUpperCase();
+    if (!noteId) {
+      this.creditNoteError = 'Enter credit note number';
+      return;
+    }
+
+    try {
+      this.creditNoteLookupLoading = true;
+      this.creditNoteError = '';
+      const noteResult = await this.fetchCreditNoteDetails(noteId);
+      if (!noteResult) {
+        this.creditNoteError = 'Credit note not found';
+        return;
+      }
+      const { noteData, noteRef } = noteResult;
+
+      this.appliedCreditNote = {
+        id: noteId,
+        refPath: noteRef.path,
+        ...noteData
+      };
+      this.recalculateCreditNoteAdjustment();
+      this.calculateChange();
+      this.toast.show(`Credit note ${noteId} applied`, 'success');
+    } catch (error) {
+      console.error('Credit note lookup failed:', error);
+      this.creditNoteError = 'Unable to apply credit note';
+    } finally {
+      this.creditNoteLookupLoading = false;
+    }
+  }
+
+  removeCreditNote(): void {
+    this.appliedCreditNote = null;
+    this.creditNoteInput = '';
+    this.creditNoteDeduction = 0;
+    this.creditNoteError = '';
+    this.calculateChange();
+  }
+
+  private resetCreditNote(force = false): void {
+    if (force) {
+      this.removeCreditNote();
+      return;
+    }
+    if (this.appliedCreditNote) {
+      this.recalculateCreditNoteAdjustment();
+    }
+  }
+
+  private async fetchCreditNoteDetails(noteId: string): Promise<{ noteRef: any; noteData: any } | null> {
+    const noteRef = doc(this.firestore, `stores/${this.storeId}/creditNotes/${noteId}`);
+    let noteSnap = await getDoc(noteRef);
+
+    if (!noteSnap.exists()) {
+      const legacyNote = await this.findLegacyCreditNote(noteId);
+      if (!legacyNote) {
+        return null;
+      }
+      await setDoc(noteRef, {
+        ...legacyNote,
+        status: 'issued',
+        redeemedAmount: 0,
+        redeemedAt: null,
+        redeemedOrderId: null,
+        redeemedOrderNumber: null,
+        redeemedBy: null
+      }, { merge: true });
+      noteSnap = await getDoc(noteRef);
+    }
+
+    const noteData = noteSnap.data() as any;
+    if (noteData.status && noteData.status !== 'issued') {
+      this.creditNoteError = 'Credit note already used or invalid';
+      return null;
+    }
+    const customerId = noteData.customerId || noteData.customer?.id || null;
+    if (customerId && this.selectedCustomer && customerId !== this.selectedCustomer.id) {
+      this.creditNoteError = 'Credit note belongs to another customer';
+      return null;
+    }
+
+    return { noteRef, noteData };
+  }
+
+  private async findLegacyCreditNote(noteId: string): Promise<any | null> {
+    if (!this.selectedCustomer) return null;
+
+    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const q = query(
+      ordersRef,
+      where('customerId', '==', this.selectedCustomer.id),
+      orderBy('createdAt', 'desc'),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data() as any;
+      const creditNotes = data.creditNotes || [];
+      const match = creditNotes.find((note: any) => note.id === noteId);
+      if (match) {
+        return {
+          ...match,
+          orderId: docSnap.id,
+          orderNumber: data.orderNumber || docSnap.id,
+          storeId: this.storeId,
+          customerId: data.customerId || this.selectedCustomer.id,
+          amount: match.amount || match.returnTotal || 0,
+          subtotal: match.subtotal || match.returnSubtotal || 0,
+          tax: match.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 },
+          items: match.items || [],
+          notes: match.notes || '',
+          issuedBy: match.issuedBy || 'system',
+          createdAt: match.createdAt || Timestamp.now()
+        };
+      }
+    }
+    return null;
   }
 
   // ==================== Payment ====================
@@ -471,13 +630,14 @@ export class PosComponent implements OnInit {
       return;
     }
     this.showPaymentModal = true;
-    this.cashAmount = this.totals.total;
+    this.cashAmount = this.getPayableTotal();
     this.calculateChange();
   }
 
   calculateChange(): void {
-    if (this.paymentMethod === 'cash' && this.cashAmount >= this.totals.total) {
-      this.change = Math.round((this.cashAmount - this.totals.total) * 100) / 100;
+    const payable = this.getPayableTotal();
+    if (this.paymentMethod === 'cash' && this.cashAmount >= payable) {
+      this.change = Math.round((this.cashAmount - payable) * 100) / 100;
     } else {
       this.change = 0;
     }
@@ -497,11 +657,11 @@ export class PosComponent implements OnInit {
         // When enabling a new payment method, check if others need adjustment
         const enabledCount = this.multiplePayments.filter(p => p.enabled).length;
         const currentTotal = this.calculateMultiplePaymentTotal();
-        const remaining = this.totals.total - currentTotal;
+        const remaining = this.getPayableTotal() - currentTotal;
         
         if (enabledCount === 1) {
           // First enabled method - set to full amount
-          payment.amount = this.totals.total;
+          payment.amount = this.getPayableTotal();
         } else if (enabledCount === 2 && remaining > 0) {
           // Second enabled method - set remaining to this, adjust first one
           payment.amount = 0; // Will be auto-filled when user enters amount
@@ -528,7 +688,7 @@ export class PosComponent implements OnInit {
       .reduce((sum, p) => sum + (p.amount || 0), 0);
 
     // Max amount = order total - other payments
-    return Math.max(0, this.totals.total - otherPaymentsTotal);
+    return Math.max(0, this.getPayableTotal() - otherPaymentsTotal);
   }
 
   roundPaymentAmount(payment: any): void {
@@ -562,23 +722,23 @@ export class PosComponent implements OnInit {
     if (enabledPayments.length === 1) {
       const otherPayment = enabledPayments[0];
       // Check if other payment has the full order total (or close to it)
-      if (otherPayment.amount >= this.totals.total - 0.01) {
+      if (otherPayment.amount >= this.getPayableTotal() - 0.01) {
         // Reduce by the entered amount
-        otherPayment.amount = Math.max(0, Math.round((this.totals.total - changedAmount) * 100) / 100);
+        otherPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
       } else {
         // Set to remaining amount
-        const remaining = Math.max(0, this.totals.total - changedAmount);
+        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
         otherPayment.amount = Math.round(remaining * 100) / 100;
       }
     } else {
       // Multiple other enabled methods - apply to first one
       const firstPayment = enabledPayments[0];
-      if (firstPayment.amount >= this.totals.total - 0.01) {
+      if (firstPayment.amount >= this.getPayableTotal() - 0.01) {
         // Reduce by the entered amount
-        firstPayment.amount = Math.max(0, Math.round((this.totals.total - changedAmount) * 100) / 100);
+        firstPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
       } else {
         // Set to remaining amount
-        const remaining = Math.max(0, this.totals.total - changedAmount);
+        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
         firstPayment.amount = Math.round(remaining * 100) / 100;
       }
       // Clear other methods
@@ -590,18 +750,18 @@ export class PosComponent implements OnInit {
 
   getRemainingMultiplePayment(): number {
     const paid = this.calculateMultiplePaymentTotal();
-    return Math.max(0, this.totals.total - paid);
+    return Math.max(0, this.getPayableTotal() - paid);
   }
 
   getMultiplePaymentChange(): number {
     const paid = this.calculateMultiplePaymentTotal();
-    return Math.max(0, paid - this.totals.total);
+    return Math.max(0, paid - this.getPayableTotal());
   }
 
   isMultiplePaymentValid(): boolean {
     const totalPaid = this.calculateMultiplePaymentTotal();
     const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled);
-    return atLeastOneEnabled && totalPaid >= this.totals.total;
+    return atLeastOneEnabled && totalPaid >= this.getPayableTotal();
   }
 
   getMultiplePaymentMethodString(): string {
@@ -621,7 +781,9 @@ export class PosComponent implements OnInit {
       }
     }
     
-    if (this.paymentMethod === 'cash' && this.cashAmount < this.totals.total) {
+    const payableTotal = this.getPayableTotal();
+
+    if (this.paymentMethod === 'cash' && this.cashAmount < payableTotal) {
       this.toast.show('Insufficient cash amount', 'error');
       return;
     }
@@ -632,6 +794,9 @@ export class PosComponent implements OnInit {
     }
 
     this.loading = true;
+    const appliedCreditNote = this.appliedCreditNote;
+    const creditNoteDeduction = this.creditNoteDeduction;
+
     try {
       const userId = await this.authService.getCurrentUserId();
       if (!userId) throw new Error('User not authenticated');
@@ -674,9 +839,19 @@ export class PosComponent implements OnInit {
           igst: this.totals.tax,
           total: this.totals.tax
         },
-        total: this.totals.total,
+        total: payableTotal,
+        originalTotal: this.totals.total,
         invoiceFormat: this.invoiceFormat
       };
+
+      if (appliedCreditNote) {
+        orderData.creditNoteAdjustment = {
+          creditNoteId: appliedCreditNote.id,
+          creditNoteAmount: creditNoteDeduction,
+          originalTotal: this.totals.total,
+          appliedAt: Timestamp.now()
+        };
+      }
 
       // Generate order number
       const orderNumber = this.generateOrderNumber();
@@ -686,6 +861,16 @@ export class PosComponent implements OnInit {
 
       // Create order in transaction
       // IMPORTANT: Firestore transactions require ALL reads before ALL writes
+      const creditNoteRef = appliedCreditNote 
+        ? doc(
+            this.firestore, 
+            appliedCreditNote.refPath || `stores/${this.storeId}/creditNotes/${appliedCreditNote.id}`
+          )
+        : null;
+      let creditNoteSnap: any = null;
+      let originalCreditOrderRef: any = null;
+      let originalCreditOrderSnap: any = null;
+
       await runTransaction(this.firestore, async (t) => {
         // STEP 1: Read all products first (ALL READS FIRST)
         const productRefs: any[] = [];
@@ -696,6 +881,23 @@ export class PosComponent implements OnInit {
           productRefs.push(productRef);
           const productSnap = await t.get(productRef);
           productSnaps.push({ ref: productRef, snap: productSnap, item: item });
+        }
+
+        if (creditNoteRef) {
+          creditNoteSnap = await t.get(creditNoteRef);
+          if (!creditNoteSnap.exists()) {
+            throw new Error('Credit note not found');
+          }
+          const creditNoteData = creditNoteSnap.data();
+          if (creditNoteData.status && creditNoteData.status !== 'issued') {
+            throw new Error('Credit note already used or void');
+          }
+          const noteCustomerId = creditNoteData.customerId || creditNoteData.customer?.id || null;
+          if (noteCustomerId && noteCustomerId !== this.selectedCustomer.id) {
+            throw new Error('Credit note belongs to another customer');
+          }
+          originalCreditOrderRef = doc(this.firestore, `stores/${this.storeId}/orders/${creditNoteData.orderId}`);
+          originalCreditOrderSnap = await t.get(originalCreditOrderRef);
         }
 
         // STEP 2: Now do all writes (ALL WRITES AFTER READS)
@@ -716,6 +918,37 @@ export class PosComponent implements OnInit {
               return s;
             });
             t.update(productRef, { sizes: updatedSizes });
+          }
+        }
+
+        if (creditNoteRef) {
+          const redemptionTimestamp = Timestamp.now();
+          t.update(creditNoteRef, {
+            status: 'redeemed',
+            redeemedAt: redemptionTimestamp,
+            redeemedOrderId: savedOrderId,
+            redeemedOrderNumber: orderNumber,
+            redeemedAmount: creditNoteDeduction,
+            redeemedBy: userId
+          });
+
+          if (originalCreditOrderRef && originalCreditOrderSnap?.exists()) {
+            const originalData = originalCreditOrderSnap.data();
+            const updatedCreditNotes = (originalData.creditNotes || []).map((note: any) => {
+              if (note.id === appliedCreditNote.id) {
+                return {
+                  ...note,
+                  status: 'redeemed',
+                  redeemedAt: redemptionTimestamp,
+                  redeemedOrderId: savedOrderId,
+                  redeemedOrderNumber: orderNumber,
+                  redeemedAmount: creditNoteDeduction,
+                  redeemedBy: userId
+                };
+              }
+              return note;
+            });
+            t.update(originalCreditOrderRef, { creditNotes: updatedCreditNotes });
           }
         }
       });
@@ -748,7 +981,7 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
-            total: this.totals.total,
+            total: payableTotal,
             paymentMethod: this.paymentMethod === 'multiple' 
               ? this.getMultiplePaymentMethodString() 
               : this.paymentMethod,
@@ -770,6 +1003,7 @@ export class PosComponent implements OnInit {
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
+      this.removeCreditNote();
       this.calculateTotals();
       this.showPaymentModal = false;
     } catch (error: any) {

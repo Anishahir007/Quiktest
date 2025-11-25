@@ -55,6 +55,8 @@ export interface CreditNoteEntry {
   returnId: string;
   orderId: string;
   orderNumber?: string;
+  storeId?: string;
+  customerId?: string;
   customerName?: string;
   customerPhone?: string;
   customerEmail?: string;
@@ -69,6 +71,12 @@ export interface CreditNoteEntry {
     total: number;
   }>;
   notes?: string;
+  status?: 'issued' | 'redeemed' | 'void';
+  redeemedOrderId?: string;
+  redeemedOrderNumber?: string;
+  redeemedAt?: any;
+  redeemedAmount?: number;
+  redeemedBy?: string;
   issuedBy: string;
   createdAt: any; // Timestamp
 }

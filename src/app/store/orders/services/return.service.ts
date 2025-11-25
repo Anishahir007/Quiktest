@@ -171,6 +171,8 @@ export class ReturnService {
           returnId: returnEntry.id,
           orderId,
           orderNumber: order.orderNumber || orderId,
+          storeId,
+          customerId: order.customerId || order.customer?.id || null,
           customerName: order.customerName || `${order.firstName || ''} ${order.lastName || ''}`.trim() || 'Customer',
           customerPhone: order.phone || '',
           customerEmail: order.email || '',
@@ -185,6 +187,7 @@ export class ReturnService {
             total: item.unitPrice * item.quantity
           })),
           notes,
+          status: 'issued',
           issuedBy: userId,
           createdAt: processedAt
         };
@@ -249,6 +252,19 @@ export class ReturnService {
         : Array.isArray(order.items) 
           ? order.items.map((item: any) => ({ ...item }))
           : [];
+      const invoiceTotalsSnapshot = order.invoiceTotalsSnapshot || {
+        subtotal: Number(order.subtotal || 0),
+        shipping: Number(order.shipping || 0),
+        discount: Number(order.discount || 0),
+        tax: {
+          cgst: Number(order.tax?.cgst || 0),
+          sgst: Number(order.tax?.sgst || 0),
+          igst: Number(order.tax?.igst || 0),
+          total: Number(order.tax?.total || 0)
+        },
+        total: Number(order.total || 0),
+        payments: Array.isArray(order.payments) ? order.payments.map((p: any) => ({ ...p })) : []
+      };
 
       transaction.update(orderRef, {
         items: updatedItems,
@@ -261,8 +277,22 @@ export class ReturnService {
         tax: updatedTax,
         creditNotes: creditNoteEntry ? [...existingCreditNotes, creditNoteEntry] : existingCreditNotes,
         timeline: timelineEntries,
-        invoiceItemsSnapshot: invoiceSnapshot
+        invoiceItemsSnapshot: invoiceSnapshot,
+        invoiceTotalsSnapshot
       });
+
+      if (creditNoteEntry) {
+        const creditNoteRef = doc(this.firestore, `stores/${storeId}/creditNotes/${creditNoteEntry.id}`);
+        transaction.set(creditNoteRef, {
+          ...creditNoteEntry,
+          status: 'issued',
+          redeemedAmount: 0,
+          redeemedAt: null,
+          redeemedOrderId: null,
+          redeemedOrderNumber: null,
+          redeemedBy: null
+        });
+      }
 
       // 9. Update inventory for each returned product (WRITES)
       // Group returns by productId and size for size-based inventory updates
