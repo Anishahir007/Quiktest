@@ -116,7 +116,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     },
     {
       label: 'Orders', icon: 'bi-bag-check', isOpen: false, allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'], children: [
-        { label: 'All Orders', route: '/orders', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] }
+        { label: 'All Orders', route: '/orders', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Credit Notes', route: '/orders/credit-notes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] }
       ]
     },
     {

@@ -4,6 +4,7 @@ import { UpsertOrderComponent } from './orders/upsert-order/upsert-order.compone
 import { ViewOrderComponent } from './orders/view-order/view-order.component';
 import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-orders.component';
 import { ReturnOrderComponent } from './orders/return-order/return-order.component';
+import { CreditNotesComponent } from './credit-notes/credit-notes.component';
 
 
 export const orderRoutes: Routes = [
@@ -57,6 +58,17 @@ export const orderRoutes: Routes = [
       title: 'Abandoned Orders',
       breadcrumb: [
         { label: 'Abandoned Orders', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'credit-notes',
+    component: CreditNotesComponent,
+    data: {
+      title: 'Credit notes',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Credit notes', link: '' }
       ]
     }
   }
