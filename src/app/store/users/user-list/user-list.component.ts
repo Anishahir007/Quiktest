@@ -28,6 +28,12 @@ type UserDoc = {
 export class UserListComponent implements OnInit {
   storeId = '';
   users: any[] = [];
+  summary = {
+    total: { count: 0, delta: 0 },
+    roles: { count: 0, delta: 0 },
+    deactivated: { count: 0, delta: 0 },
+    recent: { count: 0, delta: 0 }
+  };
 
   // Columns supported by your DynamicTable (label + field keys)
   tableColumns = [
@@ -58,6 +64,7 @@ export class UserListComponent implements OnInit {
     collectionData(ref, { idField: 'id' }).subscribe({
       next: (rows: any[]) => {
         this.users = rows.map((raw: UserDoc) => this.mapRow(raw));
+        this.computeSummary();
       },
       error: () => this.toast.show('Failed to load users', 'error')
     });
@@ -77,7 +84,40 @@ export class UserListComponent implements OnInit {
       phone: u.phone || '—',
       roleLabel,
       status,
-      createdAtStr
+      createdAtStr,
+      createdAtDate: created
+    };
+  }
+
+  private computeSummary() {
+    const totalUsers = this.users.length;
+    const totalDelta = this.users.filter(u => this.isWithinDays(u.createdAtDate, 7)).length;
+
+    const allRoles = new Set(this.users.map(u => u.role).filter(Boolean));
+    const oldRoles = new Set(
+      this.users
+        .filter(u => !this.isWithinDays(u.createdAtDate, 7))
+        .map(u => u.role)
+        .filter(Boolean)
+    );
+    const newRoles = new Set(
+      this.users
+        .filter(u => this.isWithinDays(u.createdAtDate, 7))
+        .map(u => u.role)
+        .filter(role => role && !oldRoles.has(role))
+    );
+
+    const deactivated = this.users.filter(u => !u.active).length;
+    const deactivatedDelta = this.users.filter(u => !u.active && this.isWithinDays(u.createdAtDate, 7)).length;
+
+    const recentCount = this.users.filter(u => this.isWithinDays(u.createdAtDate, 30)).length;
+    const recentDelta = this.users.filter(u => this.isWithinDays(u.createdAtDate, 7)).length;
+
+    this.summary = {
+      total: { count: totalUsers, delta: totalDelta },
+      roles: { count: allRoles.size, delta: newRoles.size },
+      deactivated: { count: deactivated, delta: deactivatedDelta },
+      recent: { count: recentCount, delta: recentDelta }
     };
   }
 
@@ -88,7 +128,14 @@ export class UserListComponent implements OnInit {
     if (typeof v === 'string') { const d = new Date(v); return isNaN(+d) ? null : d; }
     if (v instanceof Date) return v;
     return null;
-    }
+  }
+
+  private isWithinDays(date: Date | null | undefined, days: number): boolean {
+    if (!date) return false;
+    const threshold = new Date();
+    threshold.setDate(threshold.getDate() - days);
+    return date >= threshold;
+  }
 
   private roleLabel(r: Role): string {
     switch (r) {

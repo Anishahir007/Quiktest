@@ -38,6 +38,13 @@ export class PurchaseComponent implements OnInit {
   storeId = '';
   purchases: any[] = [];
   loading = true;
+  summary = {
+    all: { count: 0, delta: 0 },
+    cancelled: { count: 0, delta: 0 },
+    returned: { count: 0, delta: 0 },
+    highValue: { count: 0, delta: 0 }
+  };
+  readonly HIGH_VALUE_THRESHOLD = 50000;
 
   // ✅ Added “Products” column beside “Items (qty)”
   tableColumns = [
@@ -75,6 +82,7 @@ export class PurchaseComponent implements OnInit {
     collectionData(ref, { idField: 'id' }).subscribe({
       next: (rows: any[]) => {
         this.purchases = rows.map((raw: PurchaseDoc) => this.mapRow(raw));
+        this.computeSummary();
         this.loading = false;
       },
       error: () => {
@@ -104,6 +112,11 @@ export class PurchaseComponent implements OnInit {
     const discount = Number(p.charges?.discount || 0);
     const total = Number(p.total || subtotal + shipping + other - discount);
 
+    const createdAtDate = this.toDate(p.createdAt) || invDate;
+    const statusRaw = (p as any)?.status || (p as any)?.purchaseStatus || '';
+    const statusNormalized = statusRaw.toString().toLowerCase();
+    const flags = this.getStatusFlags(p, statusNormalized);
+
     return {
       ...p,
       totalProducts,
@@ -113,7 +126,11 @@ export class PurchaseComponent implements OnInit {
       shippingStr: this.currency(shipping),
       otherStr: this.currency(other),
       discountStr: this.currency(discount),
-      totalStr: this.currency(total)
+      totalStr: this.currency(total),
+      createdAtDate,
+      statusNormalized,
+      ...flags,
+      total
     };
   }
 
@@ -137,5 +154,70 @@ export class PurchaseComponent implements OnInit {
 
   private currency(n: number) {
     return `₹${(Number(n) || 0).toFixed(2)}`;
+  }
+
+  private getStatusFlags(p: any, statusNormalized: string) {
+    const cancelled =
+      statusNormalized.includes('cancel') ||
+      !!p?.cancelled ||
+      !!p?.isCancelled;
+
+    const returned =
+      statusNormalized.includes('return') ||
+      statusNormalized.includes('rts') ||
+      !!p?.returned ||
+      !!p?.returnedToSupplier;
+
+    const total = Number(p.total || p.subtotal || 0);
+    const highValue = total >= this.HIGH_VALUE_THRESHOLD || !!p?.highValue;
+
+    return { cancelled, returned, highValue };
+  }
+
+  private computeSummary() {
+    const allCount = this.purchases.length;
+    let cancelled = 0;
+    let returned = 0;
+    let highValue = 0;
+
+    let allDelta = 0;
+    let cancelledDelta = 0;
+    let returnedDelta = 0;
+    let highValueDelta = 0;
+
+    this.purchases.forEach(p => {
+      const isRecent = this.isWithinDays(p.createdAtDate || this.toDate(p.createdAt) || null, 7);
+
+      if (isRecent) allDelta++;
+
+      if (p.cancelled) {
+        cancelled++;
+        if (isRecent) cancelledDelta++;
+      }
+
+      if (p.returned) {
+        returned++;
+        if (isRecent) returnedDelta++;
+      }
+
+      if (p.highValue) {
+        highValue++;
+        if (isRecent) highValueDelta++;
+      }
+    });
+
+    this.summary = {
+      all: { count: allCount, delta: allDelta },
+      cancelled: { count: cancelled, delta: cancelledDelta },
+      returned: { count: returned, delta: returnedDelta },
+      highValue: { count: highValue, delta: highValueDelta }
+    };
+  }
+
+  private isWithinDays(date: Date | null, days: number): boolean {
+    if (!date) return false;
+    const threshold = new Date();
+    threshold.setDate(threshold.getDate() - days);
+    return date >= threshold;
   }
 }

@@ -1,4 +1,42 @@
 @if (storeId) {
+  <div class="user-summary-grid">
+    <div class="summary-card total-users">
+      <div class="summary-icon"><i class="bi bi-people"></i></div>
+      <div>
+        <p class="summary-label">Total Users</p>
+        <h3 class="summary-value">{{ summary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.total.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card roles">
+      <div class="summary-icon"><i class="bi bi-diagram-3"></i></div>
+      <div>
+        <p class="summary-label">Unique Roles</p>
+        <h3 class="summary-value">{{ summary.roles.count }}</h3>
+        <small class="summary-trend text-warning">+{{ summary.roles.delta }} new</small>
+      </div>
+    </div>
+
+    <div class="summary-card deactivated">
+      <div class="summary-icon"><i class="bi bi-slash-circle"></i></div>
+      <div>
+        <p class="summary-label">Deactivated</p>
+        <h3 class="summary-value">{{ summary.deactivated.count }}</h3>
+        <small class="summary-trend text-danger">+{{ summary.deactivated.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card recent">
+      <div class="summary-icon"><i class="bi bi-stars"></i></div>
+      <div>
+        <p class="summary-label">Recent (30d)</p>
+        <h3 class="summary-value">{{ summary.recent.count }}</h3>
+        <small class="summary-trend text-primary">+{{ summary.recent.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
   <app-dynamic-table
     [data]="users"
     [columns]="tableColumns"

@@ -17,6 +17,12 @@ export class VendorComponent implements OnInit {
   storeId: string = '';
   vendors: any[] = [];
   loading: boolean = true;
+  summary = {
+    total: { count: 0, delta: 0 },
+    active: { count: 0, delta: 0 },
+    inactive: { count: 0, delta: 0 },
+    topVendor: { name: '—', amount: 0 }
+  };
 
   // Keep columns simple to match your DynamicTable API (uses built-in 'image' type like Category list)
   tableColumns = [
@@ -78,8 +84,12 @@ export class VendorComponent implements OnInit {
         // Pre-shape a 'contact' field for the table (phone first, else email)
         this.vendors = (data || []).map(v => ({
           ...v,
-          contact: v.phone ? v.phone : (v.email || '')
+          contact: v.phone ? v.phone : (v.email || ''),
+          createdAtDate: this.toDate(v.createdAt),
+          totalPurchaseValue: Number(v.totalPurchaseValue || v.lifetimeSpend || 0),
+          active: v.active ?? !v.disabled
         }));
+        this.computeSummary();
         this.loading = false;
       },
       error: () => {
@@ -87,5 +97,47 @@ export class VendorComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  private computeSummary() {
+    const total = this.vendors.length;
+    const totalDelta = this.vendors.filter(v => this.isWithinDays(v.createdAtDate, 7)).length;
+
+    const active = this.vendors.filter(v => v.active !== false).length;
+    const activeDelta = this.vendors.filter(v => (v.active !== false) && this.isWithinDays(v.createdAtDate, 7)).length;
+
+    const inactive = this.vendors.filter(v => v.active === false || v.disabled).length;
+    const inactiveDelta = this.vendors.filter(v => (v.active === false || v.disabled) && this.isWithinDays(v.createdAtDate, 7)).length;
+
+    const top = this.vendors.reduce(
+      (best, current) => current.totalPurchaseValue > best.amount
+        ? { name: current.name || current.businessName || 'Unnamed vendor', amount: current.totalPurchaseValue }
+        : best,
+      { name: '—', amount: 0 }
+    );
+
+    this.summary = {
+      total: { count: total, delta: totalDelta },
+      active: { count: active, delta: activeDelta },
+      inactive: { count: inactive, delta: inactiveDelta },
+      topVendor: top
+    };
+  }
+
+  private toDate(v: any): Date | null {
+    if (! v) return null;
+    if (v instanceof Date) return v;
+    if (typeof v?.toDate === 'function') {
+      try { return v.toDate(); } catch { return null; }
+    }
+    const parsed = new Date(v);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private isWithinDays(date: Date | null, days: number): boolean {
+    if (!date) return false;
+    const threshold = new Date();
+    threshold.setDate(threshold.getDate() - days);
+    return date >= threshold;
   }
 }

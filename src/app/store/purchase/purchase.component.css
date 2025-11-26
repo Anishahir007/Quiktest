@@ -1,4 +1,80 @@
 :root {
-    --border-color: #e1e3e5;
-    --text-muted: #6b7280;
+  --border-color: #e1e3e5;
+  --text-muted: #6b7280;
+}
+
+@import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css');
+
+.purchase-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.summary-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+}
+
+.summary-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+}
+
+.summary-label {
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 0.15rem;
+}
+
+.summary-value {
+  font-size: 1.45rem;
+  margin: 0;
+  color: #0f172a;
+}
+
+.summary-trend {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.summary-card.all .summary-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.summary-card.cancelled .summary-icon {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.summary-card.returned .summary-icon {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.summary-card.high-value .summary-icon {
+  background: #ecfccb;
+  color: #15803d;
+}
+
+@media (max-width: 768px) {
+  .summary-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
+}

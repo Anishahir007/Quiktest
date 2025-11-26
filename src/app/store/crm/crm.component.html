@@ -1,15 +1,59 @@
 @if (storeId) {
-    <div >
-      <app-dynamic-table
-        [data]="customers"
-        [columns]="tableColumns"
-        [filters]="customerFilters"
-        [pageSize]="10"
-        [hasActions]="false"
-        [rowRouteBase]="'/stores/' + storeId + '/crm/view'"
-        [rowIdField]="'id'"
-        [buttonLabel]="'Add Customer'"
-        [buttonRoute]="'/stores/' + storeId + '/crm/add'"
-      ></app-dynamic-table>
+  <div class="lead-summary-grid">
+    <div class="summary-card total-leads">
+      <div class="summary-icon">
+        <i class="bi bi-people"></i>
+      </div>
+      <div>
+        <p class="summary-label">Total Leads</p>
+        <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ leadSummary.total.delta }} this week</small>
+      </div>
     </div>
-  }
+
+    <div class="summary-card converted-leads">
+      <div class="summary-icon">
+        <i class="bi bi-trophy"></i>
+      </div>
+      <div>
+        <p class="summary-label">Converted</p>
+        <h3 class="summary-value">{{ leadSummary.converted.count }}</h3>
+        <small class="summary-trend text-success">+{{ leadSummary.converted.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card lost-leads">
+      <div class="summary-icon">
+        <i class="bi bi-x-octagon"></i>
+      </div>
+      <div>
+        <p class="summary-label">Lost Leads</p>
+        <h3 class="summary-value">{{ leadSummary.lost.count }}</h3>
+        <small class="summary-trend text-danger">+{{ leadSummary.lost.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card inactive-leads">
+      <div class="summary-icon">
+        <i class="bi bi-moon"></i>
+      </div>
+      <div>
+        <p class="summary-label">Inactive Leads</p>
+        <h3 class="summary-value">{{ leadSummary.inactive.count }}</h3>
+        <small class="summary-trend text-warning">+{{ leadSummary.inactive.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="customers"
+    [columns]="tableColumns"
+    [filters]="customerFilters"
+    [pageSize]="10"
+    [hasActions]="false"
+    [rowRouteBase]="'/stores/' + storeId + '/crm/view'"
+    [rowIdField]="'id'"
+    [buttonLabel]="'Add Customer'"
+    [buttonRoute]="'/stores/' + storeId + '/crm/add'"
+  ></app-dynamic-table>
+}

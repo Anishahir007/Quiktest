@@ -1,13 +1,51 @@
 @if (storeId) {
-    <app-dynamic-table
-      [data]="purchases"
-      [columns]="tableColumns"
-      [pageSize]="10"
-      [hasActions]="false"
-      [buttonLabel]="'Add Purchase'"
-      [buttonRoute]="'/stores/' + storeId + '/purchase/add'"
-      [rowRouteBase]="'/stores/' + storeId + '/purchase/add'"
-      [rowIdField]="'id'">
-    </app-dynamic-table>
-  }
+  <div class="purchase-summary-grid">
+    <div class="summary-card all">
+      <div class="summary-icon"><i class="bi bi-bag-check"></i></div>
+      <div>
+        <p class="summary-label">All Purchases</p>
+        <h3 class="summary-value">{{ summary.all.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.all.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card cancelled">
+      <div class="summary-icon"><i class="bi bi-x-circle"></i></div>
+      <div>
+        <p class="summary-label">Cancelled</p>
+        <h3 class="summary-value">{{ summary.cancelled.count }}</h3>
+        <small class="summary-trend text-danger">+{{ summary.cancelled.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card returned">
+      <div class="summary-icon"><i class="bi bi-arrow-return-left"></i></div>
+      <div>
+        <p class="summary-label">Returned to Supplier</p>
+        <h3 class="summary-value">{{ summary.returned.count }}</h3>
+        <small class="summary-trend text-warning">+{{ summary.returned.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card high-value">
+      <div class="summary-icon"><i class="bi bi-cash-stack"></i></div>
+      <div>
+        <p class="summary-label">High Value (≥ ₹{{ HIGH_VALUE_THRESHOLD | number:'1.0-0' }})</p>
+        <h3 class="summary-value">{{ summary.highValue.count }}</h3>
+        <small class="summary-trend text-primary">+{{ summary.highValue.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="purchases"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="false"
+    [buttonLabel]="'Add Purchase'"
+    [buttonRoute]="'/stores/' + storeId + '/purchase/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/purchase/add'"
+    [rowIdField]="'id'">
+  </app-dynamic-table>
+}
   
