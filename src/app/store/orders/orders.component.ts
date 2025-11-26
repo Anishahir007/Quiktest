@@ -18,6 +18,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
   storeId = '';
   orders: any[] = [];
   itemsPerPage = 10;
+  orderSummary = {
+    total: { count: 0, delta: 0 },
+    pending: { count: 0, delta: 0 },
+    returned: { count: 0, delta: 0 },
+    abandoned: { count: 0, delta: 0 }
+  };
 
   rowRouteBase = '';
   addOrderRoute = '';
@@ -127,6 +133,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.sub = collectionData(orderQuery, { idField: 'id' }).subscribe((orders: any[]) => {
       this.orders = orders.map(order => this.normalizeOrder(order));
       this.generateOrderFilters();
+      this.computeOrderSummary();
     });
   }
 
@@ -202,5 +209,72 @@ export class OrdersComponent implements OnInit, OnDestroy {
       { field: 'state', label: 'State', type: 'select', options: getUnique('state') },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];
+  }
+
+  private computeOrderSummary() {
+    const weekAgo = this.daysAgo(7);
+    let totalDelta = 0;
+    let pending = 0;
+    let pendingDelta = 0;
+    let returned = 0;
+    let returnedDelta = 0;
+    let abandoned = 0;
+    let abandonedDelta = 0;
+
+    for (const order of this.orders) {
+      const createdAt = order.createdAt instanceof Date
+        ? order.createdAt
+        : order.createdAt?.toDate?.() || null;
+      const isRecent = !!createdAt && createdAt >= weekAgo;
+      const status = (order.status || '').toLowerCase();
+
+      const pendingFlag = this.isPendingStatus(status);
+      const returnedFlag = this.isReturnedOrder(order);
+      const abandonedFlag = this.isAbandonedOrder(order);
+
+      if (isRecent) {
+        totalDelta++;
+        if (pendingFlag) pendingDelta++;
+        if (returnedFlag) returnedDelta++;
+        if (abandonedFlag) abandonedDelta++;
+      }
+
+      if (pendingFlag) pending++;
+      if (returnedFlag) returned++;
+      if (abandonedFlag) abandoned++;
+    }
+
+    this.orderSummary = {
+      total: { count: this.orders.length, delta: totalDelta },
+      pending: { count: pending, delta: pendingDelta },
+      returned: { count: returned, delta: returnedDelta },
+      abandoned: { count: abandoned, delta: abandonedDelta }
+    };
+  }
+
+  private isPendingStatus(status: string): boolean {
+    return ['pending', 'processing', 'awaiting', 'new'].some(flag => status.includes(flag));
+  }
+
+  private isReturnedOrder(order: any): boolean {
+    const status = (order.status || '').toLowerCase();
+    if (status.includes('return')) return true;
+    const returnStatus = (order.returnStatus || '').toLowerCase();
+    if (returnStatus && returnStatus !== 'none') return true;
+    const returnTotal = Number(order.returnTotal || 0);
+    return returnTotal > 0;
+  }
+
+  private isAbandonedOrder(order: any): boolean {
+    const status = (order.status || '').toLowerCase();
+    const channel = (order.channel || '').toLowerCase();
+    return status.includes('abandon') || channel.includes('abandon');
+  }
+
+  private daysAgo(days: number): Date {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - days);
+    return d;
   }
 }

@@ -53,6 +53,11 @@ type ProductRow = {
   inventoryStatusClass: string;
 };
 
+interface InventorySummaryEntry {
+  count: number;
+  delta: number;
+}
+
 @Component({
   selector: 'app-products',
   standalone: true,
@@ -66,6 +71,7 @@ export class ProductsComponent implements OnInit {
   storeId!: string;
   products: ProductRow[] = [];
   loading = true;
+  readonly LOW_STOCK_THRESHOLD = 10;
 
   addProductRoute = '/';
   rowRouteBase = '';
@@ -82,6 +88,13 @@ export class ProductsComponent implements OnInit {
 
   userRole: string | null = null;
   db: Firestore;
+
+  inventorySummary: Record<'total' | 'active' | 'inactive' | 'lowStock', InventorySummaryEntry> = {
+    total: { count: 0, delta: 0 },
+    active: { count: 0, delta: 0 },
+    inactive: { count: 0, delta: 0 },
+    lowStock: { count: 0, delta: 0 }
+  };
 
   // UPDATED: Reordered and renamed 'Inventory' column field to use the new status field
   tableColumns = [
@@ -159,6 +172,7 @@ export class ProductsComponent implements OnInit {
       const productSnap = await getDocs(
         collection(this.db, 'stores', this.storeId, 'products')
       );
+      const lowStockThreshold = this.LOW_STOCK_THRESHOLD;
       this.products = productSnap.docs.map((snap) => {
         const data: any = snap.data();
         const totalInventory = Number(data.totalInventory) || 0; 
@@ -175,7 +189,7 @@ export class ProductsComponent implements OnInit {
         if (totalInventory === 0) {
           inventoryStatusText = `CRITICAL (${totalInventory})`;
           inventoryStatusClass = 'inventory-critical'; // Red
-        } else if (totalInventory < 10) {
+        } else if (totalInventory < lowStockThreshold) {
           inventoryStatusText = `LOW (${totalInventory})`;
           inventoryStatusClass = 'inventory-low'; // Yellow
         } else {
@@ -202,6 +216,7 @@ export class ProductsComponent implements OnInit {
         } as ProductRow;
       });
       this.generateFilterOptions();
+      this.computeInventorySummary();
     } catch (err) {
       console.error('Failed to load products:', err);
       alert('Failed to load products — see console.');
@@ -283,6 +298,53 @@ export class ProductsComponent implements OnInit {
         ]
       }
     ];
+  }
+
+  private computeInventorySummary() {
+    const total = this.products.length;
+    let active = 0;
+    let inactive = 0;
+    let lowStock = 0;
+    let totalDelta = 0;
+    let activeDelta = 0;
+    let inactiveDelta = 0;
+    let lowStockDelta = 0;
+    const weekAgo = this.daysAgo(7);
+
+    for (const product of this.products) {
+      const createdAt = product.createdAt instanceof Date ? product.createdAt : product.createdAt ? new Date(product.createdAt) : null;
+      const isRecent = !!createdAt && createdAt >= weekAgo;
+
+      if (product.activeStatus) {
+        active++;
+        if (isRecent) activeDelta++;
+      } else {
+        inactive++;
+        if (isRecent) inactiveDelta++;
+      }
+
+      const inventoryCount = Number(product.totalInventory) || 0;
+      if (inventoryCount < this.LOW_STOCK_THRESHOLD) {
+        lowStock++;
+        if (isRecent) lowStockDelta++;
+      }
+
+      if (isRecent) totalDelta++;
+    }
+
+    this.inventorySummary = {
+      total: { count: total, delta: totalDelta },
+      active: { count: active, delta: activeDelta },
+      inactive: { count: inactive, delta: inactiveDelta },
+      lowStock: { count: lowStock, delta: lowStockDelta }
+    };
+  }
+
+  private daysAgo(days: number): Date {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - days);
+    return d;
   }
 
   // --------------------

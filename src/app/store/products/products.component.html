@@ -29,6 +29,52 @@
     </div>
   </div>
 
+<div class="product-summary-grid mb-3">
+  <div class="summary-card all-products">
+    <div class="summary-icon">
+      <i class="bi bi-grid-3x3-gap"></i>
+    </div>
+    <div>
+      <p class="summary-label">All Products</p>
+      <h3 class="summary-value">{{ inventorySummary.total.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.total.delta }} this week</small>
+    </div>
+  </div>
+
+  <div class="summary-card active-products">
+    <div class="summary-icon">
+      <i class="bi bi-check2-circle"></i>
+    </div>
+    <div>
+      <p class="summary-label">Active Products</p>
+      <h3 class="summary-value">{{ inventorySummary.active.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.active.delta }} this week</small>
+    </div>
+  </div>
+
+  <div class="summary-card inactive-products">
+    <div class="summary-icon">
+      <i class="bi bi-slash-circle"></i>
+    </div>
+    <div>
+      <p class="summary-label">Inactive Products</p>
+      <h3 class="summary-value">{{ inventorySummary.inactive.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.inactive.delta }} this week</small>
+    </div>
+  </div>
+
+  <div class="summary-card low-stock">
+    <div class="summary-icon">
+      <i class="bi bi-exclamation-triangle"></i>
+    </div>
+    <div>
+      <p class="summary-label">Low Stock (&lt; {{ LOW_STOCK_THRESHOLD }})</p>
+      <h3 class="summary-value">{{ inventorySummary.lowStock.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.lowStock.delta }} this week</small>
+    </div>
+  </div>
+</div>
+
 <app-dynamic-table
   [data]="products"
   [columns]="tableColumns"

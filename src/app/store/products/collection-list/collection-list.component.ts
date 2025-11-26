@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, getDocs, collection as fsCollection } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, getDocs, doc, getDoc, collection as fsCollection } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -18,6 +18,12 @@ export class CollectionListComponent implements OnInit {
   storeId: string = '';
   collections: any[] = [];
   loading = true;
+  collectionSummary = {
+    locked: { count: 0, delta: 0 },
+    hidden: { count: 0, delta: 0 },
+    featured: { count: 0, delta: 0 },
+    topPerformer: { title: '—', productCount: 0, estimatedValue: 0 }
+  };
 
   // 🔑 UPDATED: Columns defined to use status-chip for both visibility and lock status
   tableColumns = [
@@ -87,26 +93,31 @@ export class CollectionListComponent implements OnInit {
           this.collections = collections.map(col => {
             const conditions = col.conditions || [];
             const matchType = col.matchType || 'any';
-            
-            // Calculate Product Count
-            const productCount = this.filterProductsByConditions(allProducts, conditions, matchType).length;
+            const matchedProducts = this.filterProductsByConditions(allProducts, conditions, matchType);
+            const productCount = matchedProducts.length;
+            const estimatedValue = matchedProducts.reduce((sum, prod) => {
+              const price = Number(prod.price ?? prod.sellingPrice ?? 0);
+              return sum + (isNaN(price) ? 0 : price);
+            }, 0);
 
-            // 🔑 CORE MODIFICATION: Map booleans to descriptive string values
             const isLocked = !!col.locked;
             const isExcluded = !!col.excluded;
+            const isFeatured = this.isFeaturedCollection(col);
 
             return {
               ...col,
               productCount,
-              // Data for the Dynamic Table:
+              estimatedValue,
               lockedStatus: isLocked ? 'Locked' : 'Unlocked',
               visibilityStatus: isExcluded ? 'Hidden' : 'Visible',
-              // Original booleans maintained if needed elsewhere
               locked: isLocked,
               excluded: isExcluded,
+              isFeatured,
               lockReason: col.lockReason || ''
             };
           });
+
+          this.computeCollectionSummary();
 
           this.loading = false;
         },
@@ -119,6 +130,83 @@ export class CollectionListComponent implements OnInit {
       this.toast.show('Error fetching products', 'error');
       this.loading = false;
     }
+  }
+
+  private computeCollectionSummary() {
+    const weekAgo = this.daysAgo(7);
+    let lockedCount = 0;
+    let hiddenCount = 0;
+    let featuredCount = 0;
+    let lockedDelta = 0;
+    let hiddenDelta = 0;
+    let featuredDelta = 0;
+
+    let topPerformer = { title: '—', productCount: 0, estimatedValue: 0 };
+
+    this.collections.forEach(col => {
+      const createdAt = col.createdAt?.toDate?.() || (col.createdAt ? new Date(col.createdAt) : null);
+      const isRecent = !!createdAt && createdAt >= weekAgo;
+
+      if (col.locked) {
+        lockedCount++;
+        if (isRecent) lockedDelta++;
+      }
+
+      if (col.excluded) {
+        hiddenCount++;
+        if (isRecent) hiddenDelta++;
+      }
+
+      if (col.isFeatured) {
+        featuredCount++;
+        if (isRecent) featuredDelta++;
+      }
+
+      if (col.estimatedValue > topPerformer.estimatedValue) {
+        topPerformer = {
+          title: col.title || 'Untitled collection',
+          productCount: col.productCount,
+          estimatedValue: col.estimatedValue
+        };
+      }
+    });
+
+    this.collectionSummary = {
+      locked: { count: lockedCount, delta: lockedDelta },
+      hidden: { count: hiddenCount, delta: hiddenDelta },
+      featured: { count: featuredCount, delta: featuredDelta },
+      topPerformer
+    };
+  }
+
+  private isFeaturedCollection(col: any): boolean {
+    const featureFlags = [
+      col?.featured,
+      col?.isFeatured,
+      col?.highlighted,
+      col?.isHighlighted,
+      col?.pinned,
+      col?.spotlight
+    ];
+
+    if (featureFlags.some(Boolean)) return true;
+
+    const tags = Array.isArray(col?.tags) ? col.tags : col?.labels;
+    if (Array.isArray(tags)) {
+      return tags.some((tag: string) => {
+        const normalized = String(tag || '').toLowerCase();
+        return ['featured', 'highlighted', 'hero', 'spotlight'].includes(normalized);
+      });
+    }
+
+    return false;
+  }
+
+  private daysAgo(days: number): Date {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - days);
+    return d;
   }
   
   // List of fields that require simple string comparison (equals/not-equals)
