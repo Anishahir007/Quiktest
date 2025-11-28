@@ -121,15 +121,41 @@ export class ReturnOrderComponent implements OnInit {
       
       // Normalize items
       if (Array.isArray(data.items)) {
-        data.items = data.items.map((i: any) => ({
-          ...i,
-          id: i.id || i.productId,
-          selectedSetSizes: i.selectedSetSizes || i.sizes || [],
-          quantity: i.quantity || 1,
-          returnedQuantity: i.returnedQuantity || 0,
-          unitPrice: Number(i.unitPrice || i.price || 0),
-          availableQuantity: (i.quantity || 1) - (i.returnedQuantity || 0)
-        }));
+        data.items = data.items.map((i: any) => {
+          // Normalize selectedSetSizes - handle both string arrays and object arrays
+          // Check multiple possible field names: selectedSetSizes, selectedSizes, setSizes, sizes
+          let selectedSetSizes: string[] = [];
+          
+          // Priority: selectedSetSizes > selectedSizes > setSizes > sizes
+          const sizesSource = i.selectedSetSizes || i.selectedSizes || i.setSizes || i.sizes;
+          
+          if (sizesSource && Array.isArray(sizesSource) && sizesSource.length > 0) {
+            selectedSetSizes = sizesSource.map((s: any) => 
+              typeof s === 'string' ? s : (s.label || s.name || String(s))
+            ).filter((s: string) => s && s.trim().length > 0); // Filter out empty strings
+          }
+          
+          // Also check if selectedSize is a range like "XS-L" and parse it
+          if (selectedSetSizes.length === 0 && i.selectedSize && typeof i.selectedSize === 'string') {
+            const sizeLabel = i.selectedSize.trim();
+            // Check if it's a range like "XS-L" or "XL-3XL"
+            if (sizeLabel.includes('-') || sizeLabel.includes('–')) {
+              // Try to parse the range (this is a fallback, ideally sizes should be in selectedSizes)
+              // For now, we'll rely on selectedSizes being populated
+            }
+          }
+          
+          return {
+            ...i,
+            id: i.id || i.productId,
+            selectedSetSizes: selectedSetSizes,
+            isSet: i.isSet === true || (selectedSetSizes.length > 1),
+            quantity: i.quantity || 1,
+            returnedQuantity: i.returnedQuantity || 0,
+            unitPrice: Number(i.unitPrice || i.price || 0),
+            availableQuantity: (i.quantity || 1) - (i.returnedQuantity || 0)
+          };
+        });
       }
 
       this.order = data;
@@ -139,14 +165,51 @@ export class ReturnOrderComponent implements OnInit {
       this.order.creditNotes ??= [];
       
       // Initialize return items from order items
-      this.returnItems = data.items
-        .filter((item: any) => item.availableQuantity > 0)
-        .map((item: any) => ({
-          ...item,
-          selectedQuantity: 0,
-          reason: null,
-          description: ''
-        }));
+      // Break down sets into individual sizes for return
+      this.returnItems = [];
+      for (const item of data.items) {
+        if (item.availableQuantity <= 0) continue;
+        
+        // Check if item is a set (either by isSet flag or by having multiple sizes)
+        const isSetItem = item.isSet === true || 
+                         (item.selectedSetSizes && Array.isArray(item.selectedSetSizes) && item.selectedSetSizes.length > 1);
+        
+        // If item has a set with multiple sizes, break it down into individual sizes
+        if (isSetItem && item.selectedSetSizes && item.selectedSetSizes.length > 1) {
+          const setPrice = Number(item.unitPrice || item.price || 0);
+          const setSizeCount = item.selectedSetSizes.length;
+          const pricePerSize = setPrice / setSizeCount; // Divide set price equally among sizes
+          
+          // Create a separate return item for each size in the set
+          for (const sizeLabel of item.selectedSetSizes) {
+            if (!sizeLabel) continue; // Skip empty sizes
+            
+            this.returnItems.push({
+              ...item,
+              id: `${item.id || item.productId}-${sizeLabel}`, // Unique ID for each size
+              selectedSize: sizeLabel, // Individual size
+              selectedSetSizes: undefined, // Remove set reference
+              isSet: false, // Mark as individual size
+              originalSetSizes: [...item.selectedSetSizes], // Keep reference to original set (copy array)
+              originalItemId: item.id || item.productId, // Keep reference to original order item
+              unitPrice: pricePerSize, // Individual size price
+              quantity: item.quantity, // Same quantity as ordered
+              availableQuantity: item.availableQuantity, // Same available quantity
+              selectedQuantity: 0,
+              reason: null,
+              description: ''
+            });
+          }
+        } else {
+          // Single size item - keep as is
+          this.returnItems.push({
+            ...item,
+            selectedQuantity: 0,
+            reason: null,
+            description: ''
+          });
+        }
+      }
 
       this.loading = false;
     } catch (error: any) {
@@ -174,20 +237,33 @@ export class ReturnOrderComponent implements OnInit {
       }
       this.prefillRequest = { id: snap.id, ...(snap.data() as any) };
       const requestItems = Array.isArray(this.prefillRequest.items) ? this.prefillRequest.items : [];
-      for (const item of requestItems) {
+      for (const requestItem of requestItems) {
         const orderItem = this.order?.items?.find((i: any) =>
-          i.id === item.orderItemId || i.productId === item.productId
+          i.id === requestItem.orderItemId || i.productId === requestItem.productId
         );
         if (!orderItem) continue;
-        const key = orderItem.id || orderItem.productId;
-        const available = this.getAvailableQuantity(orderItem);
-        const quantity = Math.min(available, Number(item.quantity || 0));
+        
+        // Find the matching return item (could be broken down from a set)
+        const requestedSize = requestItem.selectedSize || requestItem.selectedSetSizes?.[0] || '';
+        const matchingReturnItem = this.returnItems.find((ri: any) => {
+          const matchesProduct = (ri.id === orderItem.id) || (ri.productId === orderItem.productId) || 
+                                (ri.originalItemId === orderItem.id) || (ri.originalItemId === orderItem.productId);
+          const matchesSize = !requestedSize || ri.selectedSize === requestedSize;
+          return matchesProduct && matchesSize;
+        });
+        
+        if (!matchingReturnItem) continue;
+        
+        const available = this.getAvailableQuantity(matchingReturnItem);
+        const quantity = Math.min(available, Number(requestItem.quantity || 0));
         if (quantity <= 0) continue;
-        this.selectedReturnItems.set(key, {
+        
+        const returnItemId = matchingReturnItem.id;
+        this.selectedReturnItems.set(returnItemId, {
           quantity,
-          reason: item.reason as ReturnReason,
-          description: item.notes || '',
-          selectedSize: item.selectedSize || orderItem.selectedSize || orderItem.selectedSetSizes?.[0] || item.selectedSetSizes?.[0] || ''
+          reason: requestItem.reason as ReturnReason,
+          description: requestItem.notes || '',
+          selectedSize: matchingReturnItem.selectedSize || requestedSize || ''
         });
       }
       if (requestItems.length > 0) {
@@ -244,12 +320,11 @@ export class ReturnOrderComponent implements OnInit {
     if (checked) {
       const item = this.returnItems.find(i => i.id === itemId);
       if (item && item.availableQuantity > 0) {
-      const item = this.returnItems.find(i => i.id === itemId);
       this.selectedReturnItems.set(itemId, {
         quantity: 1,
         reason: 'other',
         description: '',
-        selectedSize: item?.selectedSize || item?.selectedSetSizes?.[0] || '' // Default to original size
+          selectedSize: item?.selectedSize || item?.selectedSetSizes?.[0] || '' // Default to individual size
       });
       }
     } else {
@@ -268,7 +343,7 @@ export class ReturnOrderComponent implements OnInit {
         quantity,
         reason: current?.reason || 'other',
         description: current?.description || '',
-        selectedSize: current?.selectedSize || item?.selectedSize || item?.selectedSetSizes?.[0] || ''
+        selectedSize: current?.selectedSize || item?.selectedSize || '' // Use individual size
       });
     } else if (quantity === 0) {
       this.selectedReturnItems.delete(itemId);
@@ -330,24 +405,38 @@ export class ReturnOrderComponent implements OnInit {
     const returnItems: ReturnItem[] = [];
     
     for (const [itemId, data] of this.selectedReturnItems.entries()) {
-      const orderItem = this.order.items.find((i: any) => i.id === itemId);
-      if (orderItem && data.quantity > 0 && data.reason) {
-        // Determine size from selected size or order item
-        const selectedSize = data.selectedSize || orderItem.selectedSize || orderItem.selectedSetSizes?.[0] || null;
+      // Find the return item (which may be a broken-down size from a set)
+      const returnItem = this.returnItems.find((i: any) => i.id === itemId);
+      if (!returnItem) continue;
+      
+      if (data.quantity > 0 && data.reason) {
+        // Find the original order item
+        const originalItemId = returnItem.originalItemId || returnItem.id || itemId;
+        const orderItem = this.order.items.find((i: any) => 
+          (i.id === originalItemId) || (i.productId === originalItemId) || 
+          (returnItem.originalItemId && (i.id === returnItem.originalItemId || i.productId === returnItem.originalItemId))
+        );
+        
+        // Use the selected size from the return item (individual size if broken down from set)
+        const selectedSize = data.selectedSize || returnItem.selectedSize || null;
+        
+        // If this was broken down from a set, we need to track which size from the set is being returned
+        const isFromSet = returnItem.originalSetSizes && returnItem.originalSetSizes.length > 1;
         
         returnItems.push({
           id: `RET-${Date.now()}-${itemId}`,
           originalOrderId: this.orderId,
-          orderItemId: itemId,
-          productId: orderItem.id || orderItem.productId,
-          productName: orderItem.name,
+          orderItemId: originalItemId, // Use original order item ID
+          productId: (orderItem || returnItem).id || (orderItem || returnItem).productId,
+          productName: (orderItem || returnItem).name,
           quantity: data.quantity,
-          originalQuantity: orderItem.quantity,
-          unitPrice: orderItem.unitPrice || orderItem.price,
+          originalQuantity: (orderItem || returnItem).quantity,
+          unitPrice: returnItem.unitPrice || (orderItem || returnItem).unitPrice || (orderItem || returnItem).price,
           reason: data.reason,
           reasonDescription: data.description,
           selectedSize: selectedSize,
-          selectedSetSizes: orderItem.selectedSetSizes || (selectedSize ? [selectedSize] : []),
+          // If returning from a set, only include the specific size being returned
+          selectedSetSizes: isFromSet && selectedSize ? [selectedSize] : (orderItem?.selectedSetSizes || (selectedSize ? [selectedSize] : [])),
           returnAmount: 0,
           taxAmount: 0,
           subtotal: 0,
@@ -398,24 +487,38 @@ export class ReturnOrderComponent implements OnInit {
       // Build return items array
       const returnItems: ReturnItem[] = [];
       for (const [itemId, data] of this.selectedReturnItems.entries()) {
-        const orderItem = this.order.items.find((i: any) => i.id === itemId);
-        if (orderItem) {
-          // Determine size from selected size or order item
-          const selectedSize = data.selectedSize || orderItem.selectedSize || orderItem.selectedSetSizes?.[0] || null;
+        // Find the return item (which may be a broken-down size from a set)
+        const returnItem = this.returnItems.find((i: any) => i.id === itemId);
+        if (!returnItem) continue;
+        
+        // Find the original order item
+        const originalItemId = returnItem.originalItemId || returnItem.id || itemId;
+        const orderItem = this.order.items.find((i: any) => 
+          (i.id === originalItemId) || (i.productId === originalItemId) || 
+          (returnItem.originalItemId && (i.id === returnItem.originalItemId || i.productId === returnItem.originalItemId))
+        );
+        
+        if (orderItem || returnItem) {
+          // Use the selected size from the return item (individual size if broken down from set)
+          const selectedSize = data.selectedSize || returnItem.selectedSize || null;
+          
+          // If this was broken down from a set, we need to track which size from the set is being returned
+          const isFromSet = returnItem.originalSetSizes && returnItem.originalSetSizes.length > 1;
           
           returnItems.push({
             id: `RET-${Date.now()}-${itemId}`,
             originalOrderId: this.orderId,
-            orderItemId: itemId,
-            productId: orderItem.id || orderItem.productId,
-            productName: orderItem.name,
+            orderItemId: originalItemId, // Use original order item ID
+            productId: (orderItem || returnItem).id || (orderItem || returnItem).productId,
+            productName: (orderItem || returnItem).name,
             quantity: data.quantity,
-            originalQuantity: orderItem.quantity,
-            unitPrice: orderItem.unitPrice || orderItem.price,
+            originalQuantity: (orderItem || returnItem).quantity,
+            unitPrice: returnItem.unitPrice || (orderItem || returnItem).unitPrice || (orderItem || returnItem).price,
             reason: data.reason,
             reasonDescription: data.description,
             selectedSize: selectedSize,
-            selectedSetSizes: orderItem.selectedSetSizes || (selectedSize ? [selectedSize] : []),
+            // If returning from a set, only include the specific size being returned
+            selectedSetSizes: isFromSet && selectedSize ? [selectedSize] : (orderItem?.selectedSetSizes || (selectedSize ? [selectedSize] : [])),
             returnAmount: 0,
             taxAmount: 0,
             subtotal: 0,
@@ -495,7 +598,11 @@ export class ReturnOrderComponent implements OnInit {
   }
 
   getAvailableSizes(item: any): string[] {
-    // Get sizes from order item
+    // For broken-down set items, return the single size
+    if (item.selectedSize && !item.isSet) {
+      return [item.selectedSize];
+    }
+    // For original set items (if any remain), return all sizes
     if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
       return item.selectedSetSizes;
     }
@@ -509,6 +616,10 @@ export class ReturnOrderComponent implements OnInit {
   }
 
   hasMultipleSizes(item: any): boolean {
+    // Broken-down items from sets always have single size
+    if (item.selectedSize && !item.isSet && item.originalSetSizes) {
+      return false;
+    }
     const sizes = this.getAvailableSizes(item);
     return sizes.length > 1;
   }

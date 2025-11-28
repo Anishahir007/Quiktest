@@ -61,10 +61,10 @@
                               Available: {{ item.availableQuantity }} / {{ item.quantity }}
                             </div>
                             <div class="small text-muted">
-                              @if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
-                                Size: {{ item.selectedSetSizes.join(', ') }}
-                              } @else if (item.selectedSize) {
+                              @if (item.selectedSize) {
                                 Size: {{ item.selectedSize }}
+                              } @else if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
+                                Size: {{ item.selectedSetSizes.join(', ') }}
                               }
                             </div>
                             <div class="small text-muted">
@@ -85,32 +85,16 @@
                         />
                         <small class="text-muted">Max: {{ item.availableQuantity }}</small>
                       </div>
-                      @if (hasMultipleSizes(item)) {
-                        <div class="col-md-6">
-                          <label class="form-label small">Select Size <span class="text-danger">*</span></label>
-                          <select
-                            class="form-select form-select-sm"
-                            [value]="getSelectedSize(item.id) || getAvailableSizes(item)[0]"
-                            (change)="onReturnSizeChange(item.id, $event)"
-                          >
-                            <option value="">Select Size</option>
-                            @for (size of getAvailableSizes(item); track size) {
-                              <option [value]="size">{{ size }}</option>
-                            }
-                          </select>
-                        </div>
-                      } @else {
-                        <div class="col-md-6">
-                          <label class="form-label small">Size</label>
-                          <input
-                            type="text"
-                            class="form-control form-control-sm"
-                            [value]="getAvailableSizes(item)[0] || 'N/A'"
-                            readonly
-                            disabled
-                          />
-                        </div>
-                      }
+                      <div class="col-md-6">
+                        <label class="form-label small">Size</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [value]="item.selectedSize || getAvailableSizes(item)[0] || 'N/A'"
+                          readonly
+                          disabled
+                        />
+                      </div>
                       <div class="col-md-6">
                         <label class="form-label small">Reason <span class="text-danger">*</span></label>
                         <select
@@ -148,10 +132,10 @@
                           Available: {{ item.availableQuantity }} / {{ item.quantity }}
                         </div>
                         <div class="small text-muted">
-                          @if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
-                            Size: {{ item.selectedSetSizes.join(', ') }}
-                          } @else if (item.selectedSize) {
+                          @if (item.selectedSize) {
                             Size: {{ item.selectedSize }}
+                          } @else if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
+                            Size: {{ item.selectedSetSizes.join(', ') }}
                           }
                         </div>
                         <div class="small text-muted">

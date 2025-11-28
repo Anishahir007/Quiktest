@@ -21,12 +21,20 @@ import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
 
+interface SizeOption {
+  id: string;
+  label: string;
+  type: 'single' | 'set';
+  sizes: string[];
+  price: number;
+}
+
 interface OrderItem {
   productId: string;
   name: string;
   sku: string;
-  sizes: string[];
-  selectedSize: string;
+  sizeOptions: SizeOption[];
+  selectedOptionId: string;
   qty: number;
   price: number;
   total: number;
@@ -126,6 +134,50 @@ export class PosComponent implements OnInit {
     state: '',
     pin: ''
   };
+
+  private readonly sizePriority: string[] = [
+    'XXS','XS','S','M','L','XL','2XL','3XL','4XL','5XL','FREE','FREESIZE'
+  ];
+
+  private normalizeSizeLabel(label?: string): string {
+    if (!label) return '';
+    const clean = label.replace(/\s+/g, '').toUpperCase();
+    const aliases: Record<string, string> = {
+      'XXL': '2XL',
+      '2X': '2XL',
+      'XXXL': '3XL',
+      '3X': '3XL',
+      'XXXXL': '4XL',
+      '4X': '4XL',
+      'XXXXXL': '5XL',
+      '5X': '5XL',
+      'ONESIZE': 'FREE',
+      'ONESIZEFITSALL': 'FREE',
+      'FREE SIZE': 'FREE',
+      'FREESIZE': 'FREE',
+      'EXTRASMALL': 'XS',
+      'SMALL': 'S',
+      'MEDIUM': 'M',
+      'LARGE': 'L',
+      'EXTRALARGE': 'XL'
+    };
+    return aliases[clean] || clean;
+  }
+
+  private getSizeIndex(label: string | undefined): number {
+    if (!label) return Number.MAX_SAFE_INTEGER;
+    const normalized = this.normalizeSizeLabel(label);
+    const idx = this.sizePriority.indexOf(normalized);
+    return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
+  }
+
+  private attachSizeOptions(product: any): any {
+    if (!product) return product;
+    if (!Array.isArray(product._sizeOptions)) {
+      product._sizeOptions = this.buildSizeOptions(product);
+    }
+    return product;
+  }
 
   constructor(
     private route: ActivatedRoute,
@@ -282,7 +334,7 @@ export class PosComponent implements OnInit {
       const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
       const q = query(productsRef, where('activeStatus', '==', true));
       const snap = await getDocs(q);
-      this.allProducts = snap.docs.map(d => ({
+      this.allProducts = snap.docs.map(d => this.attachSizeOptions({
         id: d.id,
         ...d.data()
       }));
@@ -323,12 +375,12 @@ export class PosComponent implements OnInit {
       
       nameSnap.docs.forEach(d => {
         const data = d.data();
-        results.set(d.id, { id: d.id, ...data });
+        results.set(d.id, this.attachSizeOptions({ id: d.id, ...data }));
       });
       
       skuSnap.docs.forEach(d => {
         const data = d.data();
-        results.set(d.id, { id: d.id, ...data });
+        results.set(d.id, this.attachSizeOptions({ id: d.id, ...data }));
       });
 
       this.searchResults = Array.from(results.values());
@@ -347,28 +399,112 @@ export class PosComponent implements OnInit {
     this.productSearchInput?.nativeElement?.focus();
   }
 
-  addProductToOrder(product: any, selectedSize?: string): void {
-    const sizes = product.sizes || [];
-    const availableSizes = sizes.filter((s: any) => (s.inventory || 0) > 0);
-    
-    if (availableSizes.length === 0) {
+  private buildSizeOptions(product: any): SizeOption[] {
+    const rows = Array.isArray(product.sizes) ? product.sizes : [];
+    const basePrice = Number(product.price ?? 0);
+    let active = rows.filter((s: any) => Number(s?.inventory ?? 0) > 0);
+    if (!active.length) active = rows;
+    const sorted = [...active].sort(
+      (a: any, b: any) => this.getSizeIndex(a.label) - this.getSizeIndex(b.label)
+    );
+
+    const minSetLength = 3;
+    const sets: string[][] = [];
+    let run: string[] = [];
+
+    for (let i = 0; i < sorted.length; i++) {
+      const label = sorted[i].label;
+      if (!label) continue;
+      const idx = this.getSizeIndex(label);
+      const prevIdx = run.length ? this.getSizeIndex(run[run.length - 1]) : null;
+      if (!run.length || (idx !== Number.MAX_SAFE_INTEGER && prevIdx !== null && idx === prevIdx + 1)) {
+        run.push(label);
+      } else {
+        if (run.length >= minSetLength) sets.push([...run]);
+        run = [label];
+      }
+    }
+    if (run.length >= minSetLength) sets.push([...run]);
+
+    const used = new Set<string>(sets.flat());
+    const options: SizeOption[] = [];
+
+    const findPrice = (label: string) => {
+      const match = rows.find((s: any) => s.label === label);
+      return Number(match?.price ?? basePrice);
+    };
+
+    sets.forEach((labels, idx) => {
+      const price = labels.reduce((sum, lbl) => sum + findPrice(lbl), 0);
+      options.push({
+        id: `set-${labels.join('|')}-${idx}`,
+        label: `${labels[0]}-${labels[labels.length - 1]}`,
+        type: 'set',
+        sizes: labels,
+        price
+      });
+    });
+
+    sorted.forEach((size: any, idx: number) => {
+      const label = size.label;
+      if (!label || used.has(label)) return;
+      options.push({
+        id: `single-${label}-${idx}`,
+        label,
+        type: 'single',
+        sizes: [label],
+        price: Number(size.price ?? basePrice)
+      });
+    });
+
+    if (!options.length) {
+      rows.forEach((size: any, idx: number) => {
+        const label = size?.label || `Size-${idx + 1}`;
+        options.push({
+          id: `single-${label}-${idx}`,
+          label,
+          type: 'single',
+          sizes: [label],
+          price: Number(size?.price ?? basePrice)
+        });
+      });
+    }
+
+    return options;
+  }
+
+  private getSelectedOption(item: OrderItem): SizeOption | undefined {
+    return item.sizeOptions.find(option => option.id === item.selectedOptionId);
+  }
+
+  onSizeOptionChange(item: OrderItem): void {
+    const option = this.getSelectedOption(item);
+    if (!option) return;
+    item.price = option.price;
+    item.total = item.price * item.qty;
+    this.calculateTotals();
+  }
+
+  addProductWithOption(event: MouseEvent, product: any, option: SizeOption): void {
+    event.stopPropagation();
+    this.addProductToOrder(product, option);
+  }
+
+  addProductToOrder(product: any, selectedOption?: SizeOption): void {
+    const enrichedProduct = this.attachSizeOptions(product);
+    const sizeOptions = enrichedProduct._sizeOptions || [];
+    if (!sizeOptions.length) {
       this.toast.show('Product out of stock', 'error');
       return;
     }
-
-    const sizeToAdd = selectedSize || availableSizes[0].label;
-    const sizeData = availableSizes.find((s: any) => s.label === sizeToAdd);
-    
-    if (!sizeData || (sizeData.inventory || 0) <= 0) {
-      this.toast.show('Selected size out of stock', 'error');
-      return;
-    }
-
-    const price = sizeData.price ?? product.price ?? 0;
+    const defaultOption = selectedOption
+      ? sizeOptions.find((opt: SizeOption) => opt.id === selectedOption.id) || sizeOptions[0]
+      : sizeOptions[0];
+    const price = defaultOption.price ?? product.price ?? 0;
     
     // Check if same product with same size already exists
     const existingItem = this.orderItems.find(
-      item => item.productId === product.id && item.selectedSize === sizeToAdd
+      item => item.productId === product.id && item.selectedOptionId === defaultOption.id
     );
 
     if (existingItem) {
@@ -379,8 +515,8 @@ export class PosComponent implements OnInit {
         productId: product.id,
         name: product.name || 'Unknown',
         sku: product.sku || '',
-        sizes: availableSizes.map((s: any) => s.label),
-        selectedSize: sizeToAdd,
+        sizeOptions,
+        selectedOptionId: defaultOption.id,
         qty: 1,
         price: price,
         total: price,
@@ -802,7 +938,7 @@ export class PosComponent implements OnInit {
       if (!userId) throw new Error('User not authenticated');
 
     const orderTotal = Math.round(this.totals.total * 100) / 100;
-    const orderData: any = {
+      const orderData: any = {
         channel: 'POS',
         paymentMethod: this.paymentMethod === 'multiple' 
           ? this.getMultiplePaymentMethodString() 
@@ -821,16 +957,21 @@ export class PosComponent implements OnInit {
         state: this.selectedCustomer.state || '',
         pin: this.selectedCustomer.pin || '',
         customerId: this.selectedCustomer.id,
-        items: this.orderItems.map(item => ({
+        items: this.orderItems.map(item => {
+          const option = this.getSelectedOption(item);
+          return {
           id: item.productId,
           productId: item.productId,
           name: item.name,
           quantity: item.qty,
           unitPrice: item.price,
           total: item.total,
-          selectedSize: item.selectedSize,
+            selectedSize: option?.label || '',
+            selectedSizes: option?.sizes || [],
+            isSet: option?.type === 'set',
           photos: [item.photo].filter(Boolean)
-        })),
+          };
+        }),
         subtotal: this.totals.subtotal,
         discount: 0,
         shipping: this.totals.shipping,
@@ -921,8 +1062,9 @@ export class PosComponent implements OnInit {
           if (productSnap.exists()) {
             const product = productSnap.data();
             const sizes = product?.['sizes'] || [];
+            const option = this.getSelectedOption(item);
             const updatedSizes = sizes.map((s: any) => {
-              if (s.label === item.selectedSize) {
+              if (option?.sizes?.includes(s.label)) {
                 return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
               }
               return s;
@@ -980,21 +1122,24 @@ export class PosComponent implements OnInit {
             state: this.selectedCustomer.state || '',
             pin: this.selectedCustomer.pin || ''
           },
-          items: this.orderItems.map(item => ({
+          items: this.orderItems.map(item => {
+            const option = this.getSelectedOption(item);
+            return {
             name: item.name,
             sku: item.sku,
-            size: item.selectedSize,
+              size: option?.label || '',
             quantity: item.qty,
             unitPrice: item.price,
             total: item.total
-          })),
+            };
+          }),
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
           total: orderTotal,
-          paymentMethod: this.paymentMethod === 'multiple' 
-            ? this.getMultiplePaymentMethodString() 
-            : this.paymentMethod,
+            paymentMethod: this.paymentMethod === 'multiple' 
+              ? this.getMultiplePaymentMethodString() 
+              : this.paymentMethod,
           storeName: this.storeInfo?.name || 'Store',
           storeAddress: this.storeInfo?.address || '',
           storePhone: this.storeInfo?.phone || '',
