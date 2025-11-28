@@ -1194,5 +1194,12 @@ export class PosComponent implements OnInit {
     this.paymentMethod = 'cash';
     this.openPaymentModal();
   }
+
+  getTruncatedTitle(title: string): string {
+    if (!title) return '';
+    const words = title.trim().split(/\s+/);
+    if (words.length <= 2) return title;
+    return words.slice(0, 2).join(' ') + '...';
+  }
 }
 

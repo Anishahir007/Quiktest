@@ -238,7 +238,7 @@
             <div class="product-card" (click)="addProductToOrder(product)">
               <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
               <div class="product-code">{{ product.sku }}</div>
-              <div class="product-description">{{ product.name }}</div>
+              <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
               @if (product._sizeOptions?.length) {
                 <div class="size-chip-row">
                   @for (option of product._sizeOptions; track option.id) {
