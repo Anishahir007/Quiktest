@@ -1,0 +1,577 @@
+import { Component, OnInit, AfterViewInit, NgZone, ViewEncapsulation, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Firestore, doc, setDoc, updateDoc, getDoc } from '@angular/fire/firestore';
+import {
+  getStorage, ref, uploadBytesResumable, getDownloadURL, listAll, getMetadata
+} from '@angular/fire/storage';
+import { v4 as uuidv4 } from 'uuid';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ToastService } from '../../../services/toast.service';
+import { Loader } from '@googlemaps/js-api-loader';
+
+type Agent = {
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  pin: string;
+  pan?: string;
+  aadhaar?: string;
+  bankAccountNumber?: string;
+  bankIFSC?: string;
+  bankName?: string;
+  accountHolderName?: string;
+  
+  // Commission Configuration
+  commissionType: 'percentage' | 'fixed' | 'tiered' | 'category';
+  commissionRate?: number;        // For percentage (e.g., 10 for 10%)
+  fixedAmount?: number;           // For fixed amount
+  tieredRanges?: {                // For tiered
+    min: number;
+    max: number;
+    rate: number;
+  }[];
+  categoryRates?: {               // For category-based
+    categoryId: string;
+    categoryName: string;
+    rate: number;
+  }[];
+  
+  // Rules
+  minTransactionValue?: number;
+  maxCommissionCap?: number;      // Per month/year
+  applicableCategories?: string[]; // Category IDs, empty = all
+  
+  // Status & Metadata
+  status: 'active' | 'inactive';
+  joiningDate: Date;
+  notes: string;
+  photos: string[];
+  
+  // Performance Tracking
+  totalSales: number;
+  totalCommissionEarned: number;
+  totalCommissionPaid: number;
+  
+  createdAt?: any;
+  updatedAt?: any;
+};
+
+@Component({
+  selector: 'app-add-agent',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './add-agent.component.html',
+  styleUrls: ['./add-agent.component.css'],
+  encapsulation: ViewEncapsulation.None,
+  schemas: [CUSTOM_ELEMENTS_SCHEMA]
+})
+export class AddAgentComponent implements OnInit, AfterViewInit {
+  storeId = '';
+  agentId: string | null = null;
+  loading = false;
+
+  agent: Agent = {
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    city: '',
+    state: '',
+    pin: '',
+    pan: '',
+    aadhaar: '',
+    bankAccountNumber: '',
+    bankIFSC: '',
+    bankName: '',
+    accountHolderName: '',
+    commissionType: 'percentage',
+    commissionRate: 10,
+    fixedAmount: 0,
+    tieredRanges: [],
+    categoryRates: [],
+    minTransactionValue: 0,
+    maxCommissionCap: 0,
+    applicableCategories: [],
+    status: 'active',
+    joiningDate: new Date(),
+    notes: '',
+    photos: [],
+    totalSales: 0,
+    totalCommissionEarned: 0,
+    totalCommissionPaid: 0
+  };
+
+  // UI state
+  isDragOver = false;
+  previewUrls: string[] = [];
+  
+  // Commission UI
+  showTieredConfig = false;
+  showCategoryConfig = false;
+  newTier = { min: 0, max: 0, rate: 0 };
+  
+  // Existing media modal
+  showExistingPicker = false;
+  existingMediaLoading = false;
+  existingMedia: { url: string; name: string; timeCreated?: string }[] = [];
+  selectedExistingUrls: string[] = [];
+  searchExisting = '';
+  sortAsc = true;
+
+  // centralized storage handle
+  private storage = getStorage();
+
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private firestore: Firestore,
+    private toast: ToastService,
+    private ngZone: NgZone
+  ) {}
+
+  ngOnInit(): void {
+    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    if (!slug) { alert('Invalid store ID'); return; }
+    this.storeId = slug;
+
+    this.agentId = this.route.snapshot.paramMap.get('id');
+    if (this.agentId) this.loadAgent(this.agentId);
+  }
+
+  // ---------- Google Places ----------
+  ngAfterViewInit(): void {
+    const loader = new Loader({
+      apiKey: 'AIzaSyAQuZFJy-7WEHUGAv31PTUPf99rDdxDn20',
+      libraries: ['places']
+    });
+
+    loader.load().then(() => {
+      const input = document.getElementById('agentAutocomplete') as HTMLInputElement | null;
+      if (!input) return;
+
+      const autocomplete = new google.maps.places.Autocomplete(input, {
+        componentRestrictions: { country: 'in' }
+      });
+
+      autocomplete.addListener('place_changed', () => {
+        this.ngZone.run(() => {
+          const place = autocomplete.getPlace();
+          if (!place.address_components) return;
+          const parsed = this.parseAddressComponents(place.address_components);
+
+          const partialAddress = [
+            parsed.premise,
+            parsed.subpremise,
+            parsed.sublocality,
+            parsed.route,
+            parsed.streetNumber
+          ].filter(Boolean).join(', ').trim();
+
+          this.agent.address = partialAddress;
+          this.agent.city = parsed.city;
+          this.agent.state = parsed.state;
+          this.agent.pin = parsed.postalCode;
+        });
+      });
+    });
+  }
+
+  private parseAddressComponents(components: google.maps.GeocoderAddressComponent[]) {
+    const address: any = {
+      streetNumber: '',
+      route: '',
+      sublocality: '',
+      premise: '',
+      subpremise: '',
+      city: '',
+      state: '',
+      postalCode: ''
+    };
+
+    for (const c of components) {
+      const t = c.types;
+      if (t.includes('street_number')) address.streetNumber = c.long_name;
+      if (t.includes('route')) address.route = c.long_name;
+      if (t.includes('sublocality') || t.includes('sublocality_level_1')) address.sublocality = c.long_name;
+      if (t.includes('premise')) address.premise = c.long_name;
+      if (t.includes('subpremise')) address.subpremise = c.long_name;
+      if (t.includes('locality')) address.city = c.long_name;
+      if (t.includes('administrative_area_level_1')) address.state = c.long_name;
+      if (t.includes('postal_code')) address.postalCode = c.long_name;
+    }
+    return address;
+  }
+
+  // ---------- Date Helpers ----------
+  getDateString(date: any): string {
+    if (!date) return '';
+    if (date instanceof Date) {
+      return date.toISOString().split('T')[0];
+    }
+    if (typeof date === 'string') {
+      return new Date(date).toISOString().split('T')[0];
+    }
+    return '';
+  }
+
+  onJoiningDateChange(event: Event) {
+    const target = event.target as HTMLInputElement;
+    if (target.value) {
+      this.agent.joiningDate = new Date(target.value);
+    }
+  }
+
+  // ---------- Commission Configuration ----------
+  onCommissionTypeChange() {
+    // Reset related fields when type changes
+    if (this.agent.commissionType !== 'percentage') {
+      this.agent.commissionRate = 0;
+    }
+    if (this.agent.commissionType !== 'fixed') {
+      this.agent.fixedAmount = 0;
+    }
+    if (this.agent.commissionType !== 'tiered') {
+      this.agent.tieredRanges = [];
+      this.showTieredConfig = false;
+    }
+    if (this.agent.commissionType !== 'category') {
+      this.agent.categoryRates = [];
+      this.showCategoryConfig = false;
+    }
+  }
+
+  addTier(minVal?: string | number, maxVal?: string | number, rateVal?: string | number) {
+    // Use provided values or fallback to model values
+    const minValue = minVal !== undefined ? minVal : this.newTier.min;
+    const maxValue = maxVal !== undefined ? maxVal : this.newTier.max;
+    const rateValue = rateVal !== undefined ? rateVal : this.newTier.rate;
+
+    // Convert to numbers with proper handling
+    const min = minValue != null && minValue !== '' ? Number(minValue) : NaN;
+    const max = maxValue != null && maxValue !== '' ? Number(maxValue) : NaN;
+    const rate = rateValue != null && rateValue !== '' ? Number(rateValue) : NaN;
+
+    // Check if values are provided and valid
+    if (minValue == null || minValue === '' || isNaN(min)) {
+      this.toast.show('Please enter minimum value', 'error');
+      return;
+    }
+    if (maxValue == null || maxValue === '' || isNaN(max)) {
+      this.toast.show('Please enter maximum value', 'error');
+      return;
+    }
+    if (rateValue == null || rateValue === '' || isNaN(rate)) {
+      this.toast.show('Please enter commission rate', 'error');
+      return;
+    }
+
+    // Validation checks
+    if (min < 0) {
+      this.toast.show('Minimum value cannot be negative', 'error');
+      return;
+    }
+    if (max <= min) {
+      this.toast.show(`Maximum value (₹${max.toLocaleString('en-IN')}) must be greater than minimum value (₹${min.toLocaleString('en-IN')})`, 'error');
+      return;
+    }
+    if (rate <= 0 || rate > 100) {
+      this.toast.show('Commission rate must be between 0.01 and 100', 'error');
+      return;
+    }
+
+    // Check for exact duplicate tiers (same min, max, and rate)
+    if (this.agent.tieredRanges && this.agent.tieredRanges.length > 0) {
+      const isDuplicate = this.agent.tieredRanges.some(tier => {
+        return tier.min === min && tier.max === max && tier.rate === rate;
+      });
+      if (isDuplicate) {
+        this.toast.show('This tier already exists with the same values', 'error');
+        return;
+      }
+      
+      // Allow overlapping ranges - user can define multiple tiers
+      // Commission calculation will use the first matching tier or can be configured
+      // Just show an info message if there's overlap
+      const hasOverlap = this.agent.tieredRanges.some(tier => {
+        return (min >= tier.min && min <= tier.max) || 
+               (max >= tier.min && max <= tier.max) ||
+               (min <= tier.min && max >= tier.max);
+      });
+      if (hasOverlap) {
+        // Show info but allow it - overlapping tiers are allowed
+        this.toast.show('Note: This tier overlaps with existing tier(s). Commission will be calculated based on priority order.', 'info');
+      }
+    }
+
+    // All validations passed, add the tier
+    if (!this.agent.tieredRanges) this.agent.tieredRanges = [];
+    this.agent.tieredRanges.push({ 
+      min: min, 
+      max: max, 
+      rate: rate 
+    });
+    this.agent.tieredRanges.sort((a, b) => a.min - b.min);
+    this.newTier = { min: 0, max: 0, rate: 0 };
+    this.toast.show('Tier added successfully', 'success');
+  }
+
+  removeTier(index: number) {
+    if (this.agent.tieredRanges) {
+      this.agent.tieredRanges.splice(index, 1);
+    }
+  }
+
+  // ---------- Load / Save ----------
+  async loadAgent(id: string) {
+    this.loading = true;
+    try {
+      const docRef = doc(this.firestore, `stores/${this.storeId}/agents/${id}`);
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        const data = snap.data() as any;
+        // Handle date conversion
+        if (data.joiningDate?.toDate) {
+          data.joiningDate = data.joiningDate.toDate();
+        } else if (typeof data.joiningDate === 'string') {
+          data.joiningDate = new Date(data.joiningDate);
+        }
+        this.agent = { ...this.agent, ...data };
+        this.previewUrls = [...(this.agent.photos || [])];
+        if (this.agent.commissionType === 'tiered' && this.agent.tieredRanges?.length) {
+          this.showTieredConfig = true;
+        }
+        if (this.agent.commissionType === 'category' && this.agent.categoryRates?.length) {
+          this.showCategoryConfig = true;
+        }
+      }
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  async saveAgent() {
+    if (!this.agent.name.trim()) { 
+      this.toast.show('Agent name is required', 'error'); 
+      return; 
+    }
+    if (this.agent.email && !/^\S+@\S+\.\S+$/.test(this.agent.email)) { 
+      this.toast.show('Invalid email format', 'error'); 
+      return; 
+    }
+    if (this.agent.phone && !/^[0-9+\-\s]{7,15}$/.test(this.agent.phone)) { 
+      this.toast.show('Invalid phone number', 'error'); 
+      return; 
+    }
+    
+    // Validate commission configuration
+    if (this.agent.commissionType === 'percentage' && (!this.agent.commissionRate || this.agent.commissionRate <= 0)) {
+      this.toast.show('Please enter a valid commission percentage', 'error');
+      return;
+    }
+    if (this.agent.commissionType === 'fixed' && (!this.agent.fixedAmount || this.agent.fixedAmount <= 0)) {
+      this.toast.show('Please enter a valid fixed commission amount', 'error');
+      return;
+    }
+    if (this.agent.commissionType === 'tiered') {
+      // Check if user has entered values in newTier but hasn't added them yet
+      const hasUnaddedTier = this.newTier.min > 0 || this.newTier.max > 0 || this.newTier.rate > 0;
+      if (hasUnaddedTier) {
+        // Try to auto-add the tier if values are valid
+        const min = Number(this.newTier.min);
+        const max = Number(this.newTier.max);
+        const rate = Number(this.newTier.rate);
+        
+        if (!isNaN(min) && !isNaN(max) && !isNaN(rate) && max > min && rate > 0 && rate <= 100) {
+          // Auto-add the tier
+          if (!this.agent.tieredRanges) this.agent.tieredRanges = [];
+          this.agent.tieredRanges.push({ min, max, rate });
+          this.agent.tieredRanges.sort((a, b) => a.min - b.min);
+          this.toast.show('Tier added automatically', 'success');
+        } else {
+          this.toast.show('Please add the tier using "Add" button or clear the tier fields', 'error');
+          return;
+        }
+      }
+      
+      // Final validation - must have at least one tier
+      if (!this.agent.tieredRanges || this.agent.tieredRanges.length === 0) {
+        this.toast.show('Please add at least one tier for tiered commission', 'error');
+        return;
+      }
+    }
+
+    this.loading = true;
+    try {
+      const id = this.agentId || uuidv4();
+      const docRef = doc(this.firestore, `stores/${this.storeId}/agents/${id}`);
+
+      const payload: Agent = {
+        ...this.agent,
+        photos: this.previewUrls.slice(0, 1),
+        updatedAt: new Date(),
+        ...(this.agentId ? {} : { 
+          createdAt: new Date(),
+          totalSales: 0,
+          totalCommissionEarned: 0,
+          totalCommissionPaid: 0
+        })
+      };
+
+      await (this.agentId ? updateDoc(docRef, payload as any) : setDoc(docRef, payload as any));
+
+      this.toast.show(this.agentId ? 'Agent updated' : 'Agent added', 'success');
+      this.router.navigate([`/stores/${this.storeId}/purchase/agent`]);
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to save agent', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  // =========================================================================
+  // MEDIA HELPERS
+  // =========================================================================
+
+  private async compressIfNeeded(file: File, maxWidth = 800, quality = 0.8, mime: 'image/webp'|'image/jpeg'|'image/png' = 'image/webp'): Promise<Blob|File> {
+    const dataUrl = await new Promise<string>((res, rej) => {
+      const fr = new FileReader();
+      fr.onerror = rej;
+      fr.onload = () => res(fr.result as string);
+      fr.readAsDataURL(file);
+    });
+
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = rej;
+      i.src = dataUrl;
+    });
+
+    const scale = Math.min(1, maxWidth / img.width);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const blob = await new Promise<Blob>((res, rej) =>
+      canvas.toBlob(b => b ? res(b) : rej(new Error('Compression failed')), mime, quality)
+    );
+    return blob;
+  }
+
+  private buildFileName(index: number, file: File, baseName = 'AGENT') {
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+    const safe = (baseName || 'MEDIA').replace(/[^a-z0-9-_]/gi, '');
+    const ts = Date.now();
+    return `${this.storeId}-${safe}-${ts}-${index}.${ext}`;
+  }
+
+  private async uploadOne(file: File, opts?: { baseName?: string; onProgress?: (p: number)=>void; compress?: boolean }): Promise<string> {
+    const folderRef = ref(this.storage, `stores/${this.storeId}/agents/`);
+    const name = this.buildFileName(0, file, opts?.baseName);
+    const fileRef = ref(folderRef, name);
+
+    const body = opts?.compress ? await this.compressIfNeeded(file, 800, 0.8, 'image/webp') : file;
+    const metadata = {
+      contentType: (body as File).type || 'image/jpeg',
+      cacheControl: 'public, max-age=31536000, immutable'
+    };
+
+    const task = uploadBytesResumable(fileRef, body, metadata);
+    await new Promise<void>((resolve, reject) => {
+      task.on('state_changed', s => {
+        const pct = Math.round((s.bytesTransferred / s.totalBytes) * 100);
+        opts?.onProgress?.(pct);
+      }, reject, () => resolve());
+    });
+
+    return await getDownloadURL(fileRef);
+  }
+
+  private async listStoreFilesAgents(): Promise<{ url: string; name: string; timeCreated?: string }[]> {
+    const baseRef = ref(this.storage, `stores/${this.storeId}/agents/`);
+    const res = await listAll(baseRef);
+    const rows = await Promise.all((res.items || []).map(async (itemRef) => {
+      const [url, meta] = await Promise.all([
+        getDownloadURL(itemRef),
+        getMetadata(itemRef).catch(() => null)
+      ]);
+      return { url, name: itemRef.name, timeCreated: meta?.timeCreated };
+    }));
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+    return rows;
+  }
+
+  async handleImageUpload(event: any) {
+    const file: File | undefined = event.target.files?.[0];
+    if (!file) return;
+    const url = await this.uploadOne(file, { baseName: 'AGENT', compress: true });
+    this.previewUrls = [url];
+    this.agent.photos = [url];
+  }
+
+  async onDrop(event: DragEvent) {
+    event.preventDefault();
+    this.isDragOver = false;
+    const file = event.dataTransfer?.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const url = await this.uploadOne(file, { baseName: 'AGENT', compress: true });
+    this.previewUrls = [url];
+    this.agent.photos = [url];
+  }
+
+  onDragOver(e: DragEvent) { e.preventDefault(); this.isDragOver = true; }
+  onDragLeave(e: DragEvent) { e.preventDefault(); this.isDragOver = false; }
+
+  removePreview() {
+    this.previewUrls = [];
+    this.agent.photos = [];
+  }
+
+  async openExistingMediaPicker() {
+    this.showExistingPicker = true;
+    this.existingMediaLoading = true;
+    try {
+      this.existingMedia = await this.listStoreFilesAgents();
+    } catch (e) {
+      console.error('Existing media load failed', e);
+      this.toast.show('Could not load existing media', 'error');
+    } finally {
+      this.existingMediaLoading = false;
+    }
+  }
+
+  get filteredExisting() {
+    const q = this.searchExisting.trim().toLowerCase();
+    const data = q ? this.existingMedia.filter(m => m.name.toLowerCase().includes(q)) : this.existingMedia.slice();
+    data.sort((a, b) => this.sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name));
+    return data;
+  }
+  toggleSort() { this.sortAsc = !this.sortAsc; }
+
+  toggleExistingSelection(url: string) {
+    this.selectedExistingUrls = this.selectedExistingUrls.includes(url)
+      ? this.selectedExistingUrls.filter(u => u !== url)
+      : [url];
+  }
+
+  applyExistingSelection() {
+    if (this.selectedExistingUrls.length) {
+      this.previewUrls = [this.selectedExistingUrls[0]];
+      this.agent.photos = [this.selectedExistingUrls[0]];
+    }
+    this.showExistingPicker = false;
+    this.selectedExistingUrls = [];
+  }
+  cancelExistingSelection() {
+    this.showExistingPicker = false;
+    this.selectedExistingUrls = [];
+  }
+}
+

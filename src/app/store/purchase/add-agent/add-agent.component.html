@@ -1,0 +1,317 @@
+<div class="container-fluid">
+  <form (ngSubmit)="saveAgent()" class="row gy-4 gx-4">
+    <!-- LEFT -->
+    <div class="col-lg-8">
+      <!-- Basic Information -->
+      <div class="shopify-card">
+        <h5 class="mb-3">Basic Information</h5>
+        <div class="row">
+          <div class="col-md-8 mb-3">
+            <label class="form-label">Agent Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" [(ngModel)]="agent.name" name="name" required />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Status</label>
+            <select class="form-select" [(ngModel)]="agent.status" name="status">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" [(ngModel)]="agent.email" name="email" />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Phone</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.phone" name="phone" />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Joining Date</label>
+            <input type="date" class="form-control" 
+                   [value]="getDateString(agent.joiningDate)"
+                   (change)="onJoiningDateChange($event)" 
+                   name="joiningDate" />
+          </div>
+        </div>
+
+        <!-- Google Places Autocomplete -->
+        <div class="mb-3">
+          <label class="form-label">Search Address</label>
+          <input id="agentAutocomplete" type="text" class="form-control" placeholder="Type to search address…" />
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Address</label>
+          <input type="text" class="form-control" [(ngModel)]="agent.address" name="address" />
+        </div>
+
+        <div class="row">
+          <div class="col-md-4 mb-3">
+            <label class="form-label">City</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.city" name="city" />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">State</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.state" name="state" />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">PIN</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.pin" name="pin" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Commission Configuration -->
+      <div class="shopify-card">
+        <h5 class="mb-3">Commission Configuration</h5>
+        
+        <div class="row mb-3">
+          <div class="col-md-6">
+            <label class="form-label">Commission Type <span class="text-danger">*</span></label>
+            <select class="form-select" [(ngModel)]="agent.commissionType" name="commissionType" (change)="onCommissionTypeChange()">
+              <option value="percentage">Percentage-Based</option>
+              <option value="fixed">Fixed Amount</option>
+              <option value="tiered">Tiered/Stair-Step</option>
+              <option value="category">Category-Based</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Percentage-Based Commission -->
+        @if (agent.commissionType === 'percentage') {
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label class="form-label">Commission Rate (%) <span class="text-danger">*</span></label>
+              <input type="number" step="0.01" min="0" max="100" class="form-control" 
+                     [(ngModel)]="agent.commissionRate" name="commissionRate" 
+                     placeholder="e.g., 10 for 10%" />
+              <small class="text-muted">Enter percentage (e.g., 10 for 10%)</small>
+            </div>
+          </div>
+        }
+
+        <!-- Fixed Amount Commission -->
+        @if (agent.commissionType === 'fixed') {
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <label class="form-label">Fixed Commission Amount (₹) <span class="text-danger">*</span></label>
+              <input type="number" step="0.01" min="0" class="form-control" 
+                     [(ngModel)]="agent.fixedAmount" name="fixedAmount" 
+                     placeholder="e.g., 500" />
+              <small class="text-muted">Fixed amount per transaction</small>
+            </div>
+          </div>
+        }
+
+        <!-- Tiered Commission -->
+        @if (agent.commissionType === 'tiered') {
+          <div class="mb-3">
+            <label class="form-label">Tiered Commission Ranges</label>
+            <div class="border rounded p-3 mb-3">
+              <div class="row g-2 mb-2">
+                <div class="col-md-4">
+                  <input #minInput type="number" step="0.01" min="0" class="form-control form-control-sm" 
+                         [(ngModel)]="newTier.min" placeholder="Min Value" name="tierMin" />
+                </div>
+                <div class="col-md-4">
+                  <input #maxInput type="number" step="0.01" min="0" class="form-control form-control-sm" 
+                         [(ngModel)]="newTier.max" placeholder="Max Value" name="tierMax" />
+                </div>
+                <div class="col-md-3">
+                  <input #rateInput type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" 
+                         [(ngModel)]="newTier.rate" placeholder="Rate %" name="tierRate" />
+                </div>
+                <div class="col-md-1 d-flex align-items-end">
+                  <button type="button" class="btn btn-sm btn-primary w-100" 
+                          (click)="addTier(minInput.value, maxInput.value, rateInput.value); $event.preventDefault(); $event.stopPropagation();">Add</button>
+                </div>
+              </div>
+              @if (agent.tieredRanges && agent.tieredRanges.length > 0) {
+                <div class="table-responsive">
+                  <table class="table table-sm table-bordered">
+                    <thead>
+                      <tr>
+                        <th>Min Value</th>
+                        <th>Max Value</th>
+                        <th>Rate (%)</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (tier of agent.tieredRanges; track $index) {
+                        <tr>
+                          <td>₹{{ tier.min | number:'1.0-2' }}</td>
+                          <td>₹{{ tier.max | number:'1.0-2' }}</td>
+                          <td>{{ tier.rate }}%</td>
+                          <td>
+                            <button type="button" class="btn btn-sm btn-danger" (click)="removeTier($index)">Remove</button>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Category-Based Commission -->
+        @if (agent.commissionType === 'category') {
+          <div class="mb-3">
+            <label class="form-label">Category-Based Commission</label>
+            <small class="d-block text-muted mb-2">Category-based commission configuration will be available in future updates.</small>
+            <div class="alert alert-info">
+              <small>You can configure different commission rates for different product categories. This feature will be enhanced in future releases.</small>
+            </div>
+          </div>
+        }
+
+        <!-- Commission Rules -->
+        <div class="row mb-3">
+          <div class="col-md-6">
+            <label class="form-label">Minimum Transaction Value (₹)</label>
+            <input type="number" step="0.01" min="0" class="form-control" 
+                   [(ngModel)]="agent.minTransactionValue" name="minTransactionValue" 
+                   placeholder="0 (no minimum)" />
+            <small class="text-muted">Minimum transaction value to earn commission</small>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Maximum Commission Cap (₹)</label>
+            <input type="number" step="0.01" min="0" class="form-control" 
+                   [(ngModel)]="agent.maxCommissionCap" name="maxCommissionCap" 
+                   placeholder="0 (no cap)" />
+            <small class="text-muted">Maximum commission per period (0 = no limit)</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bank Details -->
+      <div class="shopify-card">
+        <h5 class="mb-3">Bank Details (for Payment)</h5>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Account Holder Name</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.accountHolderName" name="accountHolderName" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Bank Name</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.bankName" name="bankName" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Account Number</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.bankAccountNumber" name="bankAccountNumber" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">IFSC Code</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.bankIFSC" name="bankIFSC" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Tax Information -->
+      <div class="shopify-card">
+        <h5 class="mb-3">Tax Information</h5>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">PAN Number</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.pan" name="pan" 
+                   placeholder="ABCDE1234F" maxlength="10" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Aadhaar Number</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.aadhaar" name="aadhaar" 
+                   placeholder="12-digit Aadhaar" maxlength="12" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Notes -->
+      <div class="shopify-card">
+        <div class="mb-3">
+          <label class="form-label">Notes</label>
+          <textarea class="form-control" rows="3" [(ngModel)]="agent.notes" name="notes" 
+                    placeholder="Additional notes about the agent..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="col-lg-4">
+      <div class="shopify-card">
+        <label class="form-label fw-semibold">Agent Photo</label>
+        <div class="media-dropzone text-center"
+             (dragover)="onDragOver($event)"
+             (drop)="onDrop($event)"
+             (dragleave)="onDragLeave($event)"
+             [class.dragover]="isDragOver">
+          <div class="d-flex gap-2 justify-content-center mb-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="fileInput.click()">Upload</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="openExistingMediaPicker()">Select existing</button>
+          </div>
+          <small class="d-block text-muted mt-1">JPG/PNG/WebP. Max width ~800px.</small>
+          <input #fileInput type="file" accept="image/*" class="d-none" (change)="handleImageUpload($event)" />
+        </div>
+
+        @if (previewUrls.length > 0) {
+          <div class="mt-3 position-relative media-preview-wrapper">
+            <img [src]="previewUrls[0]" class="media-preview-img rounded border" />
+            <button type="button" class="remove-btn btn btn-sm btn-danger" (click)="removePreview()" title="Remove">×</button>
+          </div>
+        }
+      </div>
+
+      <!-- Existing media popup -->
+      @if (showExistingPicker) {
+        <div class="media-modal-backdrop" (click)="cancelExistingSelection()"></div>
+        <div class="media-modal" role="dialog" aria-modal="true">
+          <div class="media-modal__header">
+            <h3>Select file</h3>
+            <button type="button" class="media-modal__close" (click)="cancelExistingSelection()">✕</button>
+          </div>
+          <div class="media-modal__toolbar">
+            <input type="search" class="form-control" placeholder="Search files" [(ngModel)]="searchExisting" name="searchExisting" />
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="toggleSort()">Sort: {{ sortAsc ? 'A → Z' : 'Z → A' }}</button>
+          </div>
+          <div class="media-modal__body">
+            @if (existingMediaLoading) {
+              <div class="text-muted">Loading…</div>
+            } @else {
+              @if (!filteredExisting.length) {
+                <div class="text-muted">No media found.</div>
+              } @else {
+                <div class="media-grid">
+                  @for (m of filteredExisting; track m.url) {
+                    <label class="media-card" [class.selected]="selectedExistingUrls.includes(m.url)">
+                      <input type="checkbox" class="media-card__check"
+                             [checked]="selectedExistingUrls.includes(m.url)"
+                             (change)="toggleExistingSelection(m.url)" />
+                      <img [src]="m.url" [alt]="m.name" />
+                      <div class="media-card__name">{{ m.name }}</div>
+                    </label>
+                  }
+                </div>
+              }
+            }
+          </div>
+          <div class="media-modal__footer">
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="cancelExistingSelection()">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="applyExistingSelection()">Done</button>
+          </div>
+        </div>
+      }
+
+      <div class="shopify-card text-end">
+        <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+          {{ agentId ? (loading ? 'Updating...' : 'Update Agent') : (loading ? 'Saving...' : 'Add Agent') }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+

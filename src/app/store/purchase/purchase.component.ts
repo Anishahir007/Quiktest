@@ -10,6 +10,8 @@ type PurchaseDoc = {
   id?: string;
   vendorId: string;
   vendorName: string;
+  agentId?: string;
+  agentName?: string;
   invoiceNo?: string;
   invoiceDate?: any; // Timestamp | Date | string
   items: {
@@ -46,10 +48,11 @@ export class PurchaseComponent implements OnInit {
   };
   readonly HIGH_VALUE_THRESHOLD = 50000;
 
-  // ✅ Added “Products” column beside “Items (qty)”
+  // ✅ Added "Products" column beside "Items (qty)"
   tableColumns = [
     { label: 'Date', field: 'invoiceDateStr' },
     { label: 'Vendor', field: 'vendorName' },
+    { label: 'Agent', field: 'agentName' },
     { label: 'Invoice #', field: 'invoiceNo' },
     { label: 'Products', field: 'totalProducts' },
     { label: 'Items (qty)', field: 'totalQty' },
@@ -122,6 +125,7 @@ export class PurchaseComponent implements OnInit {
       totalProducts,
       totalQty,
       invoiceDateStr,
+      agentName: (p as any)?.agentName || '—',
       subtotalStr: this.currency(subtotal),
       shippingStr: this.currency(shipping),
       otherStr: this.currency(other),

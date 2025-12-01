@@ -22,6 +22,17 @@ type Vendor = {
   phone?: string;
 };
 
+type Agent = {
+  id?: string;
+  name: string;
+  commissionType?: 'percentage' | 'fixed' | 'tiered' | 'category';
+  commissionRate?: number;
+  fixedAmount?: number;
+  tieredRanges?: { min: number; max: number; rate: number }[];
+  minTransactionValue?: number;
+  maxCommissionCap?: number;
+};
+
 type Product = {
   id: string;
   name: string;
@@ -72,6 +83,9 @@ export class AddPurchaseComponent implements OnInit {
 
   vendors: Vendor[] = [];
   selectedVendorId: string = '';
+  agents: Agent[] = [];
+  selectedAgentId: string = '';
+  calculatedCommission: { amount: number; details: string } = { amount: 0, details: '' };
   invoiceNo = '';
   invoiceDate: string = new Date().toISOString().slice(0, 10);
   notes = '';
@@ -117,6 +131,7 @@ export class AddPurchaseComponent implements OnInit {
     this.purchaseId = this.route.snapshot.paramMap.get('id');
 
     this.loadVendors();
+    this.loadAgents();
     this.loadProducts();
 
     if (this.purchaseId) {
@@ -165,6 +180,13 @@ export class AddPurchaseComponent implements OnInit {
     });
   }
 
+  loadAgents() {
+    const ref = collection(this.firestore, `stores/${this.storeId}/agents`);
+    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
+      this.agents = rows as Agent[];
+    });
+  }
+
   loadProducts() {
     const ref = collection(this.firestore, `stores/${this.storeId}/products`);
     collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
@@ -186,7 +208,13 @@ export class AddPurchaseComponent implements OnInit {
       const data: any = snap.data();
 
       this.selectedVendorId = data.vendorId || '';
+      this.selectedAgentId = data.agentId || '';
       this.invoiceNo = data.invoiceNo || '';
+      
+      // Recalculate commission if agent is selected
+      if (this.selectedAgentId) {
+        await this.recalcTotals();
+      }
       const invDate = data.invoiceDate?.toDate ? data.invoiceDate.toDate() : (data.invoiceDate || new Date());
       this.invoiceDate = new Date(invDate).toISOString().slice(0, 10);
       this.notes = data.notes || '';
@@ -296,12 +324,111 @@ export class AddPurchaseComponent implements OnInit {
     this.recalcTotals();
   }
 
-  recalcTotals() {
+  async recalcTotals() {
     this.subtotal = this.lines.reduce((sum, l) => sum + (Number(l.lineTotal) || 0), 0);
     const ship = Number(this.shippingCharge) || 0;
     const other = Number(this.otherCharge) || 0;
     const disc = Number(this.discount) || 0;
     this.grandTotal = Math.max(this.subtotal + ship + other - disc, 0);
+    
+    // Recalculate commission if agent is selected
+    if (this.selectedAgentId && this.grandTotal > 0) {
+      this.calculatedCommission = await this.calculateCommission(this.selectedAgentId, this.grandTotal);
+    } else {
+      this.calculatedCommission = { amount: 0, details: '' };
+    }
+  }
+
+  async onAgentChange() {
+    if (this.selectedAgentId && this.grandTotal > 0) {
+      this.calculatedCommission = await this.calculateCommission(this.selectedAgentId, this.grandTotal);
+    } else {
+      this.calculatedCommission = { amount: 0, details: '' };
+    }
+  }
+
+  // Calculate commission based on agent's commission type
+  async calculateCommission(agentId: string, transactionValue: number): Promise<{ amount: number; details: string }> {
+    if (!agentId || transactionValue <= 0) {
+      return { amount: 0, details: '' };
+    }
+
+    try {
+      const agentSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/agents/${agentId}`));
+      if (!agentSnap.exists()) {
+        return { amount: 0, details: 'Agent not found' };
+      }
+
+      const agent = agentSnap.data() as any;
+      const commissionType = agent.commissionType || 'percentage';
+      let commissionAmount = 0;
+      let details = '';
+
+      // Check minimum transaction value
+      if (agent.minTransactionValue && transactionValue < agent.minTransactionValue) {
+        return { amount: 0, details: `Below minimum (₹${agent.minTransactionValue})` };
+      }
+
+      // Calculate based on commission type
+      if (commissionType === 'percentage') {
+        const rate = Number(agent.commissionRate || 0);
+        commissionAmount = (transactionValue * rate) / 100;
+        details = `${rate}% of ₹${transactionValue.toLocaleString('en-IN')}`;
+      } else if (commissionType === 'fixed') {
+        commissionAmount = Number(agent.fixedAmount || 0);
+        details = `Fixed: ₹${commissionAmount.toLocaleString('en-IN')}`;
+      } else if (commissionType === 'tiered') {
+        const tiers = agent.tieredRanges || [];
+        if (tiers.length === 0) {
+          return { amount: 0, details: 'No tiers configured' };
+        }
+        
+        const sortedTiers = [...tiers].sort((a, b) => a.min - b.min);
+        let matchingTier = null;
+        
+        for (const tier of sortedTiers) {
+          if (transactionValue >= tier.min && transactionValue <= tier.max) {
+            matchingTier = tier;
+            break;
+          }
+        }
+        
+        if (!matchingTier) {
+          for (let i = sortedTiers.length - 1; i >= 0; i--) {
+            if (transactionValue > sortedTiers[i].max) {
+              matchingTier = sortedTiers[i];
+              break;
+            }
+          }
+        }
+        
+        if (matchingTier) {
+          const rate = Number(matchingTier.rate || 0);
+          commissionAmount = (transactionValue * rate) / 100;
+          details = `Tiered: ${rate}% (₹${matchingTier.min.toLocaleString('en-IN')}-₹${matchingTier.max.toLocaleString('en-IN')})`;
+        } else {
+          return { amount: 0, details: 'No matching tier' };
+        }
+      } else if (commissionType === 'category') {
+        const rate = Number(agent.commissionRate || 0);
+        commissionAmount = (transactionValue * rate) / 100;
+        details = `Category: ${rate}%`;
+      }
+
+      // Apply maximum commission cap if set
+      if (agent.maxCommissionCap && agent.maxCommissionCap > 0 && commissionAmount > agent.maxCommissionCap) {
+        commissionAmount = agent.maxCommissionCap;
+        details += ` (Capped)`;
+      }
+
+      return { 
+        amount: Math.round(commissionAmount * 100) / 100,
+        details 
+      };
+    } catch (e) {
+      console.error('Error calculating commission:', e);
+      return { amount: 0, details: 'Error' };
+    }
   }
 
   // ---------- Save (Inventory Logic Implemented) ----------
@@ -316,9 +443,33 @@ export class AddPurchaseComponent implements OnInit {
       const vendorSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/vendors/${this.selectedVendorId}`));
       const vendor = vendorSnap.exists() ? (vendorSnap.data() as Vendor) : { name: 'Unknown' as any };
 
+      // Get agent name if selected
+      let agentName = '';
+      let commissionAmount = 0;
+      let commissionDetails = '';
+      let agentCommissionType = 'percentage';
+      
+      if (this.selectedAgentId) {
+        const agentSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/agents/${this.selectedAgentId}`));
+        if (agentSnap.exists()) {
+          const agent = agentSnap.data() as any;
+          agentName = agent.name || '';
+          agentCommissionType = agent.commissionType || 'percentage';
+          
+          // Calculate commission
+          const commission = await this.calculateCommission(this.selectedAgentId, this.grandTotal);
+          commissionAmount = commission.amount;
+          commissionDetails = commission.details;
+        }
+      }
+
       const payload = {
         vendorId: this.selectedVendorId,
         vendorName: (vendor as any)?.name || '',
+        agentId: this.selectedAgentId || '',
+        agentName: agentName,
+        commissionAmount: commissionAmount,
+        commissionDetails: commissionDetails,
         invoiceNo: this.invoiceNo,
         invoiceDate: this.invoiceDate ? new Date(this.invoiceDate) : new Date(),
         notes: this.notes || '',
@@ -416,10 +567,47 @@ export class AddPurchaseComponent implements OnInit {
         // --- END: Size-Wise Inventory Update Logic ---
 
         const purchaseCol = collection(this.firestore, `stores/${this.storeId}/purchases`);
-        await addDoc(purchaseCol, { ...payload, createdAt: new Date() });
+        const purchaseRef = await addDoc(purchaseCol, { ...payload, createdAt: new Date() });
         await batch.commit();
 
-        this.toast.show('Purchase saved & inventory updated', 'success');
+        // Create commission record and update agent stats if agent is selected
+        if (this.selectedAgentId && commissionAmount > 0) {
+          // Create commission record
+          const commissionCol = collection(this.firestore, `stores/${this.storeId}/commissions`);
+          await addDoc(commissionCol, {
+            agentId: this.selectedAgentId,
+            agentName: agentName,
+            transactionId: purchaseRef.id,
+            transactionType: 'purchase',
+            transactionValue: this.grandTotal,
+            commissionAmount: commissionAmount,
+            commissionType: agentCommissionType,
+            commissionDetails: commissionDetails,
+            status: 'pending',
+            transactionDate: payload.invoiceDate,
+            commissionDate: new Date(),
+            createdAt: new Date()
+          });
+
+          // Update agent's total sales and commission earned
+          const agentRef = doc(this.firestore, `stores/${this.storeId}/agents/${this.selectedAgentId}`);
+          const agentSnap = await getDoc(agentRef);
+          if (agentSnap.exists()) {
+            const agentData = agentSnap.data() as any;
+            const currentSales = Number(agentData['totalSales'] || 0);
+            const currentCommission = Number(agentData['totalCommissionEarned'] || 0);
+            
+            await updateDoc(agentRef, {
+              totalSales: currentSales + this.grandTotal,
+              totalCommissionEarned: currentCommission + commissionAmount,
+              updatedAt: new Date()
+            });
+          }
+
+          this.toast.show(`Purchase saved! Agent commission: ₹${commissionAmount.toLocaleString('en-IN')} (${commissionDetails})`, 'success');
+        } else {
+          this.toast.show('Purchase saved & inventory updated', 'success');
+        }
         await this.handleLabelsAfterSave(payload);
       }
 
