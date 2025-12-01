@@ -168,20 +168,32 @@
               [(ngModel)]="creditNoteInput"
               placeholder="Enter credit note number"
               [disabled]="creditNoteLookupLoading"
+              (keyup.enter)="applyCreditNote()"
             />
             <button class="btn btn-outline-primary" (click)="applyCreditNote()" [disabled]="creditNoteLookupLoading">
               {{ creditNoteLookupLoading ? 'Checking...' : 'Apply' }}
             </button>
-            @if (appliedCreditNote) {
-              <button class="btn btn-outline-secondary" (click)="removeCreditNote()">Remove</button>
-            }
           </div>
           @if (creditNoteError) {
             <div class="text-danger small mt-1">{{ creditNoteError }}</div>
           }
-          @if (appliedCreditNote && !creditNoteError) {
-            <div class="text-success small mt-1">
-              Applied {{ appliedCreditNote.id }} (₹{{ creditNoteDeduction | number:'1.2-2' }})
+          @if (appliedCreditNotes.length > 0) {
+            <div class="applied-credit-notes mt-2">
+              @for (note of appliedCreditNotes; track note.id; let i = $index) {
+                <div class="applied-note-item d-flex justify-content-between align-items-center mb-1 p-2 bg-light rounded">
+                  <div class="small">
+                    <span class="text-success fw-semibold">{{ note.id }}</span>
+                    <span class="text-muted ms-2">₹{{ (note.deductionAmount || 0) | number:'1.2-2' }}</span>
+                  </div>
+                  <button 
+                    class="btn btn-sm btn-outline-danger" 
+                    (click)="removeCreditNote(i)"
+                    title="Remove credit note"
+                  >
+                    <i class="bi bi-x"></i>
+                  </button>
+                </div>
+              }
             </div>
           }
         </div>

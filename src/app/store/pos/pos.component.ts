@@ -91,7 +91,7 @@ export class PosComponent implements OnInit {
 
   // Credit notes
   creditNoteInput = '';
-  appliedCreditNote: any = null;
+  appliedCreditNotes: any[] = [];
   creditNoteError = '';
   creditNoteDeduction = 0;
   creditNoteLookupLoading = false;
@@ -620,17 +620,27 @@ export class PosComponent implements OnInit {
   }
 
   private recalculateCreditNoteAdjustment(): void {
-    if (!this.appliedCreditNote) {
+    if (this.appliedCreditNotes.length === 0) {
       this.creditNoteDeduction = 0;
       return;
     }
-    const availableAmount = Number(this.appliedCreditNote.amount || 0);
-    const deduction = Math.min(availableAmount, this.totals.total);
-    this.creditNoteDeduction = Math.max(0, deduction);
-    if (this.creditNoteDeduction === 0) {
-      this.appliedCreditNote = null;
-      this.creditNoteInput = '';
+    
+    let remainingTotal = this.totals.total;
+    let totalDeduction = 0;
+    
+    // Calculate deduction for each credit note, respecting order
+    for (const note of this.appliedCreditNotes) {
+      const availableAmount = Number(note.amount || 0);
+      const noteDeduction = Math.min(availableAmount, remainingTotal);
+      note.deductionAmount = noteDeduction;
+      totalDeduction += noteDeduction;
+      remainingTotal = Math.max(0, remainingTotal - noteDeduction);
     }
+    
+    this.creditNoteDeduction = totalDeduction;
+    
+    // Remove notes with zero deduction
+    this.appliedCreditNotes = this.appliedCreditNotes.filter(note => note.deductionAmount > 0);
   }
 
   async applyCreditNote(): Promise<void> {
@@ -644,6 +654,12 @@ export class PosComponent implements OnInit {
       return;
     }
 
+    // Check if credit note is already applied
+    if (this.appliedCreditNotes.some(note => note.id === noteId)) {
+      this.creditNoteError = 'Credit note already applied';
+      return;
+    }
+
     try {
       this.creditNoteLookupLoading = true;
       this.creditNoteError = '';
@@ -654,11 +670,15 @@ export class PosComponent implements OnInit {
       }
       const { noteData, noteRef } = noteResult;
 
-      this.appliedCreditNote = {
+      const newNote = {
         id: noteId,
         refPath: noteRef.path,
+        deductionAmount: 0,
         ...noteData
       };
+      
+      this.appliedCreditNotes.push(newNote);
+      this.creditNoteInput = '';
       this.recalculateCreditNoteAdjustment();
       this.calculateChange();
       this.toast.show(`Credit note ${noteId} applied`, 'success');
@@ -670,10 +690,15 @@ export class PosComponent implements OnInit {
     }
   }
 
-  removeCreditNote(): void {
-    this.appliedCreditNote = null;
+  removeCreditNote(index?: number): void {
+    if (index !== undefined && index >= 0 && index < this.appliedCreditNotes.length) {
+      this.appliedCreditNotes.splice(index, 1);
+    } else {
+      // Remove all if no index provided (backward compatibility)
+      this.appliedCreditNotes = [];
+    }
     this.creditNoteInput = '';
-    this.creditNoteDeduction = 0;
+    this.recalculateCreditNoteAdjustment();
     this.creditNoteError = '';
     this.calculateChange();
   }
@@ -683,7 +708,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       return;
     }
-    if (this.appliedCreditNote) {
+    if (this.appliedCreditNotes.length > 0) {
       this.recalculateCreditNoteAdjustment();
     }
   }
@@ -930,7 +955,7 @@ export class PosComponent implements OnInit {
     }
 
     this.loading = true;
-    const appliedCreditNote = this.appliedCreditNote;
+    const appliedCreditNotes = this.appliedCreditNotes;
     const creditNoteDeduction = this.creditNoteDeduction;
 
     try {
@@ -988,20 +1013,25 @@ export class PosComponent implements OnInit {
       payments: []
       };
 
-      if (appliedCreditNote) {
+      if (appliedCreditNotes.length > 0) {
         orderData.creditNoteAdjustment = {
-          creditNoteId: appliedCreditNote.id,
+          creditNoteIds: appliedCreditNotes.map(note => note.id),
           creditNoteAmount: creditNoteDeduction,
           originalTotal: orderTotal,
           appliedAt: Timestamp.now()
         };
 
-        orderData.payments.push({
-          amount: creditNoteDeduction,
-          mode: 'credit-note',
-          creditNoteId: appliedCreditNote.id,
-          createdAt: Timestamp.now()
-        });
+        // Add payment entry for each credit note
+        for (const note of appliedCreditNotes) {
+          if (note.deductionAmount > 0) {
+            orderData.payments.push({
+              amount: note.deductionAmount,
+              mode: 'credit-note',
+              creditNoteId: note.id,
+              createdAt: Timestamp.now()
+            });
+          }
+        }
       }
 
       // Generate order number
@@ -1012,15 +1042,12 @@ export class PosComponent implements OnInit {
 
       // Create order in transaction
       // IMPORTANT: Firestore transactions require ALL reads before ALL writes
-      const creditNoteRef = appliedCreditNote 
-        ? doc(
-            this.firestore, 
-            appliedCreditNote.refPath || `stores/${this.storeId}/creditNotes/${appliedCreditNote.id}`
-          )
-        : null;
-      let creditNoteSnap: any = null;
-      let originalCreditOrderRef: any = null;
-      let originalCreditOrderSnap: any = null;
+      const creditNoteRefs = appliedCreditNotes.map(note => 
+        doc(this.firestore, note.refPath || `stores/${this.storeId}/creditNotes/${note.id}`)
+      );
+      const creditNoteSnaps: any[] = [];
+      const originalCreditOrderRefs: any[] = [];
+      const originalCreditOrderSnaps: any[] = [];
 
       await runTransaction(this.firestore, async (t) => {
         // STEP 1: Read all products first (ALL READS FIRST)
@@ -1034,21 +1061,32 @@ export class PosComponent implements OnInit {
           productSnaps.push({ ref: productRef, snap: productSnap, item: item });
         }
 
-        if (creditNoteRef) {
-          creditNoteSnap = await t.get(creditNoteRef);
+        // Read all credit notes
+        for (let i = 0; i < creditNoteRefs.length; i++) {
+          const creditNoteRef = creditNoteRefs[i];
+          const creditNoteSnap = await t.get(creditNoteRef);
           if (!creditNoteSnap.exists()) {
-            throw new Error('Credit note not found');
+            throw new Error(`Credit note ${appliedCreditNotes[i].id} not found`);
           }
-          const creditNoteData = creditNoteSnap.data();
-          if (creditNoteData.status && creditNoteData.status !== 'issued') {
-            throw new Error('Credit note already used or void');
+          const creditNoteData = creditNoteSnap.data() as any;
+          if (creditNoteData['status'] && creditNoteData['status'] !== 'issued') {
+            throw new Error(`Credit note ${appliedCreditNotes[i].id} already used or void`);
           }
-          const noteCustomerId = creditNoteData.customerId || creditNoteData.customer?.id || null;
+          const noteCustomerId = creditNoteData['customerId'] || creditNoteData['customer']?.id || null;
           if (noteCustomerId && noteCustomerId !== this.selectedCustomer.id) {
-            throw new Error('Credit note belongs to another customer');
+            throw new Error(`Credit note ${appliedCreditNotes[i].id} belongs to another customer`);
           }
-          originalCreditOrderRef = doc(this.firestore, `stores/${this.storeId}/orders/${creditNoteData.orderId}`);
-          originalCreditOrderSnap = await t.get(originalCreditOrderRef);
+          creditNoteSnaps.push(creditNoteSnap);
+          
+          if (creditNoteData['orderId']) {
+            const originalCreditOrderRef = doc(this.firestore, `stores/${this.storeId}/orders/${creditNoteData['orderId']}`);
+            originalCreditOrderRefs.push(originalCreditOrderRef);
+            const originalCreditOrderSnap = await t.get(originalCreditOrderRef);
+            originalCreditOrderSnaps.push(originalCreditOrderSnap);
+          } else {
+            originalCreditOrderRefs.push(null);
+            originalCreditOrderSnaps.push(null);
+          }
         }
 
         // STEP 2: Now do all writes (ALL WRITES AFTER READS)
@@ -1073,34 +1111,39 @@ export class PosComponent implements OnInit {
           }
         }
 
-        if (creditNoteRef) {
-          const redemptionTimestamp = Timestamp.now();
+        // Update all credit notes
+        const redemptionTimestamp = Timestamp.now();
+        for (let i = 0; i < creditNoteRefs.length; i++) {
+          const creditNoteRef = creditNoteRefs[i];
+          const note = appliedCreditNotes[i];
+          const noteDeduction = note.deductionAmount || 0;
+          
           t.update(creditNoteRef, {
             status: 'redeemed',
             redeemedAt: redemptionTimestamp,
             redeemedOrderId: savedOrderId,
             redeemedOrderNumber: orderNumber,
-            redeemedAmount: creditNoteDeduction,
+            redeemedAmount: noteDeduction,
             redeemedBy: userId
           });
 
-          if (originalCreditOrderRef && originalCreditOrderSnap?.exists()) {
-            const originalData = originalCreditOrderSnap.data();
-            const updatedCreditNotes = (originalData.creditNotes || []).map((note: any) => {
-              if (note.id === appliedCreditNote.id) {
+          if (originalCreditOrderRefs[i] && originalCreditOrderSnaps[i]?.exists()) {
+            const originalData = originalCreditOrderSnaps[i].data();
+            const updatedCreditNotes = (originalData.creditNotes || []).map((cn: any) => {
+              if (cn.id === note.id) {
                 return {
-                  ...note,
+                  ...cn,
                   status: 'redeemed',
                   redeemedAt: redemptionTimestamp,
                   redeemedOrderId: savedOrderId,
                   redeemedOrderNumber: orderNumber,
-                  redeemedAmount: creditNoteDeduction,
+                  redeemedAmount: noteDeduction,
                   redeemedBy: userId
                 };
               }
-              return note;
+              return cn;
             });
-            t.update(originalCreditOrderRef, { creditNotes: updatedCreditNotes });
+            t.update(originalCreditOrderRefs[i], { creditNotes: updatedCreditNotes });
           }
         }
       });
