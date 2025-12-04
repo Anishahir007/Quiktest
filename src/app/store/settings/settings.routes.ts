@@ -5,6 +5,7 @@ import { DomainComponent } from './domain/domain.component';
 import { TaxationComponent } from './taxation/taxation.component';
 import { ShippingComponent } from './shipping/shipping.component';
 import { PoliciesComponent } from './policies/policies.component';
+import { InvoicesComponent } from './invoices/invoices.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -59,6 +60,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/shipping' },
         { label: 'Shipping', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'invoices',
+    component: InvoicesComponent,
+    data: {
+      title: 'Invoice Customization',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/invoices' },
+        { label: 'Invoices', link: '' }
       ]
     }
   },

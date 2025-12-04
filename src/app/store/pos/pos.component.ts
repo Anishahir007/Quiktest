@@ -108,6 +108,8 @@ export class PosComponent implements OnInit {
   taxSettings: any = null;
   pricingMode: 'inclusive' | 'exclusive' = 'inclusive';
   storeInfo: any = null;
+  storeCustomisation: any = null;
+  storeProfile: any = null;
 
   // Payment Modal
   showPaymentModal = false;
@@ -202,7 +204,8 @@ export class PosComponent implements OnInit {
       this.loadCategories(),
       this.loadCollections(),
       this.loadSettings(),
-      this.loadStoreInfo()
+      this.loadStoreInfo(),
+      this.loadStoreProfile()
     ]);
   }
 
@@ -225,12 +228,13 @@ export class PosComponent implements OnInit {
         this.shippingSettings = shippingSnap.data();
       }
 
-      // Load customisation settings (pricing mode)
+      // Load customisation settings (pricing mode and logo)
       const customRef = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
       const customSnap = await getDoc(customRef);
       if (customSnap.exists()) {
         const data = customSnap.data() as any;
         this.pricingMode = data.pricingMode || 'inclusive';
+        this.storeCustomisation = data;
       }
     } catch (error) {
       console.error('Error loading settings:', error);
@@ -246,6 +250,18 @@ export class PosComponent implements OnInit {
       }
     } catch (error) {
       console.error('Error loading store info:', error);
+    }
+  }
+
+  async loadStoreProfile(): Promise<void> {
+    try {
+      const profileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const profileSnap = await getDoc(profileRef);
+      if (profileSnap.exists()) {
+        this.storeProfile = profileSnap.data();
+      }
+    } catch (error) {
+      console.error('Error loading store profile:', error);
     }
   }
 
@@ -613,6 +629,36 @@ export class PosComponent implements OnInit {
     if (this.showPaymentModal) {
       this.calculateChange();
     }
+  }
+
+  calculateCGST(): number {
+    // CGST is half of total tax for same state transactions
+    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
+    const customerState = this.selectedCustomer?.state || '';
+    if (storeState && customerState && storeState.toLowerCase() === customerState.toLowerCase()) {
+      return this.totals.tax / 2;
+    }
+    return 0;
+  }
+
+  calculateSGST(): number {
+    // SGST is half of total tax for same state transactions
+    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
+    const customerState = this.selectedCustomer?.state || '';
+    if (storeState && customerState && storeState.toLowerCase() === customerState.toLowerCase()) {
+      return this.totals.tax / 2;
+    }
+    return 0;
+  }
+
+  calculateIGST(): number {
+    // IGST is full tax for inter-state transactions
+    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
+    const customerState = this.selectedCustomer?.state || '';
+    if (storeState && customerState && storeState.toLowerCase() !== customerState.toLowerCase()) {
+      return this.totals.tax;
+    }
+    return 0;
   }
 
   getPayableTotal(): number {
@@ -1152,28 +1198,35 @@ export class PosComponent implements OnInit {
       
       // Download invoice immediately after order is saved
       try {
+        const customerData = {
+          name: `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim(),
+          phone: this.selectedCustomer.phone || '',
+          email: this.selectedCustomer.email || '',
+          address: this.selectedCustomer.address || '',
+          city: this.selectedCustomer.city || '',
+          state: this.selectedCustomer.state || '',
+          pin: this.selectedCustomer.pin || '',
+          gstin: this.selectedCustomer.gstin || ''
+        };
+
         const invoiceData: InvoiceData = {
           orderId: savedOrderId,
           orderNumber: orderNumber,
           date: new Date(),
-          customer: {
-            name: `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim(),
-            phone: this.selectedCustomer.phone || '',
-            email: this.selectedCustomer.email || '',
-            address: this.selectedCustomer.address || '',
-            city: this.selectedCustomer.city || '',
-            state: this.selectedCustomer.state || '',
-            pin: this.selectedCustomer.pin || ''
-          },
+          customer: customerData,
           items: this.orderItems.map(item => {
             const option = this.getSelectedOption(item);
+            // Calculate tax rate (default 18% for items >= 2500, 5% for others)
+            const taxRate = item.price >= 2500 ? 18 : 5;
             return {
             name: item.name,
             sku: item.sku,
               size: option?.label || '',
+            hsn: '621142', // Default HSN for garments, can be customized per product
             quantity: item.qty,
             unitPrice: item.price,
-            total: item.total
+            total: item.total,
+            taxRate: taxRate
             };
           }),
           subtotal: this.totals.subtotal,
@@ -1183,14 +1236,28 @@ export class PosComponent implements OnInit {
             paymentMethod: this.paymentMethod === 'multiple' 
               ? this.getMultiplePaymentMethodString() 
               : this.paymentMethod,
-          storeName: this.storeInfo?.name || 'Store',
-          storeAddress: this.storeInfo?.address || '',
-          storePhone: this.storeInfo?.phone || '',
-          storeEmail: this.storeInfo?.email || ''
+          storeName: this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
+          storeAddress: this.storeInfo?.address || this.storeProfile?.address || '',
+          storePhone: this.storeInfo?.phone || this.storeProfile?.contactNo || '',
+          storeEmail: this.storeInfo?.email || this.storeProfile?.email || '',
+          storeLogo: this.storeCustomisation?.logo || '',
+          storeGstin: this.storeProfile?.gstNo || '',
+          storeState: this.storeProfile?.state || this.storeInfo?.state || '',
+          storeStateCode: this.storeProfile?.stateCode || '',
+          bankName: this.storeProfile?.bankName || '',
+          bankAccount: this.storeProfile?.bankAccount || '',
+          bankIfsc: this.storeProfile?.bankIfsc || '',
+          bankBranch: this.storeProfile?.bankBranch || '',
+          cgst: this.calculateCGST(),
+          sgst: this.calculateSGST(),
+          igst: this.calculateIGST()
         };
+        
+        // Update customer with GSTIN
+        invoiceData.customer.gstin = this.selectedCustomer.gstin || '';
 
         // Download invoice with selected format immediately
-        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat);
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId);
       } catch (invoiceError) {
         console.error('Invoice download error:', invoiceError);
         // Don't fail the transaction if invoice download fails

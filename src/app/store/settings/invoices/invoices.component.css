@@ -1,0 +1,28 @@
+.invoice-preview {
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  max-width: 100%;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.preview-header {
+  border-radius: 8px 8px 0 0;
+}
+
+.preview-body {
+  min-height: 400px;
+}
+
+table {
+  font-size: 14px;
+}
+
+table th {
+  font-weight: 600;
+}
+
+table td {
+  font-size: 13px;
+}
+
