@@ -1,0 +1,180 @@
+import { onRequest } from "firebase-functions/v2/https";
+import { setGlobalOptions } from "firebase-functions/v2/options";
+import { google } from "googleapis";
+import express from "express";
+import cors from "cors";
+import bodyParser from "body-parser";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+
+initializeApp();
+const db = getFirestore();
+
+// 🏗 Global config
+setGlobalOptions({
+  region: "asia-south1",
+  memory: "512MiB",
+  timeoutSeconds: 120,
+  secrets: ["domain-mapper-key"], // Optional - add when needed
+});
+
+const PROJECT_ID = "quicklog-f7374";
+const REGION = "asia-east1"; // ✅ Cloud Run domain mapping supported region
+const SERVICE_NAME = "storefront-proxy";
+
+const app = express();
+app.use(cors({ origin: true }));
+app.use(bodyParser.json());
+
+// ✅ Utility: Get authorized Google client
+async function getAuthClient() {
+  const key = process.env["domain-mapper-key"];
+  if (!key) {
+    // Use default credentials if secret not available
+    const auth = new google.auth.GoogleAuth({
+      scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+    });
+    const client = await auth.getClient();
+    google.options({ auth: client });
+    return;
+  }
+
+  const auth = new google.auth.GoogleAuth({
+    credentials: JSON.parse(key),
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+  });
+
+  const client = await auth.getClient();
+  google.options({ auth: client });
+}
+
+// ✅ 1️⃣ Create / Map a new custom domain
+app.post("/mapCustomDomain", async (req, res) => {
+  try {
+    const { domain, storeId } = req.body || {};
+    if (!domain || typeof domain !== "string") {
+      console.warn("❌ Missing domain in body:", req.body);
+      return res.status(400).json({ success: false, message: "Missing or invalid domain name" });
+    }
+
+    console.log(`🚀 Attempting to map domain: ${domain}`);
+
+    await getAuthClient();
+    const run = google.run("v1");
+    const siteVerification = google.siteVerification("v1");
+
+    // 🧠 Try getting DNS TXT verification token first
+    try {
+      const verifyToken = await siteVerification.webResource.getToken({
+        requestBody: {
+          verificationMethod: "DNS_TXT",
+          site: { type: "INET_DOMAIN", identifier: domain },
+        },
+      });
+
+      const txtValue = verifyToken.data.token;
+      console.log("🧾 TXT verification required for domain:", domain, txtValue);
+
+      return res.json({
+        success: false,
+        actionRequired: true,
+        verificationRecord: {
+          type: "TXT",
+          name: domain,
+          value: txtValue,
+        },
+        message: `Add this TXT record to verify your domain ownership.`,
+      });
+    } catch (verifyErr) {
+      console.log("✅ Domain verification skipped or already verified:", verifyErr.message);
+    }
+
+    // 🌐 Proceed to domain mapping
+    const parent = `projects/${PROJECT_ID}/locations/${REGION}`;
+    const domainMapping = {
+      apiVersion: "domains.cloudrun.com/v1",
+      kind: "DomainMapping",
+      metadata: { name: domain, namespace: PROJECT_ID },
+      spec: { routeName: SERVICE_NAME, certificateMode: "AUTOMATIC" },
+    };
+
+    const response = await run.projects.locations.domainmappings.create({
+      parent,
+      requestBody: domainMapping,
+    });
+
+    console.log("✅ Domain mapping response:", response.data);
+
+    // Save domain info to Firestore
+    if (storeId) {
+      await db.collection("customDomains").doc(domain).set({
+        storeId,
+        active: false,
+        verified: false,
+        createdAt: new Date(),
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `✅ Domain mapping started for ${domain}`,
+      operation: response.data?.metadata?.name || domain,
+      dnsRecords: [],
+    });
+  } catch (err) {
+    console.error("❌ Domain mapping error:", err.message || err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Failed to create domain mapping",
+    });
+  }
+});
+
+// ✅ 2️⃣ Check domain verification and mapping status
+app.get("/checkDomainStatus", async (req, res) => {
+  try {
+    const domain = typeof req.query.domain === 'string' ? req.query.domain : null;
+    if (!domain) return res.status(400).json({ success: false, message: "Missing domain" });
+
+    await getAuthClient();
+    const run = google.run("v1");
+    const name = `projects/${PROJECT_ID}/locations/${REGION}/domainmappings/${domain}`;
+
+    const response = await run.projects.locations.domainmappings.get({ name });
+    const conditions = response.data?.status?.conditions || [];
+
+    const ready = conditions.some((c) => c.type === "Ready" && c.status === "True");
+
+    // 🧾 Update Firestore if ready
+    if (ready) {
+      await db.collection("customDomains").doc(domain).set(
+        {
+          verified: true,
+          active: true,
+          updatedAt: new Date(),
+        },
+        { merge: true }
+      );
+    }
+
+    return res.json({
+      success: true,
+      domain,
+      ready,
+      status: conditions,
+    });
+  } catch (err) {
+    console.error("❌ Status check error:", err.message || err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Failed to check domain status",
+    });
+  }
+});
+
+// ✅ 3️⃣ Optional health route
+app.get("/", (req, res) => {
+  res.send("✅ Domain mapping function is live!");
+});
+
+export const mapCustomDomain = onRequest(app);
