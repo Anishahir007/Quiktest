@@ -1,1 +1,87 @@
-<p>user-list works!</p>
+<div class="user-list-container">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading users...</p>
+    </div>
+  } @else {
+    <!-- Header -->
+    <div class="page-header">
+      <h1>Users</h1>
+      <a routerLink="/admin/users/new" class="btn-primary">
+        <i class="bi bi-plus-circle"></i>
+        Add New User
+      </a>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters-section">
+      <div class="search-box">
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          placeholder="Search by name, email, or phone..."
+          [value]="searchText()"
+          (input)="searchText.set($any($event.target).value); onSearchChange()"
+        />
+      </div>
+      <div class="filter-group">
+        <label>Filter by Role:</label>
+        <select [value]="selectedRole()" (change)="selectedRole.set($any($event.target).value); onRoleChange()">
+          <option value="">All Roles</option>
+          <option value="sales-manager">Sales Manager</option>
+          <option value="sales-associate">Sales Associate</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="table-container">
+      <table class="users-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of filteredUsers(); track user.id) {
+            <tr>
+              <td>{{ user.name || 'N/A' }}</td>
+              <td>{{ user.email }}</td>
+              <td>{{ user.phone || '-' }}</td>
+              <td>
+                <span class="role-badge" [style.background-color]="getRoleBadgeColor(user.userRole)">
+                  {{ getRoleLabel(user.userRole) }}
+                </span>
+              </td>
+              <td>
+                <span class="status-badge" [class.active]="user.active" [class.inactive]="!user.active">
+                  {{ user.active ? 'Active' : 'Inactive' }}
+                </span>
+              </td>
+              <td>
+                <div class="action-buttons">
+                  <a [routerLink]="['/admin/users', user.id, 'edit']" class="btn-edit" title="Edit">
+                    <i class="bi bi-pencil"></i>
+                  </a>
+                  <button class="btn-delete" (click)="deleteUser(user)" title="Delete">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty-state">No users found</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

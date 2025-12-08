@@ -11,7 +11,7 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent, canActivate: [RedirectIfAuthenticatedGuard] },
  {
     path: 'admin',
-    canActivate: [AuthGuard, RoleGuard(['admin'])], // was RoleGuard('admin')
+    canActivate: [AuthGuard, RoleGuard(['admin', 'sales-manager', 'sales-associate'])],
     loadChildren: () => import('./admin/admin.routes').then(m => m.adminRoutes)
   },
   {

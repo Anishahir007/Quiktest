@@ -1,0 +1,553 @@
+<div class="crm-leads-container">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading leads...</p>
+    </div>
+  } @else {
+    <!-- Header -->
+    <div class="page-header">
+      <div class="breadcrumb-section">
+        <nav class="breadcrumb">
+          <a routerLink="/admin" class="breadcrumb-home-icon">
+            <i class="bi bi-house-door-fill"></i>
+          </a>
+          <span class="separator">›</span>
+          <span class="breadcrumb-current">CRM</span>
+          <span class="separator">›</span>
+          <span class="breadcrumb-current">Overview</span>
+        </nav>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn-export">Export</button>
+        <button 
+          type="button" 
+          class="btn-primary" 
+          (click)="openAddLeadModal($event)"
+          [attr.aria-label]="'Add New Lead'">
+          <i class="bi bi-plus-circle"></i>
+          Add New Lead
+        </button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <a routerLink="/admin/crm" routerLinkActive="active" class="tab">Overview</a>
+      <a routerLink="/admin/crm/leads" routerLinkActive="active" class="tab">All Leads</a>
+    </div>
+
+    <!-- Bulk Actions -->
+    @if (selectedCount() > 0) {
+      <div class="bulk-actions">
+        @if (canAssignLeads()) {
+          <button class="btn-bulk-assign" (click)="openAssignModal()">
+            <i class="bi bi-person-check"></i>
+            Bulk Assign
+          </button>
+        }
+        <span class="selected-count">{{ selectedCount() }} lead(s) selected</span>
+      </div>
+    }
+
+    <!-- Search and Filters -->
+    <div class="search-filters-bar">
+      <div class="search-box">
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          placeholder="Search records..."
+          [value]="searchText()"
+          (input)="searchText.set($any($event.target).value); onSearchChange()"
+        />
+      </div>
+      <div class="filter-actions">
+        <div class="filter-button-wrapper">
+          <button class="btn-filter" [class.active]="showFilters()" (click)="showFilters.set(!showFilters()); showColumns.set(false)">
+            <i class="bi bi-funnel"></i>
+            Filter
+          </button>
+          @if (showFilters()) {
+            <div class="dropdown-panel filter-dropdown">
+              <div class="filter-group">
+                <label>Stage</label>
+                <select [value]="selectedStage()" (change)="selectedStage.set($any($event.target).value); onStageChange()">
+                  <option value="">All Stages</option>
+                  @for (stage of stages; track stage) {
+                    <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                  }
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>Source</label>
+                <select [value]="selectedSource()" (change)="selectedSource.set($any($event.target).value); onSourceChange()">
+                  <option value="">All Sources</option>
+                  @for (source of sources(); track source) {
+                    <option [value]="source">{{ source }}</option>
+                  }
+                </select>
+              </div>
+              <div class="dropdown-actions">
+                <button class="btn-apply" (click)="showFilters.set(false)">Apply</button>
+                <button class="btn-reset-filters" (click)="resetFilters(); showFilters.set(false)">Reset Filters</button>
+              </div>
+            </div>
+          }
+        </div>
+        <div class="columns-button-wrapper">
+          <button class="btn-columns" [class.active]="showColumns()" (click)="showColumns.set(!showColumns()); showFilters.set(false)">
+            <i class="bi bi-columns-gap"></i>
+            Columns
+          </button>
+          @if (showColumns()) {
+            <div class="dropdown-panel columns-dropdown">
+              <div class="filter-group">
+                <label>Visible Columns</label>
+                <div class="columns-list">
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().name" (change)="toggleColumn('name')" />
+                    <span>Name</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().phone" (change)="toggleColumn('phone')" />
+                    <span>Phone</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().email" (change)="toggleColumn('email')" />
+                    <span>Email</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().city" (change)="toggleColumn('city')" />
+                    <span>City</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().state" (change)="toggleColumn('state')" />
+                    <span>State</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().source" (change)="toggleColumn('source')" />
+                    <span>Source</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().stage" (change)="toggleColumn('stage')" />
+                    <span>Stage</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().assignedTo" (change)="toggleColumn('assignedTo')" />
+                    <span>Assigned To</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+        <button class="btn-reset" (click)="resetFilters()">Reset</button>
+        <button class="btn-export-csv" (click)="exportCSV()">
+          <i class="bi bi-download"></i>
+          Export CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-container">
+      <table class="leads-table">
+        <thead>
+          <tr>
+            <th>
+              <input
+                type="checkbox"
+                [checked]="allSelected()"
+                (change)="toggleSelectAll()"
+              />
+            </th>
+            @if (visibleColumns().name) {
+              <th>NAME</th>
+            }
+            @if (visibleColumns().phone) {
+              <th>PHONE</th>
+            }
+            @if (visibleColumns().email) {
+              <th>EMAIL</th>
+            }
+            @if (visibleColumns().city) {
+              <th>CITY</th>
+            }
+            @if (visibleColumns().state) {
+              <th>STATE</th>
+            }
+            @if (visibleColumns().source) {
+              <th>SOURCE</th>
+            }
+            @if (visibleColumns().stage) {
+              <th>STAGE</th>
+            }
+            @if (visibleColumns().assignedTo) {
+              <th>ASSIGNED TO</th>
+            }
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (lead of paginatedLeads(); track lead.id) {
+            <tr [class.selected]="isSelected(lead.id)">
+              <td>
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(lead.id)"
+                  (change)="toggleSelectLead(lead.id)"
+                />
+              </td>
+              @if (visibleColumns().name) {
+                <td>{{ lead.name }}</td>
+              }
+              @if (visibleColumns().phone) {
+                <td>{{ lead.phone }}</td>
+              }
+              @if (visibleColumns().email) {
+                <td>{{ lead.email }}</td>
+              }
+              @if (visibleColumns().city) {
+                <td>{{ lead.city }}</td>
+              }
+              @if (visibleColumns().state) {
+                <td>{{ lead.state }}</td>
+              }
+              @if (visibleColumns().source) {
+                <td>{{ lead.source || '-' }}</td>
+              }
+              @if (visibleColumns().stage) {
+                <td>
+                  <span class="stage-badge" [style.background-color]="getStageColor(lead.stage)">
+                    {{ getStageLabel(lead.stage) }}
+                  </span>
+                </td>
+              }
+              @if (visibleColumns().assignedTo) {
+                <td>{{ getAssignedUserName(lead.assignedTo) }}</td>
+              }
+              <td>
+                <button class="btn-edit" (click)="openEditLeadModal(lead, $event)" title="Edit Lead">
+                  <i class="bi bi-pencil"></i>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td [attr.colspan]="getVisibleColumnsCount() + 2" class="empty-state">No leads found</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination -->
+    <div class="pagination-footer">
+      <div class="items-per-page">
+        <span>Items per page:</span>
+        <select [value]="pageSize()" (change)="onPageSizeChange(+$any($event.target).value)">
+          <option [value]="5">5</option>
+          <option [value]="10">10</option>
+          <option [value]="20">20</option>
+          <option [value]="50">50</option>
+        </select>
+      </div>
+      <div class="pagination-controls">
+        <span>Page {{ currentPage() + 1 }} of {{ totalPages() || 1 }}</span>
+        <button
+          class="btn-pagination"
+          [disabled]="currentPage() === 0"
+          (click)="prevPage()"
+        >
+          Previous
+        </button>
+        <button
+          class="btn-pagination"
+          [disabled]="currentPage() >= totalPages() - 1"
+          (click)="nextPage()"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Edit Lead Modal -->
+  @if (showEditLeadModal() && editingLead) {
+    <div class="modal-backdrop" (click)="closeEditLeadModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box modal-lg">
+        <div class="modal-header">
+          <h3 class="modal-title">Edit Lead</h3>
+          <button class="modal-close" (click)="closeEditLeadModal()">×</button>
+        </div>
+        <form (ngSubmit)="updateLead()" class="modal-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Name <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="editLead.name" 
+                name="editName"
+                placeholder="Enter name"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Phone <span class="required">*</span></label>
+              <input 
+                type="tel" 
+                [(ngModel)]="editLead.phone" 
+                name="editPhone"
+                placeholder="Enter phone number"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Email <span class="required">*</span></label>
+              <input 
+                type="email" 
+                [(ngModel)]="editLead.email" 
+                name="editEmail"
+                placeholder="Enter email"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>City <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="editLead.city" 
+                name="editCity"
+                placeholder="Enter city"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>State <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="editLead.state" 
+                name="editState"
+                placeholder="Enter state"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Source</label>
+              <input 
+                type="text" 
+                [(ngModel)]="editLead.source" 
+                name="editSource"
+                placeholder="Enter source (e.g., Website, Referral)"
+              />
+            </div>
+            <div class="form-group">
+              <label>Stage</label>
+              <select [(ngModel)]="editLead.stage" name="editStage">
+                @for (stage of stages; track stage) {
+                  <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                }
+              </select>
+            </div>
+            @if (canAssignLeads()) {
+              <div class="form-group">
+                <label>Assign To</label>
+                <select [(ngModel)]="editLead.assignedTo" name="editAssignedTo" class="form-select">
+                  <option value="">Unassigned</option>
+                  @for (associate of salesAssociates(); track associate.id) {
+                    <option [value]="associate.id">{{ associate.name }} ({{ associate.email }})</option>
+                  }
+                </select>
+              </div>
+            }
+            <div class="form-group">
+              <label>Score</label>
+              <input 
+                type="number" 
+                [(ngModel)]="editLead.score" 
+                name="editScore"
+                placeholder="Enter score"
+                min="0"
+                max="100"
+              />
+            </div>
+            <div class="form-group full-width">
+              <label>Notes</label>
+              <textarea 
+                [(ngModel)]="editLead.notes" 
+                name="editNotes"
+                placeholder="Enter notes"
+                rows="3"
+              ></textarea>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeEditLeadModal()" [disabled]="updatingLead()">
+              Cancel
+            </button>
+            <button type="submit" class="btn-primary" [disabled]="updatingLead()">
+              @if (updatingLead()) {
+                <span>Updating...</span>
+              } @else {
+                <span>Update Lead</span>
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Assign Leads Modal -->
+  @if (showAssignModal()) {
+    <div class="modal-backdrop" (click)="closeAssignModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 class="modal-title">Assign Leads</h3>
+          <button class="modal-close" (click)="closeAssignModal()">×</button>
+        </div>
+        <div class="modal-form">
+          <div class="form-group full-width">
+            <label>Assign to Sales Associate <span class="required">*</span></label>
+            <select [(ngModel)]="selectedAssignTo" name="assignTo" class="form-select">
+              <option value="">Select Sales Associate</option>
+              @for (associate of salesAssociates(); track associate.id) {
+                <option [value]="associate.id">{{ associate.name }} ({{ associate.email }})</option>
+              }
+            </select>
+            @if (salesAssociates().length === 0) {
+              <small class="text-muted">No sales associates found. Please create users with 'sales-associate' role.</small>
+            }
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeAssignModal()">
+              Cancel
+            </button>
+            <button type="button" class="btn-primary" (click)="bulkAssign()" [disabled]="!selectedAssignTo()">
+              Assign {{ selectedCount() }} Lead(s)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+
+<!-- Add Lead Modal -->
+@if (showAddLeadModal()) {
+    <div class="modal-backdrop" (click)="closeAddLeadModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box modal-lg">
+        <div class="modal-header">
+          <h3 class="modal-title">Add New Lead</h3>
+          <button class="modal-close" (click)="closeAddLeadModal()">×</button>
+        </div>
+        <form (ngSubmit)="saveLead()" class="modal-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Name <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="newLead.name" 
+                name="name"
+                placeholder="Enter name"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Phone <span class="required">*</span></label>
+              <input 
+                type="tel" 
+                [(ngModel)]="newLead.phone" 
+                name="phone"
+                placeholder="Enter phone number"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Email <span class="required">*</span></label>
+              <input 
+                type="email" 
+                [(ngModel)]="newLead.email" 
+                name="email"
+                placeholder="Enter email"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>City <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="newLead.city" 
+                name="city"
+                placeholder="Enter city"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>State <span class="required">*</span></label>
+              <input 
+                type="text" 
+                [(ngModel)]="newLead.state" 
+                name="state"
+                placeholder="Enter state"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label>Source</label>
+              <input 
+                type="text" 
+                [(ngModel)]="newLead.source" 
+                name="source"
+                placeholder="Enter source (e.g., Website, Referral)"
+              />
+            </div>
+            <div class="form-group">
+              <label>Stage</label>
+              <select [(ngModel)]="newLead.stage" name="stage">
+                @for (stage of stages; track stage) {
+                  <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Score</label>
+              <input 
+                type="number" 
+                [(ngModel)]="newLead.score" 
+                name="score"
+                placeholder="Enter score"
+                min="0"
+                max="100"
+              />
+            </div>
+            <div class="form-group full-width">
+              <label>Notes</label>
+              <textarea 
+                [(ngModel)]="newLead.notes" 
+                name="notes"
+                placeholder="Enter notes"
+                rows="3"
+              ></textarea>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeAddLeadModal()" [disabled]="savingLead()">
+              Cancel
+            </button>
+            <button type="submit" class="btn-primary" [disabled]="savingLead()">
+              @if (savingLead()) {
+                <span>Saving...</span>
+              } @else {
+                <span>Save Lead</span>
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+

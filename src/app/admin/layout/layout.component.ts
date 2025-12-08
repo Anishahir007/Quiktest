@@ -21,15 +21,18 @@ interface NavItem {
   styleUrls: ['./layout.component.css']
 })
 export class LayoutComponent implements OnInit {
-  navItems: NavItem[] = [
+  allNavItems: NavItem[] = [
     { route: '/admin/dashboard', icon: 'bi-speedometer2',   label: 'Dashboard' },
     { route: '/admin/stores',    icon: 'bi-shop',           label: 'Stores'    },
-     { route: '/admin/stores/new',    icon: 'bi-shop',           label: 'Add Store'    },
+    { route: '/admin/stores/new', icon: 'bi-shop',          label: 'Add Store' },
+    { route: '/admin/crm',       icon: 'bi-people',         label: 'CRM'       },
+    { route: '/admin/users',     icon: 'bi-person-plus',    label: 'Users'     },
     // { route: '/admin/plans',     icon: 'bi-card-checklist', label: 'Plans'     },
-    // { route: '/admin/users',     icon: 'bi-people',         label: 'Users'     },
     // { route: '/settings',  icon: 'bi-gear',           label: 'Settings'  }
   ];
 
+  navItems: NavItem[] = [];
+  userRole: string | null = null;
   pageTitle = '';
   breadcrumbs: { label: string; link?: string }[] = [];
   notifCount = 0;
@@ -41,7 +44,9 @@ export class LayoutComponent implements OnInit {
     private authSvc: AuthService
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
+    await this.loadUserRole();
+    this.filterNavItems();
     this.setRouteData(this.route);
   
     this.router.events.pipe(
@@ -85,9 +90,26 @@ export class LayoutComponent implements OnInit {
 
   isSidebarCollapsed = false;
 
-toggleSidebar() {
-  this.isSidebarCollapsed = !this.isSidebarCollapsed;
-}
+  async loadUserRole(): Promise<void> {
+    this.userRole = await this.authSvc.getCurrentUserRole();
+  }
 
+  filterNavItems(): void {
+    if (this.userRole === 'admin') {
+      // Admin sees all items
+      this.navItems = [...this.allNavItems];
+    } else if (this.userRole === 'sales-manager' || this.userRole === 'sales-associate') {
+      // Sales roles only see CRM
+      this.navItems = [
+        { route: '/admin/crm', icon: 'bi-people', label: 'CRM' }
+      ];
+    } else {
+      // Default: show all (fallback)
+      this.navItems = [...this.allNavItems];
+    }
+  }
 
+  toggleSidebar() {
+    this.isSidebarCollapsed = !this.isSidebarCollapsed;
+  }
 }

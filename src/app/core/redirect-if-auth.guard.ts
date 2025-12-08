@@ -24,7 +24,9 @@ export const RedirectIfAuthenticatedGuard: CanActivateFn = () => {
         const slug = data?.slug;
 
         if (role === 'admin') {
-          router.navigate(['/admin']); // or /admin/dashboard if your child route expects it
+          router.navigate(['/admin']);
+        } else if (['sales-manager', 'sales-associate'].includes(role)) {
+          router.navigate(['/admin/crm']);
         } else if (['store-admin','sales-person','inventory-manager','store-owner'].includes(role) && slug) {
           router.navigate([`/stores/${slug}`]);
         } else {

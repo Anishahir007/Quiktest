@@ -1,12 +1,123 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
+import { Firestore, collection, collectionData, doc, deleteDoc } from '@angular/fire/firestore';
+import { ToastService } from '../../services/toast.service';
+
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  userRole: 'admin' | 'sales-manager' | 'sales-associate';
+  active: boolean;
+  createdAt?: any;
+}
 
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [],
+  imports: [CommonModule, RouterModule],
   templateUrl: './user-list.component.html',
   styleUrl: './user-list.component.css'
 })
-export class UserListComponent {
+export class UserListComponent implements OnInit {
+  users = signal<User[]>([]);
+  loading = signal(true);
+  filteredUsers = signal<User[]>([]);
+  searchText = signal('');
+  selectedRole = signal<string>('');
 
+  constructor(
+    private firestore: Firestore,
+    private toastService: ToastService
+  ) {}
+
+  ngOnInit(): void {
+    this.loadUsers();
+  }
+
+  loadUsers(): void {
+    this.loading.set(true);
+    const usersRef = collection(this.firestore, 'Users');
+    
+    collectionData(usersRef, { idField: 'id' }).subscribe({
+      next: (users: any[]) => {
+        // Filter only CRM-related roles
+        const crmUsers = users.filter(u => 
+          u.userRole === 'sales-manager' || u.userRole === 'sales-associate'
+        );
+        this.users.set(crmUsers);
+        this.applyFilters();
+        this.loading.set(false);
+      },
+      error: (error) => {
+        console.error('Error loading users:', error);
+        this.toastService.show('Failed to load users', 'error');
+        this.loading.set(false);
+      }
+    });
+  }
+
+  applyFilters(): void {
+    let filtered = [...this.users()];
+
+    // Search filter
+    const search = this.searchText().toLowerCase();
+    if (search) {
+      filtered = filtered.filter(u =>
+        u.name?.toLowerCase().includes(search) ||
+        u.email?.toLowerCase().includes(search) ||
+        u.phone?.toLowerCase().includes(search)
+      );
+    }
+
+    // Role filter
+    if (this.selectedRole()) {
+      filtered = filtered.filter(u => u.userRole === this.selectedRole());
+    }
+
+    this.filteredUsers.set(filtered);
+  }
+
+  onSearchChange(): void {
+    this.applyFilters();
+  }
+
+  onRoleChange(): void {
+    this.applyFilters();
+  }
+
+  getRoleLabel(role: string): string {
+    const labels: Record<string, string> = {
+      'sales-manager': 'Sales Manager',
+      'sales-associate': 'Sales Associate',
+      'admin': 'Admin'
+    };
+    return labels[role] || role;
+  }
+
+  getRoleBadgeColor(role: string): string {
+    const colors: Record<string, string> = {
+      'sales-manager': '#3b82f6',
+      'sales-associate': '#10b981',
+      'admin': '#ef4444'
+    };
+    return colors[role] || '#6b7280';
+  }
+
+  async deleteUser(user: User): Promise<void> {
+    if (!confirm(`Are you sure you want to delete ${user.name}?`)) {
+      return;
+    }
+
+    try {
+      await deleteDoc(doc(this.firestore, 'Users', user.id));
+      this.toastService.show('User deleted successfully', 'success');
+      this.loadUsers();
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      this.toastService.show('Failed to delete user', 'error');
+    }
+  }
 }

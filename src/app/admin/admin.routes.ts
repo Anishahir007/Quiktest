@@ -10,6 +10,9 @@ import { PlanListComponent } from './plan-list/plan-list.component';
 import { PlanFormComponent } from './plan-form/plan-form.component';
 import { UserListComponent } from './user-list/user-list.component';
 import { UserFormComponent } from './user-form/user-form.component';
+import { CrmOverviewComponent } from './crm/crm-overview/crm-overview.component';
+import { CrmLeadsComponent } from './crm/crm-leads/crm-leads.component';
+import { RoleGuard } from '../core/role.guard';
 
 
 
@@ -20,16 +23,14 @@ export const adminRoutes: Routes = [
       children: [
          {
           path: '',
-          component: StoreListComponent,
-          data: {
-            title: 'Store List',
-            breadcrumb: [{ label: 'Store List' }]
-          }
+          redirectTo: 'crm',
+          pathMatch: 'full'
         },
   
         {
           path: 'dashboard',
           component: DashboardComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Dashboard',
             breadcrumb: [{ label: 'Dashboard' }]
@@ -39,6 +40,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores',
           component: StoreListComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Stores',
             breadcrumb: [{ label: 'Stores' }]
@@ -47,6 +49,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores/new',
           component: StoreFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Create Store',
             breadcrumb: [
@@ -58,6 +61,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores/:storeId',
           component: ViewStoreComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'View Store',
             breadcrumb: [
@@ -69,6 +73,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores/:storeId/edit',
           component: StoreFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Edit Store',
             breadcrumb: [
@@ -80,6 +85,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores/:storeId/subscriptions',
           component: SubscriptionHistoryComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Subscription History',
             breadcrumb: [
@@ -91,6 +97,7 @@ export const adminRoutes: Routes = [
         {
           path: 'stores/:storeId/domain',
           component: DomainManagementComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Domain Management',
             breadcrumb: [
@@ -103,6 +110,7 @@ export const adminRoutes: Routes = [
         {
           path: 'plans',
           component: PlanListComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Plans',
             breadcrumb: [{ label: 'Plans' }]
@@ -111,6 +119,7 @@ export const adminRoutes: Routes = [
         {
           path: 'plans/new',
           component: PlanFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Create Plan',
             breadcrumb: [
@@ -122,6 +131,7 @@ export const adminRoutes: Routes = [
         {
           path: 'plans/:planId/edit',
           component: PlanFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Edit Plan',
             breadcrumb: [
@@ -134,6 +144,7 @@ export const adminRoutes: Routes = [
         {
           path: 'users',
           component: UserListComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Users',
             breadcrumb: [{ label: 'Users' }]
@@ -142,6 +153,7 @@ export const adminRoutes: Routes = [
         {
           path: 'users/new',
           component: UserFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Create User',
             breadcrumb: [
@@ -153,11 +165,35 @@ export const adminRoutes: Routes = [
         {
           path: 'users/:userId/edit',
           component: UserFormComponent,
+          canActivate: [RoleGuard(['admin'])],
           data: {
             title: 'Edit User',
             breadcrumb: [
               { label: 'Users', link: '/admin/users' },
               { label: 'Edit User' }
+            ]
+          }
+        },
+
+        {
+          path: 'crm',
+          component: CrmOverviewComponent,
+          data: {
+            title: 'CRM Overview',
+            breadcrumb: [
+              { label: 'CRM', link: '/admin/crm' },
+              { label: 'Overview' }
+            ]
+          }
+        },
+        {
+          path: 'crm/leads',
+          component: CrmLeadsComponent,
+          data: {
+            title: 'All Leads',
+            breadcrumb: [
+              { label: 'CRM', link: '/admin/crm' },
+              { label: 'All Leads' }
             ]
           }
         }

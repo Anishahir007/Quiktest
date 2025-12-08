@@ -1,0 +1,274 @@
+<div class="crm-overview-container">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading CRM data...</p>
+    </div>
+  } @else {
+    <!-- Header -->
+    <div class="page-header">
+      <div class="breadcrumb-section">
+        <nav class="breadcrumb">
+          <a routerLink="/admin" class="breadcrumb-home-icon">
+            <i class="bi bi-house-door-fill"></i>
+          </a>
+          <span class="separator">›</span>
+          <span class="breadcrumb-current">CRM</span>
+          <span class="separator">›</span>
+          <span class="breadcrumb-current">Overview</span>
+        </nav>
+      </div>
+      <div class="header-actions">
+        <button class="btn-export">Export</button>
+        <button type="button" class="btn-primary" (click)="openAddLeadModal($event)">
+          <i class="bi bi-plus-circle"></i>
+          Add New Lead
+        </button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <a routerLink="/admin/crm" routerLinkActive="active" class="tab">Overview</a>
+      <a routerLink="/admin/crm/leads" routerLinkActive="active" class="tab">All Leads</a>
+    </div>
+
+    <!-- Metrics Cards -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-content">
+          <div class="metric-value">{{ stats().totalLeads }}</div>
+          <div class="metric-label">Total Leads</div>
+          <div class="metric-note">+{{ stats().newThisWeek }} new this week</div>
+        </div>
+        <div class="metric-icon">
+          <i class="bi bi-stack"></i>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-content">
+          <div class="metric-value">{{ stats().qualifiedLeads }}</div>
+          <div class="metric-label">Qualified Leads</div>
+          <div class="metric-note">{{ qualificationRate() }}% qualification rate</div>
+        </div>
+        <div class="metric-icon">
+          <i class="bi bi-bag-check"></i>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-content">
+          <div class="metric-value">{{ stats().avgLeadScore }}</div>
+          <div class="metric-label">Avg Lead Score</div>
+          <div class="metric-note">Quality indicator</div>
+        </div>
+        <div class="metric-icon">
+          <i class="bi bi-award"></i>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-content">
+          <div class="metric-value">{{ stats().activeLeads }}</div>
+          <div class="metric-label">Active Leads</div>
+          <div class="metric-note">Active from last 24 hours</div>
+        </div>
+        <div class="metric-icon">
+          <i class="bi bi-clock-history"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="content-grid">
+      <!-- Live Lead Stages -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Live lead stages</h3>
+          <p class="card-subtitle">Monthly lead generation & stages</p>
+        </div>
+        <div class="funnel-wrapper">
+          <div class="funnel-container">
+            <div class="funnel-visualization">
+              @for (stage of funnelStages(); track stage.key; let i = $index) {
+                <div class="funnel-stage-wrapper">
+                  <div class="funnel-stage" 
+                       [style.width.%]="stage.width"
+                       [style.background-color]="stage.color">
+                    <span class="funnel-stage-label">{{ stage.label }}</span>
+                    @if (stage.key === 'won') {
+                      <div class="deal-closed-text">Deal closed</div>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+         
+        </div>
+      </div>
+
+      <!-- Recent Leads -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Recent Leads</h3>
+          <p class="card-subtitle">Latest leads added to the system</p>
+        </div>
+        <div class="recent-leads-list">
+          @for (lead of recentLeads(); track lead.id) {
+            <div class="lead-item">
+              <div class="lead-avatar">
+                {{ getInitials(lead.name) }}
+              </div>
+              <div class="lead-info">
+                <div class="lead-name">{{ lead.name }}</div>
+                <div class="lead-property">{{ lead.city || 'N/A' }}</div>
+              </div>
+              <div class="lead-meta">
+                <span class="lead-badge" [style.background-color]="getBadgeColor(lead.stage)">
+                  {{ getStageLabel(lead.stage) }}
+                </span>
+                <div class="lead-score">Score: {{ lead.score || 0 }}</div>
+              </div>
+            </div>
+          } @empty {
+            <div class="empty-state">No recent leads</div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Lead & Conversion Trends -->
+    <div class="card trends-card">
+      <div class="card-header">
+        <h3>Lead & Conversion Trends</h3>
+        <p class="card-subtitle">Monthly lead generation and conversion performance</p>
+      </div>
+      <div class="trends-container">
+        <canvas baseChart
+          [data]="trendsChartData"
+          [options]="trendsChartOptions"
+          type="line">
+        </canvas>
+      </div>
+    </div>
+  }
+</div>
+
+<!-- Add Lead Modal -->
+@if (showAddLeadModal()) {
+  <div class="modal-backdrop" (click)="closeAddLeadModal()"></div>
+  <div class="modal-root" role="dialog" aria-modal="true">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title">Add New Lead</h3>
+        <button class="modal-close" (click)="closeAddLeadModal()">×</button>
+      </div>
+      <form (ngSubmit)="saveLead()" class="modal-form">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Name <span class="required">*</span></label>
+            <input 
+              type="text" 
+              [(ngModel)]="newLead.name" 
+              name="name"
+              placeholder="Enter name"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Phone <span class="required">*</span></label>
+            <input 
+              type="tel" 
+              [(ngModel)]="newLead.phone" 
+              name="phone"
+              placeholder="Enter phone number"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Email <span class="required">*</span></label>
+            <input 
+              type="email" 
+              [(ngModel)]="newLead.email" 
+              name="email"
+              placeholder="Enter email"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>City <span class="required">*</span></label>
+            <input 
+              type="text" 
+              [(ngModel)]="newLead.city" 
+              name="city"
+              placeholder="Enter city"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>State <span class="required">*</span></label>
+            <input 
+              type="text" 
+              [(ngModel)]="newLead.state" 
+              name="state"
+              placeholder="Enter state"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Source</label>
+            <input 
+              type="text" 
+              [(ngModel)]="newLead.source" 
+              name="source"
+              placeholder="Enter source (e.g., Website, Referral)"
+            />
+          </div>
+          <div class="form-group">
+            <label>Stage</label>
+            <select [(ngModel)]="newLead.stage" name="stage">
+              @for (stage of stages; track stage) {
+                <option [value]="stage">{{ getStageLabel(stage) }}</option>
+              }
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Score</label>
+            <input 
+              type="number" 
+              [(ngModel)]="newLead.score" 
+              name="score"
+              placeholder="Enter score"
+              min="0"
+              max="100"
+            />
+          </div>
+          <div class="form-group full-width">
+            <label>Notes</label>
+            <textarea 
+              [(ngModel)]="newLead.notes" 
+              name="notes"
+              placeholder="Enter notes"
+              rows="3"
+            ></textarea>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="closeAddLeadModal()" [disabled]="savingLead()">
+            Cancel
+          </button>
+          <button type="submit" class="btn-primary" [disabled]="savingLead()">
+            @if (savingLead()) {
+              <span>Saving...</span>
+            } @else {
+              <span>Save Lead</span>
+            }
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
