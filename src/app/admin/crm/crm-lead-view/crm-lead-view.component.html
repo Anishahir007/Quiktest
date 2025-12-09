@@ -1,0 +1,319 @@
+<div class="crm-wrapper">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading lead details...</p>
+    </div>
+  } @else if (lead()) {
+    <div class="container">
+      <header class="header1">
+        <div class="id-block">
+          <div class="avatar">{{ getInitials(lead()!.name) }}</div>
+          <div class="id-meta">
+            <div class="title-row">
+              <h3 class="title">{{ lead()!.name }}</h3>
+              <span class="chip" [ngClass]="leadChipClass(leadScore())">
+                <i class="bi bi-stars me-1"></i> Lead: {{ leadScore() }}
+              </span>
+            </div>
+
+            <div class="sub">
+              <span><i class="bi bi-envelope me-1"></i>{{ lead()!.email || '—' }}</span>
+              <span class="dot">•</span>
+              <span><i class="bi bi-telephone me-1"></i>{{ lead()!.phone || '—' }}</span>
+              <span class="dot">•</span>
+              <span><i class="bi bi-geo-alt me-1"></i>{{ lead()!.city || '—' }}, {{ lead()!.state || '—' }}</span>
+              @if (lead()!.source) {
+                <span class="dot">•</span>
+                <span><i class="bi bi-tag me-1"></i>{{ lead()!.source }}</span>
+              }
+            </div>
+
+            <div class="assignee-row">
+              <span class="label">Assigned To:</span>
+              @if (lead()!.assignedTo) {
+                <span class="assignee-pill">
+                  <i class="bi bi-person-check me-1"></i>{{ getAssignedUserName(lead()!.assignedTo) }}
+                </span>
+                @if (canAssignLeads()) {
+                  <button class="btn tiny ghost ms-2" (click)="selectedAssigneeIdForModal.set(lead()!.assignedTo || ''); showAssignModal.set(true)">Change</button>
+                  <button class="btn tiny danger ghost ms-1" (click)="unassignLead()">Unassign</button>
+                }
+              } @else {
+                @if (canAssignLeads()) {
+                  <button class="btn tiny primary" (click)="selectedAssigneeIdForModal.set(''); showAssignModal.set(true)">+ Assign</button>
+                } @else {
+                  <span class="muted">Unassigned</span>
+                }
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric">
+            <span>Stage</span>
+            <strong [style.color]="getStageColor(lead()!.stage)">{{ getStageLabel(lead()!.stage) }}</strong>
+          </div>
+          <div class="metric">
+            <span>Score</span>
+            <strong>{{ lead()!.score || 0 }}</strong>
+          </div>
+          <div class="metric">
+            <span>Est. Close</span>
+            <strong>{{ estCloseDays() }}d</strong>
+            <small>{{ estCloseText() }}</small>
+          </div>
+          <div class="metric">
+            <span>Created</span>
+            <strong>{{ formatDate(lead()!.createdAt) }}</strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="grid">
+        <section class="col">
+          <div class="card">
+            <div class="card-head">
+              <h5>Pipeline Stage</h5>
+            </div>
+
+            <div class="pipeline">
+              <div class="stage" [class.active]="lead()!.stage==='new'" (click)="updateStage('new')">New</div>
+              <div class="stage" [class.active]="lead()!.stage==='contacted'" (click)="updateStage('contacted')">Contacted</div>
+              <div class="stage" [class.active]="lead()!.stage==='qualified'" (click)="updateStage('qualified')">Qualified</div>
+              <div class="stage" [class.active]="lead()!.stage==='consideration'" (click)="updateStage('consideration')">Consideration</div>
+              <div class="stage" [class.active]="lead()!.stage==='negotiation'" (click)="updateStage('negotiation')">Negotiation</div>
+              <div class="stage" [class.active]="lead()!.stage==='won'" (click)="updateStage('won')">Won</div>
+            </div>
+
+            <div class="inline-controls">
+              <label>Change Stage</label>
+              <select [value]="lead()!.stage" (change)="updateStage($any($event.target).value)">
+                <option value="new">New</option>
+                <option value="contacted">Contacted</option>
+                <option value="qualified">Qualified</option>
+                <option value="consideration">Consideration</option>
+                <option value="negotiation">Negotiation</option>
+                <option value="won">Won</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h5>Reminders</h5>
+              <button class="btn ghost" (click)="showReminderModal.set(true)">+ Add</button>
+            </div>
+
+            <div class="list">
+              @for (reminder of reminders(); track reminder.id) {
+                <div class="item">
+                  <div class="left">
+                    <span class="avatar mini">📅</span>
+                    <div class="txt">
+                      <div class="line">{{ reminder.text }}</div>
+                      <small class="muted">Type: {{ reminder.type || 'general' }} • Due: {{ formatDate(reminder.dueDate) }}</small>
+                    </div>
+                  </div>
+                  <div class="right">
+                    <button class="btn tiny" (click)="snoozeReminder(reminder.id, 7)">⏳ 7d</button>
+                    <button class="btn tiny ghost" (click)="openReminder(reminder); showReminderModal.set(true)">Edit</button>
+                  </div>
+                </div>
+              }
+
+              @if (reminders().length === 0) {
+                <p class="muted small">No reminders yet.</p>
+              }
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h5>Notes</h5>
+              <button class="btn ghost" (click)="showNoteModal.set(true)">+ Add</button>
+            </div>
+
+            <ul class="timeline">
+              @for (note of notes(); track note.id) {
+                <li class="tl-item">
+                  <span class="avatar mini">✍️</span>
+                  <div class="bubble">
+                    <div class="line">{{ note.text }}</div>
+                    <small class="muted">{{ formatDate(note.createdAt) }} • <span class="tag light">{{ note.type || 'General' }}</span></small>
+                  </div>
+                </li>
+              }
+            </ul>
+
+            @if (notes().length === 0) {
+              <p class="muted small">No notes yet.</p>
+            }
+          </div>
+        </section>
+
+        <section class="col">
+          <div class="grid two">
+            <div class="card">
+              <div class="card-head"><h5>Lead Score</h5></div>
+              <div class="gauge">
+                <canvas
+                  baseChart
+                  [type]="'doughnut'"
+                  [data]="leadGaugeData"
+                  [options]="leadGaugeOptions"
+                  height="220">
+                </canvas>
+                <div class="gauge-center">
+                  <div class="big">{{ leadScore() }}</div>
+                  <div class="muted tiny">out of 100</div>
+                </div>
+              </div>
+              <p class="muted tiny mt-2">Stage, engagement & recency blended.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h5>Forecast Probability</h5></div>
+              <div class="chart-wrap">
+                <canvas
+                  baseChart
+                  [type]="'bar'"
+                  [data]="forecastBarData"
+                  [options]="forecastBarOptions"
+                  height="220">
+                </canvas>
+              </div>
+            </div>
+          </div>
+
+          @if (lead()!.notes) {
+            <div class="card">
+              <div class="card-head">
+                <h5>Additional Notes</h5>
+              </div>
+              <p class="muted">{{ lead()!.notes }}</p>
+            </div>
+          }
+        </section>
+      </main>
+    </div>
+
+    <!-- Assign Modal -->
+    @if (showAssignModal()) {
+      <div class="modal-backdrop" (click)="showAssignModal.set(false)"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box">
+          <div class="modal-header">
+            <h3 class="modal-title">Assign Lead</h3>
+            <button class="modal-close" (click)="showAssignModal.set(false)">×</button>
+          </div>
+          <div class="modal-form">
+            <div class="form-group full-width">
+              <label>Assign to Sales Associate <span class="required">*</span></label>
+              <select [value]="selectedAssigneeIdForModal()" (change)="selectedAssigneeIdForModal.set($any($event.target).value)" name="assignTo" class="form-select">
+                <option [value]="''">Unassigned</option>
+                @for (associate of salesAssociates(); track associate.id) {
+                  <option [value]="associate.id">{{ associate.name }} ({{ associate.email }})</option>
+                }
+              </select>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="showAssignModal.set(false)">Cancel</button>
+              <button type="button" class="btn-primary" (click)="selectedAssigneeId.set(selectedAssigneeIdForModal()); assignLead(); showAssignModal.set(false)">Assign</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Note Modal -->
+    @if (showNoteModal()) {
+      <div class="modal-backdrop" (click)="showNoteModal.set(false)"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box">
+          <div class="modal-header">
+            <h3 class="modal-title">Add Note</h3>
+            <button class="modal-close" (click)="showNoteModal.set(false)">×</button>
+          </div>
+          <div class="modal-form">
+            <div class="form-group full-width">
+              <label>Note <span class="required">*</span></label>
+              <textarea
+                [value]="newNote()"
+                (input)="newNote.set($any($event.target).value)"
+                name="note"
+                placeholder="Type your note..."
+                rows="4"
+                class="form-control"></textarea>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="showNoteModal.set(false)">Cancel</button>
+              <button type="button" class="btn-primary" (click)="addNote(); showNoteModal.set(false)" [disabled]="!newNote().trim()">Save Note</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Reminder Modal -->
+    @if (showReminderModal()) {
+      <div class="modal-backdrop" (click)="closeReminderModal()"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box">
+          <div class="modal-header">
+            <h3 class="modal-title">{{ selectedReminder ? 'Edit Reminder' : 'Add Reminder' }}</h3>
+            <button class="modal-close" (click)="closeReminderModal()">×</button>
+          </div>
+          <div class="modal-form">
+            <div class="form-group full-width">
+              <label>Reminder Text <span class="required">*</span></label>
+              <textarea
+                [value]="newReminder()"
+                (input)="newReminder.set($any($event.target).value)"
+                name="reminder"
+                placeholder="Reminder text..."
+                rows="3"
+                class="form-control"></textarea>
+            </div>
+            <div class="form-group">
+              <label>Type</label>
+              <select [value]="newReminderType()" (change)="newReminderType.set($any($event.target).value)" name="reminderType" class="form-select">
+                <option value="general">📝 General</option>
+                <option value="follow-up">📞 Follow-up</option>
+                <option value="payment">💸 Payment</option>
+                <option value="meeting">📅 Meeting</option>
+                <option value="issue">🛠 Issue</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Due Date <span class="required">*</span></label>
+              <input
+                type="datetime-local"
+                [value]="reminderDate()"
+                (input)="reminderDate.set($any($event.target).value)"
+                name="reminderDate"
+                class="form-control"
+              />
+            </div>
+            <div class="modal-actions">
+              @if (selectedReminder) {
+                <button type="button" class="btn-danger" (click)="deleteReminder(); closeReminderModal()">Delete</button>
+              }
+              <button type="button" class="btn-secondary" (click)="closeReminderModal()">Cancel</button>
+              <button type="button" class="btn-primary" (click)="selectedReminder ? updateReminder() : addReminder(); closeReminderModal()" [disabled]="!newReminder().trim() || !reminderDate()">
+                {{ selectedReminder ? 'Update' : 'Save' }} Reminder
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  } @else {
+    <div class="empty-state">
+      <p>Lead not found</p>
+      <a routerLink="/admin/crm/leads" class="btn-primary">Back to Leads</a>
+    </div>
+  }
+</div>
+

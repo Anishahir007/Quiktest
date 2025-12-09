@@ -400,6 +400,18 @@
   background: #00b65c;
 }
 
+.lead-name-link {
+  color: #3b82f6;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.lead-name-link:hover {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
 .stage-badge {
   display: inline-block;
   padding: 4px 12px;

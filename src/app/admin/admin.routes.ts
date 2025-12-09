@@ -12,6 +12,7 @@ import { UserListComponent } from './user-list/user-list.component';
 import { UserFormComponent } from './user-form/user-form.component';
 import { CrmOverviewComponent } from './crm/crm-overview/crm-overview.component';
 import { CrmLeadsComponent } from './crm/crm-leads/crm-leads.component';
+import { CrmLeadViewComponent } from './crm/crm-lead-view/crm-lead-view.component';
 import { RoleGuard } from '../core/role.guard';
 
 
@@ -194,6 +195,18 @@ export const adminRoutes: Routes = [
             breadcrumb: [
               { label: 'CRM', link: '/admin/crm' },
               { label: 'All Leads' }
+            ]
+          }
+        },
+        {
+          path: 'crm/leads/:id/view',
+          component: CrmLeadViewComponent,
+          data: {
+            title: 'Lead Details',
+            breadcrumb: [
+              { label: 'CRM', link: '/admin/crm' },
+              { label: 'All Leads', link: '/admin/crm/leads' },
+              { label: 'View Lead' }
             ]
           }
         }

@@ -199,7 +199,11 @@
                 />
               </td>
               @if (visibleColumns().name) {
-                <td>{{ lead.name }}</td>
+                <td>
+                  <a [routerLink]="['/admin/crm/leads', lead.id, 'view']" class="lead-name-link">
+                    {{ lead.name }}
+                  </a>
+                </td>
               }
               @if (visibleColumns().phone) {
                 <td>{{ lead.phone }}</td>

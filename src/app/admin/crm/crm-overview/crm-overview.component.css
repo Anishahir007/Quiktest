@@ -273,19 +273,24 @@
 }
 
 .funnel-stage {
-  min-height: 45px;
+  min-height: 55px;
   height: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-bottom-right-radius: 33px;
+  border-bottom-left-radius: 33px;
+  border-top-right-radius: 10px;
+  border-top-left-radius: 10px;
   transition: all 0.3s ease;
   position: relative;
   min-width: 80px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
   padding: 8px 0;
 }
+
+
 
 .funnel-stage-label {
   color: white;
