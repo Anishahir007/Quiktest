@@ -1,7 +1,25 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, collectionData, doc, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp } from '@angular/fire/firestore';
 import { Observable, map, combineLatest } from 'rxjs';
 import { AuthService } from './auth.service';
+
+export interface Meeting {
+  id?: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  mode: 'online' | 'offline' | 'phone';
+  link?: string; // For online meetings
+  location?: string; // For offline meetings
+  status: 'scheduled' | 'completed' | 'cancelled';
+  rating?: number; // 1-5 rating
+  feedback?: string;
+  paymentStatus?: 'pending' | 'paid' | 'partial' | 'not-applicable';
+  paymentAmount?: number;
+  createdAt?: Date | Timestamp;
+  completedAt?: Date | Timestamp;
+  createdBy?: string; // User ID who booked
+  completedBy?: string; // User ID who completed
+}
 
 export interface Lead {
   id?: string;
@@ -11,11 +29,13 @@ export interface Lead {
   city: string;
   state: string;
   source?: string;
-  stage: 'new' | 'contacted' | 'qualified' | 'consideration' | 'negotiation' | 'won';
+  stage: 'new' | 'contacted' | 'qualified' | 'consideration' | 'negotiation' | 'meeting-booked' | 'meeting-conducted' | 'won';
   score?: number;
   storeId?: string;
   notes?: string;
   assignedTo?: string;
+  meeting?: Meeting; // Current/upcoming meeting
+  meetings?: Meeting[]; // All meetings history
   createdAt?: Date | Timestamp;
   updatedAt?: Date | Timestamp;
 }
@@ -163,11 +183,15 @@ export class CrmService {
           qualified: 0,
           consideration: 0,
           negotiation: 0,
+          'meeting-booked': 0,
+          'meeting-conducted': 0,
           won: 0
-        };
+        } as Record<Lead['stage'], number>;
 
         leads.forEach(lead => {
-          stageCounts[lead.stage]++;
+          if (lead.stage in stageCounts) {
+            stageCounts[lead.stage] = (stageCounts[lead.stage] || 0) + 1;
+          }
         });
 
         return {
@@ -230,6 +254,144 @@ export class CrmService {
         return trends;
       })
     );
+  }
+
+  // Book a meeting for a lead
+  async bookMeeting(leadId: string, meeting: Omit<Meeting, 'id' | 'createdAt' | 'status' | 'createdBy'>): Promise<string> {
+    const userId = await this.authService.getCurrentUserId();
+    
+    // Build meeting data object, excluding undefined fields
+    const meetingData: any = {
+      date: meeting.date,
+      time: meeting.time,
+      mode: meeting.mode,
+      status: 'scheduled',
+      createdAt: Timestamp.now()
+    };
+
+    // Only add link if it exists (for online meetings)
+    if (meeting.link) {
+      meetingData.link = meeting.link;
+    }
+
+    // Only add location if it exists (for offline meetings)
+    if (meeting.location) {
+      meetingData.location = meeting.location;
+    }
+
+    // Only add createdBy if userId exists
+    if (userId) {
+      meetingData.createdBy = userId;
+    }
+
+    // Save meeting to leads/{leadId}/meetings subcollection
+    const meetingsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/meetings`);
+    const newMeetingRef = doc(meetingsRef);
+    await setDoc(newMeetingRef, meetingData);
+
+    // Update lead stage to 'meeting-booked' and add meeting reference
+    // Also exclude undefined fields when updating lead
+    const leadMeetingData: any = {
+      date: meeting.date,
+      time: meeting.time,
+      mode: meeting.mode,
+      status: 'scheduled',
+      id: newMeetingRef.id,
+      createdAt: Timestamp.now()
+    };
+
+    if (meeting.link) {
+      leadMeetingData.link = meeting.link;
+    }
+
+    if (meeting.location) {
+      leadMeetingData.location = meeting.location;
+    }
+
+    if (userId) {
+      leadMeetingData.createdBy = userId;
+    }
+
+    await this.updateLead(leadId, {
+      stage: 'meeting-booked',
+      meeting: leadMeetingData
+    });
+
+    return newMeetingRef.id;
+  }
+
+  // Complete a meeting (conduction form)
+  async completeMeeting(leadId: string, meetingId: string, conductionData: {
+    rating: number;
+    feedback: string;
+    paymentStatus: 'pending' | 'paid' | 'partial' | 'not-applicable';
+    paymentAmount?: number;
+  }): Promise<void> {
+    const userId = await this.authService.getCurrentUserId();
+    
+    // Update meeting document
+    const meetingRef = doc(this.firestore, `${this.leadsCollection}/${leadId}/meetings/${meetingId}`);
+    await updateDoc(meetingRef, {
+      status: 'completed',
+      rating: conductionData.rating,
+      feedback: conductionData.feedback,
+      paymentStatus: conductionData.paymentStatus,
+      paymentAmount: conductionData.paymentAmount || 0,
+      completedAt: Timestamp.now(),
+      completedBy: userId || undefined
+    });
+
+    // Update lead stage to 'meeting-conducted'
+    const leadRef = doc(this.firestore, this.leadsCollection, leadId);
+    const leadSnap = await getDoc(leadRef);
+    const leadData = leadSnap.data() as any;
+    
+    const updatedMeeting = {
+      ...(leadData?.['meeting'] || {}),
+      ...conductionData,
+      status: 'completed',
+      completedAt: Timestamp.now()
+    };
+
+    await updateDoc(leadRef, {
+      stage: 'meeting-conducted',
+      meeting: updatedMeeting,
+      updatedAt: Timestamp.now()
+    });
+  }
+
+  // Get meetings for a lead
+  async getLeadMeetings(leadId: string): Promise<Observable<Meeting[]>> {
+    const meetingsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/meetings`);
+    return collectionData(meetingsRef, { idField: 'id' }).pipe(
+      map((meetings: any[]) => meetings.map(meeting => ({
+        ...meeting,
+        createdAt: meeting.createdAt?.toDate?.() || meeting.createdAt,
+        completedAt: meeting.completedAt?.toDate?.() || meeting.completedAt
+      })))
+    );
+  }
+
+  // Cancel a meeting
+  async cancelMeeting(leadId: string, meetingId: string): Promise<void> {
+    const meetingRef = doc(this.firestore, `${this.leadsCollection}/${leadId}/meetings/${meetingId}`);
+    await updateDoc(meetingRef, {
+      status: 'cancelled',
+      updatedAt: Timestamp.now()
+    });
+
+    // If this was the current meeting, remove it from lead
+    const leadRef = doc(this.firestore, this.leadsCollection, leadId);
+    const leadSnap = await getDoc(leadRef);
+    const leadData = leadSnap.data() as any;
+    
+    if (leadData?.['meeting']?.['id'] === meetingId) {
+      await updateDoc(leadRef, {
+        meeting: null,
+        stage: leadData['stage'] === 'meeting-booked' ? 'qualified' : leadData['stage'],
+        updatedAt: Timestamp.now()
+      });
+    }
   }
 }
 

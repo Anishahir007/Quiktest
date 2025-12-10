@@ -50,7 +50,7 @@ export class CrmOverviewComponent implements OnInit {
     notes: ''
   };
   savingLead = signal(false);
-  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'won'];
+  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
 
   // Funnel Chart Data
   funnelChartData: ChartData<'bar'> = {
@@ -215,8 +215,8 @@ export class CrmOverviewComponent implements OnInit {
     
     return stages.map((stage, index) => {
       // Create funnel effect: decreasing widths from top to bottom
-      // Base widths for proper funnel shape: 100%, 85%, 70%, 55%, 40%, 25%
-      const baseWidths = [100, 85, 70, 55, 40, 25];
+      // Base widths for proper funnel shape: 100%, 85%, 70%, 55%, 40%, 20%
+      const baseWidths = [100, 85, 70, 55, 40, 20];
       const baseWidth = baseWidths[index] || 20;
       
       // If there's data, scale it, otherwise use base width

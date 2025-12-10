@@ -84,6 +84,8 @@
               <div class="stage" [class.active]="lead()!.stage==='qualified'" (click)="updateStage('qualified')">Qualified</div>
               <div class="stage" [class.active]="lead()!.stage==='consideration'" (click)="updateStage('consideration')">Consideration</div>
               <div class="stage" [class.active]="lead()!.stage==='negotiation'" (click)="updateStage('negotiation')">Negotiation</div>
+              <div class="stage" [class.active]="lead()!.stage==='meeting-booked'" (click)="updateStage('meeting-booked')">Meeting Booked</div>
+              <div class="stage" [class.active]="lead()!.stage==='meeting-conducted'" (click)="updateStage('meeting-conducted')">Meeting Conducted</div>
               <div class="stage" [class.active]="lead()!.stage==='won'" (click)="updateStage('won')">Won</div>
             </div>
 
@@ -95,10 +97,281 @@
                 <option value="qualified">Qualified</option>
                 <option value="consideration">Consideration</option>
                 <option value="negotiation">Negotiation</option>
+                <option value="meeting-booked">Meeting Booked</option>
+                <option value="meeting-conducted">Meeting Conducted</option>
                 <option value="won">Won</option>
               </select>
             </div>
+
+            <!-- Meeting Actions -->
+            <div class="meeting-actions" style="margin-top: 16px; margin-bottom: 16px; gap: 12px; flex-wrap: wrap;">
+              @if (canBookMeeting()) {
+                <button class="btn btn-primary" (click)="openBookingModal()">
+                  <i class="bi bi-calendar-check me-1"></i> Book Meeting
+                </button>
+              }
+              @if (lead()!.meeting && getMeetingStatus(lead()!.meeting) === 'scheduled') {
+                <div class="meeting-info" style="padding: 12px; margin-bottom: 16px; background: #f0f9ff; border-radius: 8px; flex: 1;">
+                  <div style="font-weight: 600; margin-bottom: 4px;">📅 Upcoming Meeting</div>
+                  <div style="font-size: 14px; color: #64748b;">
+                    <div>{{ getMeetingDate(lead()!.meeting) || 'N/A' }} at {{ getMeetingTime(lead()!.meeting) || 'N/A' }}</div>
+                    <div>{{ getMeetingMode(lead()!.meeting) === 'online' ? '🌐 Online' : getMeetingMode(lead()!.meeting) === 'offline' ? '📍 ' + (getMeetingLocation(lead()!.meeting) || '') : '📞 Phone' }}</div>
+                    @if (getMeetingLink(lead()!.meeting)) {
+                      <div><a [href]="getMeetingLink(lead()!.meeting)!" target="_blank" style="color: #3b82f6;">Join Meeting</a></div>
+                    }
+                  </div>
+                </div>
+                @if (lead()!.stage === 'meeting-booked' || lead()!.stage === 'meeting-conducted') {
+                  <button class="btn-complete-meeting" (click)="openConductionModal()">
+                    <i class="bi bi-check-circle me-1"></i> Complete
+                  </button>
+                }
+              }
+              @if (lead()!.meeting && getMeetingStatus(lead()!.meeting) === 'completed') {
+                <div class="meeting-info" style="padding: 12px; background: #f0fdf4; border-radius: 8px; flex: 1;">
+                  <div style="font-weight: 600; margin-bottom: 4px;">✅ Meeting Completed</div>
+                  <div style="font-size: 14px; color: #64748b;">
+                    <div>Rating: {{ getMeetingRating(lead()!.meeting) }}/5 ⭐</div>
+                    @if (getPaymentStatus(lead()!.meeting) && getPaymentStatus(lead()!.meeting) !== 'not-applicable') {
+                      <div>Payment: {{ getPaymentStatus(lead()!.meeting) }} 
+                        @if (getPaymentAmount(lead()!.meeting) > 0) {
+                          (₹{{ getPaymentAmount(lead()!.meeting) }})
+                        }
+                      </div>
+                    }
+        </div>
+      </div>
+    }
+
+    <!-- Meeting Booking Modal -->
+    @if (showBookingModal()) {
+      <div class="modal-backdrop" (click)="closeBookingModal()"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box">
+          <div class="modal-header">
+            <h3 class="modal-title">📅 Book Meeting</h3>
+            <button class="modal-close" (click)="closeBookingModal()">×</button>
           </div>
+          <div class="modal-form">
+            <div class="form-group">
+              <label>Date <span class="required">*</span></label>
+              <input
+                type="date"
+                [value]="bookingData().date"
+                (input)="updateBookingDate($any($event.target).value)"
+                class="form-control"
+                required>
+            </div>
+            <div class="form-group">
+              <label>Time <span class="required">*</span></label>
+              <input
+                type="time"
+                [value]="bookingData().time"
+                (input)="updateBookingTime($any($event.target).value)"
+                class="form-control"
+                required>
+            </div>
+            <div class="form-group">
+              <label>Mode <span class="required">*</span></label>
+              <select
+                [value]="bookingData().mode"
+                (change)="updateBookingMode($any($event.target).value)"
+                class="form-select">
+                <option value="online">🌐 Online</option>
+                <option value="offline">📍 Offline</option>
+                <option value="phone">📞 Phone</option>
+              </select>
+            </div>
+            @if (bookingData().mode === 'online') {
+              <div class="form-group">
+                <label>Meeting Link <span class="required">*</span></label>
+                <input
+                  type="url"
+                  [value]="bookingData().link"
+                  (input)="updateBookingLink($any($event.target).value)"
+                  placeholder="https://meet.google.com/..."
+                  class="form-control"
+                  required>
+              </div>
+            }
+            @if (bookingData().mode === 'offline') {
+              <div class="form-group">
+                <label>Location <span class="required">*</span></label>
+                <input
+                  type="text"
+                  [value]="bookingData().location"
+                  (input)="updateBookingLocation($any($event.target).value)"
+                  placeholder="Enter meeting location"
+                  class="form-control"
+                  required>
+              </div>
+            }
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="closeBookingModal()">Cancel</button>
+              <button type="button" class="btn-primary" (click)="saveMeeting()" [disabled]="savingMeeting()">
+                {{ savingMeeting() ? 'Saving...' : 'Book Meeting' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Meeting Conduction Modal -->
+    @if (showConductionModal()) {
+      <div class="modal-backdrop" (click)="closeConductionModal()"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box" style="max-width: 600px;">
+          <div class="modal-header">
+            <h3 class="modal-title">✅ Complete Meeting</h3>
+            <button class="modal-close" (click)="closeConductionModal()">×</button>
+          </div>
+          <div class="modal-form">
+            @if (currentMeeting()) {
+              <div style="padding: 12px; background: #f0f9ff; border-radius: 8px; margin-bottom: 16px;">
+                <div style="font-weight: 600; margin-bottom: 4px;">Meeting Details</div>
+                <div style="font-size: 14px; color: #64748b;">
+                  <div>{{ currentMeeting()!.date }} at {{ currentMeeting()!.time }}</div>
+                  <div>{{ currentMeeting()!.mode === 'online' ? '🌐 Online' : currentMeeting()!.mode === 'offline' ? '📍 ' + currentMeeting()!.location : '📞 Phone' }}</div>
+                </div>
+              </div>
+            }
+            <div class="form-group">
+              <label>Rating <span class="required">*</span> (1-5)</label>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                @for (star of [1,2,3,4,5]; track star) {
+                  <button
+                    type="button"
+                    (click)="updateConductionRating(star)"
+                    style="background: none; border: none; font-size: 32px; cursor: pointer; padding: 0;"
+                    [style.color]="star <= conductionData().rating ? '#fbbf24' : '#d1d5db'">
+                    ⭐
+                  </button>
+                }
+                <span style="margin-left: 8px; color: #64748b;">{{ conductionData().rating }}/5</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Feedback <span class="required">*</span></label>
+              <textarea
+                [value]="conductionData().feedback"
+                (input)="updateConductionFeedback($any($event.target).value)"
+                placeholder="Enter meeting feedback..."
+                rows="5"
+                class="form-control"
+                required></textarea>
+            </div>
+            <div class="form-group">
+              <label>Payment Status</label>
+              <select
+                [value]="conductionData().paymentStatus"
+                (change)="updateConductionPaymentStatus($any($event.target).value)"
+                class="form-select">
+                <option value="not-applicable">Not Applicable</option>
+                <option value="pending">Pending</option>
+                <option value="paid">Paid</option>
+                <option value="partial">Partial</option>
+              </select>
+            </div>
+            @if (conductionData().paymentStatus !== 'not-applicable') {
+              <div class="form-group">
+                <label>Payment Amount (₹)</label>
+                <input
+                  type="number"
+                  [value]="conductionData().paymentAmount"
+                  (input)="updateConductionPaymentAmount($any($event.target).value)"
+                  placeholder="0"
+                  class="form-control"
+                  min="0"
+                  step="0.01">
+              </div>
+            }
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="closeConductionModal()">Cancel</button>
+              <button type="button" class="btn-primary" (click)="completeMeeting()" [disabled]="savingMeeting() || !conductionData().feedback.trim() || conductionData().rating < 1">
+                {{ savingMeeting() ? 'Saving...' : 'Complete Meeting' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Reschedule Meeting Modal -->
+    @if (showRescheduleModal()) {
+      <div class="modal-backdrop" (click)="closeRescheduleModal()"></div>
+      <div class="modal-root" role="dialog" aria-modal="true">
+        <div class="modal-box">
+          <div class="modal-header">
+            <h3 class="modal-title">🔄 Reschedule Meeting</h3>
+            <button class="modal-close" (click)="closeRescheduleModal()">×</button>
+          </div>
+          <div class="modal-form">
+            <div class="form-group">
+              <label>Date <span class="required">*</span></label>
+              <input
+                type="date"
+                [value]="rescheduleData().date"
+                (input)="updateRescheduleDate($any($event.target).value)"
+                class="form-control"
+                required>
+            </div>
+            <div class="form-group">
+              <label>Time <span class="required">*</span></label>
+              <input
+                type="time"
+                [value]="rescheduleData().time"
+                (input)="updateRescheduleTime($any($event.target).value)"
+                class="form-control"
+                required>
+            </div>
+            <div class="form-group">
+              <label>Mode <span class="required">*</span></label>
+              <select
+                [value]="rescheduleData().mode"
+                (change)="updateRescheduleMode($any($event.target).value)"
+                class="form-select">
+                <option value="online">🌐 Online</option>
+                <option value="offline">📍 Offline</option>
+                <option value="phone">📞 Phone</option>
+              </select>
+            </div>
+            @if (rescheduleData().mode === 'online') {
+              <div class="form-group">
+                <label>Meeting Link <span class="required">*</span></label>
+                <input
+                  type="url"
+                  [value]="rescheduleData().link"
+                  (input)="updateRescheduleLink($any($event.target).value)"
+                  placeholder="https://meet.google.com/..."
+                  class="form-control"
+                  required>
+              </div>
+            }
+            @if (rescheduleData().mode === 'offline') {
+              <div class="form-group">
+                <label>Location <span class="required">*</span></label>
+                <input
+                  type="text"
+                  [value]="rescheduleData().location"
+                  (input)="updateRescheduleLocation($any($event.target).value)"
+                  placeholder="Enter meeting location"
+                  class="form-control"
+                  required>
+              </div>
+            }
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" (click)="closeRescheduleModal()">Cancel</button>
+              <button type="button" class="btn-primary" (click)="saveReschedule()" [disabled]="savingMeeting()">
+                {{ savingMeeting() ? 'Saving...' : 'Reschedule Meeting' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>
 
           <div class="card">
             <div class="card-head">
@@ -151,6 +424,10 @@
               <p class="muted small">No notes yet.</p>
             }
           </div>
+
+
+
+         
         </section>
 
         <section class="col">
@@ -186,7 +463,110 @@
               </div>
             </div>
           </div>
-
+          <!-- Meeting History -->
+          <div class="card">
+            <div class="card-head">
+              <h5>Meeting History</h5>
+            </div>
+            <div class="meeting-history-stats" style="display: flex; gap: 24px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #e5e7eb;">
+              <div style="flex: 1;">
+                <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px;">Total Booked</div>
+                <div style="font-size: 24px; font-weight: 700; color: #3b82f6;">{{ totalMeetings() }}</div>
+              </div>
+              <div style="flex: 1;">
+                <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px;">Total Completed</div>
+                <div style="font-size: 24px; font-weight: 700; color: #10b981;">{{ completedMeetings() }}</div>
+              </div>
+              <div style="flex: 1;">
+                <div style="font-size: 12px; color: #6b7280; margin-bottom: 4px;">Scheduled</div>
+                <div style="font-size: 24px; font-weight: 700; color: #f59e0b;">{{ scheduledMeetings() }}</div>
+              </div>
+            </div>
+            <div class="meeting-history-list">
+              @if (meetings().length === 0) {
+                <div style="text-align: center; padding: 24px; color: #6b7280;">
+                  <p>No meeting history available</p>
+                </div>
+              } @else {
+            <div class="list">
+              @for (meeting of displayedMeetings(); track meeting.id) {
+                    <div class="item">
+                      <div class="left">
+                        <div class="avatar mini" [style.background-color]="getMeetingStatusColor(meeting.status)" style="color: #ffffff;">
+                          @if (meeting.status === 'completed') {
+                            ✓
+                          } @else if (meeting.status === 'scheduled') {
+                            📅
+                          } @else {
+                            ✕
+                          }
+                        </div>
+                        <div class="txt">
+                          <div class="line">
+                            <strong>{{ meeting.date || 'N/A' }}</strong> at <strong>{{ meeting.time || 'N/A' }}</strong>
+                            <span class="tag" [style.background-color]="getMeetingStatusBgColor(meeting.status)" [style.color]="getMeetingStatusTextColor(meeting.status)" style="margin-left: 8px;">
+                              {{ getMeetingStatusLabel(meeting.status) }}
+                            </span>
+                          </div>
+                          <div class="muted">
+                            {{ meeting.mode === 'online' ? '🌐 Online' : meeting.mode === 'offline' ? '📍 ' + (meeting.location || 'N/A') : '📞 Phone' }}
+                            @if (meeting.rating) {
+                              | Rating: {{ meeting.rating }}/5 ⭐
+                            }
+                            @if (meeting.createdAt) {
+                              | Booked: {{ formatDate(meeting.createdAt) }}
+                            }
+                            @if (meeting.completedAt) {
+                              | Completed: {{ formatDate(meeting.completedAt) }}
+                            }
+                          </div>
+                        </div>
+                      </div>
+                      @if (meeting.status === 'scheduled') {
+                        <div class="right" style="display: flex; gap: 8px;">
+                          @if (meeting.link) {
+                            <a [href]="meeting.link" target="_blank" class="btn tiny" style="background: #3b82f6; color: #ffffff; border-color: #3b82f6;">
+                              Join
+                            </a>
+                          }
+                          <button class="btn tiny" style="background: #10b981; color: #ffffff; border-color: #10b981;" (click)="openConductionModalForMeeting(meeting)" [disabled]="savingMeeting()">
+                            Complete
+                          </button>
+                          <button class="btn tiny" style="background: #f59e0b; color: #ffffff; border-color: #f59e0b;" (click)="openRescheduleModal(meeting)" [disabled]="savingMeeting()">
+                            Reschedule
+                          </button>
+                          <button class="btn tiny" style="background: #ef4444; color: #ffffff; border-color: #ef4444;" (click)="cancelMeeting(meeting.id)" [disabled]="savingMeeting()">
+                            Cancel
+                          </button>
+                        </div>
+                      }
+                </div>
+              }
+            </div>
+            @if (hasMoreMeetings() && !showAllMeetings()) {
+              <div style="text-align: center; padding: 16px;">
+                <button 
+                  class="btn-secondary" 
+                  (click)="showAllMeetings.set(true)"
+                  style="padding: 8px 24px; border-radius: 6px; background: #f3f4f6; border: 1px solid #d1d5db; color: #374151; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+                  See More
+                </button>
+              </div>
+            }
+            @if (showAllMeetings() && hasMoreMeetings()) {
+              <div style="text-align: center; padding: 16px;">
+                <button 
+                  class="btn-secondary" 
+                  (click)="showAllMeetings.set(false)"
+                  style="padding: 8px 24px; border-radius: 6px; background: #f3f4f6; border: 1px solid #d1d5db; color: #374151; font-weight: 500; cursor: pointer; transition: all 0.2s;">
+                  Show Less
+                </button>
+              </div>
+            }
+          }
+        </div>
+      </div>
+      
           @if (lead()!.notes) {
             <div class="card">
               <div class="card-head">

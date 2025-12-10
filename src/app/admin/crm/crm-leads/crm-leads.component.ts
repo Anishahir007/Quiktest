@@ -68,7 +68,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   updatingLead = signal(false);
   
   // Available filters
-  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'won'];
+  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
   sources = signal<string[]>([]);
 
   totalPages = computed(() => Math.ceil(this.filteredLeads().length / this.pageSize()));
@@ -91,6 +91,26 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   allUsers = signal<Array<{ id: string; name: string; email: string; role: string }>>([]);
   showAssignModal = signal(false);
   selectedAssignTo = signal<string>('');
+
+  // Meeting Booking & Conduction (for edit/add modals)
+  showBookingModal = signal(false);
+  showConductionModal = signal(false);
+  bookingData = signal({
+    date: '',
+    time: '',
+    mode: 'online' as 'online' | 'offline' | 'phone',
+    link: '',
+    location: ''
+  });
+  conductionData = signal({
+    rating: 0,
+    feedback: '',
+    paymentStatus: 'not-applicable' as 'pending' | 'paid' | 'partial' | 'not-applicable',
+    paymentAmount: 0
+  });
+  savingMeeting = signal(false);
+  pendingLeadId = signal<string | null>(null); // Store lead ID when booking/conducting from edit/add
+  isFromEdit = signal(false); // Track if meeting form opened from edit modal
 
   constructor(
     private crmService: CrmService,
@@ -380,13 +400,219 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       qualified: '#ef4444',
       consideration: '#f97316',
       negotiation: '#8b5cf6',
+      'meeting-booked': '#8b5cf6',
+      'meeting-conducted': '#06b6d4',
       won: '#3b82f6'
     };
     return colors[stage] || '#6b7280';
   }
 
   getStageLabel(stage: Lead['stage']): string {
-    return stage.charAt(0).toUpperCase() + stage.slice(1);
+    const labels: Record<Lead['stage'], string> = {
+      new: 'New',
+      contacted: 'Contacted',
+      qualified: 'Qualified',
+      consideration: 'Consideration',
+      negotiation: 'Negotiation',
+      'meeting-booked': 'Meeting Booked',
+      'meeting-conducted': 'Meeting Conducted',
+      won: 'Won'
+    };
+    return labels[stage] || stage.charAt(0).toUpperCase() + stage.slice(1);
+  }
+
+  // ================= Meeting Booking & Conduction =================
+  
+  openBookingModal(): void {
+    const today = new Date().toISOString().split('T')[0];
+    this.bookingData.set({
+      date: today,
+      time: '10:00',
+      mode: 'online',
+      link: '',
+      location: ''
+    });
+    this.showBookingModal.set(true);
+  }
+
+  closeBookingModal(): void {
+    this.showBookingModal.set(false);
+    this.bookingData.set({
+      date: '',
+      time: '',
+      mode: 'online',
+      link: '',
+      location: ''
+    });
+    this.pendingLeadId.set(null);
+    this.isFromEdit.set(false);
+  }
+
+  async saveMeeting(): Promise<void> {
+    const leadId = this.pendingLeadId();
+    if (!leadId) return;
+
+    const booking = this.bookingData();
+    if (!booking.date || !booking.time) {
+      this.toastService.show('Please select date and time', 'error');
+      return;
+    }
+
+    if (booking.mode === 'online' && !booking.link) {
+      this.toastService.show('Please provide meeting link for online meetings', 'error');
+      return;
+    }
+
+    if (booking.mode === 'offline' && !booking.location) {
+      this.toastService.show('Please provide location for offline meetings', 'error');
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      await this.crmService.bookMeeting(leadId, {
+        date: booking.date,
+        time: booking.time,
+        mode: booking.mode,
+        link: booking.mode === 'online' ? booking.link : undefined,
+        location: booking.mode === 'offline' ? booking.location : undefined
+      });
+
+      this.toastService.show('✅ Meeting booked successfully!', 'success');
+      this.closeBookingModal();
+      this.loadLeads();
+    } catch (error) {
+      console.error('Error booking meeting:', error);
+      this.toastService.show('Failed to book meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  openConductionModal(): void {
+    const leadId = this.pendingLeadId();
+    if (!leadId) {
+      this.toastService.show('No lead selected', 'error');
+      return;
+    }
+
+    const lead = this.leads().find(l => l.id === leadId);
+    if (!lead) {
+      this.toastService.show('Lead not found', 'error');
+      return;
+    }
+
+    if (!lead.meeting) {
+      this.toastService.show('No meeting found for this lead', 'error');
+      return;
+    }
+
+    if (lead.meeting.status === 'completed') {
+      this.toastService.show('Meeting already completed', 'info');
+      return;
+    }
+
+    // Pre-fill with existing data if available
+    this.conductionData.set({
+      rating: lead.meeting.rating || 0,
+      feedback: lead.meeting.feedback || '',
+      paymentStatus: lead.meeting.paymentStatus || 'not-applicable',
+      paymentAmount: lead.meeting.paymentAmount || 0
+    });
+
+    this.showConductionModal.set(true);
+  }
+
+  closeConductionModal(): void {
+    this.showConductionModal.set(false);
+    this.conductionData.set({
+      rating: 0,
+      feedback: '',
+      paymentStatus: 'not-applicable',
+      paymentAmount: 0
+    });
+    this.pendingLeadId.set(null);
+    this.isFromEdit.set(false);
+  }
+
+  async completeMeeting(): Promise<void> {
+    const leadId = this.pendingLeadId();
+    if (!leadId) return;
+
+    const lead = this.leads().find(l => l.id === leadId);
+    if (!lead || !lead.meeting || !lead.meeting.id) {
+      this.toastService.show('No meeting found', 'error');
+      return;
+    }
+
+    const conduction = this.conductionData();
+    if (conduction.rating < 1 || conduction.rating > 5) {
+      this.toastService.show('Please provide a rating between 1 and 5', 'error');
+      return;
+    }
+
+    if (!conduction.feedback || conduction.feedback.trim() === '') {
+      this.toastService.show('Please provide feedback', 'error');
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      await this.crmService.completeMeeting(leadId, lead.meeting.id, {
+        rating: conduction.rating,
+        feedback: conduction.feedback.trim(),
+        paymentStatus: conduction.paymentStatus,
+        paymentAmount: conduction.paymentAmount || 0
+      });
+
+      this.toastService.show('✅ Meeting completed successfully!', 'success');
+      this.closeConductionModal();
+      this.loadLeads();
+    } catch (error) {
+      console.error('Error completing meeting:', error);
+      this.toastService.show('Failed to complete meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  // Helper methods for template
+  updateBookingDate(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), date: value });
+  }
+
+  updateBookingTime(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), time: value });
+  }
+
+  updateBookingMode(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), mode: value as 'online' | 'offline' | 'phone' });
+  }
+
+  updateBookingLink(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), link: value });
+  }
+
+  updateBookingLocation(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), location: value });
+  }
+
+  updateConductionRating(rating: number): void {
+    this.conductionData.set({ ...this.conductionData(), rating });
+  }
+
+  updateConductionFeedback(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), feedback: value });
+  }
+
+  updateConductionPaymentStatus(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), paymentStatus: value as 'pending' | 'paid' | 'partial' | 'not-applicable' });
+  }
+
+  updateConductionPaymentAmount(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), paymentAmount: +value || 0 });
   }
 
   openAddLeadModal(event?: Event): boolean {
@@ -433,6 +659,46 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Check if stage is meeting-booked or meeting-conducted
+    const selectedStage = this.newLead.stage || 'new';
+    if (selectedStage === 'meeting-booked' || selectedStage === 'meeting-conducted') {
+      // First save the lead, then open meeting form
+      this.savingLead.set(true);
+      try {
+        const leadId = await this.crmService.createLead({
+          name: this.newLead.name!,
+          phone: this.newLead.phone!,
+          email: this.newLead.email!,
+          city: this.newLead.city!,
+          state: this.newLead.state!,
+          source: this.newLead.source,
+          stage: 'qualified', // Set to qualified first, will update after meeting
+          score: this.newLead.score,
+          notes: this.newLead.notes
+        });
+        
+        this.pendingLeadId.set(leadId);
+        this.isFromEdit.set(false);
+        this.closeAddLeadModal();
+        
+        if (selectedStage === 'meeting-booked') {
+          this.openBookingModal();
+        } else if (selectedStage === 'meeting-conducted') {
+          this.toastService.show('Please book a meeting first', 'error');
+          // Revert to previous stage
+          await this.crmService.updateLead(leadId, { stage: 'qualified' });
+          this.loadLeads();
+        }
+      } catch (error) {
+        console.error('Error creating lead:', error);
+        this.toastService.show('Failed to add lead', 'error');
+      } finally {
+        this.savingLead.set(false);
+      }
+      return;
+    }
+
+    // Normal save for other stages
     this.savingLead.set(true);
     try {
       await this.crmService.createLead({
@@ -508,6 +774,80 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Check if stage changed to meeting-booked or meeting-conducted
+    const newStage = this.editLead.stage || this.editingLead.stage;
+    const oldStage = this.editingLead.stage;
+    
+    if (newStage === 'meeting-booked' && oldStage !== 'meeting-booked') {
+      // Update other fields first, then open booking modal
+      this.updatingLead.set(true);
+      try {
+        await this.crmService.updateLead(this.editingLead.id, {
+          name: this.editLead.name!,
+          phone: this.editLead.phone!,
+          email: this.editLead.email!,
+          city: this.editLead.city!,
+          state: this.editLead.state!,
+          source: this.editLead.source,
+          stage: oldStage, // Keep old stage for now
+          score: this.editLead.score,
+          notes: this.editLead.notes
+        });
+        
+        this.pendingLeadId.set(this.editingLead.id);
+        this.isFromEdit.set(true);
+        this.closeEditLeadModal();
+        this.openBookingModal();
+      } catch (error) {
+        console.error('Error updating lead:', error);
+        this.toastService.show('Failed to update lead', 'error');
+      } finally {
+        this.updatingLead.set(false);
+      }
+      return;
+    }
+
+    if (newStage === 'meeting-conducted' && oldStage !== 'meeting-conducted') {
+      // Check if meeting exists
+      if (!this.editingLead?.id) return;
+      const editingLeadId = this.editingLead.id;
+      const lead = this.leads().find(l => l.id === editingLeadId);
+      if (!lead || !lead.meeting || lead.meeting.status !== 'scheduled') {
+        this.toastService.show('Please book a meeting first before marking as conducted', 'error');
+        return;
+      }
+      
+      // Update other fields first, then open conduction modal
+      this.updatingLead.set(true);
+      try {
+        await this.crmService.updateLead(this.editingLead.id, {
+          name: this.editLead.name!,
+          phone: this.editLead.phone!,
+          email: this.editLead.email!,
+          city: this.editLead.city!,
+          state: this.editLead.state!,
+          source: this.editLead.source,
+          stage: oldStage, // Keep old stage for now
+          score: this.editLead.score,
+          notes: this.editLead.notes
+        });
+        
+        if (this.editingLead?.id) {
+          this.pendingLeadId.set(this.editingLead.id);
+          this.isFromEdit.set(true);
+          this.closeEditLeadModal();
+          this.openConductionModal();
+        }
+      } catch (error) {
+        console.error('Error updating lead:', error);
+        this.toastService.show('Failed to update lead', 'error');
+      } finally {
+        this.updatingLead.set(false);
+      }
+      return;
+    }
+
+    // Normal update for other stages
     this.updatingLead.set(true);
     try {
       await this.crmService.updateLead(this.editingLead.id, {

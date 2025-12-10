@@ -45,6 +45,24 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
   lead = signal<Lead | null>(null);
   notes = signal<any[]>([]);
   reminders = signal<any[]>([]);
+  meetings = signal<any[]>([]);
+  showAllMeetings = signal(false); // Toggle to show all meetings or just first 5
+  
+  // Meeting statistics
+  totalMeetings = computed(() => this.meetings().length);
+  completedMeetings = computed(() => this.meetings().filter(m => m.status === 'completed').length);
+  scheduledMeetings = computed(() => this.meetings().filter(m => m.status === 'scheduled').length);
+  
+  // Display only first 5 meetings initially
+  displayedMeetings = computed(() => {
+    const allMeetings = this.meetings();
+    if (this.showAllMeetings()) {
+      return allMeetings;
+    }
+    return allMeetings.slice(0, 5);
+  });
+  
+  hasMoreMeetings = computed(() => this.meetings().length > 5);
 
   // User context
   currentUserId: string | null = null;
@@ -95,6 +113,73 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
   showNoteModal = signal(false);
   showReminderModal = signal(false);
   showAssignModal = signal(false);
+
+  // Meeting Booking & Conduction
+  showBookingModal = signal(false);
+  showConductionModal = signal(false);
+  bookingData = signal({
+    date: '',
+    time: '',
+    mode: 'online' as 'online' | 'offline' | 'phone',
+    link: '',
+    location: ''
+  });
+  conductionData = signal({
+    rating: 0,
+    feedback: '',
+    paymentStatus: 'not-applicable' as 'pending' | 'paid' | 'partial' | 'not-applicable',
+    paymentAmount: 0
+  });
+  savingMeeting = signal(false);
+  currentMeeting = signal<any>(null);
+  
+  // Reschedule Meeting
+  showRescheduleModal = signal(false);
+  rescheduleMeetingId = signal<string | null>(null);
+  rescheduleData = signal({
+    date: '',
+    time: '',
+    mode: 'online' as 'online' | 'offline' | 'phone',
+    link: '',
+    location: ''
+  });
+
+  // Helper methods for template
+  updateBookingDate(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), date: value });
+  }
+
+  updateBookingTime(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), time: value });
+  }
+
+  updateBookingMode(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), mode: value as 'online' | 'offline' | 'phone' });
+  }
+
+  updateBookingLink(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), link: value });
+  }
+
+  updateBookingLocation(value: string): void {
+    this.bookingData.set({ ...this.bookingData(), location: value });
+  }
+
+  updateConductionRating(rating: number): void {
+    this.conductionData.set({ ...this.conductionData(), rating });
+  }
+
+  updateConductionFeedback(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), feedback: value });
+  }
+
+  updateConductionPaymentStatus(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), paymentStatus: value as 'pending' | 'paid' | 'partial' | 'not-applicable' });
+  }
+
+  updateConductionPaymentAmount(value: string): void {
+    this.conductionData.set({ ...this.conductionData(), paymentAmount: +value || 0 });
+  }
 
   constructor(
     private route: ActivatedRoute,
@@ -195,6 +280,62 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       const remindersSnap = await getDocs(remindersRef);
       this.reminders.set(remindersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
 
+      // Load meetings history
+      const meetingsRef = collection(this.firestore, `leads/${this.leadId}/meetings`);
+      const meetingsSnap = await getDocs(meetingsRef);
+      const meetingsList = meetingsSnap.docs.map(doc => {
+        const data = doc.data();
+        return {
+          id: doc.id,
+          ...data,
+          date: data['date'] || '',
+          time: data['time'] || '',
+          mode: data['mode'] || 'online',
+          status: data['status'] || 'scheduled',
+          location: data['location'] || '',
+          link: data['link'] || '',
+          rating: data['rating'] || 0,
+          createdAt: data['createdAt']?.toDate?.() || data['createdAt'],
+          completedAt: data['completedAt']?.toDate?.() || data['completedAt']
+        };
+      });
+      
+      // Sort meetings: scheduled first (upcoming/rescheduled), then by date (newest first)
+      meetingsList.sort((a, b) => {
+        // Priority: scheduled > completed > cancelled
+        const statusOrder: Record<string, number> = {
+          'scheduled': 1,
+          'completed': 2,
+          'cancelled': 3
+        };
+        
+        const aStatus = a.status || 'scheduled';
+        const bStatus = b.status || 'scheduled';
+        
+        // If different status, sort by status priority
+        if (statusOrder[aStatus] !== statusOrder[bStatus]) {
+          return statusOrder[aStatus] - statusOrder[bStatus];
+        }
+        
+        // If same status, sort by date (newest first for scheduled, newest first for completed)
+        const aDate = a.date || '';
+        const bDate = b.date || '';
+        if (aDate && bDate) {
+          return bDate.localeCompare(aDate); // Newest first
+        }
+        
+        // If dates are same, sort by time (latest first)
+        const aTime = a.time || '';
+        const bTime = b.time || '';
+        if (aTime && bTime) {
+          return bTime.localeCompare(aTime);
+        }
+        
+        return 0;
+      });
+      
+      this.meetings.set(meetingsList);
+
       // Calculate lead score
       this.calculateLeadScore();
       this.updateLeadGauge();
@@ -226,6 +367,8 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       qualified: 50,
       consideration: 65,
       negotiation: 80,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
       won: 95
     };
     score += stageWeights[lead.stage] || 20;
@@ -267,6 +410,8 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       qualified: 20,
       consideration: 14,
       negotiation: 7,
+      'meeting-booked': 10,
+      'meeting-conducted': 5,
       won: 0
     };
     const baseDays = stageDays[lead.stage] || 30;
@@ -294,10 +439,20 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     const lead = this.lead();
     if (!lead) return;
 
-    const probs = { new: 10, contacted: 30, qualified: 50, consideration: 70, negotiation: 85, won: 95 };
-    const labels = ['New', 'Contacted', 'Qualified', 'Consideration', 'Negotiation', 'Won'];
-    const values = [probs.new, probs.contacted, probs.qualified, probs.consideration, probs.negotiation, probs.won];
-    const currentStage = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'won'].indexOf(lead.stage);
+    const probs = { 
+      new: 10, 
+      contacted: 30, 
+      qualified: 50, 
+      consideration: 70, 
+      negotiation: 85,
+      'meeting-booked': 75,
+      'meeting-conducted': 90,
+      won: 95 
+    };
+    const labels = ['New', 'Contacted', 'Qualified', 'Consideration', 'Negotiation', 'Meeting Booked', 'Meeting Conducted', 'Won'];
+    const values = [probs.new, probs.contacted, probs.qualified, probs.consideration, probs.negotiation, probs['meeting-booked'], probs['meeting-conducted'], probs.won];
+    const stageOrder = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+    const currentStage = stageOrder.indexOf(lead.stage);
 
     this.forecastBarData = {
       labels,
@@ -324,19 +479,55 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       qualified: '#ef4444',
       consideration: '#f97316',
       negotiation: '#8b5cf6',
+      'meeting-booked': '#8b5cf6',
+      'meeting-conducted': '#06b6d4',
       won: '#3b82f6'
     };
     return colors[stage] || '#6b7280';
   }
 
   getStageLabel(stage: Lead['stage']): string {
-    return stage.charAt(0).toUpperCase() + stage.slice(1);
+    const labels: Record<Lead['stage'], string> = {
+      new: 'New',
+      contacted: 'Contacted',
+      qualified: 'Qualified',
+      consideration: 'Consideration',
+      negotiation: 'Negotiation',
+      'meeting-booked': 'Meeting Booked',
+      'meeting-conducted': 'Meeting Conducted',
+      won: 'Won'
+    };
+    return labels[stage] || stage.charAt(0).toUpperCase() + stage.slice(1);
   }
 
   async updateStage(stage: Lead['stage']): Promise<void> {
     if (!this.leadId) return;
     
     try {
+      // If changing to meeting-booked, open booking modal (don't update stage yet)
+      if (stage === 'meeting-booked') {
+        // Just open booking modal, don't update stage
+        this.openBookingModal();
+        this.toast.show('Please fill meeting details to book meeting', 'info');
+        return;
+      }
+
+      // If changing to meeting-conducted, check if meeting exists
+      if (stage === 'meeting-conducted') {
+        const currentLead = this.lead();
+        if (currentLead && currentLead.meeting && currentLead.meeting.status === 'scheduled') {
+          // Meeting exists, open conduction modal (don't update stage yet)
+          this.openConductionModal();
+          this.toast.show('Please complete meeting details', 'info');
+          return;
+        } else {
+          // No meeting found, show error
+          this.toast.show('Please book a meeting first before marking as conducted', 'error');
+          return;
+        }
+      }
+
+      // For other stages, just update normally
       await this.crmService.updateLead(this.leadId, { stage });
       const currentLead = this.lead();
       if (currentLead) {
@@ -538,6 +729,491 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (score >= 80) return 'chip-high';
     if (score >= 55) return 'chip-med';
     return 'chip-low';
+  }
+
+  // ================= Meeting Booking =================
+  
+  openBookingModal(): void {
+    // Reset form
+    const today = new Date().toISOString().split('T')[0];
+    this.bookingData.set({
+      date: today,
+      time: '10:00',
+      mode: 'online',
+      link: '',
+      location: ''
+    });
+    this.showBookingModal.set(true);
+  }
+
+  closeBookingModal(): void {
+    this.showBookingModal.set(false);
+    this.bookingData.set({
+      date: '',
+      time: '',
+      mode: 'online',
+      link: '',
+      location: ''
+    });
+  }
+
+  async saveMeeting(): Promise<void> {
+    if (!this.leadId) return;
+
+    const booking = this.bookingData();
+    if (!booking.date || !booking.time) {
+      this.toast.show('Please select date and time', 'error');
+      return;
+    }
+
+    if (booking.mode === 'online' && !booking.link) {
+      this.toast.show('Please provide meeting link for online meetings', 'error');
+      return;
+    }
+
+    if (booking.mode === 'offline' && !booking.location) {
+      this.toast.show('Please provide location for offline meetings', 'error');
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      // Book meeting (this will automatically set stage to meeting-booked)
+      await this.crmService.bookMeeting(this.leadId, {
+        date: booking.date,
+        time: booking.time,
+        mode: booking.mode,
+        link: booking.mode === 'online' ? booking.link : undefined,
+        location: booking.mode === 'offline' ? booking.location : undefined
+      });
+
+      this.toast.show('✅ Meeting booked successfully!', 'success');
+      this.closeBookingModal();
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error booking meeting:', error);
+      this.toast.show('Failed to book meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  // ================= Meeting Conduction =================
+
+  openConductionModal(): void {
+    const lead = this.lead();
+    if (!lead || !lead.meeting) {
+      this.toast.show('No meeting found for this lead', 'error');
+      return;
+    }
+
+    if (lead.meeting.status === 'completed') {
+      this.toast.show('Meeting already completed', 'info');
+      return;
+    }
+
+    // Pre-fill with existing data if available
+    this.conductionData.set({
+      rating: lead.meeting.rating || 0,
+      feedback: lead.meeting.feedback || '',
+      paymentStatus: lead.meeting.paymentStatus || 'not-applicable',
+      paymentAmount: lead.meeting.paymentAmount || 0
+    });
+
+    this.currentMeeting.set(lead.meeting);
+    this.showConductionModal.set(true);
+  }
+
+  openConductionModalForMeeting(meeting: any): void {
+    if (!meeting || !meeting.id) {
+      this.toast.show('Invalid meeting', 'error');
+      return;
+    }
+
+    if (meeting.status === 'completed') {
+      this.toast.show('Meeting already completed', 'info');
+      return;
+    }
+
+    // Pre-fill with existing data if available
+    this.conductionData.set({
+      rating: meeting.rating || 0,
+      feedback: meeting.feedback || '',
+      paymentStatus: meeting.paymentStatus || 'not-applicable',
+      paymentAmount: meeting.paymentAmount || 0
+    });
+
+    this.currentMeeting.set(meeting);
+    this.showConductionModal.set(true);
+  }
+
+  closeConductionModal(): void {
+    this.showConductionModal.set(false);
+    this.conductionData.set({
+      rating: 0,
+      feedback: '',
+      paymentStatus: 'not-applicable',
+      paymentAmount: 0
+    });
+    this.currentMeeting.set(null);
+  }
+
+  async completeMeeting(): Promise<void> {
+    if (!this.leadId) return;
+
+    const meeting = this.currentMeeting();
+    if (!meeting || !meeting.id) {
+      this.toast.show('No meeting found', 'error');
+      return;
+    }
+
+    const conduction = this.conductionData();
+    if (conduction.rating < 1 || conduction.rating > 5) {
+      this.toast.show('Please provide a rating between 1 and 5', 'error');
+      return;
+    }
+
+    if (!conduction.feedback || conduction.feedback.trim() === '') {
+      this.toast.show('Please provide feedback', 'error');
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      // Complete meeting (this will automatically set stage to meeting-conducted)
+      await this.crmService.completeMeeting(this.leadId, meeting.id, {
+        rating: conduction.rating,
+        feedback: conduction.feedback.trim(),
+        paymentStatus: conduction.paymentStatus,
+        paymentAmount: conduction.paymentAmount || 0
+      });
+
+      // If this was the lead's current meeting, update it
+      const lead = this.lead();
+      if (lead?.meeting?.id === meeting.id) {
+        const updatedMeeting = {
+          ...meeting,
+          status: 'completed',
+          rating: conduction.rating,
+          feedback: conduction.feedback.trim(),
+          paymentStatus: conduction.paymentStatus,
+          paymentAmount: conduction.paymentAmount || 0,
+          completedAt: Timestamp.now()
+        };
+        await this.crmService.updateLead(this.leadId, {
+          meeting: updatedMeeting,
+          stage: 'meeting-conducted'
+        });
+      }
+
+      this.toast.show('✅ Meeting completed successfully!', 'success');
+      this.closeConductionModal();
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error completing meeting:', error);
+      this.toast.show('Failed to complete meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  canBookMeeting(): boolean {
+    const lead = this.lead();
+    if (!lead) return false;
+    // Can book if no current meeting or current meeting is cancelled
+    return !lead.meeting || lead.meeting.status === 'cancelled';
+  }
+
+  canCompleteMeeting(): boolean {
+    const lead = this.lead();
+    if (!lead || !lead.meeting) return false;
+    // Can complete if meeting is scheduled (always show button if meeting exists)
+    return lead.meeting.status === 'scheduled';
+  }
+
+  getPaymentAmount(meeting: any): number {
+    return meeting?.paymentAmount || 0;
+  }
+
+  getPaymentStatus(meeting: any): string | undefined {
+    return meeting?.paymentStatus;
+  }
+
+  getMeetingRating(meeting: any): number {
+    return meeting?.rating || 0;
+  }
+
+  getMeetingStatus(meeting: any): string | undefined {
+    return meeting?.status;
+  }
+
+  getMeetingLink(meeting: any): string | undefined {
+    return meeting?.link;
+  }
+
+  getMeetingLocation(meeting: any): string | undefined {
+    return meeting?.location;
+  }
+
+  getMeetingDate(meeting: any): string | undefined {
+    return meeting?.date;
+  }
+
+  getMeetingTime(meeting: any): string | undefined {
+    return meeting?.time;
+  }
+
+  getMeetingMode(meeting: any): 'online' | 'offline' | 'phone' | undefined {
+    return meeting?.mode;
+  }
+
+  getMeetingStatusColor(status: string): string {
+    if (status === 'completed') return '#10b981';
+    if (status === 'scheduled') return '#f59e0b';
+    return '#6b7280';
+  }
+
+  getMeetingStatusBgColor(status: string): string {
+    if (status === 'completed') return '#d1fae5';
+    if (status === 'scheduled') return '#fef3c7';
+    return '#fee2e2';
+  }
+
+  getMeetingStatusTextColor(status: string): string {
+    if (status === 'completed') return '#065f46';
+    if (status === 'scheduled') return '#92400e';
+    return '#991b1b';
+  }
+
+  getMeetingStatusLabel(status: string): string {
+    if (status === 'completed') return 'Completed';
+    if (status === 'scheduled') return 'Scheduled';
+    return 'Cancelled';
+  }
+
+  // Reschedule Meeting
+  openRescheduleModal(meeting: any): void {
+    if (!meeting || !meeting.id) return;
+    
+    this.rescheduleMeetingId.set(meeting.id);
+    this.rescheduleData.set({
+      date: meeting.date || '',
+      time: meeting.time || '',
+      mode: meeting.mode || 'online',
+      link: meeting.link || '',
+      location: meeting.location || ''
+    });
+    this.showRescheduleModal.set(true);
+  }
+
+  closeRescheduleModal(): void {
+    this.showRescheduleModal.set(false);
+    this.rescheduleMeetingId.set(null);
+    this.rescheduleData.set({
+      date: '',
+      time: '',
+      mode: 'online',
+      link: '',
+      location: ''
+    });
+  }
+
+  async saveReschedule(): Promise<void> {
+    const meetingId = this.rescheduleMeetingId();
+    if (!meetingId || !this.leadId) return;
+
+    const reschedule = this.rescheduleData();
+    if (!reschedule.date || !reschedule.time) {
+      this.toast.show('Please select date and time', 'error');
+      return;
+    }
+
+    if (reschedule.mode === 'online' && !reschedule.link) {
+      this.toast.show('Please provide meeting link for online meetings', 'error');
+      return;
+    }
+
+    if (reschedule.mode === 'offline' && !reschedule.location) {
+      this.toast.show('Please provide location for offline meetings', 'error');
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      const meetingRef = doc(this.firestore, `leads/${this.leadId}/meetings/${meetingId}`);
+      const updateData: any = {
+        date: reschedule.date,
+        time: reschedule.time,
+        mode: reschedule.mode,
+        updatedAt: Timestamp.now()
+      };
+
+      if (reschedule.mode === 'online') {
+        updateData.link = reschedule.link;
+        updateData.location = null;
+      } else if (reschedule.mode === 'offline') {
+        updateData.location = reschedule.location;
+        updateData.link = null;
+      } else {
+        updateData.link = null;
+        updateData.location = null;
+      }
+
+      await updateDoc(meetingRef, updateData);
+      
+      // Get the meeting document to preserve createdAt
+      const meetingDoc = await getDoc(meetingRef);
+      const meetingData = meetingDoc.data();
+      
+      // Always update lead's meeting field to show rescheduled meeting in top section
+      const leadMeetingUpdate: any = {
+        date: reschedule.date,
+        time: reschedule.time,
+        mode: reschedule.mode,
+        id: meetingId,
+        status: 'scheduled',
+        updatedAt: Timestamp.now(),
+        createdAt: meetingData?.['createdAt'] || Timestamp.now() // Preserve original creation time
+      };
+      
+      if (reschedule.mode === 'online') {
+        leadMeetingUpdate.link = reschedule.link;
+        // Remove location if it exists
+        if (leadMeetingUpdate.location) {
+          delete leadMeetingUpdate.location;
+        }
+      } else if (reschedule.mode === 'offline') {
+        leadMeetingUpdate.location = reschedule.location;
+        // Remove link if it exists
+        if (leadMeetingUpdate.link) {
+          delete leadMeetingUpdate.link;
+        }
+      } else {
+        // Phone mode - remove both link and location
+        if (leadMeetingUpdate.link) {
+          delete leadMeetingUpdate.link;
+        }
+        if (leadMeetingUpdate.location) {
+          delete leadMeetingUpdate.location;
+        }
+      }
+      
+      // Always update lead's meeting field and ensure stage is meeting-booked
+      // This makes the rescheduled meeting appear in the top section
+      await this.crmService.updateLead(this.leadId, {
+        meeting: leadMeetingUpdate,
+        stage: 'meeting-booked' // Ensure stage is set to meeting-booked so top section shows
+      });
+      
+      this.toast.show('✅ Meeting rescheduled successfully!', 'success');
+      this.closeRescheduleModal();
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error rescheduling meeting:', error);
+      this.toast.show('Failed to reschedule meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  async cancelMeeting(meetingId: string): Promise<void> {
+    if (!meetingId || !this.leadId) return;
+
+    if (!confirm('Are you sure you want to cancel this meeting?')) {
+      return;
+    }
+
+    this.savingMeeting.set(true);
+
+    try {
+      const meetingRef = doc(this.firestore, `leads/${this.leadId}/meetings/${meetingId}`);
+      await updateDoc(meetingRef, {
+        status: 'cancelled',
+        updatedAt: Timestamp.now()
+      });
+      
+      // If this was the current meeting, remove it from lead and update stage
+      const lead = this.lead();
+      if (lead?.meeting?.id === meetingId) {
+        // Find the most recent completed meeting to show in top section
+        const allMeetings = this.meetings();
+        const completedMeetings = allMeetings
+          .filter(m => m.status === 'completed' && m.id !== meetingId)
+          .sort((a, b) => {
+            const dateA = a.completedAt ? (a.completedAt.toDate ? a.completedAt.toDate() : new Date(a.completedAt)) : new Date(0);
+            const dateB = b.completedAt ? (b.completedAt.toDate ? b.completedAt.toDate() : new Date(b.completedAt)) : new Date(0);
+            return dateB.getTime() - dateA.getTime();
+          });
+        
+        const updateData: any = {
+          stage: lead.stage === 'meeting-booked' || lead.stage === 'meeting-conducted' ? 'qualified' : lead.stage
+        };
+        
+        // If there's a completed meeting, show it in top section
+        if (completedMeetings.length > 0) {
+          const latestCompleted = completedMeetings[0];
+          const completedMeetingData: any = {
+            id: latestCompleted.id,
+            date: latestCompleted.date,
+            time: latestCompleted.time,
+            mode: latestCompleted.mode,
+            status: 'completed',
+            rating: latestCompleted.rating || 0,
+            feedback: latestCompleted.feedback || '',
+            paymentStatus: latestCompleted.paymentStatus || 'not-applicable',
+            paymentAmount: latestCompleted.paymentAmount || 0,
+            completedAt: latestCompleted.completedAt || Timestamp.now()
+          };
+          
+          if (latestCompleted.mode === 'online' && latestCompleted.link) {
+            completedMeetingData.link = latestCompleted.link;
+          }
+          if (latestCompleted.mode === 'offline' && latestCompleted.location) {
+            completedMeetingData.location = latestCompleted.location;
+          }
+          
+          updateData.meeting = completedMeetingData;
+          updateData.stage = 'meeting-conducted';
+        } else {
+          // No completed meeting, remove meeting field
+          updateData.meeting = undefined;
+        }
+        
+        await this.crmService.updateLead(this.leadId, updateData);
+      }
+      
+      this.toast.show('✅ Meeting cancelled successfully!', 'success');
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error cancelling meeting:', error);
+      this.toast.show('Failed to cancel meeting', 'error');
+    } finally {
+      this.savingMeeting.set(false);
+    }
+  }
+
+  // Helper methods for reschedule form
+  updateRescheduleDate(value: string): void {
+    this.rescheduleData.set({ ...this.rescheduleData(), date: value });
+  }
+
+  updateRescheduleTime(value: string): void {
+    this.rescheduleData.set({ ...this.rescheduleData(), time: value });
+  }
+
+  updateRescheduleMode(value: string): void {
+    this.rescheduleData.set({ ...this.rescheduleData(), mode: value as 'online' | 'offline' | 'phone' });
+  }
+
+  updateRescheduleLink(value: string): void {
+    this.rescheduleData.set({ ...this.rescheduleData(), link: value });
+  }
+
+  updateRescheduleLocation(value: string): void {
+    this.rescheduleData.set({ ...this.rescheduleData(), location: value });
   }
 }
 

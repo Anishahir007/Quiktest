@@ -33,7 +33,7 @@
 
     <!-- Tabs -->
     <div class="tabs">
-      <a routerLink="/admin/crm" routerLinkActive="active" class="tab">Overview</a>
+      <a routerLink="/admin/crm" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" class="tab">Overview</a>
       <a routerLink="/admin/crm/leads" routerLinkActive="active" class="tab">All Leads</a>
     </div>
 
@@ -437,10 +437,9 @@
       </div>
     </div>
   }
-</div>
 
-<!-- Add Lead Modal -->
-@if (showAddLeadModal()) {
+  <!-- Add Lead Modal -->
+  @if (showAddLeadModal()) {
     <div class="modal-backdrop" (click)="closeAddLeadModal()"></div>
     <div class="modal-root" role="dialog" aria-modal="true">
       <div class="modal-box modal-lg">
@@ -554,4 +553,150 @@
       </div>
     </div>
   }
+
+  <!-- Meeting Booking Modal -->
+  @if (showBookingModal()) {
+    <div class="modal-backdrop" (click)="closeBookingModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 class="modal-title">📅 Book Meeting</h3>
+          <button class="modal-close" (click)="closeBookingModal()">×</button>
+        </div>
+        <div class="modal-form">
+          <div class="form-group">
+            <label>Date <span class="required">*</span></label>
+            <input
+              type="date"
+              [value]="bookingData().date"
+              (input)="updateBookingDate($any($event.target).value)"
+              class="form-control"
+              required>
+          </div>
+          <div class="form-group">
+            <label>Time <span class="required">*</span></label>
+            <input
+              type="time"
+              [value]="bookingData().time"
+              (input)="updateBookingTime($any($event.target).value)"
+              class="form-control"
+              required>
+          </div>
+          <div class="form-group">
+            <label>Mode <span class="required">*</span></label>
+            <select
+              [value]="bookingData().mode"
+              (change)="updateBookingMode($any($event.target).value)"
+              class="form-select">
+              <option value="online">🌐 Online</option>
+              <option value="offline">📍 Offline</option>
+              <option value="phone">📞 Phone</option>
+            </select>
+          </div>
+          @if (bookingData().mode === 'online') {
+            <div class="form-group">
+              <label>Meeting Link <span class="required">*</span></label>
+              <input
+                type="url"
+                [value]="bookingData().link"
+                (input)="updateBookingLink($any($event.target).value)"
+                placeholder="https://meet.google.com/..."
+                class="form-control"
+                required>
+            </div>
+          }
+          @if (bookingData().mode === 'offline') {
+            <div class="form-group">
+              <label>Location <span class="required">*</span></label>
+              <input
+                type="text"
+                [value]="bookingData().location"
+                (input)="updateBookingLocation($any($event.target).value)"
+                placeholder="Enter meeting location"
+                class="form-control"
+                required>
+            </div>
+          }
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeBookingModal()">Cancel</button>
+            <button type="button" class="btn-primary" (click)="saveMeeting()" [disabled]="savingMeeting()">
+              {{ savingMeeting() ? 'Saving...' : 'Book Meeting' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Meeting Conduction Modal -->
+  @if (showConductionModal()) {
+    <div class="modal-backdrop" (click)="closeConductionModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box" style="max-width: 600px;">
+        <div class="modal-header">
+          <h3 class="modal-title">✅ Complete Meeting</h3>
+          <button class="modal-close" (click)="closeConductionModal()">×</button>
+        </div>
+        <div class="modal-form">
+          <div class="form-group">
+            <label>Rating <span class="required">*</span> (1-5)</label>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              @for (star of [1,2,3,4,5]; track star) {
+                <button
+                  type="button"
+                  (click)="updateConductionRating(star)"
+                  style="background: none; border: none; font-size: 32px; cursor: pointer; padding: 0;"
+                  [style.color]="star <= conductionData().rating ? '#fbbf24' : '#d1d5db'">
+                  ⭐
+                </button>
+              }
+              <span style="margin-left: 8px; color: #64748b;">{{ conductionData().rating }}/5</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Feedback <span class="required">*</span></label>
+            <textarea
+              [value]="conductionData().feedback"
+              (input)="updateConductionFeedback($any($event.target).value)"
+              placeholder="Enter meeting feedback..."
+              rows="5"
+              class="form-control"
+              required></textarea>
+          </div>
+          <div class="form-group">
+            <label>Payment Status</label>
+            <select
+              [value]="conductionData().paymentStatus"
+              (change)="updateConductionPaymentStatus($any($event.target).value)"
+              class="form-select">
+              <option value="not-applicable">Not Applicable</option>
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+              <option value="partial">Partial</option>
+            </select>
+          </div>
+          @if (conductionData().paymentStatus !== 'not-applicable') {
+            <div class="form-group">
+              <label>Payment Amount (₹)</label>
+              <input
+                type="number"
+                [value]="conductionData().paymentAmount"
+                (input)="updateConductionPaymentAmount($any($event.target).value)"
+                placeholder="0"
+                class="form-control"
+                min="0"
+                step="0.01">
+            </div>
+          }
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeConductionModal()">Cancel</button>
+            <button type="button" class="btn-primary" (click)="completeMeeting()" [disabled]="savingMeeting() || !conductionData().feedback.trim() || conductionData().rating < 1">
+              {{ savingMeeting() ? 'Saving...' : 'Complete Meeting' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</div>
 
