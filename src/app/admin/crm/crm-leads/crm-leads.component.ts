@@ -70,6 +70,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   // Available filters
   stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
   sources = signal<string[]>([]);
+  sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
   totalPages = computed(() => Math.ceil(this.filteredLeads().length / this.pageSize()));
   paginatedLeads = computed(() => {
@@ -791,7 +792,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
           source: this.editLead.source,
           stage: oldStage, // Keep old stage for now
           score: this.editLead.score,
-          notes: this.editLead.notes
+          notes: this.editLead.notes,
+          assignedTo: this.editLead.assignedTo || undefined
         });
         
         this.pendingLeadId.set(this.editingLead.id);
@@ -829,7 +831,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
           source: this.editLead.source,
           stage: oldStage, // Keep old stage for now
           score: this.editLead.score,
-          notes: this.editLead.notes
+          notes: this.editLead.notes,
+          assignedTo: this.editLead.assignedTo || undefined
         });
         
         if (this.editingLead?.id) {
@@ -859,7 +862,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         source: this.editLead.source,
         stage: this.editLead.stage || 'new',
         score: this.editLead.score,
-        notes: this.editLead.notes
+        notes: this.editLead.notes,
+        assignedTo: this.editLead.assignedTo || undefined
       });
       
       this.toastService.show('Lead updated successfully', 'success');

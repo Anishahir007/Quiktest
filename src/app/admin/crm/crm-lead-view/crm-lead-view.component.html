@@ -243,12 +243,19 @@
                   <button
                     type="button"
                     (click)="updateConductionRating(star)"
-                    style="background: none; border: none; font-size: 32px; cursor: pointer; padding: 0;"
-                    [style.color]="star <= conductionData().rating ? '#fbbf24' : '#d1d5db'">
-                    ⭐
+                    style="background: none; border: none; cursor: pointer; padding: 0; transition: all 0.2s; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;"
+                    [style.color]="star <= conductionData().rating ? '#fbbf24' : '#d1d5db'"
+                    [title]="'Rate ' + star + ' out of 5'">
+                    <span style="display: inline-block; font-size: 32px; line-height: 1; width: 32px; height: 32px; text-align: center;">
+                      @if (star <= conductionData().rating) {
+                        ⭐
+                      } @else {
+                        ☆
+                      }
+                    </span>
                   </button>
                 }
-                <span style="margin-left: 8px; color: #64748b;">{{ conductionData().rating }}/5</span>
+                <span style="margin-left: 8px; color: #64748b; font-weight: 500;">{{ conductionData().rating > 0 ? conductionData().rating + '/5' : '0/5' }}</span>
               </div>
             </div>
             <div class="form-group">

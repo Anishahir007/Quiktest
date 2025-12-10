@@ -7,7 +7,7 @@
   } @else {
     <!-- Header -->
     <div class="page-header">
-      <div class="breadcrumb-section">
+      <!-- <div class="breadcrumb-section">
         <nav class="breadcrumb">
           <a routerLink="/admin" class="breadcrumb-home-icon">
             <i class="bi bi-house-door-fill"></i>
@@ -17,9 +17,8 @@
           <span class="separator">›</span>
           <span class="breadcrumb-current">Overview</span>
         </nav>
-      </div>
+      </div> -->
       <div class="header-actions">
-        <button type="button" class="btn-export">Export</button>
         <button 
           type="button" 
           class="btn-primary" 
@@ -339,12 +338,12 @@
             </div>
             <div class="form-group">
               <label>Source</label>
-              <input 
-                type="text" 
-                [(ngModel)]="editLead.source" 
-                name="editSource"
-                placeholder="Enter source (e.g., Website, Referral)"
-              />
+              <select [(ngModel)]="editLead.source" name="editSource">
+                <option value="">Select Source</option>
+                @for (source of sourceOptions; track source) {
+                  <option [value]="source">{{ source }}</option>
+                }
+              </select>
             </div>
             <div class="form-group">
               <label>Stage</label>
@@ -501,12 +500,12 @@
             </div>
             <div class="form-group">
               <label>Source</label>
-              <input 
-                type="text" 
-                [(ngModel)]="newLead.source" 
-                name="source"
-                placeholder="Enter source (e.g., Website, Referral)"
-              />
+              <select [(ngModel)]="newLead.source" name="source">
+                <option value="">Select Source</option>
+                @for (source of sourceOptions; track source) {
+                  <option [value]="source">{{ source }}</option>
+                }
+              </select>
             </div>
             <div class="form-group">
               <label>Stage</label>

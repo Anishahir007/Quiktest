@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, collectionData, doc, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp, deleteField } from '@angular/fire/firestore';
 import { Observable, map, combineLatest } from 'rxjs';
 import { AuthService } from './auth.service';
 
@@ -110,10 +110,22 @@ export class CrmService {
   // Update lead
   async updateLead(id: string, updates: Partial<Lead>): Promise<void> {
     const leadRef = doc(this.firestore, this.leadsCollection, id);
-    await updateDoc(leadRef, {
-      ...updates,
+    
+    // Filter out undefined values and convert them to deleteField()
+    const cleanUpdates: any = {
       updatedAt: Timestamp.now()
-    });
+    };
+    
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === undefined) {
+        // Use deleteField() to remove the field from Firestore
+        cleanUpdates[key] = deleteField();
+      } else {
+        cleanUpdates[key] = value;
+      }
+    }
+    
+    await updateDoc(leadRef, cleanUpdates);
   }
 
   // Delete lead

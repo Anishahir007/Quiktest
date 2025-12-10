@@ -51,6 +51,7 @@ export class CrmOverviewComponent implements OnInit {
   };
   savingLead = signal(false);
   stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+  sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
   // Funnel Chart Data
   funnelChartData: ChartData<'bar'> = {

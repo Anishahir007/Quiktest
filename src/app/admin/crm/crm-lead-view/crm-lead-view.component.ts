@@ -580,10 +580,13 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.leadId) return;
 
     try {
+      // Use deleteField() to properly remove the assignedTo field
       await this.crmService.updateLead(this.leadId, { assignedTo: undefined });
       const currentLead = this.lead();
       if (currentLead) {
-        this.lead.set({ ...currentLead, assignedTo: undefined });
+        // Remove assignedTo from local state
+        const { assignedTo, ...leadWithoutAssignedTo } = currentLead;
+        this.lead.set(leadWithoutAssignedTo as Lead);
       }
       this.selectedAssigneeId.set('');
       this.selectedAssigneeIdForModal.set('');

@@ -7,7 +7,7 @@
   } @else {
     <!-- Header -->
     <div class="page-header">
-      <div class="breadcrumb-section">
+      <!-- <div class="breadcrumb-section">
         <nav class="breadcrumb">
           <a routerLink="/admin" class="breadcrumb-home-icon">
             <i class="bi bi-house-door-fill"></i>
@@ -17,9 +17,8 @@
           <span class="separator">›</span>
           <span class="breadcrumb-current">Overview</span>
         </nav>
-      </div>
+      </div> -->
       <div class="header-actions">
-        <button class="btn-export">Export</button>
         <button type="button" class="btn-primary" (click)="openAddLeadModal($event)">
           <i class="bi bi-plus-circle"></i>
           Add New Lead
@@ -93,13 +92,19 @@
             <div class="funnel-visualization">
               @for (stage of funnelStages(); track stage.key; let i = $index) {
                 <div class="funnel-stage-wrapper">
-                  <div class="funnel-stage" 
+                  <div class="funnel-stage funnel-stage-tooltip" 
                        [style.width.%]="stage.width"
                        [style.background-color]="stage.color">
                     <span class="funnel-stage-label">{{ stage.label }}</span>
                     @if (stage.key === 'won') {
                       <div class="deal-closed-text">Deal closed</div>
                     }
+                    <div class="funnel-tooltip">
+                      <div class="tooltip-content">
+                        <strong>{{ stage.label }}</strong>
+                        <div class="tooltip-count">{{ stage.count }} {{ stage.count === 1 ? 'lead' : 'leads' }}</div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               }
@@ -219,12 +224,12 @@
           </div>
           <div class="form-group">
             <label>Source</label>
-            <input 
-              type="text" 
-              [(ngModel)]="newLead.source" 
-              name="source"
-              placeholder="Enter source (e.g., Website, Referral)"
-            />
+            <select [(ngModel)]="newLead.source" name="source">
+              <option value="">Select Source</option>
+              @for (source of sourceOptions; track source) {
+                <option [value]="source">{{ source }}</option>
+              }
+            </select>
           </div>
           <div class="form-group">
             <label>Stage</label>
