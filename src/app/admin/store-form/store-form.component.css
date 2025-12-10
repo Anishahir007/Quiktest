@@ -244,3 +244,126 @@ button:disabled {
   font-size: 0.75rem;
   color: #66bb6a;
 }
+
+/* Pricing Cards Mini */
+.pricing-cards-mini {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 1rem;
+}
+
+.pricing-card-mini {
+  background: #ffffff;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.pricing-card-mini:hover {
+  border-color: #3b82f6;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
+}
+
+.pricing-card-mini.selected {
+  border-color: #3b82f6;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.2);
+}
+
+.pricing-card-header-mini h5 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #111827;
+  margin: 0 0 8px 0;
+}
+
+.pricing-amount-mini {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+}
+
+.currency-mini {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.price-mini {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1;
+}
+
+.period-mini {
+  font-size: 0.75rem;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.discount-badge-mini {
+  display: inline-block;
+  background: #10b981;
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.pricing-summary-mini {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+
+.pricing-summary-mini h4 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #0c4a6e;
+  margin: 0 0 12px 0;
+}
+
+.pricing-breakdown-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pricing-row-mini {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 0.85rem;
+  color: #374151;
+}
+
+.pricing-row-mini.discount-mini {
+  color: #10b981;
+  font-weight: 600;
+}
+
+.pricing-row-mini.total-mini {
+  border-top: 2px solid #bae6fd;
+  padding-top: 10px;
+  margin-top: 4px;
+  font-size: 0.95rem;
+  color: #0c4a6e;
+}
+
+@media (max-width: 768px) {
+  .pricing-cards-mini {
+    grid-template-columns: 1fr;
+  }
+}

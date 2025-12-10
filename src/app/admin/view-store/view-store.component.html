@@ -49,6 +49,9 @@
       </div>
 
       <div class="header-actions">
+        <button class="btn primary" (click)="router.navigate(['/admin/stores', storeId, 'plan-assignment'])">
+          Assign Plan
+        </button>
         <button class="btn primary" (click)="toggleStoreStatus()">
           {{ storeData.status === 'active' ? 'Mark Inactive' : 'Mark Active' }}
         </button>
@@ -191,22 +194,32 @@
 
     <!-- SUBSCRIPTIONS TAB -->
     @if (activeTab() === 'subscriptions') {
-      <div class="card-grid">
-        @for (sub of subscriptions; track sub.id) {
-          <div class="card">
-            <h4>{{ sub.plan || 'Plan' }}</h4>
-            <p><strong>Status:</strong> <span class="status-pill" [class.active]="sub.status === 'Active'">{{ sub.status || 'Inactive' }}</span></p>
-            <p><strong>Start:</strong> {{ sub.startDate?.toDate() | date:'mediumDate' }}</p>
-            <p><strong>End:</strong> {{ sub.endDate?.toDate() | date:'mediumDate' }}</p>
-            <p><strong>Amount:</strong> {{ sub.amount ? (sub.amount | currency:'INR') : 'N/A' }}</p>
-            <p><strong>ID:</strong> {{ sub.id }}</p>
-          </div>
-        } @empty {
-          <div class="card">
-            <h4>No Subscriptions</h4>
-            <p>The store is currently on a free or expired plan.</p>
-          </div>
-        }
+      <div class="subscriptions-tab">
+        <div class="tab-header-actions">
+          <button class="btn primary" (click)="router.navigate(['/admin/stores', storeId, 'plan-assignment'])">
+            Assign/Update Plan
+          </button>
+        </div>
+        <div class="card-grid">
+          @for (sub of subscriptions; track sub.id) {
+            <div class="card">
+              <h4>{{ sub.plan || 'Plan' }}</h4>
+              <p><strong>Status:</strong> <span class="status-pill" [class.active]="sub.status === 'Active'">{{ sub.status || 'Inactive' }}</span></p>
+              <p><strong>Start:</strong> {{ sub.startDate?.toDate() | date:'mediumDate' }}</p>
+              <p><strong>End:</strong> {{ sub.endDate?.toDate() | date:'mediumDate' }}</p>
+              <p><strong>Amount:</strong> {{ sub.amount ? (sub.amount | currency:'INR') : 'N/A' }}</p>
+              <p><strong>ID:</strong> {{ sub.id }}</p>
+            </div>
+          } @empty {
+            <div class="card">
+              <h4>No Subscriptions</h4>
+              <p>The store is currently on a free or expired plan.</p>
+              <button class="btn primary" (click)="router.navigate(['/admin/stores', storeId, 'plan-assignment'])" style="margin-top: 16px;">
+                Assign Plan Now
+              </button>
+            </div>
+          }
+        </div>
       </div>
     }
 

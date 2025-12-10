@@ -17,6 +17,7 @@ export class StoreListComponent implements OnInit {
     { field: 'name', label: 'Store Name', sortable: true, searchable: true },
     { field: 'type', label: 'Store Type', sortable: true, searchable: true },
     { field: 'email', label: 'Email', sortable: true, searchable: true },
+    { field: 'subscriptionPlan', label: 'Plan', sortable: true, searchable: true },
     { field: 'createdAt', label: 'Created Date', sortable: true, searchable: false, format: 'date' },
     { field: 'status', label: 'Status', sortable: true, searchable: true }
   ];

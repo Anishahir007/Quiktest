@@ -1,0 +1,216 @@
+<div class="plan-assignment-container">
+  @if (loading()) {
+    <div class="loading">
+      <div class="spinner"></div>
+      <p>Loading plan assignment...</p>
+    </div>
+  } @else {
+    <div class="page-header">
+      <div>
+        <h2>Plan Assignment</h2>
+        <p class="subtitle">Assign subscription plan to: <strong>{{ storeData?.name }}</strong></p>
+      </div>
+      <button class="btn-secondary" (click)="goBack()">Back to Stores</button>
+    </div>
+
+    <!-- Pricing Cards -->
+    <div class="pricing-section">
+      <h3 class="section-title">Select Plan</h3>
+      <div class="pricing-cards-grid">
+        @for (plan of plans; track plan.value) {
+          <div class="pricing-card" [class.selected]="assignment.plan === plan.value" (click)="selectPlan(plan.value)">
+            <div class="pricing-card-header">
+              <h4>{{ plan.label }}</h4>
+              @if (plan.value === 'pro') {
+                <span class="badge-popular">Most Popular</span>
+              }
+            </div>
+            <div class="pricing-amount">
+              <span class="currency">₹</span>
+              <span class="price">{{ getPlanPrice(plan.value) | number:'1.0-0' }}</span>
+              <span class="period">/year</span>
+            </div>
+            <div class="pricing-features">
+              <div class="feature-item">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>Max Products: {{ plan.value === 'starter' ? '50' : 'Unlimited' }}</span>
+              </div>
+              <div class="feature-item">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>Max Users: {{ plan.value === 'starter' ? '1' : plan.value === 'classic' ? (assignment.moduleType === 'retailer' ? '5' : '10') : '25' }}</span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Subscription Plan Details</h3>
+      </div>
+      
+      <form (ngSubmit)="saveAssignment()" class="plan-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Module Type <span class="required">*</span></label>
+            <select [(ngModel)]="assignment.moduleType" name="moduleType" (change)="onModuleTypeChange()" class="form-select" required>
+              @for (type of moduleTypes; track type.value) {
+                <option [value]="type.value">{{ type.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Subscription Plan <span class="required">*</span></label>
+            <select [(ngModel)]="assignment.plan" name="plan" (change)="onPlanChange()" class="form-select" required>
+              @for (plan of plans; track plan.value) {
+                <option [value]="plan.value">{{ plan.label }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Subscription Period <span class="required">*</span></label>
+            <select [(ngModel)]="assignment.period" name="period" class="form-select" required>
+              @for (period of periods; track period) {
+                <option [value]="period">{{ period }} Year{{ period > 1 ? 's' : '' }}</option>
+              }
+            </select>
+            @if (getDiscountPercent() > 0) {
+              <small class="discount-badge">Save {{ getDiscountPercent() }}%</small>
+            }
+          </div>
+
+          <div class="form-group">
+            <label>Validity Date</label>
+            <input 
+              type="date" 
+              [value]="calculateValidityDate().toISOString().split('T')[0]"
+              class="form-control"
+              readonly>
+            <small class="form-text">Auto-calculated based on period</small>
+          </div>
+        </div>
+
+        <!-- Pricing Summary -->
+        <div class="pricing-summary">
+          <h4>Pricing Summary</h4>
+          <div class="pricing-breakdown">
+            <div class="pricing-row">
+              <span>Base Price ({{ assignment.plan | titlecase }})</span>
+              <span>{{ formatPrice(getBasePrice()) }}</span>
+            </div>
+            <div class="pricing-row">
+              <span>Period ({{ assignment.period }} Year{{ assignment.period > 1 ? 's' : '' }})</span>
+              <span>{{ formatPrice(getBasePrice() * assignment.period) }}</span>
+            </div>
+            @if (getDiscountPercent() > 0) {
+              <div class="pricing-row discount">
+                <span>Discount ({{ getDiscountPercent() }}%)</span>
+                <span>-{{ formatPrice(getDiscountAmount()) }}</span>
+              </div>
+            }
+            <div class="pricing-row total">
+              <span><strong>Total Amount</strong></span>
+              <span><strong>{{ formatPrice(getPeriodPrice()) }}</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Plan Restrictions -->
+        <div class="restrictions-section">
+          <h4>Plan Restrictions</h4>
+          <div class="restrictions-grid">
+            <div class="restriction-item">
+              <div class="restriction-icon">
+                <i class="bi bi-box-seam"></i>
+              </div>
+              <div class="restriction-content">
+                <label>Max Products</label>
+                <div class="restriction-value">
+                  {{ assignment.restrictions.maxProducts === -1 ? 'Unlimited' : assignment.restrictions.maxProducts }}
+                </div>
+              </div>
+            </div>
+            <div class="restriction-item">
+              <div class="restriction-icon">
+                <i class="bi bi-people"></i>
+              </div>
+              <div class="restriction-content">
+                <label>Max Users</label>
+                <div class="restriction-value">
+                  {{ assignment.restrictions.maxUsers === -1 ? 'Unlimited' : assignment.restrictions.maxUsers }}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" (click)="goBack()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Saving...' : 'Assign Plan' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3>Plan Change History</h3>
+      </div>
+      
+      @if (changeLogs().length === 0) {
+        <div class="empty-state">
+          <p>No plan changes yet</p>
+        </div>
+      } @else {
+        <div class="change-logs">
+          @for (log of changeLogs(); track log.id) {
+            <div class="log-item">
+              <div class="log-header">
+                <div class="log-info">
+                  <strong>{{ formatDate(log.changedAt) }}</strong>
+                  <span class="log-by">by {{ log.changedBy }}</span>
+                </div>
+              </div>
+              <div class="log-details">
+                @if (log.previousPlan) {
+                  <div class="log-change">
+                    <span class="change-label">Plan:</span>
+                    <span class="change-old">{{ log.previousPlan }}</span>
+                    <span class="change-arrow">→</span>
+                    <span class="change-new">{{ log.newPlan }}</span>
+                  </div>
+                }
+                @if (log.previousModuleType) {
+                  <div class="log-change">
+                    <span class="change-label">Module:</span>
+                    <span class="change-old">{{ log.previousModuleType }}</span>
+                    <span class="change-arrow">→</span>
+                    <span class="change-new">{{ log.newModuleType }}</span>
+                  </div>
+                }
+                @if (log.previousPeriod) {
+                  <div class="log-change">
+                    <span class="change-label">Period:</span>
+                    <span class="change-old">{{ log.previousPeriod }} Year(s)</span>
+                    <span class="change-arrow">→</span>
+                    <span class="change-new">{{ log.newPeriod }} Year(s)</span>
+                  </div>
+                }
+                @if (log.reason) {
+                  <div class="log-reason">{{ log.reason }}</div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</div>
+

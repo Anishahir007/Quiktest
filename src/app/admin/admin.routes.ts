@@ -13,6 +13,7 @@ import { UserFormComponent } from './user-form/user-form.component';
 import { CrmOverviewComponent } from './crm/crm-overview/crm-overview.component';
 import { CrmLeadsComponent } from './crm/crm-leads/crm-leads.component';
 import { CrmLeadViewComponent } from './crm/crm-lead-view/crm-lead-view.component';
+import { PlanAssignmentComponent } from './plan-assignment/plan-assignment.component';
 import { RoleGuard } from '../core/role.guard';
 
 
@@ -104,6 +105,18 @@ export const adminRoutes: Routes = [
             breadcrumb: [
               { label: 'Stores', link: '/admin/stores' },
               { label: 'Domain' }
+            ]
+          }
+        },
+        {
+          path: 'stores/:storeId/plan-assignment',
+          component: PlanAssignmentComponent,
+          canActivate: [RoleGuard(['admin'])],
+          data: {
+            title: 'Plan Assignment',
+            breadcrumb: [
+              { label: 'Stores', link: '/admin/stores' },
+              { label: 'Plan Assignment' }
             ]
           }
         },

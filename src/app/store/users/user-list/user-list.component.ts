@@ -1,8 +1,10 @@
-import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
+import { PlanService } from '../../../services/plan.service';
 import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 
 type Role = 'store-admin' | 'sales-person' | 'inventory-manager' | 'store-owner';
@@ -20,7 +22,7 @@ type UserDoc = {
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [CommonModule, DynamicTableComponent],
+  imports: [CommonModule, RouterModule, DynamicTableComponent],
   templateUrl: './user-list.component.html',
   styleUrls: ['./user-list.component.css'],
   encapsulation: ViewEncapsulation.None
@@ -34,6 +36,8 @@ export class UserListComponent implements OnInit {
     deactivated: { count: 0, delta: 0 },
     recent: { count: 0, delta: 0 }
   };
+  
+  planLimit = signal<{ maxUsers: number; currentUsers: number; canAddMore: boolean } | null>(null);
 
   // Columns supported by your DynamicTable (label + field keys)
   tableColumns = [
@@ -48,7 +52,8 @@ export class UserListComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    private planService: PlanService
   ) {}
 
   ngOnInit(): void {
@@ -62,12 +67,42 @@ export class UserListComponent implements OnInit {
   private loadUsers() {
     const ref = collection(this.firestore, `stores/${this.storeId}/users`);
     collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
+      next: async (rows: any[]) => {
         this.users = rows.map((raw: UserDoc) => this.mapRow(raw));
         this.computeSummary();
+        await this.checkPlanLimit(rows.length);
       },
       error: () => this.toast.show('Failed to load users', 'error')
     });
+  }
+
+  private async checkPlanLimit(currentUserCount: number) {
+    try {
+      const plan = await this.planService.getStorePlan(this.storeId);
+      if (plan?.restrictions) {
+        const maxUsers = plan.restrictions.maxUsers;
+        const isUnlimited = maxUsers === -1;
+        const canAddMore = isUnlimited || currentUserCount < maxUsers;
+        this.planLimit.set({
+          maxUsers: isUnlimited ? 999999 : maxUsers, // Use large number instead of Infinity
+          currentUsers: currentUserCount,
+          canAddMore
+        });
+      } else {
+        // Default to starter plan limits if no plan assigned
+        this.planLimit.set({
+          maxUsers: 1,
+          currentUsers: currentUserCount,
+          canAddMore: currentUserCount < 1
+        });
+      }
+    } catch (error) {
+      console.error('Error checking plan limit:', error);
+    }
+  }
+
+  isUnlimited(maxUsers: number): boolean {
+    return maxUsers >= 999999;
   }
 
   private mapRow(u: UserDoc) {

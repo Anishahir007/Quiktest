@@ -15,7 +15,7 @@ import {
 } from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { RouterLink, Router } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartData, ChartOptions } from 'chart.js';
@@ -145,7 +145,8 @@ export class ViewStoreComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    public router: Router
   ) {}
 
   /* ------------------ computed helpers ------------------ */

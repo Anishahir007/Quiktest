@@ -6,7 +6,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import {
-  Firestore, doc, getDoc, setDoc, serverTimestamp
+  Firestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs
 } from '@angular/fire/firestore';
 import { FirebaseApp } from '@angular/fire/app';
 
@@ -14,6 +14,7 @@ import { initializeApp, deleteApp, type FirebaseApp as RawApp } from 'firebase/a
 import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
 
 import { ToastService } from '../../../services/toast.service';
+import { PlanService } from '../../../services/plan.service';
 
 /** Store roles only */
 type Role = 'store-admin' | 'sales-person' | 'inventory-manager';
@@ -43,6 +44,7 @@ export class AddUserComponent implements OnInit {
   private firestore = inject(Firestore);
   private toast = inject(ToastService);
   private ngApp = inject(FirebaseApp);
+  private planService = inject(PlanService);
 
   storeSlug = '';
   userId: string | null = null;
@@ -111,6 +113,16 @@ export class AddUserComponent implements OnInit {
       this.toast.show('Please fix the highlighted errors.', 'error');
       return;
     }
+    
+    // Check user limit for new users only
+    if (!this.isEdit()) {
+      const canAdd = await this.checkUserLimit();
+      if (!canAdd.allowed) {
+        this.toast.show(canAdd.reason || 'User limit reached', 'error');
+        return;
+      }
+    }
+    
     this.saving = true;
 
     try {
@@ -130,6 +142,22 @@ export class AddUserComponent implements OnInit {
       this.toast.show(msg, 'error');
     } finally {
       this.saving = false;
+    }
+  }
+
+  private async checkUserLimit(): Promise<{ allowed: boolean; reason?: string }> {
+    try {
+      // Get current user count
+      const usersRef = collection(this.firestore, `stores/${this.storeSlug}/users`);
+      const usersSnap = await getDocs(usersRef);
+      const currentUserCount = usersSnap.size;
+
+      // Check if can add more users
+      const result = await this.planService.canAddUser(this.storeSlug, currentUserCount);
+      return result;
+    } catch (error) {
+      console.error('Error checking user limit:', error);
+      return { allowed: false, reason: 'Error checking plan restrictions' };
     }
   }
 
