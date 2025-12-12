@@ -1,10 +1,11 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
+import { PurchaseInvoiceService, PurchaseInvoiceData } from './services/purchase-invoice.service';
 
 type PurchaseDoc = {
   id?: string;
@@ -63,10 +64,21 @@ export class PurchaseComponent implements OnInit {
     { label: 'Total', field: 'totalStr' }
   ];
 
+  // Custom actions for download invoice
+  customActions = [
+    {
+      label: 'Download Invoice',
+      icon: 'bi-download',
+      click: (row: any) => this.downloadInvoice(row),
+      class: 'btn-sm btn-outline-primary'
+    }
+  ];
+
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    private purchaseInvoiceService: PurchaseInvoiceService
   ) {}
 
   ngOnInit(): void {
@@ -223,5 +235,88 @@ export class PurchaseComponent implements OnInit {
     const threshold = new Date();
     threshold.setDate(threshold.getDate() - days);
     return date >= threshold;
+  }
+
+  async downloadInvoice(purchase: any) {
+    try {
+      this.toast.show('Generating invoice...', 'info');
+      
+      // Load store profile
+      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+
+      // Load vendor details
+      let vendorData: any = { name: purchase.vendorName };
+      if (purchase.vendorId) {
+        try {
+          const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${purchase.vendorId}`);
+          const vendorSnap = await getDoc(vendorRef);
+          if (vendorSnap.exists()) {
+            vendorData = vendorSnap.data();
+          }
+        } catch (e) {
+          console.warn('Could not load vendor details:', e);
+        }
+      }
+
+      // Prepare invoice items
+      const invoiceItems = (purchase.items || []).flatMap((item: any) => {
+        if (item.sizeQuantities && item.sizeQuantities.length > 0) {
+          return item.sizeQuantities.map((sq: any) => ({
+            name: item.productName,
+            sku: item.sku || '',
+            size: sq.label,
+            quantity: Number(sq.qty) || 0,
+            unitPrice: Number(item.unitCost) || 0,
+            total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
+          }));
+        } else {
+          return [{
+            name: item.productName,
+            sku: item.sku || '',
+            size: '',
+            quantity: 1,
+            unitPrice: Number(item.unitCost) || 0,
+            total: Number(item.lineTotal) || 0
+          }];
+        }
+      });
+
+      // Prepare invoice data
+      const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
+      const invoiceData: PurchaseInvoiceData = {
+        purchaseId: purchase.id || '',
+        invoiceNo: purchase.invoiceNo || purchase.id || '',
+        invoiceDate: invoiceDate,
+        vendor: {
+          name: vendorData.name || purchase.vendorName,
+          phone: vendorData.phone || '',
+          email: vendorData.email || '',
+          address: vendorData.address || '',
+          gstin: vendorData.gstin || ''
+        },
+        agent: purchase.agentName ? { name: purchase.agentName } : undefined,
+        items: invoiceItems,
+        subtotal: Number(purchase.subtotal || 0),
+        shipping: Number(purchase.charges?.shipping || 0),
+        other: Number(purchase.charges?.other || 0),
+        discount: Number(purchase.charges?.discount || 0),
+        total: Number(purchase.total || 0),
+        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        storeAddress: (storeProfile as any)?.address || '',
+        storePhone: (storeProfile as any)?.contactNo || '',
+        storeEmail: (storeProfile as any)?.email || '',
+        storeGstin: (storeProfile as any)?.gstNo || '',
+        storeState: (storeProfile as any)?.state || '',
+        storeStateCode: (storeProfile as any)?.stateCode || ''
+      };
+
+      await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
+      this.toast.show('Invoice downloaded successfully', 'success');
+    } catch (error: any) {
+      console.error('Error downloading invoice:', error);
+      this.toast.show('Failed to download invoice: ' + (error.message || 'Unknown error'), 'error');
+    }
   }
 }
