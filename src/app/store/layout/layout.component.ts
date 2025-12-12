@@ -103,6 +103,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** ===== User role info ===== */
   userRole: string | null = null;   // normalized e.g. 'store-admin'
   userSlug: string | null = null;
+  isManufacturer = false;
 
   /** ===== Nav items ===== */
   navItems: NavItem[] = [
@@ -195,6 +196,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
       
       // 💡 Load notifications
       this.loadNotifications(slug);
+      
+      // Check if store is manufacturer
+      this.checkStoreType(slug);
     }
 
     this.visibleNavItems = [];
@@ -492,6 +496,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return false;
   }
   
+  private async checkStoreType(slug: string) {
+    try {
+      const storeDoc = await getDoc(doc(this.firestore, `stores/${slug}`));
+      if (storeDoc.exists()) {
+        const data = storeDoc.data() as any;
+        const storeType = (data?.type || '').toLowerCase();
+        this.isManufacturer = storeType.includes('manufactur');
+        
+        // Update dashboard route for manufacturer
+        if (this.isManufacturer) {
+          this.navItems = this.navItems.map(item => {
+            if (item.label === 'Dashboard') {
+              return { ...item, route: `/stores/${slug}/manufacturer-dashboard` };
+            }
+            return item;
+          });
+          this.applyRoleToNav();
+        }
+      }
+    } catch (e) {
+      console.error('Failed to check store type', e);
+    }
+  }
+
   ngOnDestroy(): void {
     if (this.notificationsSub) this.notificationsSub(); // Clean up notification listener
   }

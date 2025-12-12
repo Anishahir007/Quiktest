@@ -1,11 +1,13 @@
 import { Routes } from '@angular/router';
 import { LayoutComponent } from './layout/layout.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
+import { ManufacturerDashboardComponent } from './menufacture-dashboard/manufacturer-dashboard.component';
 import { ProductsComponent } from './products/products.component';
 import { OrdersComponent } from './orders/orders.component';
 import { CrmComponent } from './crm/crm.component';
 import { SettingsComponent } from './settings/settings.component';
 import { ReportComponent } from './report/report.component';
+import { ManufacturerGuard } from './guards/manufacturer.guard';
 
 
 
@@ -21,7 +23,13 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'dashboard',
-        component: DashboardComponent
+        component: DashboardComponent,
+        canActivate: [ManufacturerGuard]
+      },
+      {
+        path: 'manufacturer-dashboard',
+        component: ManufacturerDashboardComponent,
+        canActivate: [ManufacturerGuard]
       },
       {
         path: 'products',
