@@ -13,11 +13,13 @@ import {
   Firestore,
   runTransaction
 } from '@angular/fire/firestore';
+import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { slugify, buildKeywords } from '../../search-keywords.util';
 import { AuthService } from '../../services/auth.service';
+import { v4 as uuidv4 } from 'uuid';
 
 type ProductRow = {
   id: string;
@@ -85,6 +87,10 @@ export class ProductsComponent implements OnInit {
   showCsvModal = false;
   importing = false;
   progress = 0;
+  
+  // Image upload state
+  uploadingImages: { [key: string]: boolean } = {}; // Track upload per row:column
+  imagePreviews: { [key: string]: string[] } = {}; // Track preview URLs per row:column
 
   userRole: string | null = null;
   db: Firestore;
@@ -130,7 +136,8 @@ export class ProductsComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private storage: Storage
   ) {
     this.db = getFirestore();
   }
@@ -630,7 +637,7 @@ export class ProductsComponent implements OnInit {
           ? doc(this.db, `stores/${this.storeId}/products/${id}`)
           : doc(colRef);
 
-        const { id: _omit, discount: _omitDiscount, sizeInventory, ...rowData } = row; 
+        const { id: _omit, discount: _omitDiscount, sizeInventory, photos: photosRaw, ...rowData } = row; 
         const tagsLower = (row.tags || []).map((t: string) => t.toLowerCase());
         
         // 💡 FIX: Get selling price for variants
@@ -642,10 +649,28 @@ export class ProductsComponent implements OnInit {
         const trackInventory = rowData.trackInventory ?? (sizes.length > 0);
         const totalInventory = sizes.reduce((sum, s) => sum + s.inventory, 0);
         
+        // Ensure photos is always an array and properly formatted
+        let photos: string[] = [];
+        if (photosRaw) {
+          if (Array.isArray(photosRaw)) {
+            photos = photosRaw.filter((url: string) => url && String(url).trim().length > 0);
+          } else {
+            // If photos is a string, parse it (supports comma, semicolon, newline separators)
+            const photosStr = String(photosRaw).trim();
+            if (photosStr) {
+              photos = photosStr
+                .split(/[,;\n\r]+/)
+                .map((url: string) => url.trim())
+                .filter((url: string) => url.length > 0);
+            }
+          }
+        }
+        
         const basePayload: any = {
           ...rowData,
           description: rowData.description ?? '',
           tags: tagsLower,
+          photos: photos, // Always set photos as array
           sizes, 
           trackInventory,
           totalInventory,
@@ -661,7 +686,12 @@ export class ProductsComponent implements OnInit {
         for (const key in basePayload) {
             const value = basePayload[key];
             if (value !== undefined) {
-                payload[key] = value;
+                // For photos, always include even if empty array
+                if (key === 'photos') {
+                  payload[key] = Array.isArray(value) ? value : [];
+                } else {
+                  payload[key] = value;
+                }
             }
         }
         
@@ -738,11 +768,20 @@ export class ProductsComponent implements OnInit {
         ? false
         : undefined;
     };
-    const toArray = (v: any) =>
-      String(v ?? '')
-        .split(',')
+    const toArray = (v: any) => {
+      if (!v) return [];
+      const str = String(v).trim();
+      if (!str) return [];
+      // Split by comma, semicolon, or newline as separators
+      // Support multiple formats: comma-separated, semicolon-separated, or newline-separated
+      return str
+        .split(/[,;\n\r]+/)
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter((url) => {
+          // Filter out empty strings
+          return url && url.length > 0;
+        });
+    };
 
     const createdAtRaw = pick('createdAt');
     const createdAt = createdAtRaw ? new Date(createdAtRaw) : undefined;
@@ -769,7 +808,8 @@ export class ProductsComponent implements OnInit {
       trackInventory: toBool(pick('trackInventory')),
       totalInventory: toNumber(pick('totalInventory')),
       activeStatus: toBool(pick('activeStatus')),
-      photos: toArray(pick('photos')),
+      // Handle photos from multiple possible field names
+      photos: toArray(pick('photos') || pick('image') || pick('imageUrl') || pick('imageUrls')),
       createdAt:
         createdAt && !isNaN(createdAt.getTime()) ? createdAt : undefined,
       // NOTE: We don't fully parse setConfig here, we only ensure moqSets > 0 if present.
@@ -794,8 +834,13 @@ export class ProductsComponent implements OnInit {
       const row: Record<string, string> = {};
       headers.forEach((h, idx) => {
           const lowerH = h.toLowerCase();
-          if (lowerH !== 'discount' && lowerH !== 'selectedsizes') { 
-              row[h] = (cells[idx] ?? '').trim();
+          if (lowerH !== 'discount' && lowerH !== 'selectedsizes') {
+              // For photos/image fields, preserve the value as-is (comma-separated)
+              if (lowerH === 'photos' || lowerH === 'image' || lowerH === 'imageurl' || lowerH === 'imageurls') {
+                  row[h] = (cells[idx] ?? '').trim();
+              } else {
+                  row[h] = (cells[idx] ?? '').trim();
+              }
           } else if (lowerH === 'selectedsizes') {
               if (cells[idx]) {
                   const sizes = (cells[idx] ?? '').split(',').map(s => s.trim()).filter(Boolean);
@@ -900,6 +945,138 @@ export class ProductsComponent implements OnInit {
     return needs ? `"${val.replace(/"/g, '""')}"` : val;
   }
 
+  // ===== Image Upload Functions =====
+  
+  getImagePreviews(rowIndex: number, fieldName: string): string[] {
+    const key = `${rowIndex}_${fieldName}`;
+    return this.imagePreviews[key] || [];
+  }
+
+  isUploadingImages(rowIndex: number, fieldName: string): boolean {
+    const key = `${rowIndex}_${fieldName}`;
+    return this.uploadingImages[key] || false;
+  }
+
+  async handleImageUpload(event: any, rowIndex: number, fieldName: string): Promise<void> {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const key = `${rowIndex}_${fieldName}`;
+    this.uploadingImages[key] = true;
+
+    try {
+      const uploadedUrls: string[] = [];
+      
+      // Upload each file
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const url = await this.uploadImageToStorage(file);
+        uploadedUrls.push(url);
+        
+        // Update preview
+        if (!this.imagePreviews[key]) {
+          this.imagePreviews[key] = [];
+        }
+        this.imagePreviews[key].push(url);
+      }
+
+      // Update the CSV preview field with uploaded URLs
+      const currentValue = this.csvPreview[rowIndex][fieldName] || '';
+      const existingUrls = currentValue ? currentValue.split(/[,;\n\r]+/).map((u: string) => u.trim()).filter((u: string) => u) : [];
+      const allUrls = [...existingUrls, ...uploadedUrls];
+      this.csvPreview[rowIndex][fieldName] = allUrls.join(', ');
+
+    } catch (error: any) {
+      console.error('Error uploading images:', error);
+      alert('Failed to upload images: ' + (error.message || 'Unknown error'));
+    } finally {
+      this.uploadingImages[key] = false;
+      // Reset file input
+      event.target.value = '';
+    }
+  }
+
+  removeImagePreview(rowIndex: number, fieldName: string, urlToRemove: string): void {
+    const key = `${rowIndex}_${fieldName}`;
+    if (this.imagePreviews[key]) {
+      this.imagePreviews[key] = this.imagePreviews[key].filter(url => url !== urlToRemove);
+    }
+
+    // Also remove from CSV preview field
+    const currentValue = this.csvPreview[rowIndex][fieldName] || '';
+    const urls = currentValue.split(/[,;\n\r]+/).map((u: string) => u.trim()).filter((u: string) => u && u !== urlToRemove);
+    this.csvPreview[rowIndex][fieldName] = urls.join(', ');
+  }
+
+  triggerFileInput(rowIndex: number, fieldName: string): void {
+    const inputId = `fileInput_${rowIndex}_${fieldName}`;
+    const input = document.getElementById(inputId) as HTMLInputElement;
+    if (input) {
+      input.click();
+    }
+  }
+
+  private async uploadImageToStorage(file: File): Promise<string> {
+    // Compress image
+    const compressedBlob = await this.compressImage(file, 1200, 0.8);
+    
+    // Generate file path
+    const filePath = `stores/${this.storeId}/products/bulk-upload/${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, filePath);
+    
+    // Upload
+    const snapshot = await uploadBytes(storageRef, compressedBlob);
+    
+    // Get download URL
+    return await getDownloadURL(snapshot.ref);
+  }
+
+  private compressImage(file: File, maxWidth: number, quality: number): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e: any) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let width = img.width;
+          let height = img.height;
+
+          if (width > maxWidth) {
+            height = (height * maxWidth) / width;
+            width = maxWidth;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Could not get canvas context'));
+            return;
+          }
+
+          ctx.drawImage(img, 0, 0, width, height);
+          
+          canvas.toBlob(
+            (blob) => {
+              if (blob) {
+                resolve(blob);
+              } else {
+                reject(new Error('Failed to compress image'));
+              }
+            },
+            'image/webp',
+            quality
+          );
+        };
+        img.onerror = () => reject(new Error('Failed to load image'));
+        img.src = e.target.result;
+      };
+      reader.onerror = () => reject(new Error('Failed to read file'));
+      reader.readAsDataURL(file);
+    });
+  }
+
   async onBulkSetActive(event: { rows: any[]; active: boolean }) {
     if (!event || !event.rows?.length) return;
     const { rows, active } = event;
@@ -925,6 +1102,8 @@ export class ProductsComponent implements OnInit {
    cancelBulkUpload() {
     this.csvPreview = [];
     this.csvHeaders = [];
+    this.imagePreviews = {};
+    this.uploadingImages = {};
     this.showCsvModal = false;
   }
 }

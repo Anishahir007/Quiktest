@@ -152,6 +152,61 @@
                         (ngModelChange)="onCategoryChangeInPreview(i)"
                         list="categoryOptions"
                       />
+                    } @else if (h === 'photos' || h === 'image' || h === 'imageUrl' || h === 'imageUrls') {
+                      <div class="photos-upload-container">
+                        <textarea
+                          class="form-control form-control-sm mb-2"
+                          rows="2"
+                          [(ngModel)]="csvPreview[i][h]"
+                          [class.is-invalid]="isCellInvalid(row, h)"
+                          placeholder="Enter image URLs separated by comma or newline&#10;Or upload images using button below"
+                        ></textarea>
+                        
+                        <!-- Image Preview -->
+                        @if (getImagePreviews(i, h) && getImagePreviews(i, h).length > 0) {
+                          <div class="image-preview-grid mb-2">
+                            @for (previewUrl of getImagePreviews(i, h); track previewUrl) {
+                              <div class="image-preview-item">
+                                <img [src]="previewUrl" alt="Preview" />
+                                <button 
+                                  type="button" 
+                                  class="btn-close-preview" 
+                                  (click)="removeImagePreview(i, h, previewUrl)"
+                                  title="Remove"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            }
+                          </div>
+                        }
+                        
+                        <!-- Upload Button -->
+                        <div class="d-flex gap-2 align-items-center">
+                          <input
+                            type="file"
+                            [id]="'fileInput_' + i + '_' + h"
+                            [accept]="'image/*'"
+                            multiple
+                            class="d-none"
+                            (change)="handleImageUpload($event, i, h)"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            [disabled]="isUploadingImages(i, h)"
+                            (click)="triggerFileInput(i, h)"
+                          >
+                            @if (isUploadingImages(i, h)) {
+                              <span class="spinner-border spinner-border-sm me-1"></span>
+                              Uploading...
+                            } @else {
+                              <i class="bi bi-cloud-upload"></i> Upload Images
+                            }
+                          </button>
+                          <small class="text-muted">Upload from device or paste URLs</small>
+                        </div>
+                      </div>
                     } @else if (h === 'fabric' || h === 'color' || h === 'fit' || h === 'pattern' || h === 'neckline' || h === 'sleeveType') {
                       <input
                         class="form-control form-control-sm"

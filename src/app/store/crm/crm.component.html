@@ -1,4 +1,34 @@
 @if (storeId) {
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+    <div class="d-flex gap-2">
+      @if (['store-admin', 'sales-person', 'store-owner'].includes(userRole || '')) {
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-primary"
+          (click)="triggerBulkUpload()"
+        >
+          <i class="bi bi-upload"></i> Bulk Upload (CSV)
+        </button>
+        <input
+          #fileInput
+          type="file"
+          accept=".csv"
+          class="d-none"
+          (change)="handleBulkFile($event)"
+        />
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-secondary"
+          (click)="downloadTemplate()"
+        >
+          <i class="bi bi-filetype-csv"></i> Template
+        </button>
+      } @else {
+        <span class="text-muted small">You don't have permission to bulk upload.</span>
+      }
+    </div>
+  </div>
+
   <div class="lead-summary-grid">
     <div class="summary-card total-leads">
       <div class="summary-icon">
@@ -56,4 +86,78 @@
     [buttonLabel]="'Add Customer'"
     [buttonRoute]="'/stores/' + storeId + '/crm/add'"
   ></app-dynamic-table>
+}
+
+@if (showCsvModal && ['store-admin','sales-person', 'store-owner'].includes(userRole || '')) {
+  <div class="csv-modal">
+    <div class="csv-modal-content">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5>CSV Preview ({{ csvPreview.length }} rows)</h5>
+        <button class="btn btn-outline-success btn-sm" (click)="addRowToPreview()">
+            <i class="bi bi-plus-lg"></i> Add Row
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm">
+          <thead class="table-light">
+            <tr>
+              @for (h of csvHeaders; track h) {
+                <th>{{ h }}</th>
+              }
+              <th>Actions</th> 
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of csvPreview; let i = $index; track i) {
+              <tr>
+                @for (h of csvHeaders; track h) {
+                  <td>
+                    <input
+                      class="form-control form-control-sm"
+                      [(ngModel)]="csvPreview[i][h]"
+                      [class.is-invalid]="isCellInvalid(row, h)"
+                    />
+                  </td>
+                }
+                <td class="text-center">
+                    <button 
+                        class="btn btn-sm btn-outline-danger" 
+                        title="Delete Row" 
+                        (click)="deleteRowFromPreview(i)"
+                    >
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="modal-footer">
+        @if (importing) {
+          <div class="flex-grow-1">
+            <div class="progress" style="height: 6px;">
+              <div
+                class="progress-bar progress-bar-striped progress-bar-animated"
+                [style.width.%]="progress"
+              ></div>
+            </div>
+          </div>
+        }
+
+        <button class="btn btn-secondary btn-sm" (click)="cancelBulkUpload()">
+          Cancel
+        </button>
+        <button
+          class="btn btn-success btn-sm"
+          (click)="confirmBulkUpload()"
+          [disabled]="importing || hasValidationErrors()"
+        >
+          Import
+        </button>
+      </div>
+    </div>
+  </div>
 }

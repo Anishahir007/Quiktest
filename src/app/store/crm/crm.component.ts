@@ -1,16 +1,22 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import {
   collection,
   getDocs,
   getFirestore,
   query,
-  where
+  where,
+  writeBatch,
+  doc,
+  setDoc,
+  Timestamp
 } from '@angular/fire/firestore';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { AuthService } from '../../services/auth.service';
+import { ToastService } from '../../services/toast.service';
+import { v4 as uuidv4 } from 'uuid';
 
 @Component({
   selector: 'app-crm',
@@ -20,12 +26,21 @@ import { AuthService } from '../../services/auth.service';
   styleUrl: './crm.component.css'
 })
 export class CrmComponent implements OnInit {
+  @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
+
   storeId!: string;
   customers: any[] = [];
   loading = true;
 
   userRole: string | null = null; // 👈 Track user role
   currentUserId: string | null = null; // 👈 Track user ID
+
+  // CSV modal state
+  csvPreview: Record<string, string>[] = [];
+  csvHeaders: string[] = [];
+  showCsvModal = false;
+  importing = false;
+  progress = 0;
   leadSummary = {
     total: { count: 0, delta: 0 },
     converted: { count: 0, delta: 0 },
@@ -52,7 +67,8 @@ export class CrmComponent implements OnInit {
 
   constructor(
     private router: Router, 
-    private authSvc: AuthService // 👈 Inject AuthService
+    private authSvc: AuthService,
+    private toast: ToastService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -73,7 +89,6 @@ export class CrmComponent implements OnInit {
   async loadUserContext(): Promise<void> {
     this.userRole = await this.authSvc.getCurrentUserRole();
     this.currentUserId = await this.authSvc.getCurrentUserId();
-
   }
 
   async loadCustomers() {
@@ -270,5 +285,271 @@ export class CrmComponent implements OnInit {
     const threshold = new Date();
     threshold.setDate(threshold.getDate() - days);
     return date >= threshold;
+  }
+
+  // ===== CSV Bulk Upload =====
+  triggerBulkUpload() {
+    this.fileInput?.nativeElement?.click();
+  }
+
+  async handleBulkFile(evt: Event) {
+    const input = evt.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      let rows = this.parseCSV(text);
+      if (!rows.length) {
+        this.toast.show('Empty CSV file', 'error');
+        input.value = '';
+        return;
+      }
+
+      this.csvPreview = rows;
+      this.csvHeaders = Object.keys(rows[0] || {});
+      this.showCsvModal = true;
+    } catch (e) {
+      console.error('CSV parse failed', e);
+      this.toast.show('CSV parse failed', 'error');
+    } finally {
+      input.value = '';
+    }
+  }
+
+  addRowToPreview() {
+    if (!this.csvHeaders.length) {
+      this.csvHeaders = [
+        'firstName', 'lastName', 'phone', 'email', 
+        'address', 'apartment', 'city', 'state', 'pin', 'source'
+      ];
+    }
+    
+    const newRow: Record<string, string> = {};
+    this.csvHeaders.forEach(h => {
+      newRow[h] = '';
+    });
+    
+    this.csvPreview.push(newRow);
+  }
+
+  deleteRowFromPreview(index: number) {
+    if (index >= 0 && index < this.csvPreview.length) {
+      this.csvPreview.splice(index, 1);
+    }
+  }
+
+  hasValidationErrors(): boolean {
+    return this.csvPreview.some((row) => {
+      // Required fields: firstName, phone, source
+      if (!row['firstName'] || !row['phone'] || !row['source']) return true;
+      
+      // Phone validation (should be numeric and at least 10 digits)
+      const phone = (row['phone'] || '').trim();
+      if (phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''))) return true;
+      
+      // Email validation (if provided)
+      if (row['email'] && row['email'].trim()) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(row['email'].trim())) return true;
+      }
+      
+      return false;
+    });
+  }
+
+  isCellInvalid(row: Record<string, string>, header: string): boolean {
+    const value = row[header] || '';
+    
+    if (header === 'firstName') {
+      return !value.trim();
+    }
+    
+    if (header === 'phone') {
+      const phone = value.trim();
+      return !phone || phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''));
+    }
+    
+    if (header === 'source') {
+      return !value.trim();
+    }
+    
+    if (header === 'email' && value.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      return !emailRegex.test(value.trim());
+    }
+    
+    return false;
+  }
+
+  async confirmBulkUpload() {
+    if (!this.csvPreview.length) return;
+    if (this.hasValidationErrors()) {
+      this.toast.show('Please fix validation errors before importing', 'error');
+      return;
+    }
+
+    try {
+      this.importing = true;
+      this.progress = 0;
+      
+      const normalized = this.csvPreview.map((r) => this.normalizeCSVRow(r));
+      const total = normalized.length;
+      let done = 0;
+      
+      const db = getFirestore();
+      const colRef = collection(db, 'stores', this.storeId, 'customers');
+      let batch = writeBatch(db);
+      let ops = 0;
+
+      for (const row of normalized) {
+        const id = uuidv4();
+        const docRef = doc(colRef, id);
+        
+        const payload: any = {
+          ...row,
+          createdAt: new Date()
+        };
+        
+        batch.set(docRef, payload);
+        ops++;
+        done++;
+        this.progress = Math.round((done / total) * 100);
+        
+        if (ops >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          ops = 0;
+        }
+      }
+      
+      if (ops > 0) await batch.commit();
+      
+      this.toast.show(`✅ Bulk upload complete! ${total} customers imported`, 'success');
+      this.showCsvModal = false;
+      this.csvPreview = [];
+      this.csvHeaders = [];
+      await this.loadCustomers();
+    } catch (e) {
+      console.error('Bulk upload failed', e);
+      this.toast.show('Bulk upload failed', 'error');
+    } finally {
+      this.importing = false;
+      this.progress = 0;
+    }
+  }
+
+  cancelBulkUpload() {
+    this.csvPreview = [];
+    this.csvHeaders = [];
+    this.showCsvModal = false;
+  }
+
+  private normalizeCSVRow(row: Record<string, string>): any {
+    const pick = (k: string) =>
+      row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()];
+    
+    return {
+      firstName: (pick('firstName') || '').trim(),
+      lastName: (pick('lastName') || '').trim() || undefined,
+      phone: (pick('phone') || '').trim(),
+      email: (pick('email') || '').trim() || undefined,
+      address: (pick('address') || '').trim() || undefined,
+      apartment: (pick('apartment') || '').trim() || undefined,
+      city: (pick('city') || '').trim() || undefined,
+      state: (pick('state') || '').trim() || undefined,
+      pin: (pick('pin') || '').trim() || undefined,
+      source: (pick('source') || '').trim()
+    };
+  }
+
+  private parseCSV(text: string): Record<string, string>[] {
+    const lines = text
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .split('\n')
+      .filter((l) => l.trim().length);
+    if (!lines.length) return [];
+    const headers = this.splitCSVLine(lines[0]).map((h) =>
+      h.replace(/^\uFEFF/, '').trim()
+    );
+    const rows: Record<string, string>[] = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cells = this.splitCSVLine(lines[i]);
+      const row: Record<string, string> = {};
+      headers.forEach((h, idx) => {
+        row[h] = (cells[idx] ?? '').trim();
+      });
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private splitCSVLine(line: string): string[] {
+    const out: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur);
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  downloadTemplate() {
+    const headers = [
+      'firstName',
+      'lastName',
+      'phone',
+      'email',
+      'address',
+      'apartment',
+      'city',
+      'state',
+      'pin',
+      'source'
+    ];
+
+    const sample = [
+      'John',
+      'Doe',
+      '9876543210',
+      'john.doe@example.com',
+      '123 Main Street',
+      'Apt 4B',
+      'Mumbai',
+      'Maharashtra',
+      '400001',
+      'Online Store'
+    ];
+
+    const csv =
+      [headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'crm_customers_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private escapeCSV(val: string) {
+    const needs = /[",\n]/.test(val);
+    return needs ? `"${val.replace(/"/g, '""')}"` : val;
   }
 }
