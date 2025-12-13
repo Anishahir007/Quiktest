@@ -124,6 +124,18 @@ export class KarigarKhataComponent implements OnInit, OnDestroy {
     }
     this.storeId = slug;
     this.loadKarigars();
+    
+    // Check for karigarId query parameter
+    const karigarId = this.route.snapshot.queryParams['karigarId'];
+    if (karigarId) {
+      // Wait for karigars to load, then select the specified karigar
+      setTimeout(() => {
+        const karigar = this.karigars.find(k => k.id === karigarId);
+        if (karigar) {
+          this.selectKarigar(karigar);
+        }
+      }, 500);
+    }
   }
   
   async loadKarigars(): Promise<void> {
@@ -147,7 +159,16 @@ export class KarigarKhataComponent implements OnInit, OnDestroy {
         }));
         this.filterKarigars();
         
-        if (!this.selectedKarigar) {
+        // Check if karigarId query parameter exists
+        const karigarId = this.route.snapshot.queryParams['karigarId'];
+        if (karigarId) {
+          const karigar = this.karigars.find(k => k.id === karigarId);
+          if (karigar) {
+            this.selectKarigar(karigar);
+          } else if (!this.selectedKarigar && this.karigars.length > 0) {
+            this.selectKarigar(this.karigars[0]);
+          }
+        } else if (!this.selectedKarigar && this.karigars.length > 0) {
           this.selectKarigar(this.karigars[0]);
         }
       }

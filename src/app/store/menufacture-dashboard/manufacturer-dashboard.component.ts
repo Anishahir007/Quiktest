@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
 import { BaseChartDirective } from 'ng2-charts';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
 
 /* ---------------------------- Firestore Types ---------------------------- */
@@ -75,6 +75,17 @@ export class ManufacturerDashboardComponent implements OnInit {
   private FX: Record<'INR'|'USD', number> = { INR: 1, USD: 1/83.0 };
 
   /* --------------------------------- KPIs --------------------------------- */
+  // Manufacturer-specific KPIs
+  activeJobs = 0;
+  activeJobsChange = 0;
+  totalWipQty = 0;
+  totalWipQtyChange = 0;
+  completedQty = 0;
+  completedQtyChange = 0;
+  onTimePercentage = 0;
+  onTimePercentageChange = 0;
+  
+  // Legacy KPIs (kept for compatibility but not displayed)
   totalOrders = 0;
   totalRevenue = 0;
   totalCost = 0;
@@ -107,6 +118,7 @@ export class ManufacturerDashboardComponent implements OnInit {
   public aovLineData: ChartData<'line'> = { labels: [], datasets: [] };
   public hourAovLineData: ChartData<'line'> = { labels: [], datasets: [] };
   public cohortLtvData: ChartData<'bar'> = { labels: [], datasets: [] };
+  public wipStatusPieData: ChartData<'pie'> = { labels: [], datasets: [] };
 
   public overviewLineOptions: ChartOptions = {
     responsive: true, maintainAspectRatio: false,
@@ -140,12 +152,39 @@ export class ManufacturerDashboardComponent implements OnInit {
     plugins: { legend: { display: false } },
     scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } }
   };
+  public wipStatusPieOptions: ChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'right' as const,
+        labels: {
+          boxWidth: 12,
+          font: { size: 12 },
+          padding: 12
+        }
+      },
+      tooltip: {
+        callbacks: {
+          label: (context: any) => {
+            const label = context.label || '';
+            const value = context.parsed || 0;
+            const total = context.dataset.data.reduce((a: number, b: number) => a + b, 0);
+            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+            return `${label}: ${value} (${percentage}%)`;
+          }
+        }
+      }
+    }
+  };
 
   /* -------------------------------- Caches -------------------------------- */
   private allOrders: OrderDoc[] = [];
   private allProducts: ProductDoc[] = [];
   private allCustomers: CustomerDoc[] = [];
   private allSessions: { createdAt?: Timestamp | any }[] = [];
+  private allJobSlips: any[] = [];
+  private allKarigars: Array<{ id?: string; mobileNumber?: string }> = [];
 
   /* -------------------------- Advanced analytics -------------------------- */
 topProducts: TopProduct[] = [];
@@ -167,6 +206,46 @@ topProducts: TopProduct[] = [];
   // Weekday performance
   weekdayPerf: WeekdayPerf[] = [];
 
+  // Manufacturer-specific analytics
+  wipStatusCounts: Record<string, number> = {
+    'Draft': 0,
+    'Issued': 0,
+    'In Progress': 0,
+    'Partially Received': 0,
+    'Delayed': 0,
+    'Completed': 0
+  };
+  
+  processPipelineLoad: Record<string, number> = {
+    'Cutting': 0,
+    'Stitching': 0,
+    'Embroidery': 0,
+    'Handwork': 0,
+    'Finishing': 0,
+    'Packing': 0
+  };
+  
+  maxProcessLoad = 0;
+  
+  // Karigar Load & Performance
+  karigars: any[] = [];
+  selectedKarigar: any | null = null;
+  karigarLoadData: Array<{
+    karigarId: string;
+    karigarName: string;
+    process: string;
+    activeJobs: number;
+    wipQty: number;
+    capacity: number;
+    delayed: number;
+    phone?: string;
+  }> = [];
+  
+  // Delayed Jobs & Due Next 3 Days
+  jobsTab: 'dueNext3Days' | 'delayed' = 'dueNext3Days';
+  delayedJobs: any[] = [];
+  dueNext3DaysJobs: any[] = [];
+
   /* ===================== Date Range Picker State (UI) ===================== */
   public dateRangeOpen = false;
   public previewPreset: string | null = null;
@@ -186,7 +265,8 @@ topProducts: TopProduct[] = [];
   constructor(
     private firestore: Firestore,
     private route: ActivatedRoute,
-    private toast: ToastService
+    private toast: ToastService,
+    private router: Router
   ) {}
 
   /* ============================== Lifecycle =============================== */
@@ -232,8 +312,37 @@ topProducts: TopProduct[] = [];
       }));
     } catch { this.allSessions = []; }
 
-    this.hasData = !!(this.allOrders.length || this.allSessions.length || this.allCustomers.length);
+    // Load job slips for manufacturer dashboard
+    try {
+      const jobSlipsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/jobslips`));
+      this.allJobSlips = safeDocs<any>(jobSlipsSnap).map(this.normalizeJobSlip);
+    } catch { this.allJobSlips = []; }
+
+    // Load karigars for manufacturer dashboard
+    try {
+      const karigarsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/karigars`));
+      this.karigars = safeDocs<any>(karigarsSnap);
+    } catch { this.karigars = []; }
+
+    this.hasData = !!(this.allOrders.length || this.allSessions.length || this.allCustomers.length || this.allJobSlips.length);
   }
+  
+  private normalizeJobSlip = (js: any): any => {
+    const jobSlipDate = this.normalizeTimestamp(js.jobSlipDate);
+    const targetDueDate = this.normalizeTimestamp(js.targetDueDate || js.dueDate);
+    const issuedQty = this.num(js.issuedQty, 0);
+    const receivedQty = this.num(js.receivedQty, 0);
+    return {
+      ...js,
+      jobSlipDate: jobSlipDate || new Date(0),
+      targetDueDate: targetDueDate,
+      dueDate: targetDueDate,
+      issuedQty: issuedQty,
+      receivedQty: receivedQty,
+      pendingQty: issuedQty - receivedQty,
+      status: js.status || 'Issued'
+    };
+  };
 
   private async loadDashboardMetrics() {
     const ref = doc(this.firestore, `stores/${this.storeId}/dashboard/metrics`);
@@ -428,6 +537,93 @@ topProducts: TopProduct[] = [];
   }
 
   /* ================================ Compute =============================== */
+  private calculateManufacturerKPIs() {
+    const start = new Date(this.startDate());
+    const end = new Date(this.endDate());
+    end.setHours(23, 59, 59, 999);
+    
+    // Filter job slips in date range
+    const currentJobSlips = this.allJobSlips.filter(js => {
+      const jsDate = js.jobSlipDate;
+      return jsDate && jsDate >= start && jsDate <= end;
+    });
+    
+    // Previous period for comparison
+    const prevDates = this.comparisonWindow(this.startDate(), this.endDate(), this.compareMode);
+    const prevStart = new Date(prevDates.dates[0] || this.startDate());
+    const prevEnd = new Date(prevDates.dates[prevDates.dates.length - 1] || this.endDate());
+    prevEnd.setHours(23, 59, 59, 999);
+    
+    const prevJobSlips = this.allJobSlips.filter(js => {
+      const jsDate = js.jobSlipDate;
+      return jsDate && jsDate >= prevStart && jsDate <= prevEnd;
+    });
+    
+    // Current period calculations
+    const activeStatuses = ['In Progress', 'Issued', 'Partially Received'];
+    const activeJobs = currentJobSlips.filter(js => activeStatuses.includes(js.status || ''));
+    const totalWipQty = activeJobs.reduce((sum, js) => sum + (js.pendingQty || 0), 0);
+    
+    const completedJobSlips = currentJobSlips.filter(js => js.status === 'Completed');
+    const completedQty = completedJobSlips.reduce((sum, js) => sum + (js.receivedQty || 0), 0);
+    
+    // On-time percentage
+    let onTimeCount = 0;
+    let totalCompleted = 0;
+    completedJobSlips.forEach(js => {
+      if (js.targetDueDate && js.jobSlipDate) {
+        totalCompleted++;
+        const completionDate = js.jobSlipDate;
+        const dueDate = js.targetDueDate;
+        if (completionDate <= dueDate) {
+          onTimeCount++;
+        }
+      }
+    });
+    const onTimePercentage = totalCompleted > 0 ? (onTimeCount / totalCompleted) * 100 : 0;
+    
+    // Previous period calculations
+    const prevActiveJobs = prevJobSlips.filter(js => activeStatuses.includes(js.status || ''));
+    const prevTotalWipQty = prevActiveJobs.reduce((sum, js) => sum + (js.pendingQty || 0), 0);
+    const prevCompletedQty = prevJobSlips
+      .filter(js => js.status === 'Completed')
+      .reduce((sum, js) => sum + (js.receivedQty || 0), 0);
+    
+    let prevOnTimeCount = 0;
+    let prevTotalCompleted = 0;
+    prevJobSlips.filter(js => js.status === 'Completed').forEach(js => {
+      if (js.targetDueDate && js.jobSlipDate) {
+        prevTotalCompleted++;
+        const completionDate = js.jobSlipDate;
+        const dueDate = js.targetDueDate;
+        if (completionDate <= dueDate) {
+          prevOnTimeCount++;
+        }
+      }
+    });
+    const prevOnTimePercentage = prevTotalCompleted > 0 ? (prevOnTimeCount / prevTotalCompleted) * 100 : 0;
+    
+    // Set values
+    this.activeJobs = activeJobs.length;
+    this.totalWipQty = totalWipQty;
+    this.completedQty = completedQty;
+    this.onTimePercentage = onTimePercentage;
+    
+    // Calculate changes
+    this.activeJobsChange = prevActiveJobs.length > 0 
+      ? ((this.activeJobs - prevActiveJobs.length) / prevActiveJobs.length) * 100 
+      : 0;
+    this.totalWipQtyChange = prevTotalWipQty > 0 
+      ? ((this.totalWipQty - prevTotalWipQty) / prevTotalWipQty) * 100 
+      : 0;
+    this.completedQtyChange = prevCompletedQty > 0 
+      ? ((this.completedQty - prevCompletedQty) / prevCompletedQty) * 100 
+      : 0;
+    this.onTimePercentageChange = prevOnTimePercentage > 0 
+      ? (this.onTimePercentage - prevOnTimePercentage) 
+      : 0;
+  }
+
   public recompute() {
     const iv = this.interval();
     const curBuckets = this.buildBuckets(this.startDate(), this.endDate(), iv);
@@ -502,6 +698,395 @@ topProducts: TopProduct[] = [];
     this.computeWeekdayPerformance(inRangeOrders.all);
     this.computeHourAov(inRangeOrders.all);
     this.computeCohortLtv();
+    
+    // Calculate manufacturer-specific KPIs
+    this.calculateManufacturerKPIs();
+    
+    // Calculate WIP Status and Process Pipeline Load
+    this.calculateWIPStatus();
+    this.calculateProcessPipelineLoad();
+    this.updateWIPStatusPieChart();
+    this.calculateKarigarLoad();
+    this.calculateDelayedAndDueJobs();
+  }
+  
+  private calculateDelayedAndDueJobs(): void {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const threeDaysLater = new Date(today);
+    threeDaysLater.setDate(today.getDate() + 3);
+    threeDaysLater.setHours(23, 59, 59, 999);
+    
+    // Filter active job slips
+    const activeJobSlips = this.allJobSlips.filter(js => {
+      const isActive = js.status !== 'Completed' && js.status !== 'Draft';
+      return isActive && js.targetDueDate && js.pendingQty > 0;
+    });
+    
+    this.delayedJobs = [];
+    this.dueNext3DaysJobs = [];
+    
+    activeJobSlips.forEach(js => {
+      let dueDate: Date;
+      if (js.targetDueDate.toDate && typeof js.targetDueDate.toDate === 'function') {
+        dueDate = js.targetDueDate.toDate();
+      } else if (js.targetDueDate instanceof Date) {
+        dueDate = js.targetDueDate;
+      } else if (js.targetDueDate.seconds) {
+        dueDate = new Date(js.targetDueDate.seconds * 1000);
+      } else {
+        dueDate = new Date(js.targetDueDate);
+      }
+      dueDate.setHours(0, 0, 0, 0);
+      
+      const daysDiff = Math.ceil((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // Get karigar phone number - first try karigarLoadData, then karigars array
+      let karigarPhone = '';
+      const karigarLoad = this.karigarLoadData.find(k => k.karigarId === js.karigarId);
+      if (karigarLoad?.phone) {
+        karigarPhone = karigarLoad.phone;
+      } else {
+        const karigar = this.karigars.find(k => k.id === js.karigarId);
+        karigarPhone = karigar?.mobileNumber || karigar?.phone || '';
+      }
+      
+      if (dueDate < today && js.pendingQty > 0) {
+        // Delayed
+        this.delayedJobs.push({
+          ...js,
+          daysDelayed: Math.abs(daysDiff),
+          dueDate: dueDate,
+          karigarPhone: karigarPhone
+        });
+      } else if (dueDate >= today && dueDate <= threeDaysLater && js.pendingQty > 0) {
+        // Due in next 3 days
+        this.dueNext3DaysJobs.push({
+          ...js,
+          daysUntilDue: daysDiff,
+          dueDate: dueDate,
+          karigarPhone: karigarPhone
+        });
+      }
+    });
+    
+    // Sort delayed by most delayed first
+    this.delayedJobs.sort((a, b) => b.daysDelayed - a.daysDelayed);
+    
+    // Sort due next 3 days by soonest first
+    this.dueNext3DaysJobs.sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+  }
+  
+  getProgressPercentage(issued: number, received: number): number {
+    if (!issued || issued === 0) return 0;
+    return (received / issued) * 100;
+  }
+  
+  getDaysUntilDue(dueDate: any): number {
+    if (!dueDate) return 0;
+    let d: Date;
+    if (dueDate.toDate && typeof dueDate.toDate === 'function') {
+      d = dueDate.toDate();
+    } else if (dueDate instanceof Date) {
+      d = dueDate;
+    } else if (dueDate.seconds) {
+      d = new Date(dueDate.seconds * 1000);
+    } else {
+      d = new Date(dueDate);
+    }
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    d.setHours(0, 0, 0, 0);
+    
+    return Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  }
+  
+  navigateToJobSlipView(jobSlipId: string): void {
+    this.router.navigate([`/stores/${this.storeId}/job-slips/view/${jobSlipId}`]);
+  }
+  
+  callKarigar(phoneNumber: string): void {
+    if (phoneNumber && phoneNumber.trim()) {
+      // Remove any non-digit characters except +
+      const cleanPhone = phoneNumber.replace(/[^\d+]/g, '');
+      window.location.href = `tel:${cleanPhone}`;
+    } else {
+      this.toast.show('Phone number not available', 'error');
+    }
+  }
+  
+  private calculateKarigarLoad(): void {
+    const start = new Date(this.startDate());
+    const end = new Date(this.endDate());
+    end.setHours(23, 59, 59, 999);
+    
+    // Filter active job slips in date range
+    const activeJobSlips = this.allJobSlips.filter(js => {
+      const jsDate = js.jobSlipDate;
+      const inRange = jsDate && jsDate >= start && jsDate <= end;
+      const isActive = js.status !== 'Completed' && js.status !== 'Draft';
+      return inRange && isActive && js.karigarId;
+    });
+    
+    // Group by karigar
+    const karigarMap = new Map<string, {
+      karigarId: string;
+      karigarName: string;
+      process: string;
+      activeJobs: number;
+      wipQty: number;
+      delayed: number;
+      phone?: string;
+      jobSlips: any[];
+    }>();
+    
+    // Initialize from karigars list
+    this.karigars.forEach(k => {
+      karigarMap.set(k.id, {
+        karigarId: k.id,
+        karigarName: k.fullName || k.name || 'Unknown',
+        process: k.primaryProcess || 'Stitching',
+        activeJobs: 0,
+        wipQty: 0,
+        delayed: 0,
+        phone: k.mobileNumber || k.phone,
+        jobSlips: []
+      });
+    });
+    
+    // Calculate stats for each karigar
+    activeJobSlips.forEach(js => {
+      const karigarId = js.karigarId;
+      if (!karigarId) return;
+      
+      let karigar = karigarMap.get(karigarId);
+      if (!karigar) {
+        // If karigar not in list, create entry
+        karigar = {
+          karigarId: karigarId,
+          karigarName: js.karigarName || 'Unknown',
+          process: js.process || 'Stitching',
+          activeJobs: 0,
+          wipQty: 0,
+          delayed: 0,
+          jobSlips: []
+        };
+        karigarMap.set(karigarId, karigar);
+      }
+      
+      karigar.activeJobs++;
+      karigar.wipQty += js.pendingQty || 0;
+      karigar.jobSlips.push(js);
+      
+      // Check if delayed
+      if (js.targetDueDate) {
+        let dueDate: Date;
+        if (js.targetDueDate.toDate && typeof js.targetDueDate.toDate === 'function') {
+          dueDate = js.targetDueDate.toDate();
+        } else if (js.targetDueDate instanceof Date) {
+          dueDate = js.targetDueDate;
+        } else if (js.targetDueDate.seconds) {
+          dueDate = new Date(js.targetDueDate.seconds * 1000);
+        } else {
+          dueDate = new Date(js.targetDueDate);
+        }
+        
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        dueDate.setHours(0, 0, 0, 0);
+        if (dueDate < today && (js.pendingQty || 0) > 0) {
+          karigar.delayed += js.pendingQty || 0;
+        }
+      }
+    });
+    
+    // Convert to array and add capacity
+    this.karigarLoadData = Array.from(karigarMap.values()).map(k => {
+      // Get capacity from karigar data or use default
+      const karigar = this.karigars.find(kg => kg.id === k.karigarId);
+      const capacity = karigar?.capacity || (k.process === 'Stitching' ? 100 : 
+                                            k.process === 'Embroidery' ? 50 :
+                                            k.process === 'Handwork' ? 40 :
+                                            k.process === 'Finishing' ? 200 : 100);
+      
+      return {
+        ...k,
+        capacity: capacity
+      };
+    }).filter(k => k.activeJobs > 0); // Only show karigars with active jobs
+    
+    // Sort by WIP Qty descending
+    this.karigarLoadData.sort((a, b) => b.wipQty - a.wipQty);
+    
+    // Auto-select first karigar if none selected
+    if (this.karigarLoadData.length > 0 && !this.selectedKarigar) {
+      this.selectKarigar(this.karigarLoadData[0]);
+    }
+  }
+  
+  selectKarigar(karigarData: any): void {
+    this.selectedKarigar = {
+      ...karigarData,
+      activeJobSlips: this.allJobSlips.filter(js => {
+        const start = new Date(this.startDate());
+        const end = new Date(this.endDate());
+        end.setHours(23, 59, 59, 999);
+        const jsDate = js.jobSlipDate;
+        const inRange = jsDate && jsDate >= start && jsDate <= end;
+        const isActive = js.status !== 'Completed' && js.status !== 'Draft';
+        return js.karigarId === karigarData.karigarId && inRange && isActive;
+      })
+    };
+  }
+  
+  closeKarigarDetail(): void {
+    this.selectedKarigar = null;
+  }
+  
+  openFullKhataLedger(karigarId: string): void {
+    this.router.navigate([`/stores/${this.storeId}/karigar-khata`], {
+      queryParams: { karigarId: karigarId }
+    });
+  }
+  
+  getKarigarWipQtyClass(wipQty: number, capacity: number): string {
+    if (wipQty > capacity) return 'text-danger';
+    if (wipQty > capacity * 0.8) return 'text-warning';
+    return '';
+  }
+  
+  getFormattedDate(date: any): string {
+    if (!date) return '—';
+    try {
+      if (date.toDate && typeof date.toDate === 'function') {
+        return new Date(date.toDate()).toISOString().split('T')[0];
+      }
+      if (date instanceof Date) {
+        return date.toISOString().split('T')[0];
+      }
+      if (date.seconds) {
+        return new Date(date.seconds * 1000).toISOString().split('T')[0];
+      }
+    } catch (e) {
+      console.error('Date formatting error:', e);
+    }
+    return '—';
+  }
+  
+  private updateWIPStatusPieChart(): void {
+    const statusLabels = ['Draft', 'Issued', 'In Progress', 'Partially Received', 'Delayed', 'Completed'];
+    const statusColors = [
+      '#94a3b8', // Draft - Gray
+      '#3b82f6', // Issued - Blue
+      '#f59e0b', // In Progress - Amber
+      '#10b981', // Partially Received - Green
+      '#ef4444', // Delayed - Red
+      '#22c55e'  // Completed - Green (darker)
+    ];
+    
+    const data = statusLabels.map(label => this.wipStatusCounts[label] || 0);
+    const hasData = data.some(val => val > 0);
+    
+    if (hasData) {
+      this.wipStatusPieData = {
+        labels: statusLabels,
+        datasets: [{
+          data: data,
+          backgroundColor: statusColors,
+          borderColor: '#ffffff',
+          borderWidth: 2
+        }]
+      };
+    } else {
+      this.wipStatusPieData = {
+        labels: ['No Data'],
+        datasets: [{
+          data: [1],
+          backgroundColor: ['#e5e7eb'],
+          borderColor: '#ffffff',
+          borderWidth: 2
+        }]
+      };
+    }
+  }
+  
+  private calculateWIPStatus(): void {
+    // Reset counts
+    this.wipStatusCounts = {
+      'Draft': 0,
+      'Issued': 0,
+      'In Progress': 0,
+      'Partially Received': 0,
+      'Delayed': 0,
+      'Completed': 0
+    };
+    
+    const start = new Date(this.startDate());
+    const end = new Date(this.endDate());
+    end.setHours(23, 59, 59, 999);
+    
+    // Filter job slips in date range
+    const jobSlipsInRange = this.allJobSlips.filter(js => {
+      const jsDate = js.jobSlipDate;
+      return jsDate && jsDate >= start && jsDate <= end;
+    });
+    
+    jobSlipsInRange.forEach(js => {
+      const status = js.status || 'Draft';
+      if (this.wipStatusCounts.hasOwnProperty(status)) {
+        this.wipStatusCounts[status]++;
+      } else {
+        // For any other status, count as Draft
+        this.wipStatusCounts['Draft']++;
+      }
+    });
+  }
+  
+  private calculateProcessPipelineLoad(): void {
+    // Reset loads
+    this.processPipelineLoad = {
+      'Cutting': 0,
+      'Stitching': 0,
+      'Embroidery': 0,
+      'Handwork': 0,
+      'Finishing': 0,
+      'Packing': 0
+    };
+    
+    const start = new Date(this.startDate());
+    const end = new Date(this.endDate());
+    end.setHours(23, 59, 59, 999);
+    
+    // Filter active job slips (not completed)
+    const activeJobSlips = this.allJobSlips.filter(js => {
+      const jsDate = js.jobSlipDate;
+      const inRange = jsDate && jsDate >= start && jsDate <= end;
+      const isActive = js.status !== 'Completed';
+      return inRange && isActive;
+    });
+    
+    // Count pending quantities by process
+    activeJobSlips.forEach(js => {
+      const process = js.process || 'Stitching';
+      const pendingQty = js.pendingQty || 0;
+      
+      if (this.processPipelineLoad.hasOwnProperty(process)) {
+        this.processPipelineLoad[process] += pendingQty;
+      } else {
+        // If process not in list, add to Stitching
+        this.processPipelineLoad['Stitching'] += pendingQty;
+      }
+    });
+    
+    // Find max load for percentage calculation
+    this.maxProcessLoad = Math.max(...Object.values(this.processPipelineLoad), 1);
+  }
+  
+  getProcessLoadPercentage(process: string): number {
+    const load = this.processPipelineLoad[process] || 0;
+    return this.maxProcessLoad > 0 ? (load / this.maxProcessLoad) * 100 : 0;
   }
 
   private sliceOrdersByBuckets(buckets: {start:Date; end:Date; key:string}[]) {

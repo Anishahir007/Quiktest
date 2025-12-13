@@ -179,51 +179,65 @@
         <div class="form-section">
           <div class="section-header">
             <h3>Material Information (Issue)</h3>
-            <a href="#" class="link-primary">+ New Material</a>
+            <button type="button" class="btn btn-link link-primary p-0" (click)="openNewMaterialModal()">
+              + New Material
+            </button>
           </div>
           
           <div class="row">
             <div class="col">
               <label class="form-label">Select Material</label>
-              <input 
-                type="text" 
-                class="form-control" 
-                [(ngModel)]="newMaterial.materialName"
-                name="materialName"
-                placeholder="Choose Material...">
+              <select 
+                class="form-select" 
+                [(ngModel)]="selectedMaterialId"
+                name="selectedMaterialId">
+                <option value="">Choose Material...</option>
+                <option *ngFor="let material of materials" [value]="material.id">
+                  {{ getMaterialDisplayName(material) }}
+                </option>
+              </select>
             </div>
             <div class="col">
               <label class="form-label">Quantity</label>
               <input 
                 type="number" 
                 class="form-control" 
-                [(ngModel)]="newMaterial.quantity"
+                [(ngModel)]="materialQuantity"
                 name="materialQuantity"
-                min="0">
+                min="0"
+                step="0.01"
+                placeholder="0">
             </div>
             <div class="col-auto">
               <label class="form-label">&nbsp;</label>
-              <button class="btn btn-primary" (click)="addMaterial()">
+              <button type="button" class="btn btn-primary" (click)="addMaterial()">
                 + Add
               </button>
             </div>
           </div>
           
           <div *ngIf="form.materials.length > 0" class="materials-list mt-3">
-            <table class="table table-sm">
+            <table class="table table-sm table-bordered">
               <thead>
                 <tr>
-                  <th>Material</th>
-                  <th>Quantity</th>
-                  <th></th>
+                  <th>Material Name</th>
+                  <th>Required Qty</th>
+                  <th>Unit</th>
+                  <th width="50"></th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let material of form.materials; let i = index">
-                  <td>{{ material.materialName }}</td>
-                  <td>{{ material.quantity }}</td>
                   <td>
-                    <button class="btn btn-sm btn-link text-danger" (click)="removeMaterial(i)">
+                    {{ material.materialName }}
+                    <span *ngIf="material.stock !== undefined" class="text-muted" style="font-size: 12px;">
+                      (Stock: {{ material.stock }})
+                    </span>
+                  </td>
+                  <td>{{ material.quantity }}</td>
+                  <td>{{ material.unit || 'Pcs' }}</td>
+                  <td>
+                    <button type="button" class="btn btn-sm btn-link text-danger p-0" (click)="removeMaterial(i)" title="Remove">
                       <i class="bi bi-trash"></i>
                     </button>
                   </td>
@@ -285,6 +299,61 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- New Material Modal -->
+<div *ngIf="showNewMaterialModal" class="modal-overlay" (click)="closeNewMaterialModal()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h4>Add New Material</h4>
+      <button type="button" class="btn-close" (click)="closeNewMaterialModal()" aria-label="Close">
+        ×
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="mb-3">
+        <label class="form-label">Material Name</label>
+        <input 
+          type="text" 
+          class="form-control" 
+          [(ngModel)]="newMaterialForm.materialName"
+          name="newMaterialName"
+          placeholder="e.g. Silk Thread">
+      </div>
+      
+      <div class="mb-3">
+        <label class="form-label">Unit</label>
+        <select 
+          class="form-select" 
+          [(ngModel)]="newMaterialForm.unit"
+          name="newMaterialUnit">
+          <option *ngFor="let unit of materialUnits" [value]="unit">
+            {{ unit }}
+          </option>
+        </select>
+      </div>
+      
+      <div class="mb-3">
+        <label class="form-label">Opening Stock</label>
+        <input 
+          type="number" 
+          class="form-control" 
+          [(ngModel)]="newMaterialForm.openingStock"
+          name="newMaterialStock"
+          min="0"
+          step="0.01"
+          value="0">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" (click)="closeNewMaterialModal()">
+        Cancel
+      </button>
+      <button type="button" class="btn btn-primary" (click)="saveNewMaterial()" [disabled]="loading">
+        {{ loading ? 'Adding...' : 'Add Material' }}
+      </button>
     </div>
   </div>
 </div>

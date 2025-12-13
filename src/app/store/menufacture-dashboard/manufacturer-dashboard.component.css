@@ -314,6 +314,13 @@ body {
   letter-spacing: .2px;
 }
 
+.kpi-subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  font-weight: 400;
+}
+
 .kpi-change {
   font-size: 12px;
   font-weight: 700;
@@ -330,6 +337,520 @@ body {
 .kpi-sparkline {
   height: 40px;
   overflow: hidden;
+}
+
+/* -------- WIP Status and Process Pipeline Load -------- */
+.wip-pipeline-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pad-2);
+  margin-bottom: var(--pad-3);
+}
+
+.wip-status-card,
+.process-pipeline-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-3);
+  box-shadow: var(--shadow-1);
+}
+
+.wip-status-card {
+  min-height: 200px;
+}
+
+.wip-status-chart-container {
+  height: 300px;
+  padding-top: 12px;
+  position: relative;
+}
+
+.process-pipeline-chart {
+  padding-top: 12px;
+}
+
+.process-item {
+  display: grid;
+  grid-template-columns: 100px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.process-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.process-bar-container {
+  height: 24px;
+  background: #f3f4f6;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.process-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6 0%, #60a5fa 100%);
+  border-radius: 12px;
+  transition: width 0.3s ease;
+  min-width: 2px;
+}
+
+.process-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
+
+/* -------- Karigar Load & Performance -------- */
+.karigar-load-container {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: var(--pad-2);
+  margin-bottom: var(--pad-3);
+}
+
+@media (max-width: 1200px) {
+  .karigar-load-container {
+    grid-template-columns: 1fr;
+  }
+  .karigar-detail-panel {
+    max-height: 500px;
+    overflow-y: auto;
+  }
+}
+
+.karigar-load-table-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-2);
+  box-shadow: var(--shadow-1);
+}
+
+.karigar-load-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.karigar-load-table thead th {
+  background: #f9fafb;
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.karigar-load-table tbody td {
+  padding: 12px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 14px;
+}
+
+.karigar-load-table tbody tr {
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.karigar-load-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.karigar-load-table tbody tr.selected {
+  background: #e0f2fe;
+}
+
+.karigar-load-table tbody tr.selected:hover {
+  background: #bae6fd;
+}
+
+.karigar-load-table small {
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.text-danger {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+.text-warning {
+  color: #f59e0b;
+  font-weight: 600;
+}
+
+.text-muted {
+  color: #6b7280;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.karigar-detail-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-2);
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 800px;
+}
+
+.detail-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
+
+.detail-panel-header h4 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.detail-panel-header p {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+}
+
+.btn-close-panel {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #6b7280;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.btn-close-panel:hover {
+  background: #f3f4f6;
+}
+
+.detail-summary-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.detail-summary-card {
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+}
+
+.detail-summary-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.detail-summary-value {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.detail-summary-value.blue {
+  color: #3b82f6;
+}
+
+.detail-summary-value.orange {
+  color: #f59e0b;
+}
+
+.detail-section {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.detail-section h6 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin-bottom: 12px;
+}
+
+.jobslip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jobslip-item {
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 12px;
+  border-left: 3px solid #3b82f6;
+}
+
+.jobslip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.jobslip-header strong {
+  font-size: 14px;
+}
+
+.jobslip-date {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+.jobslip-status {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.detail-panel-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.btn-full-width {
+  width: 100%;
+  padding: 10px;
+  font-weight: 600;
+}
+
+.p-3 {
+  padding: 1rem;
+}
+
+/* -------- Delayed Jobs & Due Next 3 Days -------- */
+.jobs-alert-card {
+  margin-bottom: var(--pad-3);
+}
+
+.jobs-alert-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid #e5e7eb;
+  margin-bottom: 20px;
+}
+
+.jobs-tab {
+  padding: 12px 24px;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+
+.jobs-tab:hover {
+  color: var(--text);
+  background: #f9fafb;
+}
+
+.jobs-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+}
+
+.tab-badge.yellow {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tab-badge.red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.jobs-table-container {
+  overflow-x: auto;
+}
+
+.jobs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.jobs-table thead th {
+  background: #f9fafb;
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.jobs-table tbody td {
+  padding: 16px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: top;
+}
+
+.jobs-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.job-number {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.job-style {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+
+.delayed-badge {
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+.progress-container {
+  min-width: 150px;
+}
+
+.progress-bar-wrapper {
+  width: 100%;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+  transition: width 0.3s ease;
+  border-radius: 4px;
+}
+
+.progress-bar-fill.delayed {
+  background: linear-gradient(90deg, #ef4444 0%, #f87171 100%);
+}
+
+.progress-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.progress-label {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.priority-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.priority-badge i {
+  color: #f59e0b;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-icon {
+  background: none;
+  border: none;
+  padding: 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: #6b7280;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-icon:hover {
+  background: #f3f4f6;
+  color: var(--accent);
+}
+
+.btn-icon i {
+  font-size: 16px;
+}
+
+.btn-view {
+  background: #3b82f6;
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-view:hover {
+  background: #2563eb;
 }
 
 /* -------- Main Grid -------- */

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, collection, getDocs, doc, getDoc, addDoc, updateDoc, Timestamp, query, orderBy, limit } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 
-interface JobSlipForm {
+  interface JobSlipForm {
   jobSlipDate: string;
   jobSlipNo: string;
   jobType: string;
@@ -25,6 +25,8 @@ interface JobSlipForm {
   materials: Array<{
     materialName: string;
     quantity: number;
+    unit?: string;
+    stock?: number;
   }>;
   designImage?: string;
 }
@@ -67,10 +69,19 @@ export class CreateJobSlipComponent implements OnInit {
   garments: any[] = [];
   materials: any[] = [];
   
-  newMaterial = {
+  // Material selection
+  selectedMaterialId: string = '';
+  materialQuantity: number = 0;
+  
+  // New material modal
+  showNewMaterialModal = false;
+  newMaterialForm = {
     materialName: '',
-    quantity: 0
+    unit: 'Pcs',
+    openingStock: 0
   };
+  
+  materialUnits = ['Pcs', 'Kg', 'Meter', 'Cones', 'Rolls', 'Yard', 'Bundle'];
   
   constructor(
     private route: ActivatedRoute,
@@ -170,9 +181,111 @@ export class CreateJobSlipComponent implements OnInit {
   }
   
   async loadMaterials(): Promise<void> {
-    // You can load materials from a materials collection if you have one
-    // For now, this is just a placeholder
-    this.materials = [];
+    try {
+      const materialsRef = collection(this.firestore, `stores/${this.storeId}/materials`);
+      const snap = await getDocs(materialsRef);
+      this.materials = snap.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+    } catch (error) {
+      console.error('Error loading materials:', error);
+      this.materials = [];
+    }
+  }
+  
+  openNewMaterialModal(): void {
+    this.showNewMaterialModal = true;
+    this.newMaterialForm = {
+      materialName: '',
+      unit: 'Pcs',
+      openingStock: 0
+    };
+  }
+  
+  closeNewMaterialModal(): void {
+    this.showNewMaterialModal = false;
+    this.newMaterialForm = {
+      materialName: '',
+      unit: 'Pcs',
+      openingStock: 0
+    };
+  }
+  
+  async saveNewMaterial(): Promise<void> {
+    if (!this.newMaterialForm.materialName.trim()) {
+      this.toast.show('Material name is required', 'error');
+      return;
+    }
+    
+    try {
+      this.loading = true;
+      const materialsRef = collection(this.firestore, `stores/${this.storeId}/materials`);
+      const materialData = {
+        materialName: this.newMaterialForm.materialName.trim(),
+        unit: this.newMaterialForm.unit,
+        stock: this.newMaterialForm.openingStock || 0,
+        createdAt: Timestamp.now()
+      };
+      
+      const docRef = await addDoc(materialsRef, materialData);
+      this.toast.show('Material added successfully', 'success');
+      
+      // Reload materials list
+      await this.loadMaterials();
+      
+      // Auto-select the newly added material
+      this.selectedMaterialId = docRef.id;
+      
+      this.closeNewMaterialModal();
+    } catch (error: any) {
+      console.error('Error saving material:', error);
+      this.toast.show('Failed to save material', 'error');
+    } finally {
+      this.loading = false;
+    }
+  }
+  
+  getMaterialDisplayName(material: any): string {
+    const stock = material.stock || 0;
+    return `${material.materialName} (Stock: ${stock})`;
+  }
+  
+  addMaterial(): void {
+    if (!this.selectedMaterialId || this.materialQuantity <= 0) {
+      this.toast.show('Please select a material and enter quantity', 'error');
+      return;
+    }
+    
+    const material = this.materials.find(m => m.id === this.selectedMaterialId);
+    if (!material) {
+      this.toast.show('Material not found', 'error');
+      return;
+    }
+    
+    // Check if material already exists in the list
+    const existingIndex = this.form.materials.findIndex(
+      m => m.materialName === material.materialName
+    );
+    
+    if (existingIndex > -1) {
+      // Update quantity if material already exists
+      this.form.materials[existingIndex].quantity += this.materialQuantity;
+      this.toast.show('Material quantity updated', 'success');
+    } else {
+      // Add new material with stock information
+      this.form.materials.push({
+        materialName: material.materialName,
+        quantity: this.materialQuantity,
+        unit: material.unit || 'Pcs',
+        stock: material.stock || 0  // Store stock for display
+      });
+      this.toast.show('Material added', 'success');
+    }
+    
+    // Reset selection
+    this.selectedMaterialId = '';
+    this.materialQuantity = 0;
   }
   
   async loadJobSlip(): Promise<void> {
@@ -202,7 +315,10 @@ export class CreateJobSlipComponent implements OnInit {
           instructions: data['instructions'] || '',
           priority: data['priority'] || 'Normal',
           printOnSave: false,
-          materials: data['materials'] || []
+          materials: (data['materials'] || []).map((m: any) => ({
+            ...m,
+            stock: m.stock || 0
+          }))
         };
         this.calculateLaborCost();
       }
@@ -240,12 +356,6 @@ export class CreateJobSlipComponent implements OnInit {
     this.form.estLaborCost = this.form.laborRate * this.form.plannedQty;
   }
   
-  addMaterial(): void {
-    if (this.newMaterial.materialName && this.newMaterial.quantity > 0) {
-      this.form.materials.push({ ...this.newMaterial });
-      this.newMaterial = { materialName: '', quantity: 0 };
-    }
-  }
   
   removeMaterial(index: number): void {
     this.form.materials.splice(index, 1);
