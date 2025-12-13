@@ -1,0 +1,291 @@
+<div class="create-job-slip-container">
+  <div class="page-header">
+    <div>
+      <button class="btn btn-link" (click)="navigateBack()">
+        <i class="bi bi-arrow-left"></i>
+      </button>
+      <h2>Create Job Slip</h2>
+      <p class="subtitle">New manufacturing job card entry</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-outline-primary" (click)="saveJobSlip()">
+        <i class="bi bi-file-earmark"></i> Save Draft
+      </button>
+      <button class="btn btn-primary" (click)="saveJobSlip()">
+        <i class="bi bi-check-circle"></i> Save & Issue
+      </button>
+    </div>
+  </div>
+
+  <div class="form-container">
+    <div class="form-columns">
+      <!-- Left Column -->
+      <div class="form-column">
+        <!-- Job Details -->
+        <div class="form-section">
+          <h3>Job Details</h3>
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Job Slip Date</label>
+              <input 
+                type="date" 
+                class="form-control" 
+                [(ngModel)]="form.jobSlipDate"
+                name="jobSlipDate">
+            </div>
+            <div class="col">
+              <label class="form-label">Job Slip No.</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                [(ngModel)]="form.jobSlipNo"
+                name="jobSlipNo"
+                readonly>
+            </div>
+          </div>
+          
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Job Type</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.jobType"
+                name="jobType">
+                <option *ngFor="let type of jobTypes" [value]="type">
+                  {{ type }}
+                </option>
+              </select>
+            </div>
+            <div class="col">
+              <label class="form-label">Agent / Agency</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.agentId"
+                (change)="onAgentChange()"
+                name="agentId">
+                <option value="">Select Agent...</option>
+                <option *ngFor="let agent of agents" [value]="agent.id">
+                  {{ agent.name || agent.fullName }}
+                </option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Garment Style</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.garmentStyle"
+                name="garmentStyle">
+                <option value="">Select Style / Design...</option>
+                <option *ngFor="let garment of garments" [value]="garment.name">
+                  {{ garment.name }}
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Karigar & Process Allocation -->
+        <div class="form-section">
+          <h3>Karigar & Process Allocation</h3>
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Process</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.process"
+                name="process">
+                <option *ngFor="let proc of processes" [value]="proc">
+                  {{ proc }}
+                </option>
+              </select>
+            </div>
+            <div class="col">
+              <label class="form-label">Select Karigar</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.karigarId"
+                (change)="onKarigarChange()"
+                name="karigarId"
+                required>
+                <option value="">Select Karigar...</option>
+                <option *ngFor="let karigar of karigars" [value]="karigar.id">
+                  {{ karigar.fullName || karigar.name }}
+                </option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="row">
+            <div class="col">
+              <label class="form-label">LABOR RATE / PC (₹)</label>
+              <input 
+                type="number" 
+                class="form-control" 
+                [(ngModel)]="form.laborRate"
+                (input)="calculateLaborCost()"
+                name="laborRate"
+                step="0.01">
+            </div>
+            <div class="col">
+              <label class="form-label">EST. LABOR COST</label>
+              <input 
+                type="number" 
+                class="form-control" 
+                [(ngModel)]="form.estLaborCost"
+                name="estLaborCost"
+                readonly>
+            </div>
+          </div>
+          
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Planned Qty</label>
+              <input 
+                type="number" 
+                class="form-control" 
+                [(ngModel)]="form.plannedQty"
+                (input)="calculateLaborCost()"
+                name="plannedQty"
+                min="1"
+                required>
+            </div>
+            <div class="col">
+              <label class="form-label">Target Due Date</label>
+              <input 
+                type="date" 
+                class="form-control" 
+                [(ngModel)]="form.targetDueDate"
+                name="targetDueDate">
+            </div>
+          </div>
+          
+          <div class="row">
+            <div class="col-12">
+              <label class="form-label">Instructions / Remarks</label>
+              <textarea 
+                class="form-control" 
+                rows="3"
+                [(ngModel)]="form.instructions"
+                name="instructions"
+                placeholder="Specific thread color, stitching size, or special instructions..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Material Information -->
+        <div class="form-section">
+          <div class="section-header">
+            <h3>Material Information (Issue)</h3>
+            <a href="#" class="link-primary">+ New Material</a>
+          </div>
+          
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Select Material</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                [(ngModel)]="newMaterial.materialName"
+                name="materialName"
+                placeholder="Choose Material...">
+            </div>
+            <div class="col">
+              <label class="form-label">Quantity</label>
+              <input 
+                type="number" 
+                class="form-control" 
+                [(ngModel)]="newMaterial.quantity"
+                name="materialQuantity"
+                min="0">
+            </div>
+            <div class="col-auto">
+              <label class="form-label">&nbsp;</label>
+              <button class="btn btn-primary" (click)="addMaterial()">
+                + Add
+              </button>
+            </div>
+          </div>
+          
+          <div *ngIf="form.materials.length > 0" class="materials-list mt-3">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Quantity</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let material of form.materials; let i = index">
+                  <td>{{ material.materialName }}</td>
+                  <td>{{ material.quantity }}</td>
+                  <td>
+                    <button class="btn btn-sm btn-link text-danger" (click)="removeMaterial(i)">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          
+          <div *ngIf="form.materials.length === 0" class="text-muted mt-3">
+            No materials added yet. Select materials above to issue.
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column -->
+      <div class="form-column">
+        <!-- Urgency & Print -->
+        <div class="form-section">
+          <h3>Urgency & Print</h3>
+          <div class="row">
+            <div class="col">
+              <label class="form-label">Priority Level</label>
+              <select 
+                class="form-select" 
+                [(ngModel)]="form.priority"
+                name="priority">
+                <option *ngFor="let p of priorities" [value]="p">
+                  {{ p }}
+                </option>
+              </select>
+            </div>
+          </div>
+          
+          <div class="row mt-3">
+            <div class="col">
+              <div class="form-check">
+                <input 
+                  class="form-check-input" 
+                  type="checkbox" 
+                  [(ngModel)]="form.printOnSave"
+                  name="printOnSave"
+                  id="printOnSave">
+                <label class="form-check-label" for="printOnSave">
+                  <i class="bi bi-printer"></i> Print Job Slip on Save
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sample / Design -->
+        <div class="form-section">
+          <h3>Sample / Design</h3>
+          <div class="upload-area">
+            <i class="bi bi-cloud-upload"></i>
+            <p>Upload Design Image</p>
+            <small class="text-muted">JPG, PNG or PDF</small>
+            <input type="file" accept="image/*,.pdf" class="file-input" id="designUpload">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+

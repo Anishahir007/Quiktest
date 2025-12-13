@@ -20,6 +20,7 @@ import { Loader } from '@googlemaps/js-api-loader';
 export class AddComponent {
   storeId = '';
   loading = false;
+  showSourceError = false;
 
   customer: any = {
     firstName: '',
@@ -119,9 +120,27 @@ export class AddComponent {
     return address;
   }
 
+  onSourceChange(): void {
+    // Clear error when user selects a source
+    if (this.customer.source && this.customer.source.trim() !== '') {
+      this.showSourceError = false;
+    }
+  }
+
   async saveCustomer() {
+    // Reset error state
+    this.showSourceError = false;
+    
+    // Validate required fields
     if (!this.customer.firstName || !this.customer.phone || !this.customer.email) {
       this.toast.show('Please fill all required fields', 'error');
+      return;
+    }
+
+    // Validate source field
+    if (!this.customer.source || this.customer.source.trim() === '') {
+      this.showSourceError = true;
+      this.toast.show('Source field is required', 'error');
       return;
     }
 

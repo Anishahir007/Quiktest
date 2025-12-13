@@ -60,6 +60,34 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         
         console.log('ManufacturerGuard:', { slug, isManufacturer, currentPath, routePath });
         
+        // Check if this is a manufacturer-only route (check current path and route path, and parent routes)
+        let isManufacturerOnlyRoute = false;
+        
+        // Check current path and route path
+        if (currentPath.startsWith('karigar-khata') || 
+            routePath === 'karigar-khata' ||
+            currentPath.startsWith('job-slips') || 
+            routePath === 'job-slips') {
+          isManufacturerOnlyRoute = true;
+        }
+        
+        // Also check parent routes for lazy-loaded modules
+        let parent = route.parent;
+        while (parent && !isManufacturerOnlyRoute) {
+          const parentPath = parent.routeConfig?.path || '';
+          if (parentPath === 'karigar-khata' || parentPath === 'job-slips') {
+            isManufacturerOnlyRoute = true;
+          }
+          parent = parent.parent;
+        }
+
+        // Block non-manufacturers from accessing manufacturer-only routes
+        if (isManufacturerOnlyRoute && !isManufacturer) {
+          console.log('ManufacturerGuard: Non-manufacturer trying to access manufacturer-only route, redirecting');
+          router.navigate([`/stores/${slug}/dashboard`], { replaceUrl: true });
+          return resolve(false);
+        }
+
         // Handle root redirect for manufacturer
         if (isManufacturer) {
           // If manufacturer trying to access root (empty path), redirect to manufacturer dashboard

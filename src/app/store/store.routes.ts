@@ -47,6 +47,18 @@ export const dashboardRoutes: Routes = [
           import('./purchase/purchase.routes').then((m) => m.purchaseRoutes)
       },
       {
+        path: 'karigar-khata',
+        loadChildren: () =>
+          import('./manufacture-karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
+        path: 'job-slips',
+        loadChildren: () =>
+          import('./manufacture-job-slip/job-slips.routes').then((m) => m.jobSlipsRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
         path: 'crm',
         loadChildren: () =>
           import('./crm/crm.routes').then((m) => m.crmRoutes)

@@ -1,0 +1,304 @@
+<div class="view-job-slip-container">
+  <!-- Header -->
+  <div class="page-header">
+    <div class="header-left">
+      <button class="btn btn-link" (click)="navigateBack()">
+        <i class="bi bi-arrow-left"></i>
+      </button>
+      <div>
+        <h2>{{ jobSlip?.jobSlipNo || 'Loading...' }}</h2>
+        <span class="badge" [ngClass]="getStatusClass(getStatusBadge())">
+          {{ getStatusBadge() }}
+        </span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-outline-secondary" (click)="navigateToEdit()">
+        <i class="bi bi-pencil"></i> Edit
+      </button>
+      <button class="btn btn-outline-secondary">
+        <i class="bi bi-printer"></i> Print
+      </button>
+      <button class="btn btn-outline-primary" (click)="openIssueMaterialModal()">
+        <i class="bi bi-box"></i> Issue Material
+      </button>
+      <button class="btn btn-primary" (click)="openReceiveModal()">
+        <i class="bi bi-check-circle"></i> Receive Goods
+      </button>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="text-center p-4">
+    <div class="spinner-border" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+  </div>
+
+  <div *ngIf="jobSlip && !loading" class="job-slip-details">
+    <div class="details-grid">
+      <!-- Left Column -->
+      <div class="left-column">
+        <!-- Job Slip Summary -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Job Slip Summary</h3>
+            <span *ngIf="jobSlip?.priority === 'High' || jobSlip?.priority === 'Urgent'" class="badge badge-danger high-priority">
+              ▲ HIGH PRIORITY
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="detail-row">
+              <label>STYLE NAME:</label>
+              <span>{{ jobSlip?.garmentStyle || jobSlip?.style || '—' }}</span>
+            </div>
+            <div class="detail-row">
+              <label>JOB TYPE:</label>
+              <span class="badge badge-info">{{ jobSlip?.jobType || '—' }}</span>
+            </div>
+            <div class="detail-row">
+              <label>PROCESS:</label>
+              <span>{{ jobSlip?.process || '—' }}</span>
+            </div>
+            <div class="detail-row">
+              <label>AGENT:</label>
+              <span>{{ jobSlip?.agentName || '—' }}</span>
+            </div>
+            <div class="detail-row">
+              <label>KARIGAR:</label>
+              <span>{{ jobSlip?.karigarName || '—' }} <small *ngIf="jobSlip?.process">({{ jobSlip?.process }})</small></span>
+            </div>
+            <div class="detail-row">
+              <label>DUE DATE:</label>
+              <span class="text-danger">{{ getFormattedDate(jobSlip?.targetDueDate || jobSlip?.dueDate) }}</span>
+            </div>
+            <div class="detail-row">
+              <label>LABOR RATE:</label>
+              <span>{{ jobSlip?.laborRate | currency:'INR':'symbol':'1.0-0' }} / pc</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Production Progress -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Production Progress</h3>
+          </div>
+          <div class="card-body">
+            <div class="progress-info">
+              <span class="completion-text">Completion: {{ getCompletionPercentage() }}%</span>
+              <span class="pcs-text">{{ jobSlip?.receivedQty || 0 }} / {{ jobSlip?.issuedQty || 0 }} pcs</span>
+            </div>
+            <div class="progress-bar-container">
+              <div class="progress-bar">
+                <div class="progress-fill" [style.width.%]="getCompletionPercentage()"></div>
+              </div>
+            </div>
+            <div class="progress-stats">
+              <div class="stat-item">
+                <span class="stat-label">PLANNED</span>
+                <span class="stat-value">{{ jobSlip?.plannedQty || 0 }}</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">ISSUED</span>
+                <span class="stat-value">{{ jobSlip?.issuedQty || 0 }}</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">RECEIVED</span>
+                <span class="stat-value text-success">{{ jobSlip?.receivedQty || 0 }}</span>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">PENDING</span>
+                <span class="stat-value text-warning">{{ jobSlip?.pendingQty || 0 }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Material Consumption -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Material Consumption</h3>
+          </div>
+          <div class="card-body">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Req</th>
+                  <th>Issued</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let material of jobSlip?.materials || []">
+                  <td>{{ material.materialName }}</td>
+                  <td>{{ material.quantity }}</td>
+                  <td>{{ material.issued || 0 }}</td>
+                </tr>
+                <tr *ngIf="!jobSlip?.materials || jobSlip?.materials?.length === 0">
+                  <td colspan="3" class="text-center text-muted">No materials listed</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column -->
+      <div class="right-column">
+        <!-- Activity Timeline -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Activity Timeline</h3>
+          </div>
+          <div class="card-body">
+            <div class="timeline">
+              <div *ngFor="let activity of activities" class="timeline-item">
+                <div class="timeline-dot" [ngClass]="'dot-' + activity.type"></div>
+                <div class="timeline-content">
+                  <div class="timeline-date">{{ getFormattedDate(activity.timestamp) }}</div>
+                  <div class="timeline-title">{{ activity.description }}</div>
+                  <div *ngIf="activity.quantity !== undefined" class="timeline-details">
+                    <span *ngIf="activity.rejected !== undefined && activity.rejected > 0">
+                      Rec: {{ activity.quantity }}, Rej: {{ activity.rejected }}.
+                    </span>
+                    <span *ngIf="!activity.rejected || activity.rejected === 0">
+                      Rec: {{ activity.quantity }}, Rej: 0.
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div *ngIf="activities.length === 0" class="text-center text-muted p-3">
+                No activities yet
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Notes</h3>
+          </div>
+          <div class="card-body">
+            <div class="notes-list">
+              <div *ngFor="let note of notes" class="note-item">
+                <div class="note-header">
+                  <strong>{{ note.createdBy }}</strong>
+                  <small class="text-muted">{{ getFormattedDate(note.createdAt) }}</small>
+                </div>
+                <div class="note-content">{{ note.content }}</div>
+              </div>
+              <div *ngIf="notes.length === 0" class="text-center text-muted p-3">
+                No notes yet
+              </div>
+            </div>
+            <div class="add-note">
+              <input 
+                type="text" 
+                class="form-control" 
+                placeholder="Add a note..." 
+                [(ngModel)]="newNote"
+                (keyup.enter)="addNote()">
+              <button class="btn btn-primary btn-sm" (click)="addNote()">
+                <i class="bi bi-send"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Issue Material Modal -->
+<div *ngIf="showIssueMaterialModal" class="modal-overlay" (click)="closeIssueMaterialModal()">
+  <div class="modal-content" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h4>Issue Material</h4>
+      <button class="btn-close" (click)="closeIssueMaterialModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Material Name</label>
+        <input type="text" class="form-control" [(ngModel)]="materialForm.materialName" placeholder="Enter material name">
+      </div>
+      <div class="form-group">
+        <label>Quantity</label>
+        <input type="number" class="form-control" [(ngModel)]="materialForm.quantity" placeholder="0">
+      </div>
+      <div class="form-group">
+        <label>Unit</label>
+        <select class="form-select" [(ngModel)]="materialForm.unit">
+          <option value="Pcs">Pcs</option>
+          <option value="Kg">Kg</option>
+          <option value="Meter">Meter</option>
+          <option value="Sets">Sets</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" (click)="closeIssueMaterialModal()">Cancel</button>
+      <button class="btn btn-primary" (click)="issueMaterial()">Issue Material</button>
+    </div>
+  </div>
+</div>
+
+<!-- Receive Goods Modal -->
+<div *ngIf="showReceiveModal" class="modal-overlay" (click)="closeReceiveModal()">
+  <div class="modal-content receive-modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h4>Receive from Karigar</h4>
+      <button class="btn-close" (click)="closeReceiveModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="receive-job-details">
+        <div class="detail-item">
+          <label>Style:</label>
+          <span>{{ jobSlip?.garmentStyle || jobSlip?.style || '—' }}</span>
+        </div>
+        <div class="detail-item">
+          <label>Karigar:</label>
+          <span>{{ jobSlip?.karigarName || '—' }} <small *ngIf="jobSlip?.process">({{ jobSlip?.process }})</small></span>
+        </div>
+      </div>
+      
+      <div class="quantity-summary">
+        <div class="summary-box blue">
+          <label>TOTAL ISSUED</label>
+          <div class="summary-value">{{ jobSlip?.issuedQty || 0 }}</div>
+        </div>
+        <div class="summary-box yellow">
+          <label>PENDING RETURN</label>
+          <div class="summary-value">{{ jobSlip?.pendingQty || 0 }}</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Good Qty</label>
+        <input type="number" class="form-control" [(ngModel)]="receiveForm.goodQty" placeholder="0" min="0" [max]="jobSlip?.pendingQty || 0">
+      </div>
+      
+      <div class="form-group">
+        <label>Rejected</label>
+        <input type="number" class="form-control" [(ngModel)]="receiveForm.rejectedQty" placeholder="0" min="0">
+      </div>
+      
+      <div class="form-group">
+        <label>Receive Date</label>
+        <input type="date" class="form-control" [(ngModel)]="receiveForm.receiveDate">
+      </div>
+      
+      <div class="form-group">
+        <label>QC Remarks</label>
+        <textarea class="form-control" rows="3" [(ngModel)]="receiveForm.qcRemarks" placeholder="e.g. Stitching minor defects found..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" (click)="closeReceiveModal()">Cancel</button>
+      <button class="btn btn-success btn-lg" (click)="receiveGoods()">
+        <i class="bi bi-check-circle"></i> Confirm Receipt
+      </button>
+    </div>
+  </div>
+</div>
+

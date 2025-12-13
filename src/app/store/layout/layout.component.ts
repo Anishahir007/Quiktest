@@ -39,6 +39,7 @@ interface NavItem {
   children?: NavItem[];
   isOpen?: boolean;
   allowedRoles?: string[];
+  manufacturerOnly?: boolean;
 }
 
 interface ProductRow {
@@ -128,6 +129,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Agents', route: '/purchase/agent', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
+    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
     { label: 'Reports', icon: 'bi-page', route: '/report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
     {
@@ -361,6 +364,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const filterItem = (it: NavItem): boolean => {
+      // Check if manufacturer-only and store is not manufacturer
+      if (it.manufacturerOnly && !this.isManufacturer) {
+        return false;
+      }
+      // Check role-based access
       if (!it.allowedRoles || it.allowedRoles.length === 0) return true;
       return it.allowedRoles.includes(role);
     };
@@ -512,8 +520,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
             }
             return item;
           });
-          this.applyRoleToNav();
         }
+        
+        // Apply navigation filter after checking store type
+        this.applyRoleToNav();
       }
     } catch (e) {
       console.error('Failed to check store type', e);

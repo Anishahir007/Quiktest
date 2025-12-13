@@ -64,8 +64,8 @@
       <div class="col-lg-4">
         <!-- Source Info -->
         <div class="shopify-card">
-          <label class="form-label">Customer Source</label>
-          <select class="form-select" [(ngModel)]="customer.source" name="source">
+          <label class="form-label">Customer Source *</label>
+          <select class="form-select" [(ngModel)]="customer.source" name="source" required (change)="onSourceChange()">
             <option value="">Select Source</option>
             <option value="Online Store">Online Store</option>
             <option value="Offline">Offline</option>
@@ -73,6 +73,9 @@
             <option value="Instagram">Instagram</option>
             <option value="Referral">Referral</option>
           </select>
+          <div *ngIf="!customer.source && showSourceError" class="text-danger mt-1" style="font-size: 12px;">
+            This field is required
+          </div>
         </div>
   
         <!-- Action -->
