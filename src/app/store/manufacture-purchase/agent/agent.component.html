@@ -1,0 +1,53 @@
+@if (storeId) {
+  <div class="agent-summary-grid">
+    <div class="summary-card total">
+      <div class="summary-icon"><i class="bi bi-people"></i></div>
+      <div>
+        <p class="summary-label">Total Agents</p>
+        <h3 class="summary-value">{{ summary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.total.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card active">
+      <div class="summary-icon"><i class="bi bi-check-circle"></i></div>
+      <div>
+        <p class="summary-label">Active</p>
+        <h3 class="summary-value">{{ summary.active.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.active.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card inactive">
+      <div class="summary-icon"><i class="bi bi-slash-circle"></i></div>
+      <div>
+        <p class="summary-label">Inactive</p>
+        <h3 class="summary-value">{{ summary.inactive.count }}</h3>
+        <small class="summary-trend text-danger">+{{ summary.inactive.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card top">
+      <div class="summary-icon"><i class="bi bi-trophy"></i></div>
+      <div>
+        <p class="summary-label">Top Agent</p>
+        <h3 class="summary-value">{{ summary.topAgent.name }}</h3>
+        <small class="summary-trend text-primary">
+          ₹{{ summary.topAgent.commission | number:'1.0-0' }}
+        </small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="agents"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="false"
+    [buttonLabel]="'Add Agent'"
+    [buttonRoute]="'/stores/' + storeId + '/manufacture-purchase/agent/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/manufacture-purchase/agent'"
+    [rowIdField]="'id'">
+  </app-dynamic-table>
+}
+

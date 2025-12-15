@@ -22,6 +22,9 @@
       <button class="btn btn-outline-primary" (click)="openIssueMaterialModal()">
         <i class="bi bi-box"></i> Issue Material
       </button>
+      <button class="btn btn-outline-info" (click)="openTransferModal()">
+        <i class="bi bi-arrow-right"></i> Transfer Job
+      </button>
       <button class="btn btn-primary" (click)="openReceiveModal()">
         <i class="bi bi-check-circle"></i> Receive Goods
       </button>
@@ -157,13 +160,16 @@
                 <div class="timeline-content">
                   <div class="timeline-date">{{ getFormattedDate(activity.timestamp) }}</div>
                   <div class="timeline-title">{{ activity.description }}</div>
-                  <div *ngIf="activity.quantity !== undefined" class="timeline-details">
+                  <div *ngIf="activity.quantity !== undefined && activity.type !== 'job_transferred'" class="timeline-details">
                     <span *ngIf="activity.rejected !== undefined && activity.rejected > 0">
                       Rec: {{ activity.quantity }}, Rej: {{ activity.rejected }}.
                     </span>
                     <span *ngIf="!activity.rejected || activity.rejected === 0">
                       Rec: {{ activity.quantity }}, Rej: 0.
                     </span>
+                  </div>
+                  <div *ngIf="activity.type === 'job_transferred' && activity.quantity !== undefined" class="timeline-details">
+                    <span>Transferred: {{ activity.quantity }} pcs</span>
                   </div>
                 </div>
               </div>
@@ -297,6 +303,151 @@
       <button class="btn btn-secondary" (click)="closeReceiveModal()">Cancel</button>
       <button class="btn btn-success btn-lg" (click)="receiveGoods()">
         <i class="bi bi-check-circle"></i> Confirm Receipt
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Transfer Job Modal -->
+<div *ngIf="showTransferModal && jobSlip" class="modal-overlay" (click)="closeTransferModal()">
+  <div class="modal-content transfer-modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h4>Transfer Job to Next Process</h4>
+      <button class="btn-close" (click)="closeTransferModal()">×</button>
+    </div>
+    
+    <div class="modal-body">
+      <!-- Current Status -->
+      <div class="current-status-banner">
+        <div class="status-info">
+          <div class="status-label">CURRENT STATUS</div>
+          <div class="status-detail">
+            {{ jobSlip.process }} by {{ jobSlip.karigarName }} ({{ jobSlip.process }})
+          </div>
+        </div>
+        <div class="available-box">
+          <div class="available-label">AVAILABLE TO TRANSFER</div>
+          <div class="available-value">{{ availableToTransfer }} pcs</div>
+        </div>
+      </div>
+
+      <!-- Transfer Details -->
+      <div class="form-section">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Transfer To (Next Process)</label>
+            <select class="form-control" [(ngModel)]="transferForm.nextProcess" required>
+              <option value="">Select Process...</option>
+              <option *ngFor="let proc of processes" [value]="proc">{{ proc }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Assign Karigar</label>
+            <select class="form-control" [(ngModel)]="transferForm.karigarId" (ngModelChange)="onKarigarChange()" required>
+              <option value="">Select Worker...</option>
+              <option *ngFor="let k of karigars" [value]="k.id">
+                {{ k.fullName || k.name }} ({{ k.primaryProcess || 'N/A' }})
+              </option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="form-row">
+          <div class="form-group">
+            <label>Job Type</label>
+            <select class="form-control" [(ngModel)]="transferForm.jobType">
+              <option value="Fresh Order">Fresh Order</option>
+              <option value="Replenishment">Replenishment</option>
+              <option value="Sample">Sample</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>New Labor Rate (₹/pc)</label>
+            <input type="number" class="form-control" [(ngModel)]="transferForm.newLaborRate" min="0" step="0.01" placeholder="0">
+          </div>
+        </div>
+      </div>
+
+      <!-- Quantity & Schedule -->
+      <div class="form-section">
+        <div class="form-row">
+          <div class="form-group">
+            <label>Transfer Qty</label>
+            <input type="number" class="form-control" [(ngModel)]="transferForm.transferQty" min="1" [max]="availableToTransfer" required>
+          </div>
+          <div class="form-group">
+            <label>Transfer Date</label>
+            <input type="date" class="form-control" [(ngModel)]="transferForm.transferDate" required>
+          </div>
+          <div class="form-group">
+            <label>Expected Completion</label>
+            <input type="date" class="form-control" [(ngModel)]="transferForm.expectedCompletion">
+          </div>
+        </div>
+      </div>
+
+      <!-- Transfer Material / WIP Assets -->
+      <div class="form-section">
+        <div class="material-transfer-header">
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="transferForm.transferMaterials" (change)="toggleMaterialTransfer()">
+            Transfer Material / WIP Assets
+            <i class="bi" [ngClass]="transferForm.transferMaterials ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+          </label>
+        </div>
+        <div *ngIf="transferForm.transferMaterials" class="material-transfer-content">
+          <p class="help-text">Adjust the quantities of material/assets physically moving to the next worker.</p>
+          <table class="material-transfer-table">
+            <thead>
+              <tr>
+                <th>ITEM</th>
+                <th>MAX AVAIL</th>
+                <th>TRANSFERRING</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let material of transferForm.materialTransfers">
+                <td>{{ material.materialName }} ({{ material.unit }})</td>
+                <td>{{ material.maxAvail }} {{ material.unit === 'Pcs' ? 'sets' : material.unit }}</td>
+                <td>
+                  <input 
+                    type="number" 
+                    class="form-control form-control-sm" 
+                    [(ngModel)]="material.transferring" 
+                    min="0" 
+                    [max]="material.maxAvail"
+                    style="width: 100px;">
+                </td>
+              </tr>
+              <tr *ngIf="transferForm.materialTransfers.length === 0">
+                <td colspan="3" class="text-center text-muted">No materials available to transfer</td>
+              </tr>
+              <tr *ngIf="transferForm.materialTransfers.length === 0">
+                <td colspan="3" class="text-center text-muted">No materials available to transfer</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Instructions -->
+      <div class="form-section">
+        <div class="form-group">
+          <label>Instructions / Notes</label>
+          <textarea 
+            class="form-control" 
+            rows="3" 
+            [(ngModel)]="transferForm.instructions" 
+            placeholder="Specific instructions for the next process...">
+          </textarea>
+        </div>
+      </div>
+    </div>
+    
+    <div class="modal-footer">
+      <button class="btn btn-secondary" (click)="closeTransferModal()">Cancel</button>
+      <button class="btn btn-warning btn-lg" (click)="confirmTransfer()" [disabled]="loading">
+        <i class="bi bi-arrow-right"></i> Confirm Transfer
       </button>
     </div>
   </div>

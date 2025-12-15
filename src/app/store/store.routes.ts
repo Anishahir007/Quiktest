@@ -47,6 +47,11 @@ export const dashboardRoutes: Routes = [
           import('./purchase/purchase.routes').then((m) => m.purchaseRoutes)
       },
       {
+        path: 'manufacture-purchase',
+        loadChildren: () =>
+          import('./manufacture-purchase/purchase.routes').then((m) => m.manufacturePurchaseRoutes)
+      },
+      {
         path: 'karigar-khata',
         loadChildren: () =>
           import('./manufacture-karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),

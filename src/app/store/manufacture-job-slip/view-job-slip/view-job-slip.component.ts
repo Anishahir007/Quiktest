@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, Timestamp, query, orderBy } from '@angular/fire/firestore';
+import { Firestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, Timestamp, query, orderBy, limit } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 
 interface JobSlip {
@@ -32,6 +32,8 @@ interface JobSlip {
     materialName: string;
     quantity: number;
     issued?: number;
+    consumed?: number;
+    unit?: string;
   }>;
   createdAt?: any;
   updatedAt?: any;
@@ -71,6 +73,7 @@ export class ViewJobSlipComponent implements OnInit {
   // Modals
   showIssueMaterialModal = false;
   showReceiveModal = false;
+  showTransferModal = false;
   
   // Issue Material Form
   materialForm = {
@@ -91,6 +94,24 @@ export class ViewJobSlipComponent implements OnInit {
   activities: Activity[] = [];
   notes: Note[] = [];
   newNote = '';
+  
+  // Transfer Job
+  karigars: any[] = [];
+  processes = ['Stitching', 'Embroidery', 'Finishing', 'Cutting', 'Packing'];
+  transferForm = {
+    nextProcess: '',
+    karigarId: '',
+    karigarName: '',
+    jobType: 'Fresh Order',
+    newLaborRate: 0,
+    transferQty: 0,
+    transferDate: new Date().toISOString().split('T')[0],
+    expectedCompletion: '',
+    transferMaterials: true,
+    materialTransfers: [] as Array<{ materialName: string; maxAvail: number; transferring: number; unit: string }>,
+    instructions: ''
+  };
+  availableToTransfer = 0;
   
   constructor(
     private route: ActivatedRoute,
@@ -125,10 +146,45 @@ export class ViewJobSlipComponent implements OnInit {
       
       if (snap.exists()) {
         const data = snap.data();
+        const receivedQty = data['receivedQty'] || 0;
+        const issuedQty = data['issuedQty'] || 0;
+        const transferredQty = data['transferredQty'] || 0;
+        
+        // Calculate pending: what was never received (not what was transferred)
+        // If we transferred some received quantity, we don't want to count it in pending
+        // Pending = issuedQty - (receivedQty - transferredQty) = issuedQty - receivedQty + transferredQty
+        // But simpler: pending = issuedQty - (currently held receivedQty)
+        // Actually: pending should be what still needs to be received
+        // If receivedQty was reduced due to transfer, pending calculation stays same
+        // Pending = issuedQty - (receivedQty + transferredQty) ??? No
+        // 
+        // Better approach: Pending = what was never received
+        // Original pending = issuedQty - originalReceivedQty
+        // After transfer: receivedQty reduced, but pending stays as "never received portion"
+        // So: if we have transferredQty, it means we transferred from received
+        // Pending = issuedQty - (receivedQty + transferredQty) where receivedQty is current after transfer
+        // OR: Pending = issuedQty - originalReceivedQty (the never-received portion)
+        
+        // The correct logic: pending is what needs to be received
+        // If we transferred received quantity, pending stays as original "never received" portion
+        // But we need to track original received before transfers
+        // For now, calculate pending as: issuedQty - (receivedQty + transferredQty) if transferredQty exists
+        // Otherwise: issuedQty - receivedQty
+        let pendingQty;
+        if (transferredQty > 0) {
+          // We transferred some quantity, so pending = what was never received
+          // Original received = current received + transferred
+          const originalReceivedQty = receivedQty + transferredQty;
+          pendingQty = issuedQty - originalReceivedQty;
+        } else {
+          // No transfers, normal calculation
+          pendingQty = issuedQty - receivedQty;
+        }
+        
         this.jobSlip = {
           id: snap.id,
           ...data,
-          pendingQty: (data['issuedQty'] || 0) - (data['receivedQty'] || 0)
+          pendingQty: Math.max(0, pendingQty) // Ensure non-negative
         } as JobSlip;
       } else {
         this.toast.show('Job slip not found', 'error');
@@ -285,8 +341,12 @@ export class ViewJobSlipComponent implements OnInit {
     }
   }
   
-  openReceiveModal(): void {
+  async openReceiveModal(): Promise<void> {
     if (!this.jobSlip) return;
+    
+    // Reload job slip to ensure we have latest data (in case it was updated after transfer)
+    await this.loadJobSlip();
+    
     this.showReceiveModal = true;
     this.receiveForm = {
       goodQty: 0,
@@ -306,8 +366,9 @@ export class ViewJobSlipComponent implements OnInit {
       return;
     }
     
+    // Use pendingQty directly from jobSlip (which is calculated correctly)
+    const pendingQty = this.jobSlip.pendingQty || 0;
     const totalReceived = this.receiveForm.goodQty + this.receiveForm.rejectedQty;
-    const pendingQty = (this.jobSlip.issuedQty || 0) - (this.jobSlip.receivedQty || 0);
     
     if (totalReceived > pendingQty) {
       this.toast.show(`Cannot receive more than pending quantity (${pendingQty})`, 'error');
@@ -406,6 +467,413 @@ export class ViewJobSlipComponent implements OnInit {
       });
     } catch (error) {
       console.error('Error adding activity:', error);
+    }
+  }
+  
+  async addActivityWithTimestamp(type: string, description: string, quantity: number | undefined, timestamp: Timestamp): Promise<void> {
+    try {
+      const activitiesRef = collection(this.firestore, `stores/${this.storeId}/jobslips/${this.jobSlipId}/activities`);
+      await addDoc(activitiesRef, {
+        type,
+        description,
+        quantity,
+        timestamp: timestamp,
+        createdAt: Timestamp.now()
+      });
+    } catch (error) {
+      console.error('Error adding activity with timestamp:', error);
+    }
+  }
+  
+  async loadKarigars(): Promise<void> {
+    try {
+      const karigarsRef = collection(this.firestore, `stores/${this.storeId}/karigars`);
+      const snap = await getDocs(karigarsRef);
+      this.karigars = snap.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+    } catch (error) {
+      console.error('Error loading karigars:', error);
+    }
+  }
+  
+  async openTransferModal(): Promise<void> {
+    if (!this.jobSlip) return;
+    
+    // Calculate available to transfer - use receivedQty (quantity already received that can be transferred)
+    this.availableToTransfer = this.jobSlip.receivedQty || 0;
+    
+    // Load materials from job slip and karigar issued materials
+    await this.loadMaterialsForTransfer();
+    
+    this.showTransferModal = true;
+    this.loadKarigars();
+  }
+  
+  async loadMaterialsForTransfer(): Promise<void> {
+    if (!this.jobSlip) return;
+    
+    try {
+      const materials: Array<{ materialName: string; maxAvail: number; transferring: number; unit: string; issued: number }> = [];
+      
+      // Get materials from job slip materials array first
+      const jobSlipMaterials = this.jobSlip.materials || [];
+      const materialMap = new Map<string, { issued: number; consumed: number; unit: string }>();
+      
+      // Add materials from job slip materials array
+      jobSlipMaterials.forEach(m => {
+        if (m.materialName) {
+          materialMap.set(m.materialName, {
+            issued: m.issued || m.quantity || 0,
+            consumed: m.consumed || 0,
+            unit: m.unit || 'Pcs'
+          });
+        }
+      });
+      
+      // Also get materials from karigar issuedMaterials for this job slip
+      if (this.jobSlip.karigarId) {
+        try {
+          const issuedMaterialsRef = collection(this.firestore, `stores/${this.storeId}/karigars/${this.jobSlip.karigarId}/issuedMaterials`);
+          const q = query(issuedMaterialsRef);
+          const snap = await getDocs(q);
+          
+          const issuedMaterials = snap.docs
+            .map(doc => ({ id: doc.id, ...doc.data() }))
+            .filter((m: any) => {
+              const jobslipId = m.jobslipId || '';
+              const jobslipNo = m.jobslipNo || '';
+              return jobslipId === this.jobSlipId || jobslipNo === this.jobSlip?.jobSlipNo;
+            });
+          
+          // Add/update from karigar issued materials
+          issuedMaterials.forEach((m: any) => {
+            const materialName = m.materialName;
+            if (!materialName) return;
+            
+            const qtyIssued = Number(m.qtyIssued || 0);
+            const returned = Number(m.returned || 0);
+            const balance = Number(m.balance || (qtyIssued - returned));
+            const consumedQty = qtyIssued - balance;
+            const unit = m.unit || 'Pcs';
+            
+            if (materialMap.has(materialName)) {
+              const existing = materialMap.get(materialName)!;
+              // Add issued quantities and consumed quantities
+              existing.issued = Math.max(existing.issued, qtyIssued);
+              existing.consumed = Math.max(existing.consumed, consumedQty);
+            } else {
+              materialMap.set(materialName, {
+                issued: qtyIssued,
+                consumed: consumedQty,
+                unit: unit
+              });
+            }
+          });
+        } catch (err) {
+          console.error('Error loading karigar materials:', err);
+        }
+      }
+      
+      // Convert map to array - show materials that have been issued
+      materialMap.forEach((value, materialName) => {
+        const maxAvail = value.issued - value.consumed;
+        if (value.issued > 0) {
+          materials.push({
+            materialName,
+            maxAvail: maxAvail > 0 ? maxAvail : 0,
+            transferring: maxAvail > 0 ? maxAvail : 0,
+            unit: value.unit,
+            issued: value.issued
+          });
+        }
+      });
+      
+      // Initialize transfer form with materials
+      this.transferForm = {
+        nextProcess: '',
+        karigarId: '',
+        karigarName: '',
+        jobType: this.jobSlip.jobType || 'Fresh Order',
+        newLaborRate: this.jobSlip.laborRate || 0,
+        transferQty: this.availableToTransfer > 0 ? this.availableToTransfer : 0,
+        transferDate: new Date().toISOString().split('T')[0],
+        expectedCompletion: '',
+        transferMaterials: materials.length > 0,
+        materialTransfers: materials,
+        instructions: ''
+      };
+    } catch (error) {
+      console.error('Error loading materials for transfer:', error);
+      // Fallback to job slip materials only
+      const jobSlipMaterials = this.jobSlip.materials || [];
+      this.transferForm = {
+        nextProcess: '',
+        karigarId: '',
+        karigarName: '',
+        jobType: this.jobSlip.jobType || 'Fresh Order',
+        newLaborRate: this.jobSlip.laborRate || 0,
+        transferQty: this.availableToTransfer > 0 ? this.availableToTransfer : 0,
+        transferDate: new Date().toISOString().split('T')[0],
+        expectedCompletion: '',
+        transferMaterials: jobSlipMaterials.length > 0,
+        materialTransfers: jobSlipMaterials.map(m => {
+          const issued = m.issued || 0;
+          const consumed = m.consumed || 0;
+          const maxAvail = issued - consumed;
+          return {
+            materialName: m.materialName,
+            maxAvail: maxAvail > 0 ? maxAvail : 0,
+            transferring: maxAvail > 0 ? maxAvail : 0,
+            unit: m.unit || 'Pcs'
+          };
+        }),
+        instructions: ''
+      };
+    }
+  }
+  
+  closeTransferModal(): void {
+    this.showTransferModal = false;
+  }
+  
+  onKarigarChange(): void {
+    const karigar = this.karigars.find(k => k.id === this.transferForm.karigarId);
+    if (karigar) {
+      this.transferForm.karigarName = karigar['fullName'] || karigar['name'] || '';
+    }
+  }
+  
+  toggleMaterialTransfer(): void {
+    if (!this.transferForm.transferMaterials) {
+      // Reset transferring quantities when unchecked
+      this.transferForm.materialTransfers = this.transferForm.materialTransfers.map(m => ({
+        ...m,
+        transferring: 0
+      }));
+    } else {
+      // Set transferring to max available when checked
+      this.transferForm.materialTransfers = this.transferForm.materialTransfers.map(m => ({
+        ...m,
+        transferring: m.maxAvail
+      }));
+    }
+  }
+  
+  async confirmTransfer(): Promise<void> {
+    if (!this.jobSlip) return;
+    
+    if (!this.transferForm.nextProcess || !this.transferForm.karigarId || !this.transferForm.transferQty) {
+      this.toast.show('Please fill all required fields', 'error');
+      return;
+    }
+    
+    if (this.transferForm.transferQty > this.availableToTransfer) {
+      this.toast.show(`Transfer quantity cannot exceed available quantity (${this.availableToTransfer})`, 'error');
+      return;
+    }
+    
+    try {
+      this.loading = true;
+      
+      // Generate new job slip number
+      const jobSlipsRef = collection(this.firestore, `stores/${this.storeId}/jobslips`);
+      const q = query(jobSlipsRef, orderBy('jobSlipNo', 'desc'), limit(1));
+      const snap = await getDocs(q);
+      
+      let nextNum = 5000;
+      if (!snap.empty) {
+        const lastNo = snap.docs[0].data()['jobSlipNo'] || '';
+        const match = lastNo.match(/JSL-(\d+)/);
+        if (match) {
+          nextNum = parseInt(match[1]) + 1;
+        }
+      }
+      const newJobSlipNo = `JSL-${nextNum}`;
+      
+      // Calculate remaining in current job slip
+      // Scenario: Issued 100, Received 70, Pending 30 (not received yet)
+      // When transferring 70 received pieces:
+      // - receivedQty becomes 0 (we transferred all received pieces)
+      // - pendingQty should remain 30 (the portion that was never received, not 100)
+      // - The logic: pendingQty = issuedQty - (original receivedQty before any transfers)
+      // - But since we're reducing receivedQty, we need to preserve the "never received" portion
+      
+      const currentReceivedQty = this.jobSlip.receivedQty || 0;
+      const currentIssuedQty = this.jobSlip.issuedQty || 0;
+      const currentPendingQty = this.jobSlip.pendingQty || (currentIssuedQty - currentReceivedQty);
+      const newReceivedQty = currentReceivedQty - this.transferForm.transferQty;
+      
+      // Pending should be: the portion that was never received
+      // Original pending = issuedQty - originalReceivedQty
+      // After transfer, we maintain this pending because we're only transferring what was received
+      // So: newPendingQty = currentPendingQty (the never-received portion stays the same)
+      // OR: newPendingQty = currentIssuedQty - currentReceivedQty (original pending)
+      // This ensures if 30 was never received, it stays 30 after transferring the 70 received
+      const newPendingQty = currentPendingQty; // Keep original pending (never received portion)
+      
+      // Determine status
+      let newStatus = this.jobSlip.status || 'Issued';
+      if (newReceivedQty <= 0 && newPendingQty <= 0) {
+        // All received transferred AND nothing pending to receive
+        newStatus = 'Completed';
+      } else if (newReceivedQty <= 0 && newPendingQty > 0) {
+        // All received items transferred, but still need to receive remaining
+        newStatus = 'Issued';
+      } else if (newReceivedQty > 0) {
+        // Still have some received quantity
+        newStatus = 'In Progress';
+      }
+      
+      // Track transferred quantity to maintain correct pending calculation
+      const currentTransferredQty = (this.jobSlip as any)['transferredQty'] || 0;
+      const newTransferredQty = currentTransferredQty + this.transferForm.transferQty;
+      
+      // Update current job slip - reduce receivedQty when transferring
+      const currentJobSlipRef = doc(this.firestore, `stores/${this.storeId}/jobslips/${this.jobSlipId}`);
+      await updateDoc(currentJobSlipRef, {
+        receivedQty: Math.max(0, newReceivedQty), // Ensure non-negative
+        pendingQty: newPendingQty,
+        transferredQty: newTransferredQty, // Track total transferred quantity
+        status: newStatus,
+        updatedAt: Timestamp.now()
+      });
+      
+      // Update materials in current job slip if transferring materials
+      if (this.transferForm.transferMaterials && this.transferForm.materialTransfers.length > 0) {
+        const currentMaterials = this.jobSlip.materials || [];
+        const updatedMaterials = currentMaterials.map(m => {
+          const transfer = this.transferForm.materialTransfers.find(t => t.materialName === m.materialName);
+          if (transfer && transfer.transferring > 0) {
+            const consumed = (m.consumed || 0) + transfer.transferring;
+            return { ...m, consumed };
+          }
+          return m;
+        });
+        await updateDoc(currentJobSlipRef, {
+          materials: updatedMaterials
+        });
+      }
+      
+      // Create new job slip
+      const newJobSlipData: any = {
+        jobSlipDate: Timestamp.fromDate(new Date(this.transferForm.transferDate)),
+        jobSlipNo: newJobSlipNo,
+        jobType: this.transferForm.jobType,
+        process: this.transferForm.nextProcess,
+        karigarId: this.transferForm.karigarId,
+        karigarName: this.transferForm.karigarName,
+        laborRate: this.transferForm.newLaborRate,
+        estLaborCost: this.transferForm.newLaborRate * this.transferForm.transferQty,
+        plannedQty: this.transferForm.transferQty,
+        issuedQty: this.transferForm.transferQty,
+        receivedQty: 0,
+        pendingQty: this.transferForm.transferQty,
+        priority: this.jobSlip.priority || 'Normal',
+        status: 'Issued',
+        garmentStyle: this.jobSlip.garmentStyle || this.jobSlip.style || '',
+        agentId: this.jobSlip.agentId,
+        agentName: this.jobSlip.agentName,
+        targetDueDate: this.transferForm.expectedCompletion 
+          ? Timestamp.fromDate(new Date(this.transferForm.expectedCompletion))
+          : null,
+        instructions: this.transferForm.instructions || '',
+        transferredFrom: this.jobSlipId,
+        transferredFromJobSlip: this.jobSlip.jobSlipNo,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now()
+      };
+      
+      // Add transferred materials if transferring materials
+      if (this.transferForm.transferMaterials && this.transferForm.materialTransfers.length > 0) {
+        newJobSlipData.materials = this.transferForm.materialTransfers
+          .filter(m => m.transferring > 0)
+          .map(m => ({
+            materialName: m.materialName,
+            quantity: m.transferring,
+            issued: m.transferring,
+            unit: m.unit,
+            transferred: true
+          }));
+      }
+      
+      const newJobSlipRef = await addDoc(jobSlipsRef, newJobSlipData);
+      
+      // Issue transferred materials to new karigar after job slip is created
+      if (this.transferForm.transferMaterials && this.transferForm.karigarId && this.transferForm.materialTransfers.length > 0) {
+        const materialsRef = collection(this.firestore, `stores/${this.storeId}/karigars/${this.transferForm.karigarId}/issuedMaterials`);
+        for (const material of this.transferForm.materialTransfers.filter(m => m.transferring > 0)) {
+          await addDoc(materialsRef, {
+            dateIssued: Timestamp.fromDate(new Date(this.transferForm.transferDate)),
+            materialName: material.materialName,
+            qtyIssued: material.transferring,
+            unit: material.unit,
+            returned: 0,
+            balance: material.transferring,
+            status: 'Pending',
+            karigarId: this.transferForm.karigarId,
+            jobslipId: newJobSlipRef.id,
+            jobslipNo: newJobSlipNo,
+            transferredFrom: this.jobSlip.jobSlipNo,
+            createdAt: Timestamp.now()
+          });
+        }
+      }
+      
+      // Add to new karigar's work history
+      if (this.transferForm.karigarId) {
+        const workHistoryRef = collection(this.firestore, `stores/${this.storeId}/karigars/${this.transferForm.karigarId}/workHistory`);
+        await addDoc(workHistoryRef, {
+          date: Timestamp.fromDate(new Date(this.transferForm.transferDate)),
+          createdAt: Timestamp.now(),
+          jobslip: newJobSlipNo,
+          jobslipId: newJobSlipRef.id,
+          item: this.jobSlip.garmentStyle || this.jobSlip.style || 'N/A',
+          given: this.transferForm.transferQty,
+          received: 0,
+          rate: this.transferForm.newLaborRate,
+          total: this.transferForm.newLaborRate * this.transferForm.transferQty,
+          status: 'In Progress',
+          karigarId: this.transferForm.karigarId,
+          transferred: true,
+          transferredFrom: this.jobSlip.jobSlipNo
+        });
+      }
+      
+      // Add activity to current job slip (FROM which transfer happened)
+      // Show detailed transfer information: to whom, date, quantity, new job slip number
+      const transferDate = new Date(this.transferForm.transferDate);
+      const transferTimestamp = Timestamp.fromDate(transferDate);
+      const transferDateStr = transferDate.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+      
+      // Detailed description: Job Transferred to [Karigar] ([Process]) - [Qty] pcs on [Date]. New Job: [JobSlipNo]
+      await this.addActivityWithTimestamp('job_transferred', 
+        `Job Transferred to ${this.transferForm.karigarName} (${this.transferForm.nextProcess}) - ${this.transferForm.transferQty} pcs on ${transferDateStr}. New Job Slip: ${newJobSlipNo}`,
+        this.transferForm.transferQty,
+        transferTimestamp);
+      
+      // Add activity to new job slip (TO which transfer happened)
+      // Show: Job Slip Created (simple creation message)
+      const newActivitiesRef = collection(this.firestore, `stores/${this.storeId}/jobslips/${newJobSlipRef.id}/activities`);
+      await addDoc(newActivitiesRef, {
+        type: 'created',
+        description: `Job Slip Created`,
+        timestamp: Timestamp.now(),
+        createdAt: Timestamp.now()
+      });
+      
+      this.toast.show(`Job transferred successfully. New Job Slip: ${newJobSlipNo}`, 'success');
+      this.closeTransferModal();
+      
+      // Reload job slip and activities to reflect updated quantities
+      await this.loadJobSlip();
+      await this.loadActivities();
+    } catch (error: any) {
+      console.error('Error transferring job:', error);
+      this.toast.show('Failed to transfer job: ' + (error.message || 'Unknown error'), 'error');
+    } finally {
+      this.loading = false;
     }
   }
   

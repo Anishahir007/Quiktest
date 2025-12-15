@@ -129,6 +129,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Agents', route: '/purchase/agent', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
+    {
+      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
+        { label: 'All Purchases', route: '/manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Vendors', route: '/manufacture-purchase/vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+      ]
+    },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
@@ -364,6 +371,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const filterItem = (it: NavItem): boolean => {
+      // Hide "Purchases" menu if store is a manufacturer (they should use "Manufacture Purchase" instead)
+      if (this.isManufacturer && it.label === 'Purchases') {
+        return false;
+      }
       // Check if manufacturer-only and store is not manufacturer
       if (it.manufacturerOnly && !this.isManufacturer) {
         return false;
@@ -374,6 +385,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
     };
 
     this.visibleNavItems = this.navItems
+      .filter(it => {
+        // Hide "Purchases" if manufacturer (they use "Manufacture Purchase")
+        if (this.isManufacturer && it.label === 'Purchases') {
+          return false;
+        }
+        return true;
+      })
       .map(it => {
         if (!it.children) return { ...it };
         const children = (it.children || []).filter(c => filterItem(c));

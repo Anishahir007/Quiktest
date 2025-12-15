@@ -470,10 +470,168 @@
   color: #6b7280;
 }
 
+/* Transfer Modal Styles */
+.transfer-modal {
+  max-width: 900px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.current-status-banner {
+  background: #e0f2fe;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.status-info {
+  flex: 1;
+}
+
+.status-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #0369a1;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.status-detail {
+  font-size: 14px;
+  color: #0c4a6e;
+  font-weight: 500;
+}
+
+.available-box {
+  background: white;
+  border-radius: 6px;
+  padding: 12px 20px;
+  text-align: center;
+  min-width: 150px;
+}
+
+.available-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #0369a1;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  display: block;
+}
+
+.available-value {
+  font-size: 20px;
+  font-weight: 600;
+  color: #0c4a6e;
+}
+
+.form-section {
+  margin-bottom: 24px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.material-transfer-header {
+  margin-bottom: 12px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.checkbox-label i {
+  margin-left: auto;
+  font-size: 14px;
+  color: #6b7280;
+}
+
+.material-transfer-content {
+  margin-top: 16px;
+  padding: 16px;
+  background: #f9fafb;
+  border-radius: 6px;
+}
+
+.help-text {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 12px;
+}
+
+.material-transfer-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.material-transfer-table thead {
+  background: #f3f4f6;
+}
+
+.material-transfer-table th {
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #374151;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.material-transfer-table td {
+  padding: 12px;
+  border-bottom: 1px solid #f3f4f6;
+  font-size: 14px;
+}
+
+.material-transfer-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.form-control-sm {
+  padding: 4px 8px;
+  font-size: 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+}
+
 /* Responsive */
 @media (max-width: 1200px) {
   .details-grid {
     grid-template-columns: 1fr;
+  }
+  
+  .current-status-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .available-box {
+    width: 100%;
   }
 }
 

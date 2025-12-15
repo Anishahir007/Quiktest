@@ -67,7 +67,9 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         if (currentPath.startsWith('karigar-khata') || 
             routePath === 'karigar-khata' ||
             currentPath.startsWith('job-slips') || 
-            routePath === 'job-slips') {
+            routePath === 'job-slips' ||
+            currentPath.startsWith('manufacture-purchase') || 
+            routePath === 'manufacture-purchase') {
           isManufacturerOnlyRoute = true;
         }
         
@@ -75,7 +77,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         let parent = route.parent;
         while (parent && !isManufacturerOnlyRoute) {
           const parentPath = parent.routeConfig?.path || '';
-          if (parentPath === 'karigar-khata' || parentPath === 'job-slips') {
+          if (parentPath === 'karigar-khata' || parentPath === 'job-slips' || parentPath === 'manufacture-purchase') {
             isManufacturerOnlyRoute = true;
           }
           parent = parent.parent;
@@ -90,8 +92,19 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
 
         // Handle root redirect for manufacturer
         if (isManufacturer) {
-          // If manufacturer trying to access root (empty path), redirect to manufacturer dashboard
-          if (currentPath === '' && routePath === '') {
+          // Check if we're inside a manufacturer-only route module (lazy-loaded)
+          let isInsideManufacturerModule = isManufacturerOnlyRoute;
+          let parent = route.parent;
+          while (parent && !isInsideManufacturerModule) {
+            const parentPath = parent.routeConfig?.path || '';
+            if (parentPath === 'karigar-khata' || parentPath === 'job-slips' || parentPath === 'manufacture-purchase') {
+              isInsideManufacturerModule = true;
+            }
+            parent = parent.parent;
+          }
+          
+          // If manufacturer trying to access root (empty path), but NOT inside a manufacturer module, redirect to manufacturer dashboard
+          if (currentPath === '' && routePath === '' && !isInsideManufacturerModule) {
             console.log('ManufacturerGuard: Redirecting root to manufacturer-dashboard');
             router.navigate([`/stores/${slug}/manufacturer-dashboard`], { replaceUrl: true });
             return resolve(false);
@@ -107,7 +120,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
             console.log('ManufacturerGuard: Allowing access to manufacturer-dashboard');
             return resolve(true);
           }
-          // Allow access to other routes (products, orders, etc.) for manufacturers
+          // Allow access to other routes (products, orders, manufacture-purchase, etc.) for manufacturers
           console.log('ManufacturerGuard: Allowing access to other route');
           return resolve(true);
         } else {
