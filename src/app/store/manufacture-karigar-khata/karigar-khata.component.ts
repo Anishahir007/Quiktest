@@ -625,6 +625,31 @@ export class KarigarKhataComponent implements OnInit, OnDestroy {
     return `${year}-${month}-${day}`;
   }
   
+  getRemainingPayment(payment: Payment): number {
+    if (!this.selectedKarigar?.id || !payment.date) {
+      return 0;
+    }
+    
+    // Calculate total earned from work history up to payment date (inclusive)
+    let totalEarned = 0;
+    this.workHistory.forEach(work => {
+      if (work.date && work.date <= payment.date!) {
+        totalEarned += work.total;
+      }
+    });
+    
+    // Calculate total paid including this payment
+    let totalPaid = 0;
+    this.payments.forEach(p => {
+      if (p.date && p.date <= payment.date!) {
+        totalPaid += p.paidAmount;
+      }
+    });
+    
+    // Remaining payment = total earned - total paid
+    return Math.max(0, totalEarned - totalPaid);
+  }
+  
   ngOnDestroy(): void {
     if (this.workHistoryUnsubscribe) {
       this.workHistoryUnsubscribe();

@@ -174,8 +174,8 @@
                 <th>DATE</th>
                 <th>DESCRIPTION</th>
                 <th>MODE</th>
-                <th>WORK AMOUNT (CREDIT)</th>
-                <th>PAID AMOUNT (DEBIT)</th>
+                <th>REMAINING PAYMENT</th>
+                <th>PAID AMOUNT</th>
               </tr>
             </thead>
             <tbody>
@@ -183,8 +183,8 @@
                 <td>{{ getFormattedDate(payment.date) }}</td>
                 <td>{{ payment.description }}</td>
                 <td>{{ payment.mode }}</td>
-                <td>{{ payment.workAmount | currency:'INR':'symbol':'1.0-0' }}</td>
-                <td class="text-danger">{{ payment.paidAmount | currency:'INR':'symbol':'1.0-0' }}</td>
+                <td  class="text-danger">{{ getRemainingPayment(payment) | currency:'INR':'symbol':'1.0-0' }}</td>
+                <td class="text-success">{{ payment.paidAmount | currency:'INR':'symbol':'1.0-0' }}</td>
               </tr>
             </tbody>
           </table>

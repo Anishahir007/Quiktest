@@ -414,6 +414,12 @@ export class CreateJobSlipComponent implements OnInit {
         if (this.form.karigarId) {
           await this.addToWorkHistory(docRef.id);
           console.log('Work history entry should be visible now');
+          
+          // Add materials to karigar's issued materials in karigar khata
+          if (this.form.materials && this.form.materials.length > 0) {
+            await this.addMaterialsToKarigarKhata(docRef.id);
+            console.log('Materials added to karigar khata');
+          }
         } else {
           console.warn('No karigar selected, skipping work history');
         }
@@ -486,6 +492,59 @@ export class CreateJobSlipComponent implements OnInit {
         errorCode: error.code
       });
       // Don't throw - job slip should still be saved even if work history fails
+    }
+  }
+  
+  async addMaterialsToKarigarKhata(jobSlipId: string): Promise<void> {
+    if (!this.form.karigarId || !this.form.materials || this.form.materials.length === 0) {
+      console.warn('No karigar ID or materials, skipping material issue');
+      return;
+    }
+    
+    try {
+      const karigar = this.karigars.find(k => k.id === this.form.karigarId);
+      if (!karigar) {
+        console.warn('Karigar not found:', this.form.karigarId);
+        return;
+      }
+      
+      const materialsRef = collection(this.firestore, `stores/${this.storeId}/karigars/${this.form.karigarId}/issuedMaterials`);
+      const jobSlipDate = Timestamp.fromDate(new Date(this.form.jobSlipDate));
+      const now = Timestamp.now();
+      
+      // Add each material to karigar's issued materials
+      for (const material of this.form.materials) {
+        if (material.materialName && material.quantity > 0) {
+          const materialData: any = {
+            dateIssued: jobSlipDate,
+            materialName: String(material.materialName),
+            qtyIssued: Number(material.quantity),
+            unit: String(material.unit || 'Pcs'),
+            returned: 0,
+            balance: Number(material.quantity),
+            status: 'Pending',
+            karigarId: String(this.form.karigarId),
+            jobSlipId: String(jobSlipId),
+            jobSlipNo: String(this.form.jobSlipNo || ''),
+            createdAt: now
+          };
+          
+          await addDoc(materialsRef, materialData);
+          console.log(`✅ Material "${material.materialName}" added to karigar khata`);
+        }
+      }
+      
+      console.log('✅ All materials added to karigar khata successfully!');
+      console.log('📋 Collection path:', `stores/${this.storeId}/karigars/${this.form.karigarId}/issuedMaterials`);
+    } catch (error: any) {
+      console.error('❌ Error adding materials to karigar khata:', error);
+      console.error('Error details:', {
+        karigarId: this.form.karigarId,
+        jobSlipId: jobSlipId,
+        errorMessage: error.message,
+        errorCode: error.code
+      });
+      // Don't throw - job slip should still be saved even if material issue fails
     }
   }
   
