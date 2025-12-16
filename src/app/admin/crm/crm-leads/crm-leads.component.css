@@ -1,9 +1,11 @@
 .crm-leads-container {
-  max-width: 1400px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   padding: 24px;
   background: #fafbfb;
   font-family: "Inter", "SF Pro Display", sans-serif;
+  box-sizing: border-box;
 }
 
 /* Header */
@@ -427,13 +429,18 @@
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: visible;
   margin-bottom: 16px;
+  width: 100%;
+  -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
 }
 
 .leads-table {
   width: 100%;
+  min-width: 1200px;
   border-collapse: collapse;
+  table-layout: auto;
 }
 
 .leads-table thead {

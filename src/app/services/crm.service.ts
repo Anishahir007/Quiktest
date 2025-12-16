@@ -24,6 +24,7 @@ export interface Meeting {
 export interface Lead {
   id?: string;
   name: string;
+  companyName?: string;
   phone: string;
   email: string;
   city: string;

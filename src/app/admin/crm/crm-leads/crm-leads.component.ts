@@ -46,19 +46,22 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   showFilters = signal(false);
   visibleColumns = signal({
     name: true,
+    companyName: true,
     phone: true,
     email: true,
-    city: true,
-    state: true,
+    city: false,
+    state: false,
     source: true,
     stage: true,
-    assignedTo: true
+    assignedTo: false,
+    createdAt: false
   });
   
   // Add Lead Modal
   showAddLeadModal = signal(false);
   newLead: Partial<Lead> = {
     name: '',
+    companyName: '',
     phone: '',
     email: '',
     city: '',
@@ -375,16 +378,18 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
 
   exportCSV(): void {
     const leads = this.filteredLeads();
-    const headers = ['Name', 'Phone', 'Email', 'City', 'State', 'Source', 'Stage', 'Score'];
+    const headers = ['Name', 'Company Name', 'Phone', 'Email', 'City', 'State', 'Source', 'Stage', 'Score', 'Created Date'];
     const rows = leads.map(lead => [
       lead.name,
+      lead.companyName || '',
       lead.phone,
       lead.email,
       lead.city,
       lead.state,
       lead.source || '',
       lead.stage,
-      lead.score?.toString() || ''
+      lead.score?.toString() || '',
+      lead.createdAt ? (lead.createdAt instanceof Date ? lead.createdAt : lead.createdAt.toDate()).toLocaleDateString('en-IN') : ''
     ]);
 
     const csvContent = [
@@ -429,6 +434,22 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       won: 'Won'
     };
     return labels[stage] || stage.charAt(0).toUpperCase() + stage.slice(1);
+  }
+
+  formatDate(date: Date | any): string {
+    if (!date) return '-';
+    try {
+      const dateObj = date instanceof Date ? date : date.toDate();
+      return dateObj.toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
+    } catch (e) {
+      return '-';
+    }
+  }
+
+  truncateName(name: string, maxChars: number = 15): string {
+    if (!name) return '';
+    if (name.length <= maxChars) return name;
+    return name.substring(0, maxChars) + '..';
   }
 
   // ================= Meeting Booking & Conduction =================
@@ -677,6 +698,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       try {
         const leadId = await this.crmService.createLead({
           name: this.newLead.name!,
+          companyName: this.newLead.companyName,
           phone: this.newLead.phone!,
           email: this.newLead.email!,
           city: this.newLead.city!,
@@ -713,6 +735,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     try {
       await this.crmService.createLead({
         name: this.newLead.name!,
+        companyName: this.newLead.companyName,
         phone: this.newLead.phone!,
         email: this.newLead.email!,
         city: this.newLead.city!,
@@ -734,7 +757,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     }
   }
 
-  toggleColumn(column: 'name' | 'phone' | 'email' | 'city' | 'state' | 'source' | 'stage' | 'assignedTo'): void {
+  toggleColumn(column: 'name' | 'companyName' | 'phone' | 'email' | 'city' | 'state' | 'source' | 'stage' | 'assignedTo' | 'createdAt'): void {
     const current = this.visibleColumns();
     this.visibleColumns.set({
       ...current,
@@ -755,6 +778,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.editingLead = lead;
     this.editLead = {
       name: lead.name,
+      companyName: lead.companyName,
       phone: lead.phone,
       email: lead.email,
       city: lead.city,
@@ -794,6 +818,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       try {
         await this.crmService.updateLead(this.editingLead.id, {
           name: this.editLead.name!,
+          companyName: this.editLead.companyName,
           phone: this.editLead.phone!,
           email: this.editLead.email!,
           city: this.editLead.city!,
@@ -833,6 +858,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       try {
         await this.crmService.updateLead(this.editingLead.id, {
           name: this.editLead.name!,
+          companyName: this.editLead.companyName,
           phone: this.editLead.phone!,
           email: this.editLead.email!,
           city: this.editLead.city!,
@@ -864,6 +890,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     try {
       await this.crmService.updateLead(this.editingLead.id, {
         name: this.editLead.name!,
+        companyName: this.editLead.companyName,
         phone: this.editLead.phone!,
         email: this.editLead.email!,
         city: this.editLead.city!,
@@ -932,7 +959,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   addRowToPreview() {
     if (!this.csvHeaders().length) {
       this.csvHeaders.set([
-        'name', 'phone', 'email', 'city', 'state', 'source', 'stage', 'score', 'notes'
+        'name', 'companyName', 'phone', 'email', 'city', 'state', 'source', 'stage', 'score', 'notes'
       ]);
     }
     
@@ -1091,6 +1118,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     
     return {
       name: (pick('name') || '').trim(),
+      companyName: (pick('companyName') || pick('company') || '').trim() || undefined,
       phone: (pick('phone') || '').trim(),
       email: (pick('email') || '').trim(),
       city: (pick('city') || '').trim(),
@@ -1151,6 +1179,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   downloadTemplate() {
     const headers = [
       'name',
+      'companyName',
       'phone',
       'email',
       'city',
@@ -1163,6 +1192,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
 
     const sample = [
       'John Doe',
+      'ABC Company',
       '9876543210',
       'john.doe@example.com',
       'Mumbai',

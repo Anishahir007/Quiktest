@@ -131,6 +131,10 @@
                     <span>Name</span>
                   </label>
                   <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().companyName" (change)="toggleColumn('companyName')" />
+                    <span>Company Name</span>
+                  </label>
+                  <label class="column-checkbox">
                     <input type="checkbox" [checked]="visibleColumns().phone" (change)="toggleColumn('phone')" />
                     <span>Phone</span>
                   </label>
@@ -157,6 +161,10 @@
                   <label class="column-checkbox">
                     <input type="checkbox" [checked]="visibleColumns().assignedTo" (change)="toggleColumn('assignedTo')" />
                     <span>Assigned To</span>
+                  </label>
+                  <label class="column-checkbox">
+                    <input type="checkbox" [checked]="visibleColumns().createdAt" (change)="toggleColumn('createdAt')" />
+                    <span>Created Date</span>
                   </label>
                 </div>
               </div>
@@ -186,6 +194,9 @@
             @if (visibleColumns().name) {
               <th>NAME</th>
             }
+            @if (visibleColumns().companyName) {
+              <th>COMPANY NAME</th>
+            }
             @if (visibleColumns().phone) {
               <th>PHONE</th>
             }
@@ -207,6 +218,9 @@
             @if (visibleColumns().assignedTo) {
               <th>ASSIGNED TO</th>
             }
+            @if (visibleColumns().createdAt) {
+              <th>CREATED DATE</th>
+            }
             <th>ACTIONS</th>
           </tr>
         </thead>
@@ -222,10 +236,13 @@
               </td>
               @if (visibleColumns().name) {
                 <td>
-                  <a [routerLink]="['/admin/crm/leads', lead.id, 'view']" class="lead-name-link">
-                    {{ lead.name }}
+                  <a [routerLink]="['/admin/crm/leads', lead.id, 'view']" class="lead-name-link" [title]="lead.name">
+                    {{ truncateName(lead.name) }}
                   </a>
                 </td>
+              }
+              @if (visibleColumns().companyName) {
+                <td [title]="lead.companyName || '-'">{{ truncateName(lead.companyName || '-') }}</td>
               }
               @if (visibleColumns().phone) {
                 <td>{{ lead.phone }}</td>
@@ -240,7 +257,7 @@
                 <td>{{ lead.state }}</td>
               }
               @if (visibleColumns().source) {
-                <td>{{ lead.source || '-' }}</td>
+                <td [title]="lead.source || '-'">{{ truncateName(lead.source || '-') }}</td>
               }
               @if (visibleColumns().stage) {
                 <td>
@@ -251,6 +268,9 @@
               }
               @if (visibleColumns().assignedTo) {
                 <td>{{ getAssignedUserName(lead.assignedTo) }}</td>
+              }
+              @if (visibleColumns().createdAt) {
+                <td>{{ formatDate(lead.createdAt) }}</td>
               }
               <td>
                 <button class="btn-edit" (click)="openEditLeadModal(lead, $event)" title="Edit Lead">
@@ -317,6 +337,15 @@
                 name="editName"
                 placeholder="Enter name"
                 required
+              />
+            </div>
+            <div class="form-group">
+              <label>Company Name</label>
+              <input 
+                type="text" 
+                [(ngModel)]="editLead.companyName" 
+                name="editCompanyName"
+                placeholder="Enter company name"
               />
             </div>
             <div class="form-group">
@@ -479,6 +508,15 @@
                 name="name"
                 placeholder="Enter name"
                 required
+              />
+            </div>
+            <div class="form-group">
+              <label>Company Name</label>
+              <input 
+                type="text" 
+                [(ngModel)]="newLead.companyName" 
+                name="companyName"
+                placeholder="Enter company name"
               />
             </div>
             <div class="form-group">
