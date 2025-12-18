@@ -146,9 +146,14 @@
 
       <!-- Payment Summary -->
       <div class="payment-summary">
-        <h6>Payment Summary</h6>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h6 class="m-0">Payment Summary</h6>
+          <span class="badge" [class.bg-success]="pricingMode === 'inclusive'" [class.bg-primary]="pricingMode === 'exclusive'">
+            GST {{ pricingMode | titlecase }}
+          </span>
+        </div>
         <div class="summary-row">
-          <span>Subtotal (Gross Base):</span>
+          <span>Subtotal ({{ pricingMode === 'inclusive' ? 'Tax Incl.' : 'Tax Excl.' }}):</span>
           <span>₹{{ totals.subtotal | number:'1.2-2' }}</span>
         </div>
         <div class="summary-row">

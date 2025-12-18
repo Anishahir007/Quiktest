@@ -7,6 +7,7 @@ import { RouterModule } from '@angular/router';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
+import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -57,18 +58,13 @@ export class ViewOrderComponent implements OnInit {
   returnRequests: any[] = [];
   loadingReturnRequests = false;
   
-  // ✅ SYNCHRONIZED TAX CONSTANTS from CheckoutComponent
-  private readonly GROSS_TOTAL_THRESHOLD = 2500; // INR (Unit Price Threshold)
-  private readonly TAX_RATE_ABOVE = 0.18;      // 18% for Unit Price >= 2500 INR
-  private readonly TAX_RATE_BELOW = 0.05;       // 5% for Unit Price < 2500 INR
-  
   // 💡 SYNCHRONIZED SHIPPING CONSTANTS from CheckoutComponent (fallback defaults)
   private readonly SHIPPING_THRESHOLD = 1499; // Free shipping above 1499
   private readonly SHIPPING_COST = 99;      // 99 fixed shipping charge
   
   // 🎯 NEW: Store base price data fetched from Firestore (for tax check)
   private productMetadata: Record<string, { price: number }> = {}; 
-  
+
   // Local calculation storage, updated on item edit or load
   private tot: Totals = {
     pricingMode: 'inclusive',
@@ -296,15 +292,6 @@ export class ViewOrderComponent implements OnInit {
     return metadata ? Number(metadata.price) : 0;
   }
 
-  /**
-   * Determines the conditional tax rate based on the base price of a single piece.
-   */
-  private getTaxRateForProduct(unitPrice: number): number {
-    if (unitPrice <= 0) return 0;
-    // Returns the decimal rate (e.g., 0.18 or 0.05)
-    return unitPrice >= this.GROSS_TOTAL_THRESHOLD ? this.TAX_RATE_ABOVE : this.TAX_RATE_BELOW;
-  }
-
 
   computeShipping(amount: number): number {
     // Shipping is calculated based on the total Gross price of items *after* discount
@@ -326,74 +313,59 @@ export class ViewOrderComponent implements OnInit {
     let totalSubtotalNetPreDiscount = 0;
     let totalTaxAmount = 0;
     
-    // Calculate total tax and net/gross *per item line*
+    // Calculate total tax and net/gross *per item line
     for (const item of items) {
-        // 1. Determine Rate based on Base Piece Price (Fetched from Firestore)
+        // Determine Rate based on Base Piece Price (Fetched from Firestore)
         const basePiecePriceForTax = this.getBasePiecePriceForTaxCheck(item); 
-        const effectiveTaxRate = this.getTaxRateForProduct(basePiecePriceForTax); 
         
-        // 2. Calculate Line Totals based on Item's Cart Unit Price
-        const itemUnitPrice = Number(item.unitPrice) || 0; // Price of one unit/set in the order
+        // Calculate Line Totals
+        const itemUnitPrice = Number(item.unitPrice) || 0;
         const itemQty = Number(item.quantity) || 0;
-        const itemTotalBase = this.money(itemUnitPrice * itemQty); 
+        const itemTotalGrossOrNet = this.money(itemUnitPrice * itemQty); 
 
-        let lineTax: number;
-        let lineNet: number;
-        let lineGross: number;
-
-        if (pricingMode === 'inclusive') {
-            // MODE 1: Price is Tax Inclusive (Gross)
-            lineGross = itemTotalBase;
-            const multiplier = 1 + effectiveTaxRate;
-            
-            lineNet = this.money(lineGross / multiplier);
-            lineTax = this.money(lineGross - lineNet);
-            
-        } else { 
-            // MODE 2: Price is Tax Exclusive (Net)
-            lineNet = itemTotalBase;
-            
-            lineTax = this.money(lineNet * effectiveTaxRate);
-            lineGross = this.money(lineNet + lineTax);
+        // 🎯 NEW: Determine piece count for sets to calculate correct GST slab
+        // 1. Check if 'pieceCount' or 'isSet' was explicitly saved in order data
+        // 2. Fallback: If selectedSize contains multiple labels (e.g. "S,M,L" or "S-L"), estimate count
+        let pieceCount = Number((item as any).pieceCount) || 1;
+        if (pieceCount === 1 && ((item as any).isSet || (item.selectedSize && (item.selectedSize.includes(',') || item.selectedSize.includes('-'))))) {
+            // Heuristic for old orders: if it looks like a set but pieceCount is 1, 
+            // we try to estimate (though most sets are 2 or 3 pieces).
+            // For now, if it's "S-L" it might be 3 pieces (S, M, L).
+            // This is a guess for old data; new orders will have explicit pieceCount.
+            if (item.selectedSize?.includes('-')) pieceCount = 3; 
+            else if (item.selectedSize?.includes(',')) pieceCount = item.selectedSize.split(',').length;
         }
+
+        const itemGst = calculateGstComponents(itemTotalGrossOrNet, basePiecePriceForTax, pricingMode, pieceCount);
+        
+        let lineTax = itemGst.gstAmount;
+        let lineNet = itemGst.baseAmount;
+        let lineGross = pricingMode === 'inclusive' ? itemTotalGrossOrNet : (itemGst.totalWithGst || itemTotalGrossOrNet);
         
         totalSubtotalNetPreDiscount = this.money(totalSubtotalNetPreDiscount + lineNet);
         totalTaxAmount = this.money(totalTaxAmount + lineTax);
         totalGrossInvoicePreDiscount = this.money(totalGrossInvoicePreDiscount + lineGross);
     }
     
-    
     // --- 2. Apply Discount (Flat) ---
-    // The flat discount is applied to the Gross Total of items.
     const grossAfterDiscount = Math.max(0, totalGrossInvoicePreDiscount - appliedDiscount);
     
     // --- 3. Final Net Subtotal Calculation ---
-    // Recalculate tax based on the new Gross total and old ratio
-    // This is the simplest way to maintain the proportional tax deduction after a flat discount on Gross.
     const ratio = totalGrossInvoicePreDiscount > 0 ? totalTaxAmount / totalGrossInvoicePreDiscount : 0;
     const taxAfterDiscount = this.money(grossAfterDiscount * ratio);
-    
-    // Final Net Subtotal = Gross After Discount - Tax After Discount
     const netSubtotalFinal = this.money(grossAfterDiscount - taxAfterDiscount);
     
-    
     // --- 4. Shipping & Grand Total ---
-    // Shipping is calculated based on the total Gross price of items *after* discount
     const localShipping = this.computeShipping(grossAfterDiscount); 
-    
     const finalGrandTotal = this.money(grossAfterDiscount + localShipping);
 
-    // --- 5. Get tax breakdown (Assuming IGST, but split for CGST/SGST if order state is local) ---
-    // Note: Since we don't know the store's state and customer's state here, 
-    // we assume the tax breakdown saved on the order is correct, or just use IGST.
-    // For admin recalculation, we simplify to IGST (total tax) unless we add state checking.
+    // --- 5. Get tax breakdown ---
     const taxBreakdown = this.calculateTaxComponents(taxAfterDiscount);
-
 
     // --- 6. Return Totals Object ---
     return { 
         pricingMode: pricingMode,
-        subtotal: netSubtotalFinal, // Corrected Net Subtotal after discount
+        subtotal: netSubtotalFinal,
         discount: appliedDiscount,
         shipping: localShipping,
         tax: taxBreakdown,

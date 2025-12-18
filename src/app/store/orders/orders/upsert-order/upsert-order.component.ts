@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
 
 // --- Types copied from CheckoutComponent for full sync ---
 type Tier = { min: number; max?: number | null; rate: number; label?: string };
@@ -67,12 +68,6 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   // Settings
   shippingSettings: ShippingSettings | null = null;
   taxSettings: any = null;
-  
-  // ✅ CUSTOM TAX CONSTANTS 
-  private readonly GROSS_TOTAL_THRESHOLD = 2500; // INR (Unit Price Threshold)
-  private readonly TAX_RATE_ABOVE = 0.18;      // 18% for Unit Price >= 2500 INR
-  private readonly TAX_RATE_BELOW = 0.05;       // 5% for Unit Price < 2500 INR
-
 
   constructor(
     private firestore: Firestore, 
@@ -379,16 +374,6 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     // Fallback
     return this.orderItems.length > 0 ? 99 : 0;
   }
-  
-  /**
-   * Determines the conditional tax rate based on the individual item's unit price.
-   * @param unitPrice The base unit price of the item from the product data, used to determine the rate.
-   */
-  private getUnitTaxRate(unitPrice: number): number {
-    if (unitPrice <= 0) return 0;
-    // Rate is determined by the unit price threshold
-    return unitPrice >= this.GROSS_TOTAL_THRESHOLD ? this.TAX_RATE_ABOVE : this.TAX_RATE_BELOW;
-  }
 
 
   /** ======================== FULL TAX CALCULATION (CORE LOGIC) ======================== **/
@@ -404,42 +389,20 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     // 1. ITERATE THROUGH EACH ITEM LINE to calculate item-specific tax rate
     for (const item of this.orderItems) {
         
-        // --- 🎯 CRITICAL CHANGE: USE BASE PRODUCT PRICE FOR RATE DETERMINATION ---
-        // item.product.price is the single unit price from the product database (e.g., 1000)
-        // This is the price used to check against the 2500 INR threshold.
+        // --- 🎯 USE BASE PRODUCT PRICE FOR RATE DETERMINATION ---
         const baseUnitPriceFromDB = item.product.price || 0; 
-
-        // item.price is the line's determined unit price (e.g., 3000 for a set)
         const itemLineUnitPrice = item.price; 
+        const itemTotalGrossOrNet = this.money(itemLineUnitPrice * item.qty); 
         
-        // This is the total value of the line (Line Unit Price * Qty)
-        const itemTotalBase = this.money(itemLineUnitPrice * item.qty); 
+        // Determine piece count for sets
+        const pieceCount = item.sizes?.length || 1;
         
-        // Rate is determined by the BASE UNIT PRICE from the product data
-        const itemTaxRate = this.getUnitTaxRate(baseUnitPriceFromDB); 
-        // -------------------------------------------------------------------------
+        // Use utility for calculation
+        const itemGst = calculateGstComponents(itemTotalGrossOrNet, baseUnitPriceFromDB, pricingMode, pieceCount);
         
-        let lineTax: number;
-        let lineNet: number;
-        let lineGross: number;
-
-        if (pricingMode === 'inclusive') {
-            // MODE 1: Price is Tax Inclusive (Gross)
-            lineGross = itemTotalBase; // Base total is treated as Gross
-            const multiplier = 1 + itemTaxRate;
-            
-            lineNet = this.money(lineGross / multiplier);
-            lineTax = this.money(lineGross - lineNet);
-            
-        } else { 
-            // MODE 2: Price is Tax Exclusive (Net)
-            
-            lineNet = itemTotalBase; // Base total is treated as Net
-            
-            lineTax = this.money(lineNet * itemTaxRate);
-            
-            lineGross = this.money(lineNet + lineTax);
-        }
+        let lineTax = itemGst.gstAmount;
+        let lineNet = itemGst.baseAmount;
+        let lineGross = pricingMode === 'inclusive' ? itemTotalGrossOrNet : (itemGst.totalWithGst || itemTotalGrossOrNet);
         
         totalSubtotalNet = this.money(totalSubtotalNet + lineNet);
         totalTaxAmount = this.money(totalTaxAmount + lineTax);
@@ -449,7 +412,7 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
             productId: item.product.id,
             net: lineNet,
             tax: lineTax,
-            rate: itemTaxRate
+            rate: itemGst.rate / 100
         });
     }
 
@@ -457,17 +420,17 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     const localShipping = this.computeInternalShipping(totalGrossInvoice); 
     const grandTotal = this.money(totalGrossInvoice + localShipping);
 
-    // 3. Update State (Maintains the required database format)
+    // 3. Update State
     this.fullTotals = {
       pricingMode: pricingMode,
-      subtotal: totalSubtotalNet, // Total Net Price of Items
+      subtotal: totalSubtotalNet,
       discount: discount,
       shipping: localShipping,
       tax: { 
         cgst: 0, 
         sgst: 0, 
         igst: totalTaxAmount, 
-        total: totalTaxAmount // Total aggregated tax
+        total: totalTaxAmount 
       },
       grandTotal: grandTotal,
       lines: itemLines, 
@@ -514,11 +477,13 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
 
     // Convert order items (match storefront schema)
     orderData.items = this.orderItems.map(i => {
+      const pieceCount = i.sizes?.length || 1;
       return {
         id: i.product.id,
         productId: i.product.id,
         name: i.product.name,
         isSet: i.sizes.length > 1,
+        pieceCount: pieceCount, // 🎯 Store piece count for future tax calculations
         selectedSetSizes: i.sizes.map((s: any) => s.label),
         selectedSize: i.sizes.length === 1 ? i.sizes[0].label : null,
         quantity: i.qty,

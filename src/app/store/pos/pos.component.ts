@@ -20,6 +20,7 @@ import {
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
+import { getGstRate, calculateGstComponents } from '../../utils/gst-slab.util';
 
 interface SizeOption {
   id: string;
@@ -426,21 +427,33 @@ export class PosComponent implements OnInit {
 
     const minSetLength = 3;
     const sets: string[][] = [];
-    let run: string[] = [];
-
-    for (let i = 0; i < sorted.length; i++) {
-      const label = sorted[i].label;
-      if (!label) continue;
-      const idx = this.getSizeIndex(label);
-      const prevIdx = run.length ? this.getSizeIndex(run[run.length - 1]) : null;
-      if (!run.length || (idx !== Number.MAX_SAFE_INTEGER && prevIdx !== null && idx === prevIdx + 1)) {
-        run.push(label);
-      } else {
-        if (run.length >= minSetLength) sets.push([...run]);
-        run = [label];
+    
+    // Check for explicitly configured sets first
+    if (product.setConfig?.enabled && Array.isArray(product.setConfig.setLabels) && product.setConfig.setLabels.length > 0) {
+      // Use configured set labels
+      const configuredLabels = product.setConfig.setLabels.filter((lbl: string) => 
+        sorted.some((s: any) => s.label === lbl)
+      );
+      if (configuredLabels.length > 0) {
+        sets.push(configuredLabels);
       }
+    } else {
+      // Fallback to automatic run detection
+      let run: string[] = [];
+      for (let i = 0; i < sorted.length; i++) {
+        const label = sorted[i].label;
+        if (!label) continue;
+        const idx = this.getSizeIndex(label);
+        const prevIdx = run.length ? this.getSizeIndex(run[run.length - 1]) : null;
+        if (!run.length || (idx !== Number.MAX_SAFE_INTEGER && prevIdx !== null && idx === prevIdx + 1)) {
+          run.push(label);
+        } else {
+          if (run.length >= minSetLength) sets.push([...run]);
+          run = [label];
+        }
+      }
+      if (run.length >= minSetLength) sets.push([...run]);
     }
-    if (run.length >= minSetLength) sets.push([...run]);
 
     const used = new Set<string>(sets.flat());
     const options: SizeOption[] = [];
@@ -451,10 +464,16 @@ export class PosComponent implements OnInit {
     };
 
     sets.forEach((labels, idx) => {
-      const price = labels.reduce((sum, lbl) => sum + findPrice(lbl), 0);
+      let price = labels.reduce((sum, lbl) => sum + findPrice(lbl), 0);
+      
+      // If product has setConfig enabled and a pricePerSet is provided, use it
+      if (product.setConfig?.enabled && product.setConfig?.pricePerSet > 0) {
+        price = Number(product.setConfig.pricePerSet);
+      }
+      
       options.push({
         id: `set-${labels.join('|')}-${idx}`,
-        label: `${labels[0]}-${labels[labels.length - 1]}`,
+        label: labels.length > 1 ? `${labels[0]}-${labels[labels.length - 1]}` : labels[0],
         type: 'set',
         sizes: labels,
         price
@@ -595,16 +614,40 @@ export class PosComponent implements OnInit {
 
   // ==================== Totals Calculation ====================
   calculateTotals(): void {
-    // Subtotal
-    this.totals.subtotal = this.orderItems.reduce((sum, item) => sum + item.total, 0);
+    let subtotal = 0;
+    let totalTax = 0;
+    let grossTotal = 0;
+
+    for (const item of this.orderItems) {
+      const option = this.getSelectedOption(item);
+      const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+      
+      const itemGst = calculateGstComponents(item.total, item.price, this.pricingMode, pieceCount);
+      
+      if (this.pricingMode === 'inclusive') {
+        subtotal += itemGst.baseAmount;
+        totalTax += itemGst.gstAmount;
+        grossTotal += item.total;
+      } else {
+        subtotal += item.total; // total is base in exclusive
+        totalTax += itemGst.gstAmount;
+        grossTotal += (itemGst.totalWithGst || item.total);
+      }
+    }
+
+    this.totals.subtotal = Math.round(subtotal * 100) / 100;
+    this.totals.tax = Math.round(totalTax * 100) / 100;
 
     // Shipping
     if (this.shippingSettings?.enabled) {
       const tiers = this.shippingSettings.tiers || [];
       let shipping = 0;
       
+      // Use gross subtotal (with tax) for shipping tiers if inclusive, else base
+      const subtotalForShipping = this.pricingMode === 'inclusive' ? grossTotal : this.totals.subtotal;
+
       for (const tier of tiers) {
-        if (this.totals.subtotal >= tier.min && (!tier.max || this.totals.subtotal <= tier.max)) {
+        if (subtotalForShipping >= tier.min && (!tier.max || subtotalForShipping <= tier.max)) {
           shipping = tier.rate || 0;
           break;
         }
@@ -619,11 +662,8 @@ export class PosComponent implements OnInit {
       this.totals.shipping = 0;
     }
 
-    // Tax (simplified - using 18% GST, should use tax settings)
-    this.totals.tax = this.totals.subtotal * 0.18;
-
     // Total
-    this.totals.total = this.totals.subtotal + this.totals.shipping + this.totals.tax;
+    this.totals.total = Math.round((subtotal + totalTax + this.totals.shipping) * 100) / 100;
 
     this.recalculateCreditNoteAdjustment();
     if (this.showPaymentModal) {
@@ -1030,6 +1070,7 @@ export class PosComponent implements OnInit {
         customerId: this.selectedCustomer.id,
         items: this.orderItems.map(item => {
           const option = this.getSelectedOption(item);
+          const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
           return {
           id: item.productId,
           productId: item.productId,
@@ -1040,6 +1081,7 @@ export class PosComponent implements OnInit {
             selectedSize: option?.label || '',
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
+            pieceCount: pieceCount, // 🎯 Added for correct GST slab logic (rate based on price per piece)
           photos: [item.photo].filter(Boolean)
           };
         }),
@@ -1216,17 +1258,20 @@ export class PosComponent implements OnInit {
           customer: customerData,
           items: this.orderItems.map(item => {
             const option = this.getSelectedOption(item);
-            // Calculate tax rate (default 18% for items >= 2500, 5% for others)
-            const taxRate = item.price >= 2500 ? 18 : 5;
+            const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+            // Calculate tax rate based on price slabs (effective price per piece)
+            const taxRate = getGstRate(item.price, pieceCount) * 100;
             return {
             name: item.name,
             sku: item.sku,
               size: option?.label || '',
-            hsn: '621142', // Default HSN for garments, can be customized per product
+            hsn: '621142', // Default HSN for garments
             quantity: item.qty,
             unitPrice: item.price,
             total: item.total,
-            taxRate: taxRate
+            taxRate: taxRate,
+            pieceCount: pieceCount,
+            isSet: option?.type === 'set'
             };
           }),
           subtotal: this.totals.subtotal,
