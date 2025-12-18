@@ -25,6 +25,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   searchText = signal('');
   selectedStage = signal<string>('');
   selectedSource = signal<string>('');
+  selectedAgentId = signal<string>('');
+  selectedDate = signal<string>('');
   
   // CSV bulk upload
   csvPreview = signal<Record<string, string>[]>([]);
@@ -238,6 +240,25 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     if (source) {
       filtered = filtered.filter(lead => lead.source === source);
     }
+
+    // Agent filter (Assigned To)
+    const agentId = this.selectedAgentId();
+    if (agentId) {
+      filtered = filtered.filter(lead => lead.assignedTo === agentId);
+    }
+
+    // Date filter
+    const date = this.selectedDate();
+    if (date) {
+      filtered = filtered.filter(lead => {
+        const created = lead.createdAt instanceof Date ? lead.createdAt : (lead.createdAt as any)?.toDate?.() || new Date();
+        const year = created.getFullYear();
+        const month = String(created.getMonth() + 1).padStart(2, '0');
+        const day = String(created.getDate()).padStart(2, '0');
+        const createdDate = `${year}-${month}-${day}`;
+        return createdDate === date;
+      });
+    }
     
     this.filteredLeads.set(filtered);
     this.currentPage.set(0);
@@ -259,6 +280,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.searchText.set('');
     this.selectedStage.set('');
     this.selectedSource.set('');
+    this.selectedAgentId.set('');
+    this.selectedDate.set('');
     this.applyFilters();
   }
 

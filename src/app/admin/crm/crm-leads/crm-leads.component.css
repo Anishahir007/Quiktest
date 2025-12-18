@@ -355,7 +355,7 @@
   background: #009245;
   color: white;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -370,9 +370,9 @@
   width: 100%;
   padding: 10px 16px;
   background: #ffffff;
-  color: #1f2937;
+  color: #ef4444;
   border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -380,8 +380,8 @@
 }
 
 .btn-reset-filters:hover {
-  background: #f9fafb;
-  border-color: #d1d5db;
+  background: #fff5f5;
+  border-color: #fecaca;
 }
 
 .btn-edit {

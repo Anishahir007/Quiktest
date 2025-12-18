@@ -109,6 +109,19 @@
                   }
                 </select>
               </div>
+              <div class="filter-group">
+                <label>Assigned To</label>
+                <select [value]="selectedAgentId()" (change)="selectedAgentId.set($any($event.target).value); applyFilters()">
+                  <option value="">All Members</option>
+                  @for (user of allUsers(); track user.id) {
+                    <option [value]="user.id">{{ user.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="filter-group">
+                <label>Created Date</label>
+                <input type="date" [value]="selectedDate()" (input)="selectedDate.set($any($event.target).value); applyFilters()" />
+              </div>
               <div class="dropdown-actions">
                 <button class="btn-apply" (click)="showFilters.set(false)">Apply</button>
                 <button class="btn-reset-filters" (click)="resetFilters(); showFilters.set(false)">Reset Filters</button>
