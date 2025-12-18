@@ -13,6 +13,7 @@ import { UserFormComponent } from './user-form/user-form.component';
 import { CrmOverviewComponent } from './crm/crm-overview/crm-overview.component';
 import { CrmLeadsComponent } from './crm/crm-leads/crm-leads.component';
 import { CrmLeadViewComponent } from './crm/crm-lead-view/crm-lead-view.component';
+import { CrmReportsComponent } from './crm/crm-reports/crm-reports.component';
 import { PlanAssignmentComponent } from './plan-assignment/plan-assignment.component';
 import { RoleGuard } from '../core/role.guard';
 
@@ -220,6 +221,17 @@ export const adminRoutes: Routes = [
               { label: 'CRM', link: '/admin/crm' },
               { label: 'All Leads', link: '/admin/crm/leads' },
               { label: 'View Lead' }
+            ]
+          }
+        },
+        {
+          path: 'crm/reports',
+          component: CrmReportsComponent,
+          data: {
+            title: 'Reports',
+            breadcrumb: [
+              { label: 'CRM', link: '/admin/crm' },
+              { label: 'Reports' }
             ]
           }
         }

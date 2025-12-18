@@ -26,6 +26,7 @@ export class LayoutComponent implements OnInit {
     { route: '/admin/stores',    icon: 'bi-shop',           label: 'Stores'    },
     { route: '/admin/stores/new', icon: 'bi-shop',          label: 'Add Store' },
     { route: '/admin/crm',       icon: 'bi-people',         label: 'CRM'       },
+    { route: '/admin/crm/reports', icon: 'bi-graph-up',      label: 'Reports' },
     { route: '/admin/users',     icon: 'bi-person-plus',    label: 'Users'     },
     // { route: '/admin/plans',     icon: 'bi-card-checklist', label: 'Plans'     },
     // { route: '/settings',  icon: 'bi-gear',           label: 'Settings'  }
@@ -101,7 +102,8 @@ export class LayoutComponent implements OnInit {
     } else if (this.userRole === 'sales-manager' || this.userRole === 'sales-associate') {
       // Sales roles only see CRM
       this.navItems = [
-        { route: '/admin/crm', icon: 'bi-people', label: 'CRM' }
+        { route: '/admin/crm', icon: 'bi-people', label: 'CRM' },
+        { route: '/admin/crm/reports', icon: 'bi-graph-up', label: 'Reports' }
       ];
     } else {
       // Default: show all (fallback)
