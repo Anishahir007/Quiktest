@@ -36,6 +36,10 @@
           class="badge bg-light border text-dark px-3 py-2"
           >💳 {{ order.paymentMethod }}</span
         >
+        <select class="form-select form-select-sm w-auto" [(ngModel)]="selectedInvoiceFormat" (change)="recalculateAndSetTotals()">
+          <option value="format1">GST Invoice</option>
+          <option value="format3">Non-GST Invoice</option>
+        </select>
         <button
           class="btn btn-outline-secondary btn-sm"
           data-bs-toggle="modal"
@@ -412,12 +416,21 @@
       
       <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px;">
         <div>
-          <h2 style="margin: 0; font-size: 20px;">{{ storeProfile?.brandName || storeCustomisation?.storeName }}</h2>
+          <h2 style="margin: 0; font-size: 20px;">{{ order.location?.name || storeProfile?.brandName || storeCustomisation?.storeName }}</h2>
           <div style="font-size: 12px; color: #666; margin-top: 6px;">
-            {{ storeProfile?.companyName }}<br />
-            {{ storeProfile?.address }}<br />
-            Phone: {{ storeProfile?.contactNo }} · Email: {{ storeProfile?.email }}<br />
-            GST: {{ storeProfile?.gstNo || 'N/A' }}
+            @if (order.location?.address) {
+              {{ order.location.address }}<br />
+              @if (order.location.city || order.location.state) {
+                {{ order.location.city }}{{ order.location.city && order.location.state ? ', ' : '' }}{{ order.location.state }}<br />
+              }
+              Phone: {{ order.location.phone || storeProfile?.contactNo }} · Email: {{ order.location.email || storeProfile?.email }}<br />
+              GST: {{ order.location.gstin || storeProfile?.gstNo || 'N/A' }}
+            } @else {
+              {{ storeProfile?.companyName }}<br />
+              {{ storeProfile?.address }}<br />
+              Phone: {{ storeProfile?.contactNo }} · Email: {{ storeProfile?.email }}<br />
+              GST: {{ storeProfile?.gstNo || 'N/A' }}
+            }
           </div>
         </div>
         <div style="text-align: right;">

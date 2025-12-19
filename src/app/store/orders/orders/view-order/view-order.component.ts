@@ -47,6 +47,7 @@ export class ViewOrderComponent implements OnInit {
   order: any = null;
   loading = true;
   isEditingItems = false;
+  selectedInvoiceFormat: 'format1' | 'format3' = 'format1';
   fallbackImage = 'https://via.placeholder.com/60x60?text=No+Image';
   newPayment = { amount: 0, mode: '', transactionId: '' };
 
@@ -153,6 +154,7 @@ export class ViewOrderComponent implements OnInit {
       }
 
       this.order = data;
+      this.selectedInvoiceFormat = this.order.invoiceFormat || 'format1';
       this.order.status ??= 'Pending';
       this.order.payments ??= [];
       this.order.timeline ??= [];
@@ -313,6 +315,8 @@ export class ViewOrderComponent implements OnInit {
     let totalSubtotalNetPreDiscount = 0;
     let totalTaxAmount = 0;
     
+    const isGstInvoice = this.selectedInvoiceFormat === 'format1';
+
     // Calculate total tax and net/gross *per item line
     for (const item of items) {
         // Determine Rate based on Base Piece Price (Fetched from Firestore)
@@ -336,7 +340,9 @@ export class ViewOrderComponent implements OnInit {
             else if (item.selectedSize?.includes(',')) pieceCount = item.selectedSize.split(',').length;
         }
 
-        const itemGst = calculateGstComponents(itemTotalGrossOrNet, basePiecePriceForTax, pricingMode, pieceCount);
+        const itemGst = isGstInvoice 
+            ? calculateGstComponents(itemTotalGrossOrNet, basePiecePriceForTax, pricingMode, pieceCount)
+            : { baseAmount: itemTotalGrossOrNet, gstAmount: 0, totalWithGst: itemTotalGrossOrNet, rate: 0 };
         
         let lineTax = itemGst.gstAmount;
         let lineNet = itemGst.baseAmount;

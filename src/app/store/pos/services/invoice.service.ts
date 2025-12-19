@@ -66,7 +66,7 @@ export class InvoiceService {
 
   async loadInvoiceSettings(
     storeId: string,
-    format: "format1" | "format2" | "format3"
+    format: "format1" | "format3"
   ): Promise<InvoiceCustomization | null> {
     if (!this.firestore || !storeId) return null;
     try {
@@ -84,7 +84,7 @@ export class InvoiceService {
 
   async downloadInvoice(
     data: InvoiceData,
-    format: "format1" | "format2" | "format3",
+    format: "format1" | "format3",
     storeId?: string
   ): Promise<void> {
     const customization = storeId
@@ -142,7 +142,7 @@ export class InvoiceService {
 
   async printInvoice(
     data: InvoiceData,
-    format: "format1" | "format2" | "format3",
+    format: "format1" | "format3",
     storeId?: string
   ): Promise<void> {
     const customization = storeId
@@ -174,8 +174,6 @@ export class InvoiceService {
     switch (format) {
       case "format1":
         return this.getFormat1Template(data, customization);
-      case "format2":
-        return this.getFormat2Template(data, customization);
       case "format3":
         return this.getFormat3Template(data, customization);
       default:
@@ -227,37 +225,28 @@ export class InvoiceService {
     .invoice-title { text-align: center; font-size: 18px; font-weight: bold; color: ${
       settings.headerColor
     }; margin: 10px 0; }
-    .invoice-details { display: flex; justify-content: space-between; margin-top: 10px; font-size: 10px; }
-    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px; }
-    .info-box { border: 1px solid #ddd; padding: 10px; background: #f9f9f9; }
-    .info-box h4 { font-size: 11px; font-weight: bold; color: ${
+    .invoice-meta { display: flex; justify-content: space-between; margin-bottom: 15px; padding: 10px; background: #f9f9f9; }
+    .billing-section { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .billing-box { padding: 10px; border: 1px solid #eee; border-radius: 4px; }
+    .section-title { font-weight: bold; color: ${
+      settings.headerColor
+    }; margin-bottom: 5px; border-bottom: 1px solid #eee; padding-bottom: 3px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    th { background: ${
       settings.accentColor
-    }; margin-bottom: 5px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }
-    .info-box p { font-size: 10px; margin: 2px 0; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 10px; }
-    table th { background: ${
+    }; color: white; padding: 8px; text-align: left; font-size: 10px; }
+    td { padding: 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+    .totals-section { display: flex; justify-content: flex-end; }
+    .totals-table { width: 250px; }
+    .totals-table td { padding: 5px; border: none; }
+    .grand-total { font-size: 14px; font-weight: bold; color: ${
       settings.accentColor
-    }; color: white; padding: 8px 5px; text-align: left; font-weight: bold; border: 1px solid #ddd; }
-    table td { padding: 6px 5px; border: 1px solid #ddd; }
-    table tbody tr:nth-child(even) { background: #f9f9f9; }
+    }; border-top: 2px solid ${settings.accentColor} !important; }
+    .footer { margin-top: 30px; text-align: center; color: #666; font-size: 10px; border-top: 1px solid #eee; padding-top: 15px; }
     .text-right { text-align: right; }
-    .text-center { text-align: center; }
-    .totals-section { margin-top: 15px; }
-    .total-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px; }
-    .total-row.final { border-top: 2px solid ${
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 10px; background: ${
       settings.accentColor
-    }; font-weight: bold; font-size: 13px; margin-top: 5px; padding-top: 5px; color: ${
-      settings.accentColor
-    }; }
-    .tax-breakdown { margin-top: 10px; padding: 10px; background: #f9f9f9; border: 1px solid #ddd; }
-    .tax-breakdown h4 { font-size: 11px; margin-bottom: 5px; }
-    .bank-details { margin-top: 15px; padding: 10px; background: #f9f9f9; border: 1px solid #ddd; }
-    .bank-details h4 { font-size: 11px; margin-bottom: 5px; }
-    .terms { margin-top: 15px; font-size: 9px; color: #666; }
-    .footer { margin-top: 20px; padding-top: 15px; border-top: 1px solid #ddd; text-align: center; font-size: 9px; color: #666; }
-    .amount-words { margin-top: 10px; padding: 8px; background: #fff3cd; border: 1px solid #ffc107; font-size: 10px; font-weight: bold; }
-    .signature-section { margin-top: 30px; display: flex; justify-content: space-between; }
-    .signature-box { text-align: center; width: 200px; }
+    }; color: white; font-size: 9px; }
   </style>
 </head>
 <body>
@@ -267,424 +256,136 @@ export class InvoiceService {
         <div class="company-info">
           ${
             settings.showLogo && data.storeLogo
-              ? `<img src="${data.storeLogo}" alt="${
-                  data.storeName || "Store"
-                }" style="max-width: 120px; max-height: 50px; margin-bottom: 8px;" />`
+              ? `<img src="${data.storeLogo}" style="max-height: 50px; margin-bottom: 10px;" />`
               : ""
           }
-          <div class="company-name">${data.storeName || "Store"}</div>
+          <div class="company-name">${data.storeName || "Store Name"}</div>
           <div class="company-details">
-            ${data.storeAddress || ""}<br>
-            ${data.storePhone ? `Phone: ${data.storePhone}` : ""} ${
-      data.storeEmail ? `| Email: ${data.storeEmail}` : ""
-    }<br>
-            ${data.storeGstin ? `GSTIN: ${data.storeGstin}` : ""} ${
-      data.storeState
-        ? `| State: ${data.storeState} (${data.storeStateCode || ""})`
-        : ""
-    }
-          </div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 16px; font-weight: bold; color: ${
-            settings.headerColor
-          }; margin-bottom: 5px;">${settings.headerText}</div>
-          <div style="font-size: 10px; margin-top: 10px;">
-            <strong>Invoice No.:</strong> ${
-              data.orderNumber || data.orderId
-            }<br>
-            <strong>Date:</strong> ${this.formatDateShort(data.date)}
-          </div>
-        </div>
-      </div>
-    </div>
-    
-    <div class="info-grid">
-      <div class="info-box">
-        <h4>Details of Receiver | Billed To:</h4>
-        <p><strong>${data.customer.name}</strong></p>
-        ${data.customer.address ? `<p>${data.customer.address}</p>` : ""}
-        ${
-          data.customer.city
-            ? `<p>${data.customer.city}, ${data.customer.state || ""} - ${
-                data.customer.pin || ""
-              }</p>`
-            : ""
-        }
-        ${data.customer.phone ? `<p>Phone: ${data.customer.phone}</p>` : ""}
-        ${data.customer.email ? `<p>Email: ${data.customer.email}</p>` : ""}
-        ${data.customer.gstin ? `<p>GSTIN: ${data.customer.gstin}</p>` : ""}
-        ${data.customer.state ? `<p>State: ${data.customer.state}</p>` : ""}
-      </div>
-      <div class="info-box">
-        <h4>Details of Consignee | Shipped To:</h4>
-        <p><strong>${data.customer.name}</strong></p>
-        ${data.customer.address ? `<p>${data.customer.address}</p>` : ""}
-        ${
-          data.customer.city
-            ? `<p>${data.customer.city}, ${data.customer.state || ""} - ${
-                data.customer.pin || ""
-              }</p>`
-            : ""
-        }
-        ${data.customer.phone ? `<p>Phone: ${data.customer.phone}</p>` : ""}
-        ${
-          data.customer.state
-            ? `<p>Place of Supply: ${data.customer.city || ""} - ${
-                data.customer.state || ""
-              }</p>`
-            : ""
-        }
-      </div>
-    </div>
-    
-    <table>
-      <thead>
-        <tr>
-          <th style="width: 30px;">Sr.</th>
-          <th>Description of Goods</th>
-          <th style="width: 80px;">HSN/SAC</th>
-          <th style="width: 50px;" class="text-center">Qty</th>
-          <th style="width: 60px;" class="text-center">UOM</th>
-          <th style="width: 80px;" class="text-right">Rate</th>
-          <th style="width: 80px;" class="text-right">Amount</th>
-          <th style="width: 70px;" class="text-right">Taxable Value</th>
-          ${
-            isSameState
-              ? `
-          <th style="width: 60px;" class="text-center">CGST</th>
-          <th style="width: 60px;" class="text-center">SGST</th>
-          `
-              : `
-          <th style="width: 60px;" class="text-center">IGST</th>
-          `
-          }
-          <th style="width: 80px;" class="text-right">Total</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${data.items
-          .map((item, index) => {
-            const itemTax = item.taxRate
-              ? (item.total * item.taxRate) / 100
-              : 0;
-            const taxableValue = item.total;
-            const cgst = isSameState ? itemTax / 2 : 0;
-            const sgst = isSameState ? itemTax / 2 : 0;
-            const igst = !isSameState ? itemTax : 0;
-            return `
-          <tr>
-            <td class="text-center">${index + 1}</td>
-            <td>${item.name}${item.size ? ` (${item.size})` : ""}${
-              item.sku ? ` [${item.sku}]` : ""
-            }</td>
-            <td class="text-center">${item.hsn || "621142"}</td>
-            <td class="text-center">${item.quantity}</td>
-            <td class="text-center">Pcs</td>
-            <td class="text-right">₹${item.unitPrice.toFixed(2)}</td>
-            <td class="text-right">₹${item.total.toFixed(2)}</td>
-            <td class="text-right">₹${taxableValue.toFixed(2)}</td>
             ${
-              isSameState
-                ? `
-            <td class="text-center">${
-              item.taxRate ? (item.taxRate / 2).toFixed(2) : "0.00"
-            }%<br>₹${cgst.toFixed(2)}</td>
-            <td class="text-center">${
-              item.taxRate ? (item.taxRate / 2).toFixed(2) : "0.00"
-            }%<br>₹${sgst.toFixed(2)}</td>
-            `
-                : `
-            <td class="text-center">${item.taxRate || 0}%<br>₹${igst.toFixed(
-                    2
-                  )}</td>
-            `
+              settings.showStoreAddress
+                ? `${data.storeAddress || ""}<br>`
+                : ""
             }
-            <td class="text-right"><strong>₹${(item.total + itemTax).toFixed(
-              2
-            )}</strong></td>
-          </tr>
-          `;
-          })
-          .join("")}
-      </tbody>
-    </table>
-    
-    <div class="totals-section">
-      <div class="total-row">
-        <span>Subtotal:</span>
-        <span>₹${data.subtotal.toFixed(2)}</span>
-      </div>
-      <div class="total-row">
-        <span>Shipping Charges:</span>
-        <span>₹${data.shipping.toFixed(2)}</span>
-      </div>
-      ${
-        settings.showTaxBreakdown
-          ? `
-      <div class="tax-breakdown">
-        <h4>Tax Summary:</h4>
-        ${
-          isSameState
-            ? `
-        <div class="total-row">
-          <span>CGST:</span>
-          <span>₹${(data.cgst || 0).toFixed(2)}</span>
+            ${data.storePhone ? `Phone: ${data.storePhone}` : ""}
+            ${data.storeEmail ? ` | Email: ${data.storeEmail}` : ""}
+            ${data.storeGstin ? `<br>GSTIN: ${data.storeGstin}` : ""}
+          </div>
         </div>
-        <div class="total-row">
-          <span>SGST:</span>
-          <span>₹${(data.sgst || 0).toFixed(2)}</span>
-        </div>
-        `
-            : `
-        <div class="total-row">
-          <span>IGST:</span>
-          <span>₹${(data.igst || 0).toFixed(2)}</span>
-        </div>
-        `
-        }
-        <div class="total-row">
-          <span>Total Tax:</span>
-          <span>₹${data.tax.toFixed(2)}</span>
+        <div class="text-right">
+          <div class="invoice-title">${settings.headerText}</div>
+          <div class="invoice-meta">
+            <div><strong>Invoice No:</strong><br>${
+              data.orderNumber || data.orderId
+            }</div>
+            <div style="margin-left: 20px;"><strong>Date:</strong><br>${this.formatDate(
+              data.date
+            )}</div>
+          </div>
         </div>
       </div>
-      `
-          : ""
-      }
-      <div class="total-row final">
-        <span>Grand Total:</span>
-        <span>₹${data.total.toFixed(2)}</span>
-      </div>
-      <div class="amount-words">
-        Amount Chargeable (in words): <strong>INR ${this.amountInWords(
-          data.total
-        )}</strong>
-      </div>
     </div>
-    
-    ${
-      data.bankName
-        ? `
-    <div class="bank-details">
-      <h4>Bank Details:</h4>
-      <p><strong>${data.bankName}</strong></p>
-      ${data.bankAccount ? `<p>A/C No.: ${data.bankAccount}</p>` : ""}
-      ${data.bankIfsc ? `<p>IFSC Code: ${data.bankIfsc}</p>` : ""}
-      ${data.bankBranch ? `<p>Branch: ${data.bankBranch}</p>` : ""}
-    </div>
-    `
-        : ""
-    }
-    
-    <div class="terms">
-      <strong>Terms & Conditions:</strong><br>
-      1. Subject to local jurisdiction only.<br>
-      2. Once order is placed or invoice generated, no changes are permitted.<br>
-      3. Goods once sold will not be taken back or exchanged.
-    </div>
-    
-    <div class="signature-section">
-      <div class="signature-box">
-        <p style="border-top: 1px solid #000; padding-top: 5px; margin-top: 40px;">Receiver's Signature</p>
-      </div>
-      <div class="signature-box">
-        <p style="border-top: 1px solid #000; padding-top: 5px; margin-top: 40px;">For ${
-          data.storeName || "Store"
-        }</p>
-        <p style="margin-top: 10px;">Authorised Signatory</p>
-      </div>
-    </div>
-    
-    <div class="footer">
-      <p>Payment Method: ${data.paymentMethod}</p>
-      <p>${settings.footerText}</p>
-      <p style="margin-top: 10px;">This is a Computer Generated Invoice</p>
-    </div>
-  </div>
-</body>
-</html>
-    `;
-  }
 
-  private getFormat2Template(
-    data: InvoiceData,
-    customization: InvoiceCustomization | null
-  ): string {
-    const settings = customization || {
-      headerColor: "#28a745",
-      accentColor: "#0c9349",
-      fontFamily: "Segoe UI, Tahoma, Geneva, Verdana, sans-serif",
-      showLogo: true,
-      showStoreAddress: true,
-      footerText: "Thank you for your purchase! We appreciate your business.",
-      showTaxBreakdown: true,
-      headerText: "INVOICE",
-    };
-    return `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Invoice - ${data.orderNumber || data.orderId}</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: ${
-      settings.fontFamily
-    }; padding: 30px; font-size: 13px; background: #f5f5f5; }
-    .invoice-container { max-width: 900px; margin: 0 auto; background: white; padding: 40px; box-shadow: 0 0 20px rgba(0,0,0,0.1); }
-    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid ${
-      settings.headerColor
-    }; padding-bottom: 20px; margin-bottom: 30px; }
-    .header-left h1 { font-size: 32px; color: ${
-      settings.headerColor
-    }; margin-bottom: 5px; }
-    .header-left p { color: #666; font-size: 14px; }
-    .header-right { text-align: right; }
-    .invoice-number { font-size: 18px; font-weight: bold; color: #333; }
-    .invoice-date { color: #666; margin-top: 5px; }
-    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-bottom: 30px; }
-    .info-box { background: #f8f9fa; padding: 15px; border-radius: 5px; }
-    .info-box h3 { font-size: 14px; color: #28a745; margin-bottom: 10px; text-transform: uppercase; }
-    .info-box p { margin: 5px 0; color: #333; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-    table thead { background: ${settings.accentColor}; color: white; }
-    table th, table td { padding: 12px; text-align: left; }
-    table th { font-weight: 600; }
-    table tbody tr:nth-child(even) { background: #f8f9fa; }
-    table tbody tr:hover { background: #e9ecef; }
-    .text-right { text-align: right; }
-    .totals-box { background: #f8f9fa; padding: 20px; border-radius: 5px; margin-top: 20px; }
-    .total-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #dee2e6; }
-    .total-row.final { border-top: 2px solid ${
-      settings.accentColor
-    }; border-bottom: none; font-weight: bold; font-size: 18px; color: ${
-      settings.accentColor
-    }; margin-top: 10px; }
-    .footer { margin-top: 40px; padding-top: 20px; border-top: 2px solid #dee2e6; text-align: center; color: #666; }
-    .payment-badge { display: inline-block; background: ${
-      settings.accentColor
-    }; color: white; padding: 5px 15px; border-radius: 20px; font-size: 12px; margin-top: 10px; }
-  </style>
-</head>
-<body>
-  <div class="invoice-container">
-    <div class="header">
-      <div class="header-left">
-        ${
-          settings.showLogo && data.storeLogo
-            ? `<img src="${data.storeLogo}" alt="${
-                data.storeName || "Store"
-              }" style="max-width: 180px; max-height: 70px; margin-bottom: 10px; background: white; padding: 10px; border-radius: 6px;" />`
-            : ""
-        }
-        <h1>${settings.headerText}</h1>
-        <p>${data.storeName || "Store Name"}</p>
-        ${
-          settings.showStoreAddress && data.storeAddress
-            ? `<p style="font-size: 12px;">${data.storeAddress}</p>`
-            : ""
-        }
+    <div class="billing-section">
+      <div class="billing-box">
+        <div class="section-title">Bill To:</div>
+        <strong>${data.customer.name}</strong><br>
+        ${data.customer.address || ""}<br>
+        ${data.customer.city || ""}, ${data.customer.state || ""} ${
+      data.customer.pin || ""
+    }<br>
+        Phone: ${data.customer.phone || "N/A"}<br>
+        ${data.customer.gstin ? `GSTIN: ${data.customer.gstin}` : ""}
       </div>
-      <div class="header-right">
-        <div class="invoice-number">Invoice #${
-          data.orderNumber || data.orderId
-        }</div>
-        <div class="invoice-date">Date: ${this.formatDate(data.date)}</div>
+      <div class="billing-box">
+        <div class="section-title">Payment Info:</div>
+        Method: ${data.paymentMethod}<br>
+        Status: <span class="badge">PAID</span><br>
+        Currency: INR
       </div>
     </div>
-    
-    <div class="info-grid">
-      <div class="info-box">
-        <h3>Bill To</h3>
-        <p><strong>${data.customer.name}</strong></p>
-        ${data.customer.phone ? `<p>📞 ${data.customer.phone}</p>` : ""}
-        ${data.customer.email ? `<p>✉️ ${data.customer.email}</p>` : ""}
-        ${data.customer.address ? `<p>📍 ${data.customer.address}</p>` : ""}
-        ${
-          data.customer.city
-            ? `<p>${data.customer.city}, ${data.customer.state || ""} ${
-                data.customer.pin || ""
-              }</p>`
-            : ""
-        }
-      </div>
-      ${
-        settings.showStoreAddress && data.storeAddress
-          ? `
-      <div class="info-box">
-        <h3>Store Information</h3>
-        <p><strong>${data.storeName || "Store"}</strong></p>
-        <p>${data.storeAddress}</p>
-        ${data.storePhone ? `<p>📞 ${data.storePhone}</p>` : ""}
-        ${data.storeEmail ? `<p>✉️ ${data.storeEmail}</p>` : ""}
-      </div>
-      `
-          : ""
-      }
-    </div>
-    
+
     <table>
       <thead>
         <tr>
           <th>#</th>
-          <th>Product Name</th>
+          <th>Item Description</th>
           <th>SKU</th>
           <th>Size</th>
-          <th class="text-right">Quantity</th>
-          <th class="text-right">Unit Price</th>
-          <th class="text-right">Total</th>
+          <th class="text-right">Qty</th>
+          <th class="text-right">Rate</th>
+          <th class="text-right">Tax (%)</th>
+          <th class="text-right">Amount</th>
         </tr>
       </thead>
       <tbody>
         ${data.items
           .map(
-            (item, index) => `
+            (item, i) => `
           <tr>
-            <td>${index + 1}</td>
+            <td>${i + 1}</td>
             <td>${item.name}</td>
             <td>${item.sku || "-"}</td>
             <td>${item.size || "-"}</td>
             <td class="text-right">${item.quantity}</td>
             <td class="text-right">₹${item.unitPrice.toFixed(2)}</td>
-            <td class="text-right"><strong>₹${item.total.toFixed(
-              2
-            )}</strong></td>
+            <td class="text-right">${item.taxRate || 0}%</td>
+            <td class="text-right">₹${item.total.toFixed(2)}</td>
           </tr>
         `
           )
           .join("")}
       </tbody>
     </table>
-    
-    <div class="totals-box">
-      <div class="total-row">
-        <span>Subtotal:</span>
-        <span>₹${data.subtotal.toFixed(2)}</span>
-      </div>
-      <div class="total-row">
-        <span>Shipping Charges:</span>
-        <span>₹${data.shipping.toFixed(2)}</span>
-      </div>
-      ${
-        settings.showTaxBreakdown
-          ? `
-      <div class="total-row">
-        <span>Tax (GST):</span>
-        <span>₹${data.tax.toFixed(2)}</span>
-      </div>
-      `
-          : ""
-      }
-      <div class="total-row final">
-        <span>Grand Total:</span>
-        <span>₹${data.total.toFixed(2)}</span>
-      </div>
+
+    <div class="totals-section">
+      <table class="totals-table">
+        <tr>
+          <td>Subtotal:</td>
+          <td class="text-right">₹${data.subtotal.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td>Shipping:</td>
+          <td class="text-right">₹${data.shipping.toFixed(2)}</td>
+        </tr>
+        ${
+          settings.showTaxBreakdown && data.tax > 0
+            ? isSameState
+              ? `
+          <tr>
+            <td>CGST:</td>
+            <td class="text-right">₹${(data.cgst || 0).toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td>SGST:</td>
+            <td class="text-right">₹${(data.sgst || 0).toFixed(2)}</td>
+          </tr>
+        `
+              : `
+          <tr>
+            <td>IGST:</td>
+            <td class="text-right">₹${(data.igst || 0).toFixed(2)}</td>
+          </tr>
+        `
+            : data.tax > 0 ? `
+          <tr>
+            <td>Total Tax:</td>
+            <td class="text-right">₹${data.tax.toFixed(2)}</td>
+          </tr>
+        ` : ""
+        }
+        <tr class="grand-total">
+          <td>Total:</td>
+          <td class="text-right">₹${data.total.toFixed(2)}</td>
+        </tr>
+      </table>
     </div>
-    
+
     <div class="footer">
-      <div class="payment-badge">Paid via ${data.paymentMethod}</div>
-      <p style="margin-top: 20px;">${settings.footerText}</p>
-      <p style="font-size: 11px; margin-top: 10px;">This is a computer-generated invoice. No signature required.</p>
+      <p><strong>Amount in Words:</strong> ${this.amountInWords(
+        data.total
+      )}</p>
+      <p style="margin-top: 15px;">${settings.footerText}</p>
+      <p style="font-size: 9px; margin-top: 10px; color: #999;">This is a computer generated invoice and does not require a physical signature.</p>
     </div>
   </div>
 </body>
@@ -703,7 +404,7 @@ export class InvoiceService {
       showLogo: true,
       showStoreAddress: true,
       footerText: "Thank You! For Purchase",
-      showTaxBreakdown: true,
+      showTaxBreakdown: false,
       headerText: "INVOICE",
     };
 
@@ -826,7 +527,7 @@ export class InvoiceService {
         <span>₹${data.shipping.toFixed(2)}</span>
       </div>
       ${
-        settings.showTaxBreakdown
+        settings.showTaxBreakdown && data.tax > 0
           ? `
       <div class="tax-summary">
         ${

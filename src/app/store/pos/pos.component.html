@@ -72,11 +72,19 @@
         </div>
 
         <div class="form-group">
+          <label>Store Location</label>
+          <select class="form-control" [(ngModel)]="selectedLocation">
+            @for (loc of locations; track loc.id) {
+              <option [ngValue]="loc">{{ loc.name }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
           <label>Invoice Format</label>
-          <select class="form-control" [(ngModel)]="invoiceFormat">
-            <option value="format1">Format 1 (Classic) ⭐ Default</option>
-            <option value="format2">Format 2 (Modern)</option>
-            <option value="format3">Format 3 (Compact)</option>
+          <select class="form-control" [(ngModel)]="invoiceFormat" (change)="calculateTotals()">
+            <option value="format1">GST Invoice</option>
+            <option value="format3">Non-GST Invoice</option>
           </select>
         </div>
       </div>

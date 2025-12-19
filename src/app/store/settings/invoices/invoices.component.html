@@ -2,7 +2,7 @@
   <div class="row">
     <div class="col-12">
       <h4 class="mb-4">Invoice Customization</h4>
-      <p class="text-muted mb-4">Customize the appearance and content of your 3 invoice formats. Changes will be applied to all future invoices.</p>
+      <p class="text-muted mb-4">Customize the appearance and content of your GST and Non-GST invoice formats. Changes will be applied to all future invoices.</p>
     </div>
   </div>
 
@@ -17,16 +17,7 @@
           [class.btn-outline-primary]="selectedFormat !== 'format1'"
           (click)="previewFormat('format1')"
         >
-          Format 1 (Classic)
-        </button>
-        <button 
-          type="button"
-          class="btn"
-          [class.btn-primary]="selectedFormat === 'format2'"
-          [class.btn-outline-primary]="selectedFormat !== 'format2'"
-          (click)="previewFormat('format2')"
-        >
-          Format 2 (Modern)
+          GST Invoice
         </button>
         <button 
           type="button"
@@ -35,7 +26,7 @@
           [class.btn-outline-primary]="selectedFormat !== 'format3'"
           (click)="previewFormat('format3')"
         >
-          Format 3 (Compact)
+          Non-GST Invoice
         </button>
       </div>
 
@@ -261,96 +252,6 @@
                   <div style="margin-top: 30px; text-align: center; color: #666; font-size: 10px;">
                     <p>Payment Method: Cash</p>
                     <p>{{ currentFormat.footerText }}</p>
-                  </div>
-                </div>
-              } @else if (selectedFormat === 'format2') {
-                <!-- Format 2 Preview -->
-                <div class="preview-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid" [ngStyle]="{'border-color': currentFormat.headerColor, 'padding-bottom': '20px', 'margin-bottom': '30px'}">
-                  <div>
-                    @if (currentFormat.showLogo && storeLogo) {
-                      <img [src]="storeLogo" alt="Store Logo" style="max-width: 180px; max-height: 70px; margin-bottom: 10px; background: white; padding: 10px; border-radius: 6px;" />
-                    }
-                    <h3 [ngStyle]="{'font-size': '32px', 'color': currentFormat.headerColor, 'margin-bottom': '5px'}">{{ currentFormat.headerText }}</h3>
-                    <p style="color: #666; font-size: 14px;">Store Name</p>
-                    @if (currentFormat.showStoreAddress) {
-                      <p style="font-size: 12px; color: #666;">Store Address</p>
-                    }
-                  </div>
-                  <div style="text-align: right;">
-                    <div style="font-size: 18px; font-weight: bold; color: #333;">Invoice #INV-001</div>
-                    <div style="color: #666; margin-top: 5px;">Date: {{ getCurrentDate() }}</div>
-                  </div>
-                </div>
-                
-                <div class="preview-body" style="padding: 20px; background: #fff;">
-                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-bottom: 30px;">
-                    <div style="background: #f8f9fa; padding: 15px; border-radius: 5px;">
-                      <h4 [ngStyle]="{'font-size': '14px', 'color': currentFormat.accentColor, 'margin-bottom': '10px', 'text-transform': 'uppercase'}">Bill To</h4>
-                      <p style="margin: 5px 0;"><strong>Customer Name</strong></p>
-                      <p style="margin: 5px 0;">📞 1234567890</p>
-                      <p style="margin: 5px 0;">📍 Address Line 1</p>
-                      <p style="margin: 5px 0;">City, State - PIN</p>
-                    </div>
-                    @if (currentFormat.showStoreAddress) {
-                      <div style="background: #f8f9fa; padding: 15px; border-radius: 5px;">
-                        <h4 [ngStyle]="{'font-size': '14px', 'color': currentFormat.accentColor, 'margin-bottom': '10px', 'text-transform': 'uppercase'}">Store Information</h4>
-                        <p style="margin: 5px 0;"><strong>Store Name</strong></p>
-                        <p style="margin: 5px 0;">Store Address</p>
-                        <p style="margin: 5px 0;">📞 9876543210</p>
-                      </div>
-                    }
-                  </div>
-
-                  <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-                    <thead [ngStyle]="{'background-color': currentFormat.accentColor, 'color': '#fff'}">
-                      <tr>
-                        <th style="padding: 12px; text-align: left;">#</th>
-                        <th style="padding: 12px; text-align: left;">Product Name</th>
-                        <th style="padding: 12px; text-align: left;">SKU</th>
-                        <th style="padding: 12px; text-align: left;">Size</th>
-                        <th style="padding: 12px; text-align: right;">Quantity</th>
-                        <th style="padding: 12px; text-align: right;">Unit Price</th>
-                        <th style="padding: 12px; text-align: right;">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr style="background: #f8f9fa;">
-                        <td style="padding: 12px;">1</td>
-                        <td style="padding: 12px;">Sample Product</td>
-                        <td style="padding: 12px;">SKU-001</td>
-                        <td style="padding: 12px;">M</td>
-                        <td style="padding: 12px; text-align: right;">1</td>
-                        <td style="padding: 12px; text-align: right;">₹1,000.00</td>
-                        <td style="padding: 12px; text-align: right;"><strong>₹1,000.00</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  <div style="background: #f8f9fa; padding: 20px; border-radius: 5px; margin-top: 20px;">
-                    <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #dee2e6;">
-                      <span>Subtotal:</span>
-                      <span>₹1,000.00</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #dee2e6;">
-                      <span>Shipping Charges:</span>
-                      <span>₹0.00</span>
-                    </div>
-                    @if (currentFormat.showTaxBreakdown) {
-                      <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #dee2e6;">
-                        <span>Tax (GST):</span>
-                        <span>₹180.00</span>
-                      </div>
-                    }
-                    <div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 2px solid" [ngStyle]="{'border-color': currentFormat.accentColor, 'color': currentFormat.accentColor, 'font-weight': 'bold', 'font-size': '18px', 'margin-top': '10px'}">
-                      <span>Grand Total:</span>
-                      <span>₹1,180.00</span>
-                    </div>
-                  </div>
-
-                  <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #dee2e6; text-align: center; color: #666;">
-                    <div [ngStyle]="{'display': 'inline-block', 'background': currentFormat.accentColor, 'color': 'white', 'padding': '5px 15px', 'border-radius': '20px', 'font-size': '12px', 'margin-top': '10px'}">Paid via Cash</div>
-                    <p style="margin-top: 20px;">{{ currentFormat.footerText }}</p>
-                    <p style="font-size: 11px; margin-top: 10px;">This is a computer-generated invoice. No signature required.</p>
                   </div>
                 </div>
               } @else {

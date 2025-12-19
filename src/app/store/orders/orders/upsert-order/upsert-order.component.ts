@@ -5,6 +5,7 @@ import {
   collectionData,
   doc,
   getDoc,
+  getDocs,
   addDoc,
   Timestamp, 
 } from '@angular/fire/firestore';
@@ -69,6 +70,12 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   shippingSettings: ShippingSettings | null = null;
   taxSettings: any = null;
 
+  // Store Locations
+  locations: any[] = [];
+  selectedLocation: any = null;
+  invoiceFormat: 'format1' | 'format3' = 'format1';
+  storeProfile: any = null;
+
   constructor(
     private firestore: Firestore, 
     private route: ActivatedRoute, 
@@ -83,6 +90,8 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
 
     this.loadProducts();
     this.loadCustomers();
+    await this.loadStoreProfile(); // Load profile first to use in locations
+    this.loadLocations();
     
     await this.fetchShippingSettings();
     await this.fetchTaxSettings();
@@ -90,6 +99,47 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
 
     this.focusHandler = () => this.zone.run(() => this.refreshCustomersIfChanged());
     window.addEventListener('focus', this.focusHandler);
+  }
+
+  async loadStoreProfile(): Promise<void> {
+    try {
+      const docRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        this.storeProfile = snap.data();
+      }
+    } catch (error) {
+      console.error('Error loading store profile:', error);
+    }
+  }
+
+  async loadLocations(): Promise<void> {
+    try {
+      // 1. Load sub-locations
+      const colRef = collection(this.firestore, `stores/${this.storeId}/locations`);
+      const snap = await getDocs(colRef);
+      const subLocations = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+
+      // 2. Add Primary Store from profile
+      const primaryLocation = {
+        id: 'primary',
+        name: this.storeProfile?.brandName || 'Primary Store',
+        address: this.storeProfile?.address || '',
+        phone: this.storeProfile?.contactNo || '',
+        email: this.storeProfile?.email || '',
+        gstin: this.storeProfile?.gstNo || '',
+        city: this.storeProfile?.city || '',
+        state: this.storeProfile?.state || '',
+        isDefault: subLocations.length === 0
+      };
+
+      this.locations = [primaryLocation, ...subLocations];
+
+      // 3. Set default
+      this.selectedLocation = this.locations.find(l => (l as any).isDefault) || this.locations[0] || null;
+    } catch (error) {
+      console.error('Error loading locations:', error);
+    }
   }
 
   ngOnDestroy(): void {
@@ -386,6 +436,8 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     const discount = 0; 
     const itemLines: any[] = []; 
 
+    const isGstInvoice = this.invoiceFormat === 'format1';
+
     // 1. ITERATE THROUGH EACH ITEM LINE to calculate item-specific tax rate
     for (const item of this.orderItems) {
         
@@ -398,7 +450,9 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
         const pieceCount = item.sizes?.length || 1;
         
         // Use utility for calculation
-        const itemGst = calculateGstComponents(itemTotalGrossOrNet, baseUnitPriceFromDB, pricingMode, pieceCount);
+        const itemGst = isGstInvoice 
+          ? calculateGstComponents(itemTotalGrossOrNet, baseUnitPriceFromDB, pricingMode, pieceCount)
+          : { baseAmount: itemTotalGrossOrNet, gstAmount: 0, totalWithGst: itemTotalGrossOrNet, rate: 0 };
         
         let lineTax = itemGst.gstAmount;
         let lineNet = itemGst.baseAmount;
@@ -451,6 +505,7 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
       channel: 'Manual',
       paymentMethod: 'Manual',
       pricingMode: this.fullTotals.pricingMode,
+      location: this.selectedLocation, // 🎯 Store location info
       status: 'Pending',
       createdAt: Timestamp.now(),
       firstName: c.firstName || '',

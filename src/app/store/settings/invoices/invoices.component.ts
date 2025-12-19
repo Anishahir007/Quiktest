@@ -18,9 +18,9 @@ export class InvoicesComponent implements OnInit {
   loading: boolean = false;
   storeLogo: string = '';
 
-  invoiceSettings = {
+  invoiceSettings: any = {
     format1: {
-      name: 'Format 1 (Classic)',
+      name: 'GST Invoice',
       headerColor: '#0c9349',
       accentColor: '#28a745',
       fontFamily: 'Arial, sans-serif',
@@ -28,21 +28,10 @@ export class InvoicesComponent implements OnInit {
       showStoreAddress: true,
       footerText: 'Thank you for your business!',
       showTaxBreakdown: true,
-      headerText: 'INVOICE'
-    },
-    format2: {
-      name: 'Format 2 (Modern)',
-      headerColor: '#28a745',
-      accentColor: '#0c9349',
-      fontFamily: 'Segoe UI, Tahoma, Geneva, Verdana, sans-serif',
-      showLogo: true,
-      showStoreAddress: true,
-      footerText: 'Thank you for your purchase! We appreciate your business.',
-      showTaxBreakdown: true,
-      headerText: 'INVOICE'
+      headerText: 'TAX INVOICE'
     },
     format3: {
-      name: 'Format 3 (Compact)',
+      name: 'Non-GST Invoice',
       headerColor: '#000000',
       accentColor: '#333333',
       fontFamily: 'Courier New, monospace',
@@ -54,7 +43,7 @@ export class InvoicesComponent implements OnInit {
     }
   };
 
-  selectedFormat: 'format1' | 'format2' | 'format3' = 'format1';
+  selectedFormat: 'format1' | 'format3' = 'format1';
 
   fontOptions = [
     'Arial, sans-serif',
@@ -105,7 +94,6 @@ export class InvoicesComponent implements OnInit {
     if (snap.exists()) {
       const data = snap.data() as DocumentData;
       if (data['format1']) this.invoiceSettings.format1 = { ...this.invoiceSettings.format1, ...data['format1'] };
-      if (data['format2']) this.invoiceSettings.format2 = { ...this.invoiceSettings.format2, ...data['format2'] };
       if (data['format3']) this.invoiceSettings.format3 = { ...this.invoiceSettings.format3, ...data['format3'] };
     }
   }
@@ -117,7 +105,6 @@ export class InvoicesComponent implements OnInit {
     try {
       await setDoc(docRef, {
         format1: this.invoiceSettings.format1,
-        format2: this.invoiceSettings.format2,
         format3: this.invoiceSettings.format3,
         updatedAt: new Date()
       }, { merge: true });
@@ -134,7 +121,7 @@ export class InvoicesComponent implements OnInit {
     return this.invoiceSettings[this.selectedFormat];
   }
 
-  previewFormat(format: 'format1' | 'format2' | 'format3') {
+  previewFormat(format: 'format1' | 'format3') {
     this.selectedFormat = format;
   }
 

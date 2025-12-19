@@ -77,7 +77,7 @@ export class PosComponent implements OnInit {
 
   // Status & Invoice Format
   status: 'draft' | 'publish' = 'publish';
-  invoiceFormat: 'format1' | 'format2' | 'format3' = 'format1'; // Default/Favorite: format1
+  invoiceFormat: 'format1' | 'format3' = 'format1'; // format1: GST, format3: Non-GST
 
   // Order Items
   orderItems: OrderItem[] = [];
@@ -89,6 +89,10 @@ export class PosComponent implements OnInit {
     tax: 0,
     total: 0
   };
+
+  // Store Locations
+  locations: any[] = [];
+  selectedLocation: any = null;
 
   // Credit notes
   creditNoteInput = '';
@@ -206,7 +210,8 @@ export class PosComponent implements OnInit {
       this.loadCollections(),
       this.loadSettings(),
       this.loadStoreInfo(),
-      this.loadStoreProfile()
+      this.loadStoreProfile(),
+      this.loadLocations()
     ]);
   }
 
@@ -263,6 +268,35 @@ export class PosComponent implements OnInit {
       }
     } catch (error) {
       console.error('Error loading store profile:', error);
+    }
+  }
+
+  async loadLocations(): Promise<void> {
+    try {
+      // 1. Load sub-locations from collection
+      const colRef = collection(this.firestore, `stores/${this.storeId}/locations`);
+      const snap = await getDocs(colRef);
+      const subLocations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      // 2. Add the Main Store Profile as the "Primary Location"
+      const primaryLocation = {
+        id: 'primary',
+        name: this.storeProfile?.brandName || this.storeInfo?.name || 'Primary Store',
+        address: this.storeProfile?.address || '',
+        phone: this.storeProfile?.contactNo || '',
+        email: this.storeProfile?.email || '',
+        gstin: this.storeProfile?.gstNo || '',
+        city: this.storeProfile?.city || '',
+        state: this.storeProfile?.state || '',
+        isDefault: subLocations.length === 0
+      };
+
+      this.locations = [primaryLocation, ...subLocations];
+      
+      // 3. Set default selection
+      this.selectedLocation = this.locations.find(l => l.isDefault) || this.locations[0] || null;
+    } catch (error) {
+      console.error('Error loading locations:', error);
     }
   }
 
@@ -618,11 +652,15 @@ export class PosComponent implements OnInit {
     let totalTax = 0;
     let grossTotal = 0;
 
+    const isGstInvoice = this.invoiceFormat === 'format1';
+
     for (const item of this.orderItems) {
       const option = this.getSelectedOption(item);
       const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
       
-      const itemGst = calculateGstComponents(item.total, item.price, this.pricingMode, pieceCount);
+      const itemGst = isGstInvoice 
+        ? calculateGstComponents(item.total, item.price, this.pricingMode, pieceCount)
+        : { baseAmount: item.total, gstAmount: 0, totalWithGst: item.total, rate: 0 };
       
       if (this.pricingMode === 'inclusive') {
         subtotal += itemGst.baseAmount;
@@ -1055,6 +1093,7 @@ export class PosComponent implements OnInit {
           ? this.getMultiplePaymentMethodString() 
           : this.paymentMethod,
         pricingMode: this.pricingMode,
+        location: this.selectedLocation, // 🎯 Store location info
         status: this.status === 'publish' ? 'Completed' : 'Draft',
         createdAt: Timestamp.now(),
         firstName: this.selectedCustomer.firstName || '',
@@ -1281,13 +1320,13 @@ export class PosComponent implements OnInit {
             paymentMethod: this.paymentMethod === 'multiple' 
               ? this.getMultiplePaymentMethodString() 
               : this.paymentMethod,
-          storeName: this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
-          storeAddress: this.storeInfo?.address || this.storeProfile?.address || '',
-          storePhone: this.storeInfo?.phone || this.storeProfile?.contactNo || '',
-          storeEmail: this.storeInfo?.email || this.storeProfile?.email || '',
+          storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
+          storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
+          storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeProfile?.contactNo || '',
+          storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
           storeLogo: this.storeCustomisation?.logo || '',
-          storeGstin: this.storeProfile?.gstNo || '',
-          storeState: this.storeProfile?.state || this.storeInfo?.state || '',
+          storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
+          storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
           storeStateCode: this.storeProfile?.stateCode || '',
           bankName: this.storeProfile?.bankName || '',
           bankAccount: this.storeProfile?.bankAccount || '',

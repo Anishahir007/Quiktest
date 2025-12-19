@@ -6,6 +6,7 @@ import { TaxationComponent } from './taxation/taxation.component';
 import { ShippingComponent } from './shipping/shipping.component';
 import { PoliciesComponent } from './policies/policies.component';
 import { InvoicesComponent } from './invoices/invoices.component';
+import { LocationsComponent } from './locations/locations.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -16,6 +17,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/profile' },
         { label: 'Profile', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'locations',
+    component: LocationsComponent,
+    data: {
+      title: 'Store Locations',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/locations' },
+        { label: 'Locations', link: '' }
       ]
     }
   },

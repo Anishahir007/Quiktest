@@ -214,6 +214,23 @@
       </div>
 
       <div class="shopify-card mt-3">
+        <label class="form-label">Store Location</label>
+        <select class="form-select form-select-sm" [(ngModel)]="selectedLocation">
+          @for (loc of locations; track loc.id) {
+            <option [ngValue]="loc">{{ loc.name }}</option>
+          }
+        </select>
+      </div>
+
+      <div class="shopify-card mt-3">
+        <label class="form-label">Invoice Format</label>
+        <select class="form-select form-select-sm" [(ngModel)]="invoiceFormat" (change)="computeFullTotals()">
+          <option value="format1">GST Invoice</option>
+          <option value="format3">Non-GST Invoice</option>
+        </select>
+      </div>
+
+      <div class="shopify-card mt-3">
         <label class="form-label">Order Notes</label>
         <textarea
           class="form-control form-control-sm"

@@ -1,0 +1,82 @@
+<div class="locations-container">
+  <div class="header">
+    <h2>Store Locations</h2>
+    <button class="btn-primary" (click)="openModal()">+ Add Location</button>
+  </div>
+
+  <div class="locations-list" *ngIf="!loading">
+    <div class="location-card" *ngFor="let loc of locations">
+      <div class="loc-info">
+        <h3>{{ loc.name }} <span class="badge" *ngIf="loc.isDefault">Default</span></h3>
+        <p><i class="bi bi-geo-alt"></i> {{ loc.address }}, {{ loc.city }}, {{ loc.state }}</p>
+        <p><i class="bi bi-telephone"></i> {{ loc.phone }}</p>
+        <p><i class="bi bi-envelope"></i> {{ loc.email }}</p>
+        <p *ngIf="loc.gstin"><i class="bi bi-hash"></i> GST: {{ loc.gstin }}</p>
+      </div>
+      <div class="loc-actions">
+        <button class="btn-edit" (click)="openModal(loc)">Edit</button>
+        <button class="btn-delete" (click)="deleteLocation(loc.id!)">Delete</button>
+      </div>
+    </div>
+    
+    <div class="empty-state" *ngIf="locations.length === 0">
+      <p>No store locations added yet.</p>
+    </div>
+  </div>
+
+  <div class="loading-spinner" *ngIf="loading">
+    <div class="spinner"></div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay" *ngIf="showModal">
+    <div class="modal-content">
+      <h3>{{ editingLocation ? 'Edit' : 'Add' }} Location</h3>
+      <form (submit)="saveLocation()">
+        <div class="form-group">
+          <label>Location Name</label>
+          <input type="text" [(ngModel)]="locationForm.name" name="name" placeholder="e.g. Main Branch" required>
+        </div>
+        <div class="form-group">
+          <label>Full Address</label>
+          <textarea [(ngModel)]="locationForm.address" name="address" rows="3" required></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>City</label>
+            <input type="text" [(ngModel)]="locationForm.city" name="city">
+          </div>
+          <div class="form-group">
+            <label>State</label>
+            <input type="text" [(ngModel)]="locationForm.state" name="state">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="text" [(ngModel)]="locationForm.phone" name="phone">
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" [(ngModel)]="locationForm.email" name="email">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>GSTIN (Optional)</label>
+          <input type="text" [(ngModel)]="locationForm.gstin" name="gstin">
+        </div>
+        <div class="form-group checkbox">
+          <label>
+            <input type="checkbox" [(ngModel)]="locationForm.isDefault" name="isDefault">
+            Set as Default Location
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" (click)="closeModal()">Cancel</button>
+          <button type="submit" class="btn-primary" [disabled]="loading">Save Location</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+

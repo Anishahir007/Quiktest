@@ -153,6 +153,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         // { label: 'Taxation', route: '/settings/taxation', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Shipping', route: '/settings/shipping', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Invoices', route: '/settings/invoices', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Locations', route: '/settings/locations', allowedRoles: ['store-admin','store-owner'] },
       ]
     }
   ];
