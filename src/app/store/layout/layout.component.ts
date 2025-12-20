@@ -143,6 +143,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Users', icon: 'bi-bag-user', isOpen: false, allowedRoles: ['store-admin','store-owner'], children: [
         { label: 'All Users', route: '/users', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Coupons', route: '/users/coupons', allowedRoles: ['store-admin','store-owner'] },
       ]
     },
     {

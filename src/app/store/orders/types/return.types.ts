@@ -37,6 +37,7 @@ export interface ReturnEntry {
   returnSubtotal: number;
   returnTax: { cgst: number; sgst: number; igst: number; total: number };
   returnTotal: number;
+  returnDiscount?: number;
   refundMethod: 'cash' | 'card' | 'upi' | 'wallet' | 'credit-note';
   refundTransactionId?: string;
   notes?: string;
@@ -48,6 +49,7 @@ export interface ReturnCalculation {
   subtotal: number;
   tax: { cgst: number; sgst: number; igst: number; total: number };
   total: number;
+  discount?: number;
 }
 
 export interface CreditNoteEntry {

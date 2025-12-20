@@ -157,7 +157,17 @@
             </div>
             <div class="card-body">
               <div class="d-flex justify-content-between small mb-2">
-                <span>Return Subtotal:</span>
+                <span>Return Subtotal (Before Discount):</span>
+                <span>₹{{ (returnCalculation.subtotal + (returnCalculation.discount || 0)) | number: "1.0-2" }}</span>
+              </div>
+              @if (returnCalculation.discount && returnCalculation.discount > 0) {
+                <div class="d-flex justify-content-between small mb-2 text-success">
+                  <span>Discount Applied:</span>
+                  <span>-₹{{ returnCalculation.discount | number: "1.0-2" }}</span>
+                </div>
+              }
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Subtotal (After Discount):</span>
                 <span>₹{{ returnCalculation.subtotal | number: "1.0-2" }}</span>
               </div>
               <div class="d-flex justify-content-between small mb-2">

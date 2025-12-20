@@ -30,6 +30,12 @@ export class ReturnService {
       originalOrder.subtotal ??
       0
     );
+    const originalDiscount = Number(
+      invoiceTotals?.discount ??
+      originalOrder.invoiceTotalsSnapshot?.discount ??
+      originalOrder.discount ??
+      0
+    );
     const originalTaxTotal = Number(taxSource.total || 0);
     const originalGrossTotal = Number(
       invoiceTotals?.total ??
@@ -58,6 +64,21 @@ export class ReturnService {
 
     const taxRatio = taxBase > 0 ? originalTaxTotal / taxBase : 0;
 
+    // Calculate total value of items being returned (before discount)
+    let returnItemsTotalBeforeDiscount = 0;
+    for (const returnItem of items) {
+      const lineTotal = returnItem.unitPrice * returnItem.quantity;
+      returnItemsTotalBeforeDiscount += lineTotal;
+    }
+
+    // Calculate proportional discount for returned items
+    // Discount ratio = returned items value / total order items value
+    const orderItemsValueBeforeDiscount = orderItemsTotal > 0 ? orderItemsTotal : taxBase;
+    const discountRatio = orderItemsValueBeforeDiscount > 0 
+      ? returnItemsTotalBeforeDiscount / orderItemsValueBeforeDiscount 
+      : 0;
+    const proportionalDiscount = originalDiscount * discountRatio;
+
     for (const returnItem of items) {
       // Calculate line total
       const lineTotal = returnItem.unitPrice * returnItem.quantity;
@@ -66,6 +87,9 @@ export class ReturnService {
       // Calculate proportional tax for this line
       returnTax += lineTotal * taxRatio;
     }
+
+    // Apply proportional discount to return subtotal
+    returnSubtotal = Math.max(0, returnSubtotal - proportionalDiscount);
 
     // Adjust for pricing mode
     if (pricingMode === 'inclusive') {
@@ -88,7 +112,8 @@ export class ReturnService {
         igst: Math.round(returnTax * igstRatio * 100) / 100,
         total: Math.round(returnTax * 100) / 100
       },
-      total: Math.round(returnTotal * 100) / 100
+      total: Math.round(returnTotal * 100) / 100,
+      discount: Math.round(proportionalDiscount * 100) / 100
     };
   }
 
@@ -172,6 +197,7 @@ export class ReturnService {
         returnSubtotal: calculation.subtotal,
         returnTax: calculation.tax,
         returnTotal: calculation.total,
+        returnDiscount: calculation.discount || 0,
         refundMethod: refundMethod as any,
         refundTransactionId,
         notes,

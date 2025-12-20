@@ -156,9 +156,16 @@
           <div class="d-flex justify-content-between small mb-1">
             <span>Subtotal</span><span>₹{{ getInvoiceSubtotal() | number: "1.0-2" }}</span> </div>
           
-          @if (getInvoiceDiscount() > 0) { <div class="d-flex justify-content-between small mb-1 text-danger fw-medium">
-                  <span>Discount</span><span>- ₹{{ getInvoiceDiscount() | number: "1.0-2" }}</span>
-              </div>
+          @if (getInvoiceDiscount() > 0) { 
+            <div class="d-flex justify-content-between small mb-1 text-danger fw-medium">
+              <span>
+                Discount
+                @if (order.couponCode) {
+                  <span class="text-muted">({{ order.couponCode }})</span>
+                }
+              </span>
+              <span>- ₹{{ getInvoiceDiscount() | number: "1.0-2" }}</span>
+            </div>
           }
           @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
             <div class="d-flex justify-content-between small mb-1 text-success fw-medium">
@@ -483,7 +490,14 @@
       <div style="text-align: right; font-size: 13px; margin-bottom: 20px;">
         <div>Subtotal: ₹{{ getInvoiceSubtotal() | number: "1.0-2" }}</div> 
         
-        @if (getInvoiceDiscount() > 0) { <div style="color: #c00;">Discount: - ₹{{ getInvoiceDiscount() | number:'1.0-2' }}</div>
+        @if (getInvoiceDiscount() > 0) { 
+          <div style="color: #c00;">
+            Discount
+            @if (order.couponCode) {
+              <span style="color: #666;">({{ order.couponCode }})</span>
+            }
+            : - ₹{{ getInvoiceDiscount() | number:'1.0-2' }}
+          </div>
         }
         @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
         <div style="color: #0d6efd;">
