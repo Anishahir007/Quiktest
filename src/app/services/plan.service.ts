@@ -22,7 +22,7 @@ export class PlanService {
   /**
    * Get plan restrictions based on module type and plan
    */
-  getPlanRestrictions(moduleType: 'retailer' | 'wholesaler' | 'manufacturer', plan: 'starter' | 'classic' | 'pro'): PlanRestrictions {
+  getPlanRestrictions(moduleType: 'retailer' | 'wholesaler' | 'manufacturer', plan: 'free-trial' | 'starter' | 'classic' | 'pro'): PlanRestrictions {
     const restrictions: PlanRestrictions = {
       maxProducts: 50,
       maxUsers: 1,
@@ -35,7 +35,16 @@ export class PlanService {
       }
     };
 
-    if (plan === 'starter') {
+    if (plan === 'free-trial') {
+      // Free trial has similar restrictions to starter plan
+      restrictions.maxProducts = 50;
+      restrictions.maxUsers = 1;
+      restrictions.features.posSystem = true; // Basic POS
+      restrictions.features.crm = false;
+      restrictions.features.whatsappCatalog = false;
+      restrictions.features.whatsappAutomation = false;
+      restrictions.features.aiTools = false;
+    } else if (plan === 'starter') {
       restrictions.maxProducts = 50;
       restrictions.maxUsers = 1;
       restrictions.features.posSystem = true; // Basic POS

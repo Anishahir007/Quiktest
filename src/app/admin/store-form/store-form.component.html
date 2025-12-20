@@ -71,7 +71,11 @@
                 <div class="form-group">
                   <label>Valid Upto</label>
                   <input type="text" [value]="getFormattedValidityDate()" disabled />
-                  <small class="form-text">Auto-calculated: {{ planAssignment.period }} year{{ planAssignment.period > 1 ? 's' : '' }} from created date</small>
+                  @if (planAssignment.plan !== 'free-trial') {
+                    <small class="form-text">Auto-calculated: {{ planAssignment.period }} year{{ planAssignment.period > 1 ? 's' : '' }} from created date</small>
+                  } @else {
+                    <small class="form-text">Free trial has no expiry date</small>
+                  }
                 </div>
               </div>
             </section>
@@ -107,13 +111,18 @@
 
                     <div class="form-group">
                       <label>Subscription Period</label>
-                      <select name="period" [(ngModel)]="planAssignment.period" (change)="onPlanChange()">
-                        @for (period of periods; track period) {
-                          <option [value]="period">{{ period }} Year{{ period > 1 ? 's' : '' }}</option>
+                      @if (planAssignment.plan === 'free-trial') {
+                        <input type="text" value="No Time Limit (Free Trial)" disabled />
+                        <small class="form-text">Free trial has no time restrictions</small>
+                      } @else {
+                        <select name="period" [(ngModel)]="planAssignment.period" (change)="onPlanChange()">
+                          @for (period of periods; track period) {
+                            <option [value]="period">{{ period }} Year{{ period > 1 ? 's' : '' }}</option>
+                          }
+                        </select>
+                        @if (getDiscountPercent() > 0) {
+                          <small class="discount-badge-mini">Save {{ getDiscountPercent() }}%</small>
                         }
-                      </select>
-                      @if (getDiscountPercent() > 0) {
-                        <small class="discount-badge-mini">Save {{ getDiscountPercent() }}%</small>
                       }
                     </div>
 
@@ -136,9 +145,13 @@
                           <h5>{{ plan.label }}</h5>
                         </div>
                         <div class="pricing-amount-mini">
-                          <span class="currency-mini">₹</span>
-                          <span class="price-mini">{{ getPlanPrice(plan.value) | number:'1.0-0' }}</span>
-                          <span class="period-mini">/year</span>
+                          @if (plan.value === 'free-trial') {
+                            <span class="price-mini">Free</span>
+                          } @else {
+                            <span class="currency-mini">₹</span>
+                            <span class="price-mini">{{ getPlanPrice(plan.value) | number:'1.0-0' }}</span>
+                            <span class="period-mini">/year</span>
+                          }
                         </div>
                       </div>
                     }
@@ -147,29 +160,41 @@
               </div>
 
               <!-- Pricing Summary -->
-              <div class="pricing-summary-mini">
-                <h4>Pricing Summary</h4>
-                <div class="pricing-breakdown-mini">
-                  <div class="pricing-row-mini">
-                    <span>Base Price ({{ planAssignment.plan | titlecase }})</span>
-                    <span>{{ formatPrice(getBasePrice()) }}</span>
-                  </div>
-                  <div class="pricing-row-mini">
-                    <span>Period ({{ planAssignment.period }} Year{{ planAssignment.period > 1 ? 's' : '' }})</span>
-                    <span>{{ formatPrice(getBasePrice() * planAssignment.period) }}</span>
-                  </div>
-                  @if (getDiscountPercent() > 0) {
-                    <div class="pricing-row-mini discount-mini">
-                      <span>Discount ({{ getDiscountPercent() }}%)</span>
-                      <span>-{{ formatPrice(getBasePrice() * planAssignment.period * (getDiscountPercent() / 100)) }}</span>
+              @if (planAssignment.plan !== 'free-trial') {
+                <div class="pricing-summary-mini">
+                  <h4>Pricing Summary</h4>
+                  <div class="pricing-breakdown-mini">
+                    <div class="pricing-row-mini">
+                      <span>Base Price ({{ planAssignment.plan | titlecase }})</span>
+                      <span>{{ formatPrice(getBasePrice()) }}</span>
                     </div>
-                  }
-                  <div class="pricing-row-mini total-mini">
-                    <span><strong>Total Amount</strong></span>
-                    <span><strong>{{ formatPrice(getPeriodPrice()) }}</strong></span>
+                    <div class="pricing-row-mini">
+                      <span>Period ({{ planAssignment.period }} Year{{ planAssignment.period > 1 ? 's' : '' }})</span>
+                      <span>{{ formatPrice(getBasePrice() * planAssignment.period) }}</span>
+                    </div>
+                    @if (getDiscountPercent() > 0) {
+                      <div class="pricing-row-mini discount-mini">
+                        <span>Discount ({{ getDiscountPercent() }}%)</span>
+                        <span>-{{ formatPrice(getBasePrice() * planAssignment.period * (getDiscountPercent() / 100)) }}</span>
+                      </div>
+                    }
+                    <div class="pricing-row-mini total-mini">
+                      <span><strong>Total Amount</strong></span>
+                      <span><strong>{{ formatPrice(getPeriodPrice()) }}</strong></span>
+                    </div>
                   </div>
                 </div>
-              </div>
+              } @else {
+                <div class="pricing-summary-mini">
+                  <h4>Free Trial Plan</h4>
+                  <div class="pricing-breakdown-mini">
+                    <div class="pricing-row-mini total-mini">
+                      <span><strong>No charges - Free Trial</strong></span>
+                      <span><strong>₹0</strong></span>
+                    </div>
+                  </div>
+                </div>
+              }
             </section>
           </div>
         </div>

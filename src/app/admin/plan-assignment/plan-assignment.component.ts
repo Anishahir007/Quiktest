@@ -9,8 +9,8 @@ import { PlanService } from '../../services/plan.service';
 
 interface PlanAssignment {
   moduleType: 'retailer' | 'wholesaler' | 'manufacturer';
-  plan: 'starter' | 'classic' | 'pro';
-  period: 1 | 2 | 3;
+  plan: 'free-trial' | 'starter' | 'classic' | 'pro';
+  period: 0 | 1 | 2 | 3;
   validityDate: Date;
   restrictions: {
     maxProducts: number;
@@ -69,6 +69,7 @@ export class PlanAssignmentComponent implements OnInit {
   ];
   
   plans = [
+    { value: 'free-trial', label: 'Free Trial' },
     { value: 'starter', label: 'Starter' },
     { value: 'classic', label: 'Classic' },
     { value: 'pro', label: 'Pro' }
@@ -140,10 +141,13 @@ export class PlanAssignmentComponent implements OnInit {
       
       if (assignmentSnap.exists()) {
         const data = assignmentSnap.data();
+        const plan = data['plan'] || 'starter';
+        // Free trial has period 0, other plans default to 1
+        const period = plan === 'free-trial' ? (data['period'] !== undefined ? data['period'] : 0) : (data['period'] || 1);
         this.assignment = {
           moduleType: data['moduleType'] || 'retailer',
-          plan: data['plan'] || 'starter',
-          period: data['period'] || 1,
+          plan: plan as 'free-trial' | 'starter' | 'classic' | 'pro',
+          period: period as 0 | 1 | 2 | 3,
           validityDate: data['validityDate']?.toDate() || new Date(),
           restrictions: data['restrictions'] || { maxProducts: 50, maxUsers: 1 }
         };
@@ -188,7 +192,7 @@ export class PlanAssignmentComponent implements OnInit {
   }
 
   selectPlan(planValue: string) {
-    this.assignment.plan = planValue as 'starter' | 'classic' | 'pro';
+    this.assignment.plan = planValue as 'free-trial' | 'starter' | 'classic' | 'pro';
     this.onPlanChange();
   }
 
@@ -202,6 +206,13 @@ export class PlanAssignmentComponent implements OnInit {
   }
 
   calculateValidityDate(): Date {
+    // Free trial has no time limit - set to a far future date (e.g., 100 years)
+    if (this.assignment.plan === 'free-trial') {
+      const farFutureDate = new Date();
+      farFutureDate.setFullYear(farFutureDate.getFullYear() + 100);
+      return farFutureDate;
+    }
+    
     // Use store's created date if available, otherwise use current date
     const baseDate = this.storeData?.createdAt 
       ? (this.storeData.createdAt instanceof Date 
@@ -264,7 +275,7 @@ export class PlanAssignmentComponent implements OnInit {
         const assignmentData: any = {
           moduleType: this.assignment.moduleType,
           plan: this.assignment.plan,
-          period: this.assignment.period,
+          period: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
           restrictions: this.assignment.restrictions,
           validityDate: validityTimestamp,
           assignedBy: this.currentUserId,
@@ -274,15 +285,23 @@ export class PlanAssignmentComponent implements OnInit {
         
         await setDoc(prevAssignmentRef, assignmentData);
         
+        // Format subscription plan name
+        let subscriptionPlanName = '';
+        if (this.assignment.plan === 'free-trial') {
+          subscriptionPlanName = 'Free Trial Plan';
+        } else {
+          subscriptionPlanName = `${this.assignment.period}-Year ${this.assignment.plan.charAt(0).toUpperCase() + this.assignment.plan.slice(1)} Plan`;
+        }
+
         const storeRef = doc(this.firestore, 'stores', this.storeId);
         await updateDoc(storeRef, {
           type: this.assignment.moduleType.charAt(0).toUpperCase() + this.assignment.moduleType.slice(1),
-          subscriptionPlan: `${this.assignment.period}-Year ${this.assignment.plan.charAt(0).toUpperCase() + this.assignment.plan.slice(1)} Plan`,
+          subscriptionPlan: subscriptionPlanName,
           validUpto: validityTimestamp,
           planDetails: {
             moduleType: this.assignment.moduleType,
             plan: this.assignment.plan,
-            period: this.assignment.period,
+            period: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
             restrictions: this.assignment.restrictions
           },
           updatedAt: Timestamp.now()
@@ -332,7 +351,7 @@ export class PlanAssignmentComponent implements OnInit {
           previousModuleType: previousAssignment['moduleType'],
           newModuleType: this.assignment.moduleType,
           previousPeriod: previousAssignment['period'],
-          newPeriod: this.assignment.period,
+          newPeriod: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
           previousValidity: previousAssignment['validityDate'] instanceof Timestamp 
             ? previousAssignment['validityDate'] 
             : (previousAssignment['validityDate']?.toDate ? Timestamp.fromDate(previousAssignment['validityDate'].toDate()) : Timestamp.now()),
@@ -348,7 +367,7 @@ export class PlanAssignmentComponent implements OnInit {
           storeId: this.storeId,
           newPlan: this.assignment.plan,
           newModuleType: this.assignment.moduleType,
-          newPeriod: this.assignment.period,
+          newPeriod: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
           newValidity: validityTimestamp,
           changedBy: this.currentUserId,
           changedAt: Timestamp.now(),
@@ -377,17 +396,29 @@ export class PlanAssignmentComponent implements OnInit {
   }
 
   getBasePrice(): number {
+    // Free trial has no price
+    if (this.assignment.plan === 'free-trial') {
+      return 0;
+    }
     const module = this.assignment.moduleType;
     const plan = this.assignment.plan;
     return this.pricingData[module]?.[plan] || 0;
   }
 
   getPlanPrice(plan: string): number {
+    // Free trial has no price
+    if (plan === 'free-trial') {
+      return 0;
+    }
     const module = this.assignment.moduleType;
     return this.pricingData[module]?.[plan as keyof typeof this.pricingData[typeof module]] || 0;
   }
 
   getPeriodPrice(): number {
+    // Free trial has no price
+    if (this.assignment.plan === 'free-trial') {
+      return 0;
+    }
     const basePrice = this.getBasePrice();
     const years = this.assignment.period;
     const discount = this.periodDiscounts[years] || 0;

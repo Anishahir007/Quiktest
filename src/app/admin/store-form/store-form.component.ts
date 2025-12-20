@@ -63,11 +63,12 @@ export class StoreFormComponent {
   // Plan assignment
   planAssignment = {
     moduleType: 'retailer' as 'retailer' | 'wholesaler' | 'manufacturer',
-    plan: 'starter' as 'starter' | 'classic' | 'pro',
+    plan: 'starter' as 'free-trial' | 'starter' | 'classic' | 'pro',
     period: 1 as 1 | 2 | 3
   };
 
   plans = [
+    { value: 'free-trial', label: 'Free Trial' },
     { value: 'starter', label: 'Starter' },
     { value: 'classic', label: 'Classic' },
     { value: 'pro', label: 'Pro' }
@@ -116,6 +117,15 @@ export class StoreFormComponent {
 
   updateValidityDate() {
     try {
+      // Free trial has no time limit - set to a far future date (e.g., 100 years)
+      if (this.planAssignment.plan === 'free-trial') {
+        const farFutureDate = new Date();
+        farFutureDate.setFullYear(farFutureDate.getFullYear() + 100);
+        farFutureDate.setHours(23, 59, 59, 999);
+        this.validUpto = farFutureDate;
+        return;
+      }
+
       // Ensure createdDate is a valid Date object
       if (!(this.createdDate instanceof Date) || isNaN(this.createdDate.getTime())) {
         this.createdDate = new Date();
@@ -162,12 +172,20 @@ export class StoreFormComponent {
   }
 
   getBasePrice(): number {
+    // Free trial has no price
+    if (this.planAssignment.plan === 'free-trial') {
+      return 0;
+    }
     const module = this.planAssignment.moduleType;
     const plan = this.planAssignment.plan;
     return this.pricingData[module]?.[plan] || 0;
   }
 
   getPeriodPrice(): number {
+    // Free trial has no price
+    if (this.planAssignment.plan === 'free-trial') {
+      return 0;
+    }
     const basePrice = this.getBasePrice();
     const years = this.planAssignment.period;
     const discount = this.periodDiscounts[years] || 0;
@@ -188,16 +206,25 @@ export class StoreFormComponent {
   }
 
   getPlanPrice(plan: string): number {
+    // Free trial has no price
+    if (plan === 'free-trial') {
+      return 0;
+    }
     const module = this.planAssignment.moduleType;
     return this.pricingData[module]?.[plan as keyof typeof this.pricingData[typeof module]] || 0;
   }
 
   selectPlan(planValue: string) {
-    this.planAssignment.plan = planValue as 'starter' | 'classic' | 'pro';
+    this.planAssignment.plan = planValue as 'free-trial' | 'starter' | 'classic' | 'pro';
     this.onPlanChange();
   }
 
   getFormattedValidityDate(): string {
+    // Free trial has no expiry date
+    if (this.planAssignment.plan === 'free-trial') {
+      return 'No Expiry (Free Trial)';
+    }
+    
     if (!this.validUpto || !(this.validUpto instanceof Date)) {
       this.updateValidityDate();
     }
@@ -275,6 +302,14 @@ export class StoreFormComponent {
         this.planAssignment.plan
       );
 
+      // Format subscription plan name
+      let subscriptionPlanName = '';
+      if (this.planAssignment.plan === 'free-trial') {
+        subscriptionPlanName = 'Free Trial Plan';
+      } else {
+        subscriptionPlanName = `${this.planAssignment.period}-Year ${this.planAssignment.plan.charAt(0).toUpperCase() + this.planAssignment.plan.slice(1)} Plan`;
+      }
+
       // 7. Prepare data
       const storeData = {
         name: this.store.name,
@@ -286,12 +321,12 @@ export class StoreFormComponent {
         ownerUid: cred.user.uid,
         createdAt: Timestamp.fromDate(this.createdDate),
         validUpto: validityTimestamp,
-        subscriptionPlan: `${this.planAssignment.period}-Year ${this.planAssignment.plan.charAt(0).toUpperCase() + this.planAssignment.plan.slice(1)} Plan`,
+        subscriptionPlan: subscriptionPlanName,
         verificationStatus: 'unverified',
         planDetails: {
           moduleType: this.planAssignment.moduleType,
           plan: this.planAssignment.plan,
-          period: this.planAssignment.period,
+          period: this.planAssignment.plan === 'free-trial' ? 0 : this.planAssignment.period,
           restrictions: {
             maxProducts: restrictions.maxProducts,
             maxUsers: restrictions.maxUsers
@@ -332,7 +367,7 @@ export class StoreFormComponent {
       const planData = {
         moduleType: this.planAssignment.moduleType,
         plan: this.planAssignment.plan,
-        period: this.planAssignment.period,
+        period: this.planAssignment.plan === 'free-trial' ? 0 : this.planAssignment.period,
         validityDate: validityTimestamp,
         restrictions: {
           maxProducts: restrictions.maxProducts,
@@ -350,7 +385,7 @@ export class StoreFormComponent {
         storeId: this.store.slug,
         newPlan: this.planAssignment.plan,
         newModuleType: this.planAssignment.moduleType,
-        newPeriod: this.planAssignment.period,
+        newPeriod: this.planAssignment.plan === 'free-trial' ? 0 : this.planAssignment.period,
         newValidity: validityTimestamp,
         changedBy: currentUserId,
         changedAt: Timestamp.now(),

@@ -26,18 +26,22 @@
               }
             </div>
             <div class="pricing-amount">
-              <span class="currency">₹</span>
-              <span class="price">{{ getPlanPrice(plan.value) | number:'1.0-0' }}</span>
-              <span class="period">/year</span>
+              @if (plan.value === 'free-trial') {
+                <span class="price">Free</span>
+              } @else {
+                <span class="currency">₹</span>
+                <span class="price">{{ getPlanPrice(plan.value) | number:'1.0-0' }}</span>
+                <span class="period">/year</span>
+              }
             </div>
             <div class="pricing-features">
               <div class="feature-item">
                 <i class="bi bi-check-circle-fill"></i>
-                <span>Max Products: {{ plan.value === 'starter' ? '50' : 'Unlimited' }}</span>
+                <span>Max Products: {{ plan.value === 'free-trial' || plan.value === 'starter' ? '50' : 'Unlimited' }}</span>
               </div>
               <div class="feature-item">
                 <i class="bi bi-check-circle-fill"></i>
-                <span>Max Users: {{ plan.value === 'starter' ? '1' : plan.value === 'classic' ? (assignment.moduleType === 'retailer' ? '5' : '10') : '25' }}</span>
+                <span>Max Users: {{ plan.value === 'free-trial' || plan.value === 'starter' ? '1' : plan.value === 'classic' ? (assignment.moduleType === 'retailer' ? '5' : '10') : '25' }}</span>
               </div>
             </div>
           </div>
@@ -74,51 +78,72 @@
         <div class="form-row">
           <div class="form-group">
             <label>Subscription Period <span class="required">*</span></label>
-            <select [(ngModel)]="assignment.period" name="period" class="form-select" required>
-              @for (period of periods; track period) {
-                <option [value]="period">{{ period }} Year{{ period > 1 ? 's' : '' }}</option>
+            @if (assignment.plan === 'free-trial') {
+              <input type="text" value="No Time Limit (Free Trial)" class="form-control" readonly>
+              <small class="form-text">Free trial has no time restrictions</small>
+            } @else {
+              <select [(ngModel)]="assignment.period" name="period" class="form-select" required>
+                @for (period of periods; track period) {
+                  <option [value]="period">{{ period }} Year{{ period > 1 ? 's' : '' }}</option>
+                }
+              </select>
+              @if (getDiscountPercent() > 0) {
+                <small class="discount-badge">Save {{ getDiscountPercent() }}%</small>
               }
-            </select>
-            @if (getDiscountPercent() > 0) {
-              <small class="discount-badge">Save {{ getDiscountPercent() }}%</small>
             }
           </div>
 
           <div class="form-group">
             <label>Validity Date</label>
             <input 
-              type="date" 
-              [value]="calculateValidityDate().toISOString().split('T')[0]"
+              type="text" 
+              [value]="assignment.plan === 'free-trial' ? 'No Expiry (Free Trial)' : calculateValidityDate().toISOString().split('T')[0]"
               class="form-control"
               readonly>
-            <small class="form-text">Auto-calculated based on period</small>
+            @if (assignment.plan === 'free-trial') {
+              <small class="form-text">Free trial has no expiry date</small>
+            } @else {
+              <small class="form-text">Auto-calculated based on period</small>
+            }
           </div>
         </div>
 
         <!-- Pricing Summary -->
-        <div class="pricing-summary">
-          <h4>Pricing Summary</h4>
-          <div class="pricing-breakdown">
-            <div class="pricing-row">
-              <span>Base Price ({{ assignment.plan | titlecase }})</span>
-              <span>{{ formatPrice(getBasePrice()) }}</span>
-            </div>
-            <div class="pricing-row">
-              <span>Period ({{ assignment.period }} Year{{ assignment.period > 1 ? 's' : '' }})</span>
-              <span>{{ formatPrice(getBasePrice() * assignment.period) }}</span>
-            </div>
-            @if (getDiscountPercent() > 0) {
-              <div class="pricing-row discount">
-                <span>Discount ({{ getDiscountPercent() }}%)</span>
-                <span>-{{ formatPrice(getDiscountAmount()) }}</span>
+        @if (assignment.plan !== 'free-trial') {
+          <div class="pricing-summary">
+            <h4>Pricing Summary</h4>
+            <div class="pricing-breakdown">
+              <div class="pricing-row">
+                <span>Base Price ({{ assignment.plan | titlecase }})</span>
+                <span>{{ formatPrice(getBasePrice()) }}</span>
               </div>
-            }
-            <div class="pricing-row total">
-              <span><strong>Total Amount</strong></span>
-              <span><strong>{{ formatPrice(getPeriodPrice()) }}</strong></span>
+              <div class="pricing-row">
+                <span>Period ({{ assignment.period }} Year{{ assignment.period > 1 ? 's' : '' }})</span>
+                <span>{{ formatPrice(getBasePrice() * assignment.period) }}</span>
+              </div>
+              @if (getDiscountPercent() > 0) {
+                <div class="pricing-row discount">
+                  <span>Discount ({{ getDiscountPercent() }}%)</span>
+                  <span>-{{ formatPrice(getDiscountAmount()) }}</span>
+                </div>
+              }
+              <div class="pricing-row total">
+                <span><strong>Total Amount</strong></span>
+                <span><strong>{{ formatPrice(getPeriodPrice()) }}</strong></span>
+              </div>
             </div>
           </div>
-        </div>
+        } @else {
+          <div class="pricing-summary">
+            <h4>Free Trial Plan</h4>
+            <div class="pricing-breakdown">
+              <div class="pricing-row total">
+                <span><strong>No charges - Free Trial</strong></span>
+                <span><strong>₹0</strong></span>
+              </div>
+            </div>
+          </div>
+        }
 
         <!-- Plan Restrictions -->
         <div class="restrictions-section">
