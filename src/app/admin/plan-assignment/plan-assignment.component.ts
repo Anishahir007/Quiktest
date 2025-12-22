@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
+import { PlanInvoiceService } from '../../services/plan-invoice.service';
 
 interface PlanAssignment {
   moduleType: 'retailer' | 'wholesaler' | 'manufacturer';
@@ -98,7 +99,8 @@ export class PlanAssignmentComponent implements OnInit {
     private firestore: Firestore,
     private toast: ToastService,
     private authService: AuthService,
-    private planService: PlanService
+    private planService: PlanService,
+    private planInvoiceService: PlanInvoiceService
   ) {}
 
   async ngOnInit() {
@@ -309,6 +311,19 @@ export class PlanAssignmentComponent implements OnInit {
         
         await this.loadChangeLogs();
         this.toast.show('Plan assigned successfully!', 'success');
+        
+        // Generate and download invoice
+        try {
+          await this.generatePlanInvoice(correctedDate);
+          // Wait a bit more to ensure download is triggered
+          await new Promise((resolve) => setTimeout(resolve, 800));
+        } catch (invoiceError) {
+          console.error('Error generating invoice:', invoiceError);
+          // Don't block plan assignment if invoice fails
+        }
+        
+        // Redirect back to stores list
+        this.router.navigate(['/admin/stores']);
         return;
       }
       
@@ -316,32 +331,40 @@ export class PlanAssignmentComponent implements OnInit {
       validityDate.setHours(23, 59, 59, 999);
       const validityTimestamp = Timestamp.fromDate(validityDate);
       
-      const assignmentData: any = {
-        moduleType: this.assignment.moduleType,
-        plan: this.assignment.plan,
-        period: this.assignment.period,
-        restrictions: this.assignment.restrictions,
-        validityDate: validityTimestamp,
-        assignedBy: this.currentUserId,
-        assignedAt: Timestamp.now(),
-        updatedAt: Timestamp.now()
-      };
+        const assignmentData: any = {
+          moduleType: this.assignment.moduleType,
+          plan: this.assignment.plan,
+          period: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
+          restrictions: this.assignment.restrictions,
+          validityDate: validityTimestamp,
+          assignedBy: this.currentUserId,
+          assignedAt: Timestamp.now(),
+          updatedAt: Timestamp.now()
+        };
       
       await setDoc(prevAssignmentRef, assignmentData);
       
-      const storeRef = doc(this.firestore, 'stores', this.storeId);
-      await updateDoc(storeRef, {
-        type: this.assignment.moduleType.charAt(0).toUpperCase() + this.assignment.moduleType.slice(1),
-        subscriptionPlan: `${this.assignment.period}-Year ${this.assignment.plan.charAt(0).toUpperCase() + this.assignment.plan.slice(1)} Plan`,
-        validUpto: validityTimestamp,
-        planDetails: {
-          moduleType: this.assignment.moduleType,
-          plan: this.assignment.plan,
-          period: this.assignment.period,
-          restrictions: this.assignment.restrictions
-        },
-        updatedAt: Timestamp.now()
-      });
+        // Format subscription plan name
+        let subscriptionPlanName = '';
+        if (this.assignment.plan === 'free-trial') {
+          subscriptionPlanName = 'Free Trial Plan';
+        } else {
+          subscriptionPlanName = `${this.assignment.period}-Year ${this.assignment.plan.charAt(0).toUpperCase() + this.assignment.plan.slice(1)} Plan`;
+        }
+
+        const storeRef = doc(this.firestore, 'stores', this.storeId);
+        await updateDoc(storeRef, {
+          type: this.assignment.moduleType.charAt(0).toUpperCase() + this.assignment.moduleType.slice(1),
+          subscriptionPlan: subscriptionPlanName,
+          validUpto: validityTimestamp,
+          planDetails: {
+            moduleType: this.assignment.moduleType,
+            plan: this.assignment.plan,
+            period: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
+            restrictions: this.assignment.restrictions
+          },
+          updatedAt: Timestamp.now()
+        });
       
       if (previousAssignment) {
         const changeLog: PlanChangeLog = {
@@ -380,6 +403,20 @@ export class PlanAssignmentComponent implements OnInit {
       
       await this.loadChangeLogs();
       this.toast.show('Plan assigned successfully!', 'success');
+      
+      // Generate and download invoice
+      try {
+        await this.generatePlanInvoice(validityDate);
+        // Wait a bit more to ensure download is triggered
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      } catch (invoiceError) {
+        console.error('Error generating invoice:', invoiceError);
+        // Don't block plan assignment if invoice fails
+      }
+      
+      // Redirect back to stores list
+      this.router.navigate(['/admin/stores']);
+      
     } catch (error) {
       console.error('Error saving assignment:', error);
       this.toast.show('Failed to assign plan', 'error');
@@ -448,6 +485,40 @@ export class PlanAssignmentComponent implements OnInit {
 
   goBack() {
     this.router.navigate(['/admin/stores']);
+  }
+
+  async generatePlanInvoice(validityDate: Date) {
+    if (!this.storeData) return;
+
+    const invoiceNumber = this.planInvoiceService.generateInvoiceNumber();
+    const basePrice = this.getBasePrice();
+    const totalAmount = this.getPeriodPrice();
+    const discountAmount = this.getDiscountAmount();
+
+    const invoiceData = {
+      invoiceNumber: invoiceNumber,
+      date: new Date(),
+      store: {
+        name: this.storeData.name || '',
+        slug: this.storeId,
+        email: this.storeData.email || '',
+        phone: this.storeData.phone || '',
+        address: this.storeData.address || '',
+        gstin: this.storeData.gstNo || ''
+      },
+      plan: {
+        name: this.assignment.plan === 'free-trial' ? 'Free Trial' : this.assignment.plan.charAt(0).toUpperCase() + this.assignment.plan.slice(1),
+        moduleType: this.assignment.moduleType,
+        period: this.assignment.plan === 'free-trial' ? 0 : this.assignment.period,
+        basePrice: basePrice,
+        discountPercent: this.getDiscountPercent(),
+        discountAmount: discountAmount,
+        totalAmount: totalAmount,
+        validityDate: validityDate
+      }
+    };
+
+    await this.planInvoiceService.downloadInvoice(invoiceData);
   }
 }
 

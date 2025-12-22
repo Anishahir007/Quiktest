@@ -5,7 +5,8 @@ import {
   Output,
   EventEmitter,
   OnChanges,
-  SimpleChanges
+  SimpleChanges,
+  HostListener
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -50,6 +51,9 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   // 🔽 Row Selection
   selectedRows: any[] = [];
   allSelected = false;
+
+  // 🔽 Dropdown state
+  openDropdownId: string | null = null;
 
   constructor(private router: Router) {}
   
@@ -188,6 +192,65 @@ export class DynamicTableComponent implements OnInit, OnChanges {
       this.router.navigate([route]);
     } else {
       this.rowClick.emit(row); // fallback emit for parent to handle
+    }
+  }
+
+  handleActionClick(event: Event, row: any, action: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    
+    // Close dropdown
+    this.openDropdownId = null;
+    
+    if (!this.rowRouteBase || !row[this.rowIdField]) {
+      return;
+    }
+
+    let route: string[];
+    if (action === 'view') {
+      route = [this.rowRouteBase, row[this.rowIdField]];
+    } else if (action === 'edit') {
+      route = [this.rowRouteBase, row[this.rowIdField], 'edit'];
+    } else if (action === 'plan-assignment') {
+      route = [this.rowRouteBase, row[this.rowIdField], 'plan-assignment'];
+    } else {
+      return;
+    }
+
+    this.router.navigate(route);
+  }
+
+  toggleDropdown(event: Event, rowId: string): void {
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    
+    // Prevent any scrolling
+    if (event.target) {
+      (event.target as HTMLElement).blur();
+    }
+    
+    if (this.openDropdownId === rowId) {
+      this.openDropdownId = null;
+    } else {
+      this.openDropdownId = rowId;
+    }
+  }
+
+  isDropdownOpen(rowId: string): boolean {
+    return this.openDropdownId === rowId;
+  }
+
+  closeDropdown(): void {
+    this.openDropdownId = null;
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as HTMLElement;
+    // Close dropdown if clicking outside dropdown elements
+    if (!target.closest('.dropdown')) {
+      this.closeDropdown();
     }
   }
 

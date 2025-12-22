@@ -95,15 +95,15 @@
       </table>
 
       <!-- Scrollable Body -->
-      <div class="table-body-scroll">
+      <div class="table-body-scroll" (click)="closeDropdown()">
         <table class="table table-hover align-middle">
           <tbody>
             @if (paginatedData.length > 0) {
               @for (row of paginatedData; track row.id) {
                 <tr [class.table-active]="isSelected(row)" (click)="onRowClick(row)"
                 style="cursor: pointer">
-                  <td style="width: 40px">
-                    <input type="checkbox" [(ngModel)]="row.selected" (change)="updateSelected(row)" />
+                  <td style="width: 40px" (click)="$event.stopPropagation()">
+                    <input type="checkbox" [(ngModel)]="row.selected" (change)="updateSelected(row)" (click)="$event.stopPropagation()" />
                   </td>
                   @for (col of columns; track col.field) {
                     <td>
@@ -121,20 +121,47 @@
                     </td>
                   }
                   @if (hasActions) {
-                    <td class="text-end">
-                      <div class="dropdown">
+                    <td class="text-end" (click)="$event.stopPropagation(); $event.preventDefault()" (mousedown)="$event.stopPropagation()">
+                      <div class="dropdown" style="position: relative;" (click)="$event.stopPropagation()">
                         <button
                           class="btn btn-sm btn-outline-secondary dropdown-toggle"
                           type="button"
-                          data-bs-toggle="dropdown"
-                          aria-expanded="false"
+                          [attr.aria-expanded]="isDropdownOpen(row[rowIdField])"
+                          (click)="toggleDropdown($event, row[rowIdField]); $event.preventDefault(); $event.stopPropagation()"
+                          (mousedown)="$event.preventDefault()"
                         >
                           Actions
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                          <li><a class="dropdown-item">View</a></li>
-                          <li><a class="dropdown-item">Edit</a></li>
-                        </ul>
+                        @if (isDropdownOpen(row[rowIdField])) {
+                          <ul class="dropdown-menu dropdown-menu-end show" style="display: block; position: absolute; right: 0; top: 100%; z-index: 1000; margin-top: 0.125rem;" (click)="$event.stopPropagation()">
+                            <li>
+                              <a 
+                                class="dropdown-item" 
+                                (click)="handleActionClick($event, row, 'view')"
+                              >
+                                View
+                              </a>
+                            </li>
+                            <li>
+                              <a 
+                                class="dropdown-item" 
+                                (click)="handleActionClick($event, row, 'edit')"
+                              >
+                                Edit
+                              </a>
+                            </li>
+                            @if (rowRouteBase && rowRouteBase.includes('stores')) {
+                              <li>
+                                <a 
+                                  class="dropdown-item" 
+                                  (click)="handleActionClick($event, row, 'plan-assignment')"
+                                >
+                                  Assign Plan
+                                </a>
+                              </li>
+                            }
+                          </ul>
+                        }
                       </div>
                     </td>
                   }

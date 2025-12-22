@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../services/toast.service';
 import { PlanService } from '../../services/plan.service';
 import { AuthService } from '../../services/auth.service';
+import { PlanInvoiceService } from '../../services/plan-invoice.service';
 
 
 import { initializeApp, FirebaseApp } from 'firebase/app';
@@ -38,6 +39,7 @@ export class StoreFormComponent {
   toast = inject(ToastService);
   planService = inject(PlanService);
   authService = inject(AuthService);
+  planInvoiceService = inject(PlanInvoiceService);
 
   isCheckingSlug: boolean = false;
   isCreating: boolean = false;
@@ -392,6 +394,14 @@ export class StoreFormComponent {
         reason: 'Initial plan assignment during store creation'
       });
   
+      // 11. Generate and download invoice
+      try {
+        await this.generatePlanInvoice();
+      } catch (invoiceError) {
+        console.error('Error generating invoice:', invoiceError);
+        // Don't block store creation if invoice fails
+      }
+
       // 9. Show toast and reset
       this.toast.show('Store created and verification email sent', 'success');
       this.resetForm();
@@ -467,5 +477,37 @@ export class StoreFormComponent {
       this.slugExists = null;
       this.isCheckingSlug = false;
     }
+  }
+
+  async generatePlanInvoice() {
+    const invoiceNumber = this.planInvoiceService.generateInvoiceNumber();
+    const basePrice = this.getBasePrice();
+    const totalAmount = this.getPeriodPrice();
+    const discountAmount = basePrice * (this.planAssignment.period || 1) - totalAmount;
+
+    const invoiceData = {
+      invoiceNumber: invoiceNumber,
+      date: this.createdDate,
+      store: {
+        name: this.store.name,
+        slug: this.store.slug,
+        email: this.store.email,
+        phone: this.store.phone,
+        address: '',
+        gstin: ''
+      },
+      plan: {
+        name: this.planAssignment.plan === 'free-trial' ? 'Free Trial' : this.planAssignment.plan.charAt(0).toUpperCase() + this.planAssignment.plan.slice(1),
+        moduleType: this.planAssignment.moduleType,
+        period: this.planAssignment.plan === 'free-trial' ? 0 : this.planAssignment.period,
+        basePrice: basePrice,
+        discountPercent: this.getDiscountPercent(),
+        discountAmount: discountAmount > 0 ? discountAmount : 0,
+        totalAmount: totalAmount,
+        validityDate: this.validUpto
+      }
+    };
+
+    await this.planInvoiceService.downloadInvoice(invoiceData);
   }
 }
