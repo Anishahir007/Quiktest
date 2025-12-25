@@ -69,6 +69,14 @@ export class StoreFormComponent {
     period: 1 as 1 | 2 | 3
   };
 
+  // Theme selection
+  selectedTheme: 'classic' | 'modern' | 'minimal' = 'classic';
+  availableThemes = [
+    { id: 'classic', name: 'Classic', description: 'Traditional e-commerce layout with standard header and footer' },
+    { id: 'modern', name: 'Modern', description: 'Contemporary full-width design with top navigation' },
+    { id: 'minimal', name: 'Minimal', description: 'Clean, minimal design with centered content' }
+  ];
+
   plans = [
     { value: 'free-trial', label: 'Free Trial' },
     { value: 'starter', label: 'Starter' },
@@ -221,6 +229,10 @@ export class StoreFormComponent {
     this.onPlanChange();
   }
 
+  selectTheme(themeId: string) {
+    this.selectedTheme = themeId as 'classic' | 'modern' | 'minimal';
+  }
+
   getFormattedValidityDate(): string {
     // Free trial has no expiry date
     if (this.planAssignment.plan === 'free-trial') {
@@ -325,6 +337,7 @@ export class StoreFormComponent {
         validUpto: validityTimestamp,
         subscriptionPlan: subscriptionPlanName,
         verificationStatus: 'unverified',
+        theme: this.selectedTheme, // Add theme to store data
         planDetails: {
           moduleType: this.planAssignment.moduleType,
           plan: this.planAssignment.plan,
@@ -356,6 +369,13 @@ export class StoreFormComponent {
         currency: 'INR',
         theme: 'default',
         createdAt: Timestamp.now()
+      });
+      // Save theme
+      batch.set(doc(storeRef, 'settings/theme'), {
+        theme: this.selectedTheme,
+        updatedAt: Timestamp.now(),
+        updatedBy: currentUserId,
+        updatedByRole: 'super-admin'
       });
       batch.set(doc(storeRef, 'catalog/default'), {
         title: 'Default Catalog',
@@ -457,6 +477,7 @@ export class StoreFormComponent {
       plan: 'starter',
       period: 1
     };
+    this.selectedTheme = 'classic';
     this.createdDate = new Date();
     this.validUpto = new Date(new Date().setFullYear(new Date().getFullYear() + 1));
     this.slugExists = null;

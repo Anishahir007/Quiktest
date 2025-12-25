@@ -149,6 +149,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Store Settings', icon: 'bi-gear', isOpen: false, allowedRoles: ['store-admin','store-owner'], children: [
         { label: 'Profile', route: '/settings/profile', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Theme', route: '/settings/theme', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Customisation', route: '/settings/customisation', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Domain Connection', route: '/settings/domain', allowedRoles: ['store-admin','store-owner'] },
         // { label: 'Taxation', route: '/settings/taxation', allowedRoles: ['store-admin','store-owner'] },

@@ -1,0 +1,108 @@
+<div class="theme-management">
+  <div class="theme-header">
+    <h2>Store Theme</h2>
+    <p class="text-muted">Choose a theme for your storefront. You can preview themes before applying them.</p>
+  </div>
+
+  <div class="theme-content">
+    <!-- Current Theme Info -->
+    <div class="current-theme-card">
+      <div class="current-theme-header">
+        <h3>Current Theme</h3>
+        <span class="theme-badge active">{{ currentTheme | titlecase }}</span>
+      </div>
+      <p class="current-theme-description">
+        {{ getCurrentThemeDescription() }}
+      </p>
+    </div>
+
+    <!-- Theme Selection -->
+    <div class="themes-grid">
+      @for (theme of availableThemes; track theme.id) {
+        <div 
+          class="theme-card" 
+          [class.selected]="previewTheme === theme.id"
+          [class.current]="currentTheme === theme.id"
+          [class.locked]="isThemeLocked(theme.id)"
+          (click)="selectThemeForPreview(theme.id)"
+        >
+          @if (isThemeLocked(theme.id)) {
+            <div class="theme-lock-overlay">
+              <div class="lock-icon-wrapper">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </div>
+              <div class="lock-message">
+                <strong>Locked</strong>
+                <p>{{ getLockMessage(theme.id) }}</p>
+              </div>
+            </div>
+          }
+
+          <div class="theme-card-header">
+            <h4>{{ theme.name }}</h4>
+            @if (currentTheme === theme.id) {
+              <span class="theme-badge current-badge">Active</span>
+            } @else if (previewTheme === theme.id) {
+              <span class="theme-badge preview-badge">Preview</span>
+            } @else if (isThemeLocked(theme.id)) {
+              <span class="theme-badge locked-badge">Locked</span>
+            }
+          </div>
+          
+          <p class="theme-description">{{ theme.description }}</p>
+          
+          <div class="theme-features">
+            <strong>Features:</strong>
+            <ul>
+              @for (feature of theme.features; track feature) {
+                <li>{{ feature }}</li>
+              }
+            </ul>
+          </div>
+
+          <div class="theme-preview">
+            <div class="theme-preview-box" [class]="'preview-' + theme.id">
+              <div class="preview-header"></div>
+              <div class="preview-content">
+                <div class="preview-item"></div>
+                <div class="preview-item"></div>
+                <div class="preview-item"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- Action Buttons -->
+    @if (previewTheme !== currentTheme) {
+      <div class="theme-actions">
+        <button 
+          type="button" 
+          class="btn btn-secondary" 
+          (click)="cancelPreview()"
+          [disabled]="loading"
+        >
+          Cancel
+        </button>
+        <button 
+          type="button" 
+          class="btn btn-primary" 
+          (click)="saveTheme()"
+          [disabled]="loading"
+        >
+          @if (loading) {
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+            Saving...
+          } @else {
+            Apply Theme
+          }
+        </button>
+      </div>
+    }
+  </div>
+</div>
+

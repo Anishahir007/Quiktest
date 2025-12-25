@@ -196,6 +196,37 @@
                 </div>
               }
             </section>
+
+            <!-- Theme Selection Section -->
+            <section class="form-section" style="margin-top: 2rem;">
+              <h3>Store Theme</h3>
+              <div class="theme-selection-grid">
+                @for (theme of availableThemes; track theme.id) {
+                  <div 
+                    class="theme-card" 
+                    [class.selected]="selectedTheme === theme.id"
+                    (click)="selectTheme(theme.id)"
+                  >
+                    <div class="theme-card-header">
+                      <h5>{{ theme.name }}</h5>
+                      @if (selectedTheme === theme.id) {
+                        <span class="theme-badge">Selected</span>
+                      }
+                    </div>
+                    <p class="theme-description">{{ theme.description }}</p>
+                    <div class="theme-preview">
+                      <div class="theme-preview-box" [class]="'preview-' + theme.id">
+                        <div class="preview-header"></div>
+                        <div class="preview-content">
+                          <div class="preview-item"></div>
+                          <div class="preview-item"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </section>
           </div>
         </div>
   

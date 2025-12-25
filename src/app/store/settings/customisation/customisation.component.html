@@ -83,6 +83,41 @@
           }
         </div>
       </div>
+
+      @if (currentTheme === 'modern') {
+        <div class="shopify-card">
+          <label class="form-label">Promotional Banners (Modern Theme)</label>
+          <p class="text-muted mb-3" style="font-size: 0.85em;">
+            Upload exactly 4 promotional banners that will be displayed in a 2x2 grid on the home page.
+          </p>
+          <div class="row g-3">
+            @for (banner of [0,1,2,3]; let i = $index; track i) {
+              <div class="col-md-6">
+                <label class="form-label">Banner {{ i + 1 }}</label>
+                <div class="media-dropzone text-center" (click)="getPromoInput(i)?.click()">
+                  <input 
+                    [id]="'promoBannerInput' + i"
+                    type="file" 
+                    accept="image/*" 
+                    class="d-none" 
+                    (change)="uploadPromotionalBanner($event, i)" 
+                  />
+                  <small class="text-muted">Click to upload</small>
+                </div>
+                @if (customisation.promotionalBanners[i]) {
+                  <div class="media-preview-wrapper mt-2" style="width: 100%; height: 150px;">
+                    <img [src]="customisation.promotionalBanners[i]" class="media-preview-img" style="width: 100%; height: 100%; object-fit: cover;" />
+                    <button type="button" class="remove-btn" (click)="removePromotionalBanner(i)">&times;</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <p class="text-muted mt-3 mb-0" style="font-size: 0.85em; font-weight: 600;">
+            **Recommended Size: 600x800 pixels (3:4 aspect ratio)**
+          </p>
+        </div>
+      }
       
       <div class="shopify-card">
         <label class="form-label mb-3">Homepage Benefits (USPs)</label>

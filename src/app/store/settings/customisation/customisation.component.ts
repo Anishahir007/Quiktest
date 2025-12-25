@@ -28,6 +28,7 @@ export class CustomisationComponent implements OnInit {
   customisation = {
     logo: '',
     banners: [] as string[],
+    promotionalBanners: [] as string[], // 4 promotional banners for Modern theme
     tagline: '',
     font: 'Inter',
     headingSize: 24,
@@ -53,6 +54,8 @@ export class CustomisationComponent implements OnInit {
     ] as USPItem[]
   };
 
+  currentTheme: 'classic' | 'modern' | 'minimal' = 'classic';
+
   constructor(
     private firestore: Firestore,
     private storage: Storage,
@@ -60,15 +63,16 @@ export class CustomisationComponent implements OnInit {
     private toast: ToastService
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) {
       this.toast.show('Invalid store ID', 'error');
       return;
     }
     this.storeId = slug;
-    this.loadStoreMeta();
-    this.loadCustomisation();
+    await this.loadStoreMeta();
+    await this.loadCurrentTheme();
+    await this.loadCustomisation();
   }
 
   async loadStoreMeta() {
@@ -77,6 +81,25 @@ export class CustomisationComponent implements OnInit {
     if (snap.exists()) {
       const data = snap.data() as any;
       this.storeName = data.name || 'Your Store';
+    }
+  }
+
+  async loadCurrentTheme() {
+    // Check theme from stores/{storeId}/settings/theme or stores/{storeId}
+    const themeRef = doc(this.firestore, `stores/${this.storeId}/settings/theme`);
+    const themeSnap = await getDoc(themeRef);
+    
+    if (themeSnap.exists()) {
+      const themeData = themeSnap.data() as any;
+      this.currentTheme = themeData.theme || 'classic';
+    } else {
+      // Fallback to store document
+      const storeRef = doc(this.firestore, `stores/${this.storeId}`);
+      const storeSnap = await getDoc(storeRef);
+      if (storeSnap.exists()) {
+        const storeData = storeSnap.data() as any;
+        this.currentTheme = storeData.theme || 'classic';
+      }
     }
   }
 
@@ -91,6 +114,7 @@ export class CustomisationComponent implements OnInit {
         ...data as any, // Spread data properties
         
         banners: Array.isArray(data['banners']) ? data['banners'] as string[] : [],
+        promotionalBanners: Array.isArray(data['promotionalBanners']) ? data['promotionalBanners'] as string[] : [],
         usps: Array.isArray(data['usps']) ? data['usps'] as USPItem[] : this.customisation.usps
       };
       
@@ -133,6 +157,33 @@ export class CustomisationComponent implements OnInit {
 
   removeBanner(index: number) {
     this.customisation.banners.splice(index, 1);
+  }
+
+  async uploadPromotionalBanner(event: any, index: number) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const blob = await this.compressImage(file, 1200, 0.75);
+    const path = `stores/${this.storeId}/customisation/promotional_banner_${index}_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, blob);
+    const url = await getDownloadURL(snap.ref);
+
+    // Ensure array has 4 slots
+    while (this.customisation.promotionalBanners.length < 4) {
+      this.customisation.promotionalBanners.push('');
+    }
+    this.customisation.promotionalBanners[index] = url;
+  }
+
+  removePromotionalBanner(index: number) {
+    if (this.customisation.promotionalBanners[index]) {
+      this.customisation.promotionalBanners[index] = '';
+    }
+  }
+
+  getPromoInput(index: number): HTMLInputElement | null {
+    return document.getElementById(`promoBannerInput${index}`) as HTMLInputElement | null;
   }
 
 

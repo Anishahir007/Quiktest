@@ -7,6 +7,7 @@ import { ShippingComponent } from './shipping/shipping.component';
 import { PoliciesComponent } from './policies/policies.component';
 import { InvoicesComponent } from './invoices/invoices.component';
 import { LocationsComponent } from './locations/locations.component';
+import { ThemeComponent } from './theme/theme.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -39,6 +40,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/customisation' },
         { label: 'Customisation', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'theme',
+    component: ThemeComponent,
+    data: {
+      title: 'Store Theme',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/theme' },
+        { label: 'Theme', link: '' }
       ]
     }
   },
