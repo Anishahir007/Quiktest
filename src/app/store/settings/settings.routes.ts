@@ -8,6 +8,7 @@ import { PoliciesComponent } from './policies/policies.component';
 import { InvoicesComponent } from './invoices/invoices.component';
 import { LocationsComponent } from './locations/locations.component';
 import { ThemeComponent } from './theme/theme.component';
+import { InstagramPostsComponent } from './instagram-posts/instagram-posts.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -95,6 +96,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/invoices' },
         { label: 'Invoices', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'instagram-posts',
+    component: InstagramPostsComponent,
+    data: {
+      title: 'Instagram Posts & Reels',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/instagram-posts' },
+        { label: 'Instagram Posts', link: '' }
       ]
     }
   },
