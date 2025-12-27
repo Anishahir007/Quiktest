@@ -85,6 +85,7 @@ export class AddProductComponent implements OnInit {
   selectedSizeToAdd = '';
   trackInventory = true;
   selectedSetIndex = 0;
+  manualSkuEntered = false; // Track if user manually entered SKU
 
   product: any = {
     name: '',
@@ -163,6 +164,9 @@ export class AddProductComponent implements OnInit {
         sizes,
         tags: Array.isArray(data.tags) ? data.tags : []
       };
+      
+      // Reset manual SKU flag when loading existing product
+      this.manualSkuEntered = !!data.sku;
 
       this.product.setConfig = {
         enabled: !!data.setConfig?.enabled,
@@ -251,42 +255,65 @@ export class AddProductComponent implements OnInit {
       
       const productRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
 
-      // 💡 UNIQUE SKU GENERATION VIA TRANSACTION (ensures no race condition)
+      // 💡 SKU HANDLING: Check uniqueness BEFORE transaction (for manual SKUs)
+      let finalSku = (this.product.sku || '').trim();
+      
+      // Check for SKU uniqueness if manually entered (before transaction)
+      if (finalSku) {
+        const existingProductQuery = collection(this.firestore, `stores/${this.storeId}/products`);
+        const existingProducts = await getDocs(existingProductQuery);
+        const skuExists = existingProducts.docs.some(doc => {
+          const data = doc.data();
+          return data['sku'] === finalSku && doc.id !== productId;
+        });
+        
+        if (skuExists) {
+          throw new Error(`SKU "${finalSku}" already exists. Please use a different SKU.`);
+        }
+      }
+
+      // 💡 SKU GENERATION VIA TRANSACTION (ensures no race condition for auto-generation)
       await runTransaction(this.firestore, async (transaction) => {
         
-        let finalSku = this.product.sku;
-        
-        // 1. Only generate unique SKU if it's a new product
+        // 1. For new products: generate SKU if not manually entered
         if (isNew) {
-          if (!this.product.category) {
-            throw new Error("Category is required for unique SKU generation.");
+          if (finalSku) {
+            // Use manually entered SKU (already validated above)
+            this.product.sku = finalSku;
+          } else {
+            // Auto-generate SKU if not manually entered
+            if (!this.product.category) {
+              throw new Error("Category is required for auto SKU generation. Either enter a category or provide a manual SKU.");
+            }
+            
+            const prefix = (this.storeId.substring(0, 3) + this.product.category.substring(0, 3)).toUpperCase();
+            const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${prefix}`);
+            
+            // Read the current counter value within the transaction
+            const counterSnap = await transaction.get(counterRef);
+            
+            let newNumber = 1;
+            if (counterSnap.exists()) {
+              const data: any = counterSnap.data();
+              newNumber = data.last ? data.last + 1 : 1;
+            }
+            
+            const formatted = newNumber.toString().padStart(4,'0');
+            finalSku = `${prefix}-${formatted}`; // Generate the unique SKU
+            
+            // Update the product object with the generated SKU
+            this.product.sku = finalSku;
+            
+            // Atomically update the counter
+            transaction.set(counterRef, { last: newNumber }, { merge: true });
           }
           
-          const prefix = (this.storeId.substring(0, 3) + this.product.category.substring(0, 3)).toUpperCase();
-          const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${prefix}`);
-          
-          // 2. Read the current counter value within the transaction
-          const counterSnap = await transaction.get(counterRef);
-          
-          let newNumber = 1;
-          if (counterSnap.exists()) {
-            const data: any = counterSnap.data();
-            newNumber = data.last ? data.last + 1 : 1;
-          }
-          
-          const formatted = newNumber.toString().padStart(4,'0');
-          finalSku = `${prefix}-${formatted}`; // Generate the unique SKU
-          
-          // 3. Update the product object with the unique SKU and metadata
-          this.product.sku = finalSku; // Update component product model for consistent write
+          // Set metadata for new products
           this.product.createdAt = Timestamp.now();
           this.product.activeStatus = true;
-
-          // 4. Atomically update the counter
-          transaction.set(counterRef, { last: newNumber }, { merge: true });
         }
 
-        // 5. Save the product document (new or existing)
+        // Save the product document (new or existing)
         transaction.set(productRef, this.product, { merge: true });
       });
 
@@ -297,12 +324,14 @@ export class AddProductComponent implements OnInit {
       console.error('Error saving product:', e);
       let errorMessage = 'Error saving product — check console for details.';
       
-      // Check for transaction failure specifically related to SKU uniqueness
-      if (e.message && e.message.includes("Category is required for unique SKU generation")) {
-          errorMessage = 'The product category is missing, which is required to generate a unique SKU.';
+      // Check for transaction failure specifically related to SKU
+      if (e.message && e.message.includes("Category is required")) {
+          errorMessage = 'The product category is missing, which is required to auto-generate SKU. Either enter a category or provide a manual SKU.';
+      } else if (e.message && e.message.includes("already exists")) {
+          errorMessage = e.message; // Show the SKU duplicate error
       } else if (e.code === 'aborted' || e.code === 'internal') {
           // This covers transaction retries/failures, ensuring the user knows if uniqueness failed.
-          errorMessage = 'The system failed to generate a unique SKU (potential concurrency issue). Please try saving again.';
+          errorMessage = 'The system failed to save the product (potential concurrency issue). Please try saving again.';
       }
 
       alert(errorMessage);
@@ -516,8 +545,8 @@ Return JSON only.
       this.bgSuggestions   = Array.isArray(out.backgroundAdvice) ? out.backgroundAdvice : [];
       this.titleVariants   = Array.isArray(out.titleVariants) ? out.titleVariants.slice(0,3) : [];
       
-      // 💡 Restore SKU preview logic here
-      if (!this.productId && suggestedCategory) {
+      // 💡 Auto-generate SKU preview only if user hasn't manually entered one
+      if (!this.productId && suggestedCategory && !this.manualSkuEntered && !this.product.sku) {
         this.product.sku = await this.generateSequentialSKU(suggestedCategory);
       }
 
@@ -694,9 +723,33 @@ Return JSON only.
 
   // ----------------- Misc -----------------
   onCategoryChange() {
-    // 💡 Restore SKU preview logic here
-    if (!this.productId && this.product.category) {
+    // 💡 Auto-generate SKU preview only if user hasn't manually entered one
+    if (!this.productId && this.product.category && !this.manualSkuEntered && !this.product.sku) {
       this.generateSequentialSKU(this.product.category).then(sku => this.product.sku = sku);
+    }
+  }
+  
+  /**
+   * Manually trigger auto-generation of SKU
+   */
+  async generateAutoSku() {
+    if (!this.product.category) {
+      alert('Please select a category first to auto-generate SKU.');
+      return;
+    }
+    const sku = await this.generateSequentialSKU(this.product.category);
+    this.product.sku = sku;
+    this.manualSkuEntered = false; // Reset flag since we're auto-generating
+  }
+  
+  /**
+   * Track when user manually types in SKU field
+   */
+  onSkuInput() {
+    if (this.product.sku && this.product.sku.trim()) {
+      this.manualSkuEntered = true;
+    } else {
+      this.manualSkuEntered = false;
     }
   }
   generateProductName() {

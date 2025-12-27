@@ -56,8 +56,26 @@
           </div>
 
           <div class="col-md-4">
-            <label class="form-label">SKU (Auto-generated)</label>
-            <input type="text" class="form-control" [value]="product.sku" readonly />
+            <label class="form-label">SKU Code</label>
+            <div class="input-group">
+              <input type="text" class="form-control" [(ngModel)]="product.sku" name="sku" 
+                     placeholder="Enter SKU or leave empty for auto-generation"
+                     (input)="onSkuInput()" />
+              @if (!productId && product.category) {
+                <button type="button" class="btn btn-outline-secondary" 
+                        (click)="generateAutoSku()" 
+                        title="Auto-generate SKU based on category">
+                  <i class="bi bi-arrow-clockwise"></i> Auto
+                </button>
+              }
+            </div>
+            <small class="text-muted d-block mt-1">
+              @if (productId) {
+                You can edit the SKU code manually.
+              } @else {
+                Leave empty to auto-generate, or enter manually. Auto-generate uses category-based format.
+              }
+            </small>
           </div>
 
           <div class="col-12 mt-2">

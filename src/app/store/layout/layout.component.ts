@@ -76,6 +76,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   avatarText: string = 'ST';
   avatarBgColor: string = '#eee';
   slug: string = '';
+  currentTheme: string = 'classic'; // Track current store theme
 
   /** ===== Store public links ===== */
   readonly baseStoreDomain = 'https://quiklog.co';
@@ -91,7 +92,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   notifications = signal<NotificationDoc[]>([]);
   unreadCount = computed(() => this.notifications().filter(n => !n.isRead).length);
   notificationsOpen = false;
-  private notificationsSub: (() => void) | null = null; 
+  private notificationsSub: (() => void) | null = null;
+  
+  /** ===== Theme subscription ===== */
+  private themeSub: (() => void) | null = null; 
 
 
   /** ===== Search state ===== */
@@ -213,6 +217,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
       
       // Check if store is manufacturer
       this.checkStoreType(slug);
+      
+      // Load current theme
+      this.loadCurrentTheme(slug);
     }
 
     this.visibleNavItems = [];
@@ -366,6 +373,66 @@ export class LayoutComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Load current store theme with real-time updates */
+  loadCurrentTheme(storeId: string) {
+    // Clean up existing subscription
+    if (this.themeSub) {
+      this.themeSub();
+      this.themeSub = null;
+    }
+
+    try {
+      // First try settings subcollection with real-time listener
+      const themeRef = doc(this.firestore, `stores/${storeId}/settings/theme`);
+      
+      this.themeSub = onSnapshot(themeRef, (themeSnap) => {
+        if (themeSnap.exists()) {
+          const themeData = themeSnap.data() as any;
+          this.currentTheme = themeData['theme'] || 'classic';
+        } else {
+          // Fallback to store document
+          const storeRef = doc(this.firestore, `stores/${storeId}`);
+          getDoc(storeRef).then(storeSnap => {
+            if (storeSnap.exists()) {
+              const storeData = storeSnap.data() as any;
+              this.currentTheme = storeData['theme'] || 'classic';
+            } else {
+              this.currentTheme = 'classic';
+            }
+            // Re-apply navigation filter after theme is loaded
+            if (this.userRole) {
+              this.ngZone.run(() => this.applyRoleToNav());
+            }
+          });
+          return;
+        }
+        
+        // Re-apply navigation filter after theme is loaded
+        if (this.userRole) {
+          this.ngZone.run(() => this.applyRoleToNav());
+        }
+      }, (error) => {
+        console.error('Error in theme listener:', error);
+        // Fallback to store document on error
+        const storeRef = doc(this.firestore, `stores/${storeId}`);
+        getDoc(storeRef).then(storeSnap => {
+          if (storeSnap.exists()) {
+            const storeData = storeSnap.data() as any;
+            this.currentTheme = storeData['theme'] || 'classic';
+          } else {
+            this.currentTheme = 'classic';
+          }
+          if (this.userRole) {
+            this.ngZone.run(() => this.applyRoleToNav());
+          }
+        });
+      });
+    } catch (error) {
+      console.error('Error setting up theme listener:', error);
+      this.currentTheme = 'classic';
+    }
+  }
+
   /** Apply role filter */
   applyRoleToNav() {
     const role = this.userRole;
@@ -398,7 +465,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
       })
       .map(it => {
         if (!it.children) return { ...it };
-        const children = (it.children || []).filter(c => filterItem(c));
+        // Filter children based on role and theme
+        const children = (it.children || []).filter(c => {
+          // Hide Instagram Posts if theme is not 'modern'
+          if (c.label === 'Instagram Posts' && this.currentTheme !== 'modern') {
+            return false;
+          }
+          return filterItem(c);
+        });
         return { ...it, children };
       })
       .filter(it => filterItem(it) || (it.children && it.children.length > 0));
@@ -554,5 +628,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.notificationsSub) this.notificationsSub(); // Clean up notification listener
+    if (this.themeSub) this.themeSub(); // Clean up theme listener
   }
 }

@@ -23,6 +23,7 @@ export class InstagramPostsComponent implements OnInit {
   loading: boolean = false;
   posts: string[] = [];
   newPostUrl: string = '';
+  currentTheme: string = 'classic';
 
   async ngOnInit() {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
@@ -31,7 +32,43 @@ export class InstagramPostsComponent implements OnInit {
       return;
     }
     this.storeId = slug;
+    
+    // Check if theme is modern before allowing access
+    await this.loadCurrentTheme();
+    if (this.currentTheme !== 'modern') {
+      this.toast.show('Instagram Posts feature is only available for Modern theme', 'error');
+      // Redirect to theme settings
+      setTimeout(() => {
+        window.location.href = `/stores/${slug}/settings/theme`;
+      }, 2000);
+      return;
+    }
+    
     await this.loadInstagramPosts();
+  }
+
+  async loadCurrentTheme() {
+    try {
+      // First try settings subcollection
+      const themeRef = doc(this.firestore, `stores/${this.storeId}/settings/theme`);
+      const themeSnap = await getDoc(themeRef);
+      
+      if (themeSnap.exists()) {
+        const themeData = themeSnap.data() as any;
+        this.currentTheme = themeData['theme'] || 'classic';
+      } else {
+        // Fallback to store document
+        const storeRef = doc(this.firestore, `stores/${this.storeId}`);
+        const storeSnap = await getDoc(storeRef);
+        if (storeSnap.exists()) {
+          const storeData = storeSnap.data() as any;
+          this.currentTheme = storeData['theme'] || 'classic';
+        }
+      }
+    } catch (error) {
+      console.error('Error loading theme:', error);
+      this.currentTheme = 'classic';
+    }
   }
 
   async loadInstagramPosts() {
