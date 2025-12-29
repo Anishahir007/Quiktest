@@ -53,9 +53,9 @@ export class AddProductComponent implements OnInit {
   patternOptions: string[] = ['Abstract','Ajrakh Print','All Over Buti','All Over Jaal','Animal Print','Bandhej','Block Print','Booti','Checkered','Checks','Dyed','Dyed/Ombre','Embellished','Embroidered','Floral','Geometric'];
 
   // ---------- sizes ----------
-  availableSizes = ['XS','S','M','L','XL','2XL','3XL'];
+  availableSizes = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL'];
   private sizeIndex: Record<string, number> = this.availableSizes.reduce((a,s,i)=> (a[s]=i,a), {} as Record<string, number>);
-  groupedSizes: { sets: string[][]; free: string[] } = { sets: [], free: [] };
+  groupedSizes: { sets: string[][]; free: Array<{ label: string; leftover: number }> } = { sets: [], free: [] };
 
   // ---------- media ----------
   maxMedia = 8;
@@ -86,6 +86,22 @@ export class AddProductComponent implements OnInit {
   trackInventory = true;
   selectedSetIndex = 0;
   manualSkuEntered = false; // Track if user manually entered SKU
+  
+  // Track custom input fields
+  showCustomColor = false;
+  showCustomFabric = false;
+  showCustomFit = false;
+  showCustomNeckline = false;
+  showCustomSleeveType = false;
+  showCustomPattern = false;
+  
+  // Custom input values
+  customColorInput = '';
+  customFabricInput = '';
+  customFitInput = '';
+  customNecklineInput = '';
+  customSleeveTypeInput = '';
+  customPatternInput = '';
 
   product: any = {
     name: '',
@@ -103,6 +119,7 @@ export class AddProductComponent implements OnInit {
     tags: [] as string[],
     sizes: [] as SizeRow[],
     photos: [] as string[],
+    videoUrl: '', // Video URL (YouTube or Instagram)
     activeStatus: true,
     showPrice: true,
     slug: '',
@@ -118,6 +135,127 @@ export class AddProductComponent implements OnInit {
     private router: Router
   ) {}
 
+  // Handle select change for custom option
+  onAttributeSelectChange(attributeType: 'color' | 'fabric' | 'fit' | 'neckline' | 'sleeveType' | 'pattern', value: string) {
+    if (value === '_ADD_CUSTOM_') {
+      // Show custom input field
+      switch(attributeType) {
+        case 'color':
+          this.showCustomColor = true;
+          this.product.color = '';
+          break;
+        case 'fabric':
+          this.showCustomFabric = true;
+          this.product.fabric = '';
+          break;
+        case 'fit':
+          this.showCustomFit = true;
+          this.product.fit = '';
+          break;
+        case 'neckline':
+          this.showCustomNeckline = true;
+          this.product.neckline = '';
+          break;
+        case 'sleeveType':
+          this.showCustomSleeveType = true;
+          this.product.sleeveType = '';
+          break;
+        case 'pattern':
+          this.showCustomPattern = true;
+          this.product.pattern = '';
+          break;
+      }
+    } else {
+      // Hide custom input if a regular option is selected
+      switch(attributeType) {
+        case 'color':
+          this.showCustomColor = false;
+          this.customColorInput = '';
+          break;
+        case 'fabric':
+          this.showCustomFabric = false;
+          this.customFabricInput = '';
+          break;
+        case 'fit':
+          this.showCustomFit = false;
+          this.customFitInput = '';
+          break;
+        case 'neckline':
+          this.showCustomNeckline = false;
+          this.customNecklineInput = '';
+          break;
+        case 'sleeveType':
+          this.showCustomSleeveType = false;
+          this.customSleeveTypeInput = '';
+          break;
+        case 'pattern':
+          this.showCustomPattern = false;
+          this.customPatternInput = '';
+          break;
+      }
+    }
+  }
+
+  // Helper method to add custom option to array if not exists
+  async addCustomOption(optionType: 'color' | 'fabric' | 'fit' | 'neckline' | 'sleeveType' | 'pattern', value: string) {
+    if (!value || !value.trim()) return;
+    
+    const trimmedValue = value.trim();
+    let targetArray: string[] = [];
+    let productField: string = '';
+    
+    switch(optionType) {
+      case 'color':
+        targetArray = this.colorOptions;
+        productField = 'color';
+        this.showCustomColor = false;
+        this.customColorInput = '';
+        break;
+      case 'fabric':
+        targetArray = this.fabricOptions;
+        productField = 'fabric';
+        this.showCustomFabric = false;
+        this.customFabricInput = '';
+        break;
+      case 'fit':
+        targetArray = this.fitOptions;
+        productField = 'fit';
+        this.showCustomFit = false;
+        this.customFitInput = '';
+        break;
+      case 'neckline':
+        targetArray = this.necklineOptions;
+        productField = 'neckline';
+        this.showCustomNeckline = false;
+        this.customNecklineInput = '';
+        break;
+      case 'sleeveType':
+        targetArray = this.sleeveTypeOptions;
+        productField = 'sleeveType';
+        this.showCustomSleeveType = false;
+        this.customSleeveTypeInput = '';
+        break;
+      case 'pattern':
+        targetArray = this.patternOptions;
+        productField = 'pattern';
+        this.showCustomPattern = false;
+        this.customPatternInput = '';
+        break;
+    }
+    
+    // Add to array if not already present (case-insensitive)
+    if (!targetArray.some(opt => opt.toLowerCase() === trimmedValue.toLowerCase())) {
+      targetArray.push(trimmedValue);
+      targetArray.sort(); // Keep sorted
+      
+      // Save to Firestore
+      await this.saveCustomAttributes();
+    }
+    
+    // Set the product field to the new value
+    (this.product as any)[productField] = trimmedValue;
+  }
+
   async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) { alert('Invalid store ID'); return; }
@@ -126,6 +264,7 @@ export class AddProductComponent implements OnInit {
     this.productId = this.route.snapshot.paramMap.get('id');
     if (this.productId) await this.loadProduct();
     await this.loadCategories();
+    await this.loadCustomAttributes(); // Load custom attributes from Firestore
     this.loadAllTags();
   }
 
@@ -137,6 +276,113 @@ export class AddProductComponent implements OnInit {
       this.categories = snap.docs.map(d => d.data()['name']).filter(Boolean);
     } catch (e) {
       console.error('Failed to load categories', e);
+    }
+  }
+
+  // Load custom attributes from Firestore
+  async loadCustomAttributes() {
+    try {
+      const attrRef = doc(this.firestore, `stores/${this.storeId}/settings/productAttributes`);
+      const attrSnap = await getDoc(attrRef);
+      
+      if (attrSnap.exists()) {
+        const data = attrSnap.data();
+        
+        // Merge custom options with default options
+        if (data['colors'] && Array.isArray(data['colors'])) {
+          data['colors'].forEach((c: string) => {
+            if (!this.colorOptions.some(opt => opt.toLowerCase() === c.toLowerCase())) {
+              this.colorOptions.push(c);
+            }
+          });
+          this.colorOptions.sort();
+        }
+        
+        if (data['fabrics'] && Array.isArray(data['fabrics'])) {
+          data['fabrics'].forEach((f: string) => {
+            if (!this.fabricOptions.some(opt => opt.toLowerCase() === f.toLowerCase())) {
+              this.fabricOptions.push(f);
+            }
+          });
+          this.fabricOptions.sort();
+        }
+        
+        if (data['fits'] && Array.isArray(data['fits'])) {
+          data['fits'].forEach((f: string) => {
+            if (!this.fitOptions.some(opt => opt.toLowerCase() === f.toLowerCase())) {
+              this.fitOptions.push(f);
+            }
+          });
+          this.fitOptions.sort();
+        }
+        
+        if (data['necklines'] && Array.isArray(data['necklines'])) {
+          data['necklines'].forEach((n: string) => {
+            if (!this.necklineOptions.some(opt => opt.toLowerCase() === n.toLowerCase())) {
+              this.necklineOptions.push(n);
+            }
+          });
+          this.necklineOptions.sort();
+        }
+        
+        if (data['sleeveTypes'] && Array.isArray(data['sleeveTypes'])) {
+          data['sleeveTypes'].forEach((s: string) => {
+            if (!this.sleeveTypeOptions.some(opt => opt.toLowerCase() === s.toLowerCase())) {
+              this.sleeveTypeOptions.push(s);
+            }
+          });
+          this.sleeveTypeOptions.sort();
+        }
+        
+        if (data['patterns'] && Array.isArray(data['patterns'])) {
+          data['patterns'].forEach((p: string) => {
+            if (!this.patternOptions.some(opt => opt.toLowerCase() === p.toLowerCase())) {
+              this.patternOptions.push(p);
+            }
+          });
+          this.patternOptions.sort();
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load custom attributes', e);
+    }
+  }
+
+  // Save custom attributes to Firestore
+  async saveCustomAttributes() {
+    try {
+      const attrRef = doc(this.firestore, `stores/${this.storeId}/settings/productAttributes`);
+      const attrSnap = await getDoc(attrRef);
+      
+      const existingData = attrSnap.exists() ? attrSnap.data() : {};
+      
+      // Get all custom options (those not in default arrays)
+      const defaultColors = ['Blue','Pink','Green','Black','Yellow','White','Red','Purple','Maroon','Navy Blue','Grey','Mustard','Peach','Multi','Off White','Beige','Teal','Brown','Orange','Cream','Turquoise Blue','Lavender','Sea Green','Olive','Burgundy','Magenta','Rust','Mauve','Lime Green','Coral','Violet','Charcoal','Coffee Brown','Gold','Rose','Taupe','Khaki','Rose Gold','Camel Brown','Fluorescent Green','Nude','Grey Melange','Tan','Bronze','Silver','Assorted','Copper','Steel','Champagne','Metallic'];
+      const defaultFabrics = ['Art Silk','Brocade','Chanderi','Chiffon','Cotton','Cotton Blend','Cotton Silk','Crepe','Georgette','Georgette Blend','Jacquard','Linen','Linen Blend','Modal','Modal Blend','Muslin','Net','Nylon','Organza','Poly Chanderi','Poly Chiffon','Poly Cotton','Polyester','Polyester Blend','Rayon','Rayon (LIVA)','Satin','Shantoon','Silk','Silk Blend','Silk Chanderi','Tissue','Viscose Blend','Viscose Georgette','Viscose Rayon'];
+      const defaultFits = ['A-Line','Anarkali','Flared','Gathered','Kalidar','Narrow','Regular','Relax','Relaxed','Straight'];
+      const defaultNecklines = ['Band Collar','Boat Neck','Flat Collar','Round Neck','Shirt Collar','Square Neck','Strappy','Strappy Neck','Straps','Sweetheart Neck','V Neck','V-Neck'];
+      const defaultSleeveTypes = ['3/4 Sleeves','3/4Th Length','3/4th Sleeves','3/4Th Sleeves','Elbow Length','Full Sleeves','Roll-Up Sleeves','Ruffle Sleeves','Short Sleeves','Sleeveless'];
+      const defaultPatterns = ['Abstract','Ajrakh Print','All Over Buti','All Over Jaal','Animal Print','Bandhej','Block Print','Booti','Checkered','Checks','Dyed','Dyed/Ombre','Embellished','Embroidered','Floral','Geometric'];
+      
+      const customColors = this.colorOptions.filter(c => !defaultColors.some(dc => dc.toLowerCase() === c.toLowerCase()));
+      const customFabrics = this.fabricOptions.filter(f => !defaultFabrics.some(df => df.toLowerCase() === f.toLowerCase()));
+      const customFits = this.fitOptions.filter(f => !defaultFits.some(df => df.toLowerCase() === f.toLowerCase()));
+      const customNecklines = this.necklineOptions.filter(n => !defaultNecklines.some(dn => dn.toLowerCase() === n.toLowerCase()));
+      const customSleeveTypes = this.sleeveTypeOptions.filter(s => !defaultSleeveTypes.some(ds => ds.toLowerCase() === s.toLowerCase()));
+      const customPatterns = this.patternOptions.filter(p => !defaultPatterns.some(dp => dp.toLowerCase() === p.toLowerCase()));
+      
+      await setDoc(attrRef, {
+        ...existingData,
+        colors: customColors,
+        fabrics: customFabrics,
+        fits: customFits,
+        necklines: customNecklines,
+        sleeveTypes: customSleeveTypes,
+        patterns: customPatterns,
+        updatedAt: Timestamp.now()
+      }, { merge: true });
+    } catch (e) {
+      console.error('Failed to save custom attributes', e);
     }
   }
 
@@ -659,8 +905,47 @@ Return JSON only.
       else { if (curr.length>=3) sets.push([...curr]); curr = [active[i].label]; }
     }
     if (curr.length>=3) sets.push([...curr]);
-    const used = sets.flat();
-    const free = active.map((s:SizeRow)=> s.label).filter((l:string)=> !used.includes(l));
+    
+    // Calculate free sizes with leftover inventory
+    const free: Array<{ label: string; leftover: number }> = [];
+    const usedInSets = sets.flat();
+    
+    // First, add sizes that are not in any set
+    active.forEach((s: SizeRow) => {
+      if (!usedInSets.includes(s.label)) {
+        free.push({ label: s.label, leftover: Number(s.inventory) || 0 });
+      }
+    });
+    
+    // Then, calculate leftover inventory for sizes that are in sets
+    sets.forEach((set: string[]) => {
+      const setsAvailable = this.getSetAvailability(set);
+      set.forEach((sizeLabel: string) => {
+        const sizeRow = active.find((s: SizeRow) => s.label === sizeLabel);
+        if (sizeRow) {
+          const totalInventory = Number(sizeRow.inventory) || 0;
+          const moq = Math.max(1, Number(sizeRow.moq) || 1);
+          const usedForSets = setsAvailable * moq;
+          const leftover = totalInventory - usedForSets;
+          
+          if (leftover > 0) {
+            // Check if this size is already in free (from another set or standalone)
+            const existingIndex = free.findIndex(f => f.label === sizeLabel);
+            if (existingIndex >= 0) {
+              // If already exists, add to leftover (in case it's in multiple sets)
+              free[existingIndex].leftover += leftover;
+            } else {
+              // Add new free size with leftover
+              free.push({ label: sizeLabel, leftover });
+            }
+          }
+        }
+      });
+    });
+    
+    // Sort free sizes by label index
+    free.sort((a, b) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
+    
     this.groupedSizes = { sets, free };
 
     if (this.product.setConfig?.enabled) {

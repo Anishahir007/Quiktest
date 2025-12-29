@@ -379,18 +379,24 @@ export class ProductsComponent implements OnInit {
       for (const row of rows) {
         const category = (row['category'] || '').trim();
         const id = (row['id'] || '').trim();
+        const existingSku = (row['sku'] || '').trim();
         
         // Clean up preview row
         delete row['discount']; 
         delete row['selectedSizes'];
         
-        // SKU generation logic: ONLY mark for generation if it's a NEW product (no ID) and has a category.
-        // We use a placeholder to signal that an SKU must be generated during confirmation.
-        if (!id && category) {
+        // SKU generation logic:
+        // - If user has manually entered a SKU, keep it
+        // - If it's a new product (no ID) with category and no manual SKU, mark for generation
+        // - If it's an update (has ID) but the SKU is missing, leave it blank for merge:true
+        if (!id && category && !existingSku) {
           row['sku'] = '_GENERATE_SKU_'; // 👈 Placeholder for atomic generation
-        } else if (id && category && !row['sku']) {
+        } else if (id && category && !existingSku) {
            // If it's an update (has ID) but the SKU is missing, leave it blank for merge:true
            row['sku'] = '';
+        } else if (existingSku && existingSku !== '_GENERATE_SKU_') {
+          // User has manually entered a SKU, keep it as is
+          row['sku'] = existingSku;
         }
       }
       
@@ -410,20 +416,27 @@ export class ProductsComponent implements OnInit {
   /**
    * 💡 NEW: Handles category changes in the CSV preview modal.
    * If a category is updated for a new product, the SKU must be re-marked for generation.
+   * Only updates if user hasn't manually entered a SKU.
    * @param index The index of the row being edited.
    */
   async onCategoryChangeInPreview(index: number) {
     const row = this.csvPreview[index];
     const category = (row['category'] || '').trim();
     const id = (row['id'] || '').trim();
+    const currentSku = (row['sku'] || '').trim();
 
-    // Only update SKU placeholder for NEW products
-    if (!id && category) {
-        // Mark for atomic generation
-        row['sku'] = '_GENERATE_SKU_'; 
-    } else if (!id && !category) {
-        // If the category is cleared, clear the SKU preview for a new product
-         row['sku'] = '';
+    // Only update SKU placeholder for NEW products if user hasn't manually entered a SKU
+    // If user has manually entered a SKU (not empty and not the placeholder), don't override it
+    const hasManualSku = currentSku && currentSku !== '_GENERATE_SKU_' && currentSku.length > 0;
+    
+    if (!hasManualSku) {
+      if (!id && category) {
+          // Mark for atomic generation
+          row['sku'] = '_GENERATE_SKU_'; 
+      } else if (!id && !category) {
+          // If the category is cleared, clear the SKU preview for a new product
+          row['sku'] = '';
+      }
     }
   }
 
@@ -470,10 +483,20 @@ export class ProductsComponent implements OnInit {
       // Basic checks for required fields
       if (!row['name'] || !row['category'] || !row['price']) return true;
       
-      // Check if a new product lacks the generation placeholder
+      // Check if a new product needs SKU generation or has manual SKU
       const id = (row['id'] || '').trim();
-      if (!id && row['category'] && row['sku'] !== '_GENERATE_SKU_') return true;
-      if (!id && !row['category'] && row['sku'] !== '') return true;
+      const sku = (row['sku'] || '').trim();
+      const category = (row['category'] || '').trim();
+      
+      // For new products: must have either manual SKU or generation placeholder if category exists
+      if (!id && category) {
+        // Must have either manual SKU or generation placeholder
+        if (!sku || (sku !== '_GENERATE_SKU_' && sku.length === 0)) return true;
+      } else if (!id && !category) {
+        // If no category, SKU should be empty or manually entered
+        // Allow manual SKU even without category
+        // No validation error here
+      }
 
       const price = Number(row['price']);
       const cost = Number(row['costPerItem']);
@@ -499,19 +522,21 @@ export class ProductsComponent implements OnInit {
   }
 
   isCellInvalid(row: Record<string, string>, header: string): boolean {
-    const value = row[header];
+    const value = (row[header] || '').trim();
     const price = Number(row['price']);
     const cost = Number(row['costPerItem']);
     const id = (row['id'] || '').trim();
+    const category = (row['category'] || '').trim();
 
     if (['name', 'category'].includes(header)) {
       return !value;
     }
     
-    // Check for SKU generation placeholder status
+    // Check for SKU: allow manual entry or generation placeholder
     if (header === 'sku' && !id) {
-        if (row['category'] && value !== '_GENERATE_SKU_') return true; // Needs generation
-        if (!row['category'] && value !== '') return true; // Should be blank if no category
+        // For new products with category: must have either manual SKU or generation placeholder
+        if (category && !value) return true; // Needs either manual SKU or '_GENERATE_SKU_'
+        // If no category, allow manual SKU or empty (no validation error)
     }
 
     if (header === 'price') {
@@ -554,13 +579,15 @@ export class ProductsComponent implements OnInit {
       normalized.forEach((row, index) => {
           const category = row.category?.trim();
           const id = row.id?.trim();
+          const sku = (row.sku || '').trim();
           
           if (category && !this.allCategories.includes(category)) {
               newCategories.add(category);
           }
           
           // Check for new products marked for SKU generation
-          if (!id && category && row.sku === '_GENERATE_SKU_') {
+          // Only generate SKU if it's the placeholder, not if user manually entered one
+          if (!id && category && sku === '_GENERATE_SKU_') {
               if (!newSkuRequests[category]) {
                   newSkuRequests[category] = [];
                   categoryPrefixes[category] = (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
@@ -625,10 +652,17 @@ export class ProductsComponent implements OnInit {
       let ops = 0;
 
       for (const row of normalized) {
-        // --- Apply Generated SKU ---
+        // --- Apply Generated SKU (only if it was marked for generation) ---
         const index = normalized.indexOf(row); // Get the current row index
-        if (generatedSkus[index]) {
+        const originalSku = (this.csvPreview[index]?.['sku'] || '').trim();
+        
+        // Only use generated SKU if it was marked for generation (placeholder)
+        // If user manually entered a SKU, keep that instead
+        if (generatedSkus[index] && originalSku === '_GENERATE_SKU_') {
             row.sku = generatedSkus[index]; // Use the guaranteed unique SKU
+        } else if (originalSku && originalSku !== '_GENERATE_SKU_') {
+            // User manually entered a SKU, use that
+            row.sku = originalSku;
         }
         // -------------------------
 
@@ -789,10 +823,12 @@ export class ProductsComponent implements OnInit {
     // Ensure moqSets is at least 1 if setConfig is mentioned
     const moqSets = toNumber(pick('moqSets'));
 
+    const skuValue = (pick('sku') || '').trim();
     return {
       id: (pick('id') || '').trim() || undefined,
       name: (pick('name') || '').trim() || undefined,
-      sku: (pick('sku') || '').trim() || undefined,
+      // Preserve '_GENERATE_SKU_' placeholder or use manual SKU
+      sku: skuValue === '_GENERATE_SKU_' ? '_GENERATE_SKU_' : (skuValue || undefined),
       category: (pick('category') || '').trim() || undefined,
       description: (pick('description') || '').trim() || undefined,
       fabric: (pick('fabric') || '').trim() || undefined,

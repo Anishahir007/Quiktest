@@ -177,6 +177,9 @@
 
 .csv-modal-content table {
   font-size: 13px;
+  table-layout: auto;
+  width: 100%;
+  min-width: 100%;
 }
 
 .csv-modal-content th {
@@ -184,6 +187,153 @@
   top: 0;
   background: #f8f9fa;
   z-index: 1;
+  padding: 12px 10px;
+  white-space: nowrap;
+  font-weight: 600;
+  min-width: 150px;
+}
+
+.csv-modal-content td {
+  padding: 10px 10px;
+  min-width: 180px;
+  max-width: 500px;
+  vertical-align: top;
+  word-wrap: break-word;
+}
+
+/* Input fields should take full width */
+.csv-modal-content .form-control-sm {
+  width: 100%;
+  min-width: 100%;
+  max-width: 100%;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+/* Textarea fields - wider */
+.csv-modal-content textarea {
+  min-height: 80px;
+  resize: vertical;
+  width: 100%;
+  min-width: 100%;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+/* Specific column widths for better readability */
+/* ID column */
+.csv-modal-content th:first-child,
+.csv-modal-content td:first-child {
+  min-width: 120px;
+  max-width: 150px;
+}
+
+/* Name column - wider */
+.csv-modal-content th:nth-child(2),
+.csv-modal-content td:nth-child(2) {
+  min-width: 220px;
+  max-width: 300px;
+}
+
+/* SKU column - wider */
+.csv-modal-content th:nth-child(3),
+.csv-modal-content td:nth-child(3) {
+  min-width: 200px;
+  max-width: 250px;
+}
+
+/* Category column - wider */
+.csv-modal-content th:nth-child(4),
+.csv-modal-content td:nth-child(4) {
+  min-width: 200px;
+  max-width: 250px;
+}
+
+/* Description column - much wider */
+.csv-modal-content th:nth-child(5),
+.csv-modal-content td:nth-child(5) {
+  min-width: 350px;
+  max-width: 450px;
+}
+
+/* Fabric, Color, Fit, Pattern, Neckline, SleeveType columns */
+.csv-modal-content th:nth-child(6),
+.csv-modal-content td:nth-child(6),
+.csv-modal-content th:nth-child(7),
+.csv-modal-content td:nth-child(7),
+.csv-modal-content th:nth-child(8),
+.csv-modal-content td:nth-child(8),
+.csv-modal-content th:nth-child(9),
+.csv-modal-content td:nth-child(9),
+.csv-modal-content th:nth-child(10),
+.csv-modal-content td:nth-child(10),
+.csv-modal-content th:nth-child(11),
+.csv-modal-content td:nth-child(11) {
+  min-width: 150px;
+  max-width: 200px;
+}
+
+/* Price and Cost columns */
+.csv-modal-content th:nth-child(12),
+.csv-modal-content td:nth-child(12),
+.csv-modal-content th:nth-child(13),
+.csv-modal-content td:nth-child(13) {
+  min-width: 140px;
+  max-width: 180px;
+}
+
+/* Size Inventory column - wider */
+.csv-modal-content th:nth-child(14),
+.csv-modal-content td:nth-child(14) {
+  min-width: 280px;
+  max-width: 350px;
+}
+
+/* Tags column */
+.csv-modal-content th:nth-child(15),
+.csv-modal-content td:nth-child(15) {
+  min-width: 180px;
+  max-width: 250px;
+}
+
+/* Track Inventory, Total Inventory, Active Status columns */
+.csv-modal-content th:nth-child(16),
+.csv-modal-content td:nth-child(16),
+.csv-modal-content th:nth-child(17),
+.csv-modal-content td:nth-child(17),
+.csv-modal-content th:nth-child(18),
+.csv-modal-content td:nth-child(18) {
+  min-width: 140px;
+  max-width: 180px;
+}
+
+/* Photos column - much wider */
+.csv-modal-content th:nth-child(19),
+.csv-modal-content td:nth-child(19) {
+  min-width: 400px;
+  max-width: 500px;
+}
+
+/* Created At column */
+.csv-modal-content th:nth-child(20),
+.csv-modal-content td:nth-child(20) {
+  min-width: 150px;
+  max-width: 200px;
+}
+
+/* Actions column */
+.csv-modal-content th:last-child,
+.csv-modal-content td:last-child {
+  min-width: 100px;
+  max-width: 120px;
+  text-align: center;
+}
+
+/* Ensure table is scrollable horizontally if needed */
+.csv-modal-content .table-responsive {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: calc(100vh - 200px);
 }
 
 .csv-modal-content .modal-footer {

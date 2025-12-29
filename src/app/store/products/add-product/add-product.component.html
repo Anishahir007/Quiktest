@@ -83,6 +83,20 @@
             <textarea class="form-control" rows="4" [(ngModel)]="product.description" name="description"></textarea>
           </div>
 
+          <div class="col-12 mt-2">
+            <label class="form-label">Video URL (Optional)</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              [(ngModel)]="product.videoUrl" 
+              name="videoUrl"
+              placeholder="Enter YouTube or Instagram video URL"
+            />
+            <small class="text-muted d-block mt-1">
+              Paste YouTube or Instagram video URL. The video will appear in the product gallery.
+            </small>
+          </div>
+
           <div class="row g-3 mt-1">
             <div class="col-md-6">
               <label class="form-label">Category</label>
@@ -110,10 +124,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Color</label>
-              <select class="form-select" [(ngModel)]="product.color" name="color">
-                <option value="" disabled>Select Color</option>
-                @for (c of colorOptions; track c) { <option [value]="c">{{ c }}</option> }
-              </select>
+              @if (!showCustomColor) {
+                <select class="form-select" [(ngModel)]="product.color" name="color" (ngModelChange)="onAttributeSelectChange('color', $event)">
+                  <option value="" disabled>Select Color</option>
+                  @for (c of colorOptions; track c) { <option [value]="c">{{ c }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Color</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customColorInput" 
+                  name="customColor"
+                  (blur)="addCustomOption('color', customColorInput)"
+                  placeholder="Enter new color"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.color?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.color!.slice(0,3); track s.value) {
@@ -127,10 +154,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Fabric</label>
-              <select class="form-select" [(ngModel)]="product.fabric" name="fabric">
-                <option value="" disabled>Select Fabric</option>
-                @for (f of fabricOptions; track f) { <option [value]="f">{{ f }}</option> }
-              </select>
+              @if (!showCustomFabric) {
+                <select class="form-select" [(ngModel)]="product.fabric" name="fabric" (ngModelChange)="onAttributeSelectChange('fabric', $event)">
+                  <option value="" disabled>Select Fabric</option>
+                  @for (f of fabricOptions; track f) { <option [value]="f">{{ f }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Fabric</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customFabricInput" 
+                  name="customFabric"
+                  (blur)="addCustomOption('fabric', customFabricInput)"
+                  placeholder="Enter new fabric"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.fabric?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.fabric!.slice(0,3); track s.value) {
@@ -144,10 +184,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Fit Type</label>
-              <select class="form-select" [(ngModel)]="product.fit" name="fit">
-                <option value="" disabled>Select Fit</option>
-                @for (f of fitOptions; track f) { <option [value]="f">{{ f }}</option> }
-              </select>
+              @if (!showCustomFit) {
+                <select class="form-select" [(ngModel)]="product.fit" name="fit" (ngModelChange)="onAttributeSelectChange('fit', $event)">
+                  <option value="" disabled>Select Fit</option>
+                  @for (f of fitOptions; track f) { <option [value]="f">{{ f }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Fit</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customFitInput" 
+                  name="customFit"
+                  (blur)="addCustomOption('fit', customFitInput)"
+                  placeholder="Enter new fit type"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.fit?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.fit!.slice(0,3); track s.value) {
@@ -161,10 +214,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Neckline</label>
-              <select class="form-select" [(ngModel)]="product.neckline" name="neckline">
-                <option value="" disabled>Select Neckline</option>
-                @for (n of necklineOptions; track n) { <option [value]="n">{{ n }}</option> }
-              </select>
+              @if (!showCustomNeckline) {
+                <select class="form-select" [(ngModel)]="product.neckline" name="neckline" (ngModelChange)="onAttributeSelectChange('neckline', $event)">
+                  <option value="" disabled>Select Neckline</option>
+                  @for (n of necklineOptions; track n) { <option [value]="n">{{ n }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Neckline</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customNecklineInput" 
+                  name="customNeckline"
+                  (blur)="addCustomOption('neckline', customNecklineInput)"
+                  placeholder="Enter new neckline"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.neckline?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.neckline!.slice(0,3); track s.value) {
@@ -178,10 +244,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Sleeve Type</label>
-              <select class="form-select" [(ngModel)]="product.sleeveType" name="sleeveType">
-                <option value="" disabled>Select Sleeve</option>
-                @for (s of sleeveTypeOptions; track s) { <option [value]="s">{{ s }}</option> }
-              </select>
+              @if (!showCustomSleeveType) {
+                <select class="form-select" [(ngModel)]="product.sleeveType" name="sleeveType" (ngModelChange)="onAttributeSelectChange('sleeveType', $event)">
+                  <option value="" disabled>Select Sleeve</option>
+                  @for (s of sleeveTypeOptions; track s) { <option [value]="s">{{ s }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Sleeve Type</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customSleeveTypeInput" 
+                  name="customSleeveType"
+                  (blur)="addCustomOption('sleeveType', customSleeveTypeInput)"
+                  placeholder="Enter new sleeve type"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.sleeveType?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.sleeveType!.slice(0,3); track s.value) {
@@ -195,10 +274,23 @@
 
             <div class="col-md-4">
               <label class="form-label">Pattern</label>
-              <select class="form-select" [(ngModel)]="product.pattern" name="pattern">
-                <option value="" disabled>Select Pattern</option>
-                @for (p of patternOptions; track p) { <option [value]="p">{{ p }}</option> }
-              </select>
+              @if (!showCustomPattern) {
+                <select class="form-select" [(ngModel)]="product.pattern" name="pattern" (ngModelChange)="onAttributeSelectChange('pattern', $event)">
+                  <option value="" disabled>Select Pattern</option>
+                  @for (p of patternOptions; track p) { <option [value]="p">{{ p }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Pattern</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customPatternInput" 
+                  name="customPattern"
+                  (blur)="addCustomOption('pattern', customPatternInput)"
+                  placeholder="Enter new pattern"
+                  autofocus
+                />
+              }
               @if (attrSuggestions.pattern?.length) {
                 <div class="ai-pills">
                   @for (s of attrSuggestions.pattern!.slice(0,3); track s.value) {
@@ -311,7 +403,15 @@
               }
             </div>
             <div class="alert alert-secondary p-2">
-              <strong>Free Sizes:</strong> {{ groupedSizes.free.join(', ') || 'None' }}
+              <strong>Free Sizes:</strong> 
+              @if (groupedSizes.free.length === 0) {
+                None
+              } @else {
+                @for (freeSize of groupedSizes.free; track freeSize.label) {
+                  <span>{{ freeSize.label }} ({{ freeSize.leftover }})</span>
+                  @if (!$last) {<span>, </span>}
+                }
+              }
             </div>
           </div>
         }

@@ -140,9 +140,10 @@
                     } @else if (h === 'sku') {
                       <input
                         class="form-control form-control-sm"
-                        [value]="csvPreview[i][h]"
-                        readonly
-                        title="SKU is automatically generated/maintained by the system"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        [placeholder]="row['id'] ? 'Leave empty to keep existing SKU' : (row['category'] ? 'Leave empty or enter manually' : 'Enter SKU or select category')"
+                        title="Enter SKU manually or leave empty/use '_GENERATE_SKU_' for auto-generation"
                       />
                     } @else if (h === 'category') {
                       <input
