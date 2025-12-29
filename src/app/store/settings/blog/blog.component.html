@@ -1,0 +1,178 @@
+@if (currentTheme !== 'minimal') {
+  <div class="alert alert-warning">
+    <strong>Note:</strong> Blog feature is only available for Minimal theme. Please switch to Minimal theme to use this feature.
+  </div>
+} @else {
+  <div class="blog-management">
+    <div class="row">
+      <div class="col-lg-8">
+        <div class="shopify-card">
+          <h3 class="mb-4">{{ editingId ? 'Edit Blog Post' : 'Create New Blog Post' }}</h3>
+          
+          <div class="mb-3">
+            <label class="form-label">Title *</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              [(ngModel)]="currentBlog.title" 
+              placeholder="Enter blog title"
+            />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Excerpt</label>
+            <textarea 
+              class="form-control" 
+              rows="3" 
+              [(ngModel)]="currentBlog.excerpt" 
+              placeholder="Short description (optional)"
+            ></textarea>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Author</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              [(ngModel)]="currentBlog.author" 
+              placeholder="Author name (optional)"
+            />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Featured Image</label>
+            <div class="media-dropzone text-center" (click)="featuredImageInput.click()">
+              <input #featuredImageInput type="file" accept="image/*" class="d-none" (change)="uploadFeaturedImage($event)" />
+              <small class="text-muted">Click to upload featured image</small>
+            </div>
+            @if (currentBlog.featuredImage) {
+              <div class="media-preview-wrapper mt-2">
+                <img [src]="currentBlog.featuredImage" class="media-preview-img" />
+                <button type="button" class="remove-btn" (click)="currentBlog.featuredImage = ''">&times;</button>
+              </div>
+            }
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Content *</label>
+            <div class="blog-editor-toolbar">
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="formatText('bold')" title="Bold">
+                <strong>B</strong>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="formatText('italic')" title="Italic">
+                <em>I</em>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="formatText('underline')" title="Underline">
+                <u>U</u>
+              </button>
+              <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="Heading">
+                  H
+                </button>
+                <ul class="dropdown-menu">
+                  <li><a class="dropdown-item" (click)="formatText('formatBlock', 'h1')">Heading 1</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('formatBlock', 'h2')">Heading 2</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('formatBlock', 'h3')">Heading 3</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('formatBlock', 'p')">Paragraph</a></li>
+                </ul>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="Font Size">
+                  Aa
+                </button>
+                <ul class="dropdown-menu">
+                  <li><a class="dropdown-item" (click)="formatText('fontSize', '1')">Small</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('fontSize', '3')">Normal</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('fontSize', '5')">Large</a></li>
+                  <li><a class="dropdown-item" (click)="formatText('fontSize', '7')">Extra Large</a></li>
+                </ul>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="formatText('insertUnorderedList')" title="Bullet List">
+                •
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="formatText('insertOrderedList')" title="Numbered List">
+                1.
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="insertImageAtCursor()" title="Insert Image">
+                🖼️
+              </button>
+            </div>
+            <div 
+              id="blogContentEditor" 
+              class="blog-content-editor"
+              contenteditable="true"
+              dir="ltr"
+              (input)="updateContent()"
+              (keydown)="onEditorKeyDown($event)"
+              (paste)="onEditorPaste($event)"
+              (focus)="fixCursorPosition($any($event.target) || $event.currentTarget)"
+              [innerHTML]="currentBlog.content || '<p><br></p>'"
+            ></div>
+            <small class="text-muted">You can format text, add images, and create rich content. Click the image button to upload and insert images.</small>
+          </div>
+
+          <div class="d-flex gap-2">
+            <button 
+              type="button" 
+              class="btn btn-primary" 
+              (click)="saveBlog()" 
+              [disabled]="loading"
+            >
+              {{ loading ? 'Saving...' : (editingId ? 'Update Blog' : 'Create Blog') }}
+            </button>
+            @if (editingId) {
+              <button 
+                type="button" 
+                class="btn btn-secondary" 
+                (click)="resetForm()"
+              >
+                Cancel
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="shopify-card">
+          <h4 class="mb-3">Existing Blog Posts</h4>
+          @if (loading && blogs.length === 0) {
+            <p class="text-muted">Loading...</p>
+          } @else if (blogs.length === 0) {
+            <p class="text-muted">No blog posts yet. Create your first blog post!</p>
+          } @else {
+            <div class="blog-list">
+              @for (blog of blogs; track blog.id) {
+                <div class="blog-list-item">
+                  @if (blog.featuredImage) {
+                    <img [src]="blog.featuredImage" [alt]="blog.title" class="blog-list-image" />
+                  }
+                  <div class="blog-list-content">
+                    <h5 class="blog-list-title">{{ blog.title }}</h5>
+                    <div class="blog-list-actions">
+                      <button 
+                        type="button" 
+                        class="btn btn-sm btn-outline-primary" 
+                        (click)="editBlog(blog)"
+                      >
+                        Edit
+                      </button>
+                      <button 
+                        type="button" 
+                        class="btn btn-sm btn-outline-danger" 
+                        (click)="deleteBlog(blog)"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+}
+

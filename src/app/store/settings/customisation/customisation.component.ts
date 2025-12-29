@@ -29,6 +29,7 @@ export class CustomisationComponent implements OnInit {
     logo: '',
     banners: [] as string[],
     promotionalBanners: [] as string[], // 4 promotional banners for Modern theme
+    minimalBanners: [] as string[], // 2 banners for Minimal theme auto-scroll
     tagline: '',
     font: 'Inter',
     headingSize: 24,
@@ -38,6 +39,8 @@ export class CustomisationComponent implements OnInit {
     roundedButtons: true,
     favicon: '',
     showBannerInfo: true,
+    videoUrl: '', // Video URL for Minimal theme
+    footerImage: '', // Footer image for Minimal theme
     
     // 💡 NEW FIELD ADDED: Controls whether prices include tax
     pricingMode: 'inclusive' as 'inclusive' | 'exclusive', 
@@ -115,6 +118,7 @@ export class CustomisationComponent implements OnInit {
         
         banners: Array.isArray(data['banners']) ? data['banners'] as string[] : [],
         promotionalBanners: Array.isArray(data['promotionalBanners']) ? data['promotionalBanners'] as string[] : [],
+        minimalBanners: Array.isArray(data['minimalBanners']) ? data['minimalBanners'] as string[] : [],
         usps: Array.isArray(data['usps']) ? data['usps'] as USPItem[] : this.customisation.usps
       };
       
@@ -122,6 +126,8 @@ export class CustomisationComponent implements OnInit {
       this.customisation.logoWidth = data['logoWidth'] ?? this.customisation.logoWidth;
       this.customisation.logoHeight = data['logoHeight'] ?? this.customisation.logoHeight;
       this.customisation.pricingMode = data['pricingMode'] ?? this.customisation.pricingMode; // 👈 Load new property
+      this.customisation.videoUrl = data['videoUrl'] ?? this.customisation.videoUrl;
+      this.customisation.footerImage = data['footerImage'] ?? this.customisation.footerImage;
     }
   }
 
@@ -258,6 +264,89 @@ export class CustomisationComponent implements OnInit {
   
   removeFavicon() {
     this.customisation.favicon = '';
+  }
+
+  async uploadVideo(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Check if file is a video
+    if (!file.type.startsWith('video/')) {
+      this.toast.show('Please upload a video file', 'error');
+      return;
+    }
+
+    // Check file size (max 50MB)
+    if (file.size > 50 * 1024 * 1024) {
+      this.toast.show('Video file size should be less than 50MB', 'error');
+      return;
+    }
+
+    try {
+      const path = `stores/${this.storeId}/customisation/video_${uuidv4()}.${file.name.split('.').pop()}`;
+      const storageRef = ref(this.storage, path);
+      const snap = await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(snap.ref);
+      this.customisation.videoUrl = url;
+      this.toast.show('Video uploaded successfully', 'success');
+    } catch (error) {
+      this.toast.show('Failed to upload video', 'error');
+      console.error('Video upload error:', error);
+    }
+  }
+
+  removeVideo() {
+    this.customisation.videoUrl = '';
+  }
+
+  async uploadMinimalBanner(event: any, index: number) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const blob = await this.compressImage(file, 1400, 0.75);
+    const path = `stores/${this.storeId}/customisation/minimal_banner_${index}_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, blob);
+    const url = await getDownloadURL(snap.ref);
+
+    // Ensure array has 2 slots
+    while (this.customisation.minimalBanners.length < 2) {
+      this.customisation.minimalBanners.push('');
+    }
+    this.customisation.minimalBanners[index] = url;
+  }
+
+  removeMinimalBanner(index: number) {
+    if (this.customisation.minimalBanners[index]) {
+      this.customisation.minimalBanners[index] = '';
+    }
+  }
+
+  getMinimalBannerInput(index: number): HTMLInputElement | null {
+    return document.getElementById(`minimalBannerInput${index}`) as HTMLInputElement | null;
+  }
+
+  async uploadFooterImage(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const blob = await this.compressImage(file, 1920, 0.75); // Recommended size for footer images
+    const path = `stores/${this.storeId}/customisation/footer_image_${uuidv4()}.webp`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, blob);
+    const url = await getDownloadURL(snap.ref);
+
+    this.customisation.footerImage = url;
+    this.toast.show('Footer image uploaded successfully', 'success');
+  }
+
+  removeFooterImage() {
+    this.customisation.footerImage = '';
+    this.toast.show('Footer image removed', 'success');
+  }
+
+  getFooterImageInput(): HTMLInputElement | null {
+    return document.getElementById('footerImageInput') as HTMLInputElement | null;
   }
 
 }

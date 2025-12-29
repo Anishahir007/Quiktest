@@ -118,6 +118,97 @@
           </p>
         </div>
       }
+
+      @if (currentTheme === 'minimal') {
+        <div class="shopify-card">
+          <label class="form-label">Homepage Video (Minimal Theme)</label>
+          <p class="text-muted mb-3" style="font-size: 0.85em;">
+            Upload a promotional video that will be displayed below the bestseller section on the home page.
+          </p>
+          <div class="media-dropzone text-center" (click)="videoInput.click()">
+            <input #videoInput type="file" accept="video/*" class="d-none" (change)="uploadVideo($event)" />
+            <small class="text-muted">Click to upload video (MP4, WebM, MOV - Max 50MB)</small>
+          </div>
+          @if (customisation.videoUrl) {
+            <div class="media-preview-wrapper mt-3" style="width: 100%; max-width: 600px;">
+              <video 
+                [src]="customisation.videoUrl" 
+                controls 
+                class="media-preview-img" 
+                style="width: 100%; max-height: 400px; border-radius: 8px;"
+              ></video>
+              <button type="button" class="remove-btn" (click)="removeVideo()">&times;</button>
+            </div>
+          }
+          <p class="text-muted mt-3 mb-0" style="font-size: 0.85em; font-weight: 600;">
+            **Recommended: MP4 format, 16:9 aspect ratio, max 50MB**
+          </p>
+        </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Homepage Banners (Minimal Theme)</label>
+          <p class="text-muted mb-3" style="font-size: 0.85em;">
+            Upload exactly 2 banners that will auto-scroll in a carousel below the "Movie Recreation Outfits" section.
+          </p>
+          <div class="row g-3">
+            @for (banner of [0,1]; let i = $index; track i) {
+              <div class="col-md-6">
+                <label class="form-label">Banner {{ i + 1 }}</label>
+                <div class="media-dropzone text-center" (click)="getMinimalBannerInput(i)?.click()">
+                  <input 
+                    [id]="'minimalBannerInput' + i"
+                    type="file" 
+                    accept="image/*" 
+                    class="d-none" 
+                    (change)="uploadMinimalBanner($event, i)" 
+                  />
+                  <small class="text-muted">Click to upload</small>
+                </div>
+                @if (customisation.minimalBanners[i]) {
+                  <div class="media-preview-wrapper mt-2" style="width: 100%; height: 200px;">
+                    <img [src]="customisation.minimalBanners[i]" class="media-preview-img" style="width: 100%; height: 100%; object-fit: cover;" />
+                    <button type="button" class="remove-btn" (click)="removeMinimalBanner(i)">&times;</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <p class="text-muted mt-3 mb-0" style="font-size: 0.85em; font-weight: 600;">
+            **Recommended Size: 1920x600 pixels (3.2:1 aspect ratio)**
+          </p>
+        </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Footer Image (Minimal Theme)</label>
+          <p class="text-muted mb-3" style="font-size: 0.85em;">
+            Upload a decorative image that will be displayed at the bottom of the footer. If not uploaded, a default image will be used.
+          </p>
+          <div class="media-dropzone text-center" (click)="getFooterImageInput()?.click()">
+            <input 
+              #footerImageInput
+              id="footerImageInput"
+              type="file" 
+              accept="image/*" 
+              class="d-none" 
+              (change)="uploadFooterImage($event)" 
+            />
+            <small class="text-muted">Click to upload</small>
+          </div>
+          @if (customisation.footerImage) {
+            <div class="media-preview-wrapper mt-2" style="width: 100%; max-height: 300px;">
+              <img [src]="customisation.footerImage" class="media-preview-img" style="width: 100%; height: auto; max-height: 300px; object-fit: contain;" />
+              <button type="button" class="remove-btn" (click)="removeFooterImage()">&times;</button>
+            </div>
+          } @else {
+            <div class="mt-2 p-3 bg-light rounded" style="font-size: 0.85em; color: #666;">
+              <strong>Default Image:</strong> A beautiful desert landscape image will be displayed by default.
+            </div>
+          }
+          <p class="text-muted mt-3 mb-0" style="font-size: 0.85em; font-weight: 600;">
+            **Recommended Size: 1920x400 pixels (4.8:1 aspect ratio) or wider landscape images**
+          </p>
+        </div>
+      }
       
       <div class="shopify-card">
         <label class="form-label mb-3">Homepage Benefits (USPs)</label>

@@ -161,6 +161,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Invoices', route: '/settings/invoices', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Locations', route: '/settings/locations', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Instagram Posts', route: '/settings/instagram-posts', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Blog', route: '/settings/blog', allowedRoles: ['store-admin','store-owner'] },
       ]
     }
   ];
@@ -469,6 +470,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
         const children = (it.children || []).filter(c => {
           // Hide Instagram Posts if theme is not 'modern'
           if (c.label === 'Instagram Posts' && this.currentTheme !== 'modern') {
+            return false;
+          }
+          // Hide Blog if theme is not 'minimal'
+          if (c.label === 'Blog' && this.currentTheme !== 'minimal') {
             return false;
           }
           return filterItem(c);
