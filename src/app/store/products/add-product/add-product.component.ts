@@ -126,7 +126,7 @@ export class AddProductComponent implements OnInit {
     nameKeywords: [],
     createdAt: null,
     costPerItem: 0,
-    setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null } as SetConfig
+    setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true } as SetConfig
   };
 
   constructor(
@@ -418,7 +418,8 @@ export class AddProductComponent implements OnInit {
         enabled: !!data.setConfig?.enabled,
         setLabels: Array.isArray(data.setConfig?.setLabels) ? data.setConfig.setLabels : [],
         moqSets: Math.max(1, Number(data.setConfig?.moqSets) || 1),
-        pricePerSet: data.setConfig?.pricePerSet !== undefined ? Number(data.setConfig.pricePerSet) : null
+        pricePerSet: data.setConfig?.pricePerSet !== undefined ? Number(data.setConfig.pricePerSet) : null,
+        showFreeSizes: data.setConfig?.showFreeSizes !== undefined ? !!data.setConfig.showFreeSizes : true
       };
 
       this.mediaItems = (this.product.photos || []).map((url: string) => ({ id: uuidv4(), url }));
@@ -471,7 +472,7 @@ export class AddProductComponent implements OnInit {
         if (!ok) return;
       }
     } else {
-      this.product.setConfig = { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null };
+      this.product.setConfig = { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true };
     }
 
     // sanitize undefined
@@ -897,57 +898,70 @@ Return JSON only.
     const active = (this.product.sizes||[])
       .filter((s:SizeRow)=> Number(s.inventory) > 0 && Number(s.moq) > 0)
       .sort((a:SizeRow,b:SizeRow)=> (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
-    const sets: string[][] = []; let curr: string[] = [];
-    for (let i=0;i<active.length;i++) {
-      const currIdx = labelIndex[active[i].label];
-      const prevIdx = labelIndex[active[i-1]?.label];
-      if (i===0 || currIdx === prevIdx+1) curr.push(active[i].label);
-      else { if (curr.length>=3) sets.push([...curr]); curr = [active[i].label]; }
-    }
-    if (curr.length>=3) sets.push([...curr]);
     
-    // Calculate free sizes with leftover inventory
+    const sets: string[][] = [];
     const free: Array<{ label: string; leftover: number }> = [];
-    const usedInSets = sets.flat();
     
-    // First, add sizes that are not in any set
-    active.forEach((s: SizeRow) => {
-      if (!usedInSets.includes(s.label)) {
-        free.push({ label: s.label, leftover: Number(s.inventory) || 0 });
+    // Only detect sets if "Sell as Set" is enabled
+    if (this.product.setConfig?.enabled) {
+      // Detect contiguous sets (3+ consecutive sizes)
+      let curr: string[] = [];
+      for (let i=0;i<active.length;i++) {
+        const currIdx = labelIndex[active[i].label];
+        const prevIdx = labelIndex[active[i-1]?.label];
+        if (i===0 || currIdx === prevIdx+1) curr.push(active[i].label);
+        else { if (curr.length>=3) sets.push([...curr]); curr = [active[i].label]; }
       }
-    });
-    
-    // Then, calculate leftover inventory for sizes that are in sets
-    sets.forEach((set: string[]) => {
-      const setsAvailable = this.getSetAvailability(set);
-      set.forEach((sizeLabel: string) => {
-        const sizeRow = active.find((s: SizeRow) => s.label === sizeLabel);
-        if (sizeRow) {
-          const totalInventory = Number(sizeRow.inventory) || 0;
-          const moq = Math.max(1, Number(sizeRow.moq) || 1);
-          const usedForSets = setsAvailable * moq;
-          const leftover = totalInventory - usedForSets;
-          
-          if (leftover > 0) {
-            // Check if this size is already in free (from another set or standalone)
-            const existingIndex = free.findIndex(f => f.label === sizeLabel);
-            if (existingIndex >= 0) {
-              // If already exists, add to leftover (in case it's in multiple sets)
-              free[existingIndex].leftover += leftover;
-            } else {
-              // Add new free size with leftover
-              free.push({ label: sizeLabel, leftover });
-            }
-          }
+      if (curr.length>=3) sets.push([...curr]);
+      
+      // Calculate free sizes with leftover inventory
+      const usedInSets = sets.flat();
+      
+      // First, add sizes that are not in any set (full inventory as free)
+      active.forEach((s: SizeRow) => {
+        if (!usedInSets.includes(s.label)) {
+          free.push({ label: s.label, leftover: Number(s.inventory) || 0 });
         }
       });
-    });
+      
+      // Then, calculate leftover inventory for sizes that are in sets
+      sets.forEach((set: string[]) => {
+        const setsAvailable = this.getSetAvailability(set);
+        set.forEach((sizeLabel: string) => {
+          const sizeRow = active.find((s: SizeRow) => s.label === sizeLabel);
+          if (sizeRow) {
+            const totalInventory = Number(sizeRow.inventory) || 0;
+            const moq = Math.max(1, Number(sizeRow.moq) || 1);
+            const usedForSets = setsAvailable * moq;
+            const leftover = totalInventory - usedForSets;
+            
+            if (leftover > 0) {
+              // Check if this size is already in free (from another set or standalone)
+              const existingIndex = free.findIndex(f => f.label === sizeLabel);
+              if (existingIndex >= 0) {
+                // If already exists, add to leftover (in case it's in multiple sets)
+                free[existingIndex].leftover += leftover;
+              } else {
+                // Add new free size with leftover
+                free.push({ label: sizeLabel, leftover });
+              }
+            }
+          }
+        });
+      });
+    } else {
+      // When set is disabled, all sizes are free (no sets detected)
+      active.forEach((s: SizeRow) => {
+        free.push({ label: s.label, leftover: Number(s.inventory) || 0 });
+      });
+    }
     
     // Sort free sizes by label index
     free.sort((a, b) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
     
     this.groupedSizes = { sets, free };
 
+    // Update set selection if enabled
     if (this.product.setConfig?.enabled) {
       const currentLabels = this.product.setConfig.setLabels || [];
       const foundIndex = this.groupedSizes.sets.findIndex(
@@ -967,6 +981,10 @@ Return JSON only.
       } else {
         this.selectedSetIndex = foundIndex;
       }
+    } else {
+      // Clear set labels when disabled
+      this.product.setConfig.setLabels = [];
+      this.selectedSetIndex = 0;
     }
   }
   getSetAvailability(set: string[]): number {
@@ -984,8 +1002,17 @@ Return JSON only.
       this.product.setConfig.setLabels = [];
       this.product.setConfig.moqSets = 1;
       this.product.setConfig.pricePerSet = null;
+      this.product.setConfig.showFreeSizes = true; // Reset to default
+      // Recalculate grouped sizes (will show all as free)
+      this.updateGroupedSizes();
       return;
     }
+    // When enabling, set default showFreeSizes to true if not set
+    if (this.product.setConfig.showFreeSizes === undefined) {
+      this.product.setConfig.showFreeSizes = true;
+    }
+    // When enabling, recalculate to detect sets
+    this.updateGroupedSizes();
     if (this.groupedSizes.sets.length) {
       this.selectedSetIndex = 0;
       this.product.setConfig.setLabels = [...this.groupedSizes.sets[0]];
