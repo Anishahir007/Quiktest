@@ -182,95 +182,101 @@
               }
             </div>
 
-            <div class="col-md-4">
-              <label class="form-label">Fit Type</label>
-              @if (!showCustomFit) {
-                <select class="form-select" [(ngModel)]="product.fit" name="fit" (ngModelChange)="onAttributeSelectChange('fit', $event)">
-                  <option value="" disabled>Select Fit</option>
-                  @for (f of fitOptions; track f) { <option [value]="f">{{ f }}</option> }
-                  <option value="_ADD_CUSTOM_">+ Add Custom Fit</option>
-                </select>
-              } @else {
-                <input 
-                  type="text" 
-                  class="form-control" 
-                  [(ngModel)]="customFitInput" 
-                  name="customFit"
-                  (blur)="addCustomOption('fit', customFitInput)"
-                  placeholder="Enter new fit type"
-                  autofocus
-                />
-              }
-              @if (attrSuggestions.fit?.length) {
-                <div class="ai-pills">
-                  @for (s of attrSuggestions.fit!.slice(0,3); track s.value) {
-                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.fit = s.value">
-                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
-                    </button>
-                  }
-                </div>
-              }
-            </div>
+            @if (!hideFitType) {
+              <div class="col-md-4">
+                <label class="form-label">Fit Type</label>
+                @if (!showCustomFit) {
+                  <select class="form-select" [(ngModel)]="product.fit" name="fit" (ngModelChange)="onAttributeSelectChange('fit', $event)">
+                    <option value="" disabled>Select Fit</option>
+                    @for (f of fitOptions; track f) { <option [value]="f">{{ f }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Fit</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customFitInput" 
+                    name="customFit"
+                    (blur)="addCustomOption('fit', customFitInput)"
+                    placeholder="Enter new fit type"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.fit?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.fit!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.fit = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
 
-            <div class="col-md-4">
-              <label class="form-label">Neckline</label>
-              @if (!showCustomNeckline) {
-                <select class="form-select" [(ngModel)]="product.neckline" name="neckline" (ngModelChange)="onAttributeSelectChange('neckline', $event)">
-                  <option value="" disabled>Select Neckline</option>
-                  @for (n of necklineOptions; track n) { <option [value]="n">{{ n }}</option> }
-                  <option value="_ADD_CUSTOM_">+ Add Custom Neckline</option>
-                </select>
-              } @else {
-                <input 
-                  type="text" 
-                  class="form-control" 
-                  [(ngModel)]="customNecklineInput" 
-                  name="customNeckline"
-                  (blur)="addCustomOption('neckline', customNecklineInput)"
-                  placeholder="Enter new neckline"
-                  autofocus
-                />
-              }
-              @if (attrSuggestions.neckline?.length) {
-                <div class="ai-pills">
-                  @for (s of attrSuggestions.neckline!.slice(0,3); track s.value) {
-                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.neckline = s.value">
-                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
-                    </button>
-                  }
-                </div>
-              }
-            </div>
+            @if (!hideNeckline) {
+              <div class="col-md-4">
+                <label class="form-label">Neckline</label>
+                @if (!showCustomNeckline) {
+                  <select class="form-select" [(ngModel)]="product.neckline" name="neckline" (ngModelChange)="onAttributeSelectChange('neckline', $event)">
+                    <option value="" disabled>Select Neckline</option>
+                    @for (n of necklineOptions; track n) { <option [value]="n">{{ n }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Neckline</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customNecklineInput" 
+                    name="customNeckline"
+                    (blur)="addCustomOption('neckline', customNecklineInput)"
+                    placeholder="Enter new neckline"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.neckline?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.neckline!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.neckline = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
 
-            <div class="col-md-4">
-              <label class="form-label">Sleeve Type</label>
-              @if (!showCustomSleeveType) {
-                <select class="form-select" [(ngModel)]="product.sleeveType" name="sleeveType" (ngModelChange)="onAttributeSelectChange('sleeveType', $event)">
-                  <option value="" disabled>Select Sleeve</option>
-                  @for (s of sleeveTypeOptions; track s) { <option [value]="s">{{ s }}</option> }
-                  <option value="_ADD_CUSTOM_">+ Add Custom Sleeve Type</option>
-                </select>
-              } @else {
-                <input 
-                  type="text" 
-                  class="form-control" 
-                  [(ngModel)]="customSleeveTypeInput" 
-                  name="customSleeveType"
-                  (blur)="addCustomOption('sleeveType', customSleeveTypeInput)"
-                  placeholder="Enter new sleeve type"
-                  autofocus
-                />
-              }
-              @if (attrSuggestions.sleeveType?.length) {
-                <div class="ai-pills">
-                  @for (s of attrSuggestions.sleeveType!.slice(0,3); track s.value) {
-                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.sleeveType = s.value">
-                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
-                    </button>
-                  }
-                </div>
-              }
-            </div>
+            @if (!hideSleeveType) {
+              <div class="col-md-4">
+                <label class="form-label">Sleeve Type</label>
+                @if (!showCustomSleeveType) {
+                  <select class="form-select" [(ngModel)]="product.sleeveType" name="sleeveType" (ngModelChange)="onAttributeSelectChange('sleeveType', $event)">
+                    <option value="" disabled>Select Sleeve</option>
+                    @for (s of sleeveTypeOptions; track s) { <option [value]="s">{{ s }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Sleeve Type</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customSleeveTypeInput" 
+                    name="customSleeveType"
+                    (blur)="addCustomOption('sleeveType', customSleeveTypeInput)"
+                    placeholder="Enter new sleeve type"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.sleeveType?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.sleeveType!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.sleeveType = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
 
             <div class="col-md-4">
               <label class="form-label">Pattern</label>
@@ -332,6 +338,29 @@
         </div>
 
         <hr class="my-3" />
+
+        <div class="mb-3">
+          <label class="form-label">Select Size Chart (Optional)</label>
+          <select class="form-select" [(ngModel)]="selectedSizeChartId" name="sizeChartId" (change)="onSizeChartChange()">
+            <option [ngValue]="null">None (Use Default Sizes)</option>
+            @for (chart of sizeCharts; track chart.id) {
+              <option [ngValue]="chart.id">{{ chart.name }}</option>
+            }
+          </select>
+          <small class="text-muted d-block mt-1">
+            Select a size chart to use predefined sizes. If none selected, default sizes (XS-6XL) will be used.
+          </small>
+          @if (selectedSizeChart) {
+            <div class="alert alert-info mt-2 p-2">
+              <strong>Selected:</strong> {{ selectedSizeChart.name }}
+              @if (selectedSizeChart.image) {
+                <div class="mt-2">
+                  <img [src]="selectedSizeChart.image" alt="Size Chart" style="max-width: 200px; border-radius: 4px;" />
+                </div>
+              }
+            </div>
+          }
+        </div>
 
         <div class="d-flex justify-content-between align-items-center mb-2">
           <label class="form-label mb-0">Sizes, Inventory & MOQ</label>

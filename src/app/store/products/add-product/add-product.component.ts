@@ -57,6 +57,16 @@ export class AddProductComponent implements OnInit {
   private sizeIndex: Record<string, number> = this.availableSizes.reduce((a,s,i)=> (a[s]=i,a), {} as Record<string, number>);
   groupedSizes: { sets: string[][]; free: Array<{ label: string; leftover: number }> } = { sets: [], free: [] };
 
+  // ---------- size charts ----------
+  sizeCharts: any[] = [];
+  selectedSizeChartId: string | null = null;
+  selectedSizeChart: any = null;
+  
+  // Flags to hide/show fields based on size chart
+  hideNeckline = false;
+  hideSleeveType = false;
+  hideFitType = false;
+
   // ---------- media ----------
   maxMedia = 8;
   mediaItems: { id: string; file?: File; url: string }[] = [];
@@ -261,11 +271,14 @@ export class AddProductComponent implements OnInit {
     if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
 
-    this.productId = this.route.snapshot.paramMap.get('id');
-    if (this.productId) await this.loadProduct();
+    // Load size charts FIRST before loading product, so size chart data is available
+    await this.loadSizeCharts();
     await this.loadCategories();
     await this.loadCustomAttributes(); // Load custom attributes from Firestore
     this.loadAllTags();
+    
+    this.productId = this.route.snapshot.paramMap.get('id');
+    if (this.productId) await this.loadProduct();
   }
 
   // ----------------- Loaders -----------------
@@ -276,6 +289,19 @@ export class AddProductComponent implements OnInit {
       this.categories = snap.docs.map(d => d.data()['name']).filter(Boolean);
     } catch (e) {
       console.error('Failed to load categories', e);
+    }
+  }
+
+  async loadSizeCharts() {
+    try {
+      const sizeChartCol = collection(this.firestore, `stores/${this.storeId}/sizeCharts`);
+      const snap = await getDocs(sizeChartCol);
+      this.sizeCharts = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
+    } catch (e) {
+      console.error('Failed to load size charts', e);
     }
   }
 
@@ -425,6 +451,17 @@ export class AddProductComponent implements OnInit {
       this.mediaItems = (this.product.photos || []).map((url: string) => ({ id: uuidv4(), url }));
       this.featureIndex = 0;
       this.trackInventory = !!this.product.sizes?.length || !!this.product.trackInventory;
+      
+      // Load selected size chart if product has one - MUST load size charts first
+      if (data.sizeChartId) {
+        this.selectedSizeChartId = data.sizeChartId;
+        // Ensure size charts are loaded before trying to use them
+        if (this.sizeCharts.length === 0) {
+          await this.loadSizeCharts();
+        }
+        await this.onSizeChartChange();
+      }
+      
       this.updateGroupedSizes();
     } catch (e) {
       console.error('Failed to load product', e);
@@ -501,6 +538,13 @@ export class AddProductComponent implements OnInit {
       this.product.nameKeywords = buildKeywords(this.product.name, tagsLower);
       
       const productRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+
+      // Save size chart reference
+      if (this.selectedSizeChartId) {
+        this.product.sizeChartId = this.selectedSizeChartId;
+      } else {
+        delete this.product.sizeChartId;
+      }
 
       // 💡 SKU HANDLING: Check uniqueness BEFORE transaction (for manual SKUs)
       let finalSku = (this.product.sku || '').trim();
@@ -858,6 +902,52 @@ Return JSON only.
   }
 
   // ----------------- Sizes / Sets -----------------
+  async onSizeChartChange() {
+    if (!this.selectedSizeChartId) {
+      this.selectedSizeChart = null;
+      this.availableSizes = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL'];
+      this.sizeIndex = this.availableSizes.reduce((a,s,i)=> (a[s]=i,a), {} as Record<string, number>);
+      // Reset hide flags
+      this.hideNeckline = false;
+      this.hideSleeveType = false;
+      this.hideFitType = false;
+      return;
+    }
+
+    const chart = this.sizeCharts.find(c => c.id === this.selectedSizeChartId);
+    if (chart && Array.isArray(chart.sizes)) {
+      this.selectedSizeChart = chart;
+      this.availableSizes = [...chart.sizes];
+      this.sizeIndex = this.availableSizes.reduce((a,s,i)=> (a[s]=i,a), {} as Record<string, number>);
+      
+      // Set hide flags based on size chart settings
+      this.hideNeckline = chart.hideNeckline ?? false;
+      this.hideSleeveType = chart.hideSleeveType ?? false;
+      this.hideFitType = chart.hideFitType ?? false;
+      
+      // Remove sizes from product.sizes that are not in the selected chart
+      if (Array.isArray(this.product.sizes)) {
+        const validSizes = this.product.sizes.filter((s: SizeRow) => 
+          this.availableSizes.includes(s.label)
+        );
+        // Only update if there are changes to avoid unnecessary updates
+        if (validSizes.length !== this.product.sizes.length) {
+          this.product.sizes = validSizes;
+        }
+      }
+      
+      this.updateGroupedSizes();
+    } else {
+      // Chart not found, reset to defaults
+      this.selectedSizeChart = null;
+      this.availableSizes = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL'];
+      this.sizeIndex = this.availableSizes.reduce((a,s,i)=> (a[s]=i,a), {} as Record<string, number>);
+      this.hideNeckline = false;
+      this.hideSleeveType = false;
+      this.hideFitType = false;
+    }
+  }
+
   hasSize(label: string): boolean {
     return Array.isArray(this.product?.sizes)
       ? this.product.sizes.some((ps: SizeRow) => ps.label === label)

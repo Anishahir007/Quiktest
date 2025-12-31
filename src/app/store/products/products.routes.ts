@@ -5,6 +5,8 @@ import { AddCollectionComponent } from './add-collection/add-collection.componen
 import { CategoryListComponent } from './category-list/category-list.component';
 import { AddCategoryComponent } from './add-category/add-category.component';
 import { ProductsComponent } from './products.component';
+import { SizeChartListComponent } from './size-chart-list/size-chart-list.component';
+import { AddSizeChartComponent } from './add-size-chart/add-size-chart.component';
 
 export const productRoutes: Routes = [
   {
@@ -99,6 +101,38 @@ export const productRoutes: Routes = [
       title: 'Edit Category',
       breadcrumb: [
         { label: 'Categories', link: '/products/categories' },
+        { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'size-charts',
+    component: SizeChartListComponent,
+    data: {
+      title: 'Size Charts',
+      breadcrumb: [
+        { label: 'Size Charts', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'size-charts/add',
+    component: AddSizeChartComponent,
+    data: {
+      title: 'Add Size Chart',
+      breadcrumb: [
+        { label: 'Size Charts', link: '/products/size-charts' },
+        { label: 'Add', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'size-charts/edit/:id',
+    component: AddSizeChartComponent,
+    data: {
+      title: 'Edit Size Chart',
+      breadcrumb: [
+        { label: 'Size Charts', link: '/products/size-charts' },
         { label: 'Edit', link: '' }
       ]
     }
