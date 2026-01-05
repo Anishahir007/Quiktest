@@ -67,7 +67,7 @@ export class CrmReportsComponent implements OnInit {
   conversionRate = computed(() => {
     const leads = this.leads();
     if (leads.length === 0) return '0.0';
-    const wonLeads = leads.filter(l => l.stage === 'won').length;
+    const wonLeads = leads.filter(l => l.stage === 'training-scheduled').length;
     return ((wonLeads / leads.length) * 100).toFixed(1);
   });
   
@@ -277,7 +277,7 @@ export class CrmReportsComponent implements OnInit {
       const source = l.source || 'Unknown';
       if (!sourceStats[source]) sourceStats[source] = { total: 0, won: 0 };
       sourceStats[source].total++;
-      if (l.stage === 'won') sourceStats[source].won++;
+      if (l.stage === 'training-scheduled') sourceStats[source].won++;
     });
 
     const labels = Object.keys(sourceStats);
@@ -341,7 +341,7 @@ export class CrmReportsComponent implements OnInit {
       const monthKey = formatDate(created, 'MMM yyyy', 'en-US');
       if (!monthlyData[monthKey]) monthlyData[monthKey] = { leads: 0, wins: 0 };
       monthlyData[monthKey].leads++;
-      if (l.stage === 'won') monthlyData[monthKey].wins++;
+      if (l.stage === 'training-scheduled') monthlyData[monthKey].wins++;
     });
 
     const wonCount = stages['won'] || 0;
@@ -380,7 +380,7 @@ export class CrmReportsComponent implements OnInit {
 
   private calculateTopAgent(leads: Lead[]) {
     const agentWins: Record<string, number> = {};
-    leads.filter(l => l.stage === 'won' && l.assignedTo).forEach(l => {
+    leads.filter(l => l.stage === 'training-scheduled' && l.assignedTo).forEach(l => {
       agentWins[l.assignedTo!] = (agentWins[l.assignedTo!] || 0) + 1;
     });
 
@@ -399,7 +399,7 @@ export class CrmReportsComponent implements OnInit {
       const s = l.source || 'Other';
       if (!sourceStats[s]) sourceStats[s] = { total: 0, won: 0 };
       sourceStats[s].total++;
-      if (l.stage === 'won') sourceStats[s].won++;
+      if (l.stage === 'training-scheduled') sourceStats[s].won++;
     });
     this.sourcePerformance.set(Object.entries(sourceStats).map(([name, stats]) => ({
       name,
@@ -413,7 +413,7 @@ export class CrmReportsComponent implements OnInit {
       if (l.assignedTo) {
         if (!agentStats[l.assignedTo]) agentStats[l.assignedTo] = { won: 0, total: 0 };
         agentStats[l.assignedTo].total++;
-        if (l.stage === 'won') agentStats[l.assignedTo].won++;
+        if (l.stage === 'training-scheduled') agentStats[l.assignedTo].won++;
       }
     });
     this.teamLeaderboard.set(Object.entries(agentStats).map(([id, stats]) => ({
@@ -512,7 +512,7 @@ export class CrmReportsComponent implements OnInit {
       if (l.assignedTo) {
         if (!userStats[l.assignedTo]) userStats[l.assignedTo] = { total: 0, won: 0 };
         userStats[l.assignedTo].total++;
-        if (l.stage === 'won') userStats[l.assignedTo].won++;
+        if (l.stage === 'training-scheduled') userStats[l.assignedTo].won++;
       }
     });
 
@@ -554,8 +554,8 @@ export class CrmReportsComponent implements OnInit {
     return {
       total: userLeads.length,
       qualified: userLeads.filter(l => ['qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'].includes(l.stage)).length,
-      conducted: userLeads.filter(l => l.stage === 'meeting-conducted' || l.stage === 'won').length,
-      won: userLeads.filter(l => l.stage === 'won').length
+      conducted: userLeads.filter(l => l.stage === 'meeting-conducted' || l.stage === 'training-scheduled').length,
+      won: userLeads.filter(l => l.stage === 'training-scheduled').length
     };
   }
 
@@ -605,7 +605,7 @@ export class CrmReportsComponent implements OnInit {
           const name = this.getUserName(l.assignedTo);
           if (!agentStats[name]) agentStats[name] = { total: 0, won: 0, score: 0 };
           agentStats[name].total++;
-          if (l.stage === 'won') agentStats[name].won++;
+          if (l.stage === 'training-scheduled') agentStats[name].won++;
           agentStats[name].score += (l.score || 0);
         }
       });
@@ -824,7 +824,7 @@ export class CrmReportsComponent implements OnInit {
   }
 
   isWon(l: Lead): boolean {
-    return l.stage === 'won';
+    return l.stage === 'training-scheduled';
   }
 
   getAvgScore(): number {

@@ -132,6 +132,15 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
   });
   savingMeeting = signal(false);
   currentMeeting = signal<any>(null);
+
+  // Follow-up Scheduling
+  showFollowUpModal = signal(false);
+  followUpData = signal({
+    date: '',
+    time: '',
+    notes: ''
+  });
+  savingFollowUp = signal(false);
   
   // Reschedule Meeting
   showRescheduleModal = signal(false);
@@ -362,14 +371,18 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // Stage weight
     const stageWeights: Record<Lead['stage'], number> = {
-      new: 20,
-      contacted: 35,
+      prospect: 20,
+      'dnp-callback': 15,
       qualified: 50,
-      consideration: 65,
-      negotiation: 80,
+      disqualified: 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
       'meeting-booked': 70,
       'meeting-conducted': 85,
-      won: 95
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
     };
     score += stageWeights[lead.stage] || 20;
 
@@ -405,14 +418,18 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
     // Estimate close days
     const stageDays: Record<Lead['stage'], number> = {
-      new: 45,
-      contacted: 30,
+      prospect: 45,
+      'dnp-callback': 60,
       qualified: 20,
-      consideration: 14,
-      negotiation: 7,
+      disqualified: 90,
+      'follow-up': 15,
+      'not-interested': 90,
+      'may-buy-later': 30,
       'meeting-booked': 10,
       'meeting-conducted': 5,
-      won: 0
+      'interested-to-buy': 12,
+      'on-negotiation': 7,
+      'training-scheduled': 3
     };
     const baseDays = stageDays[lead.stage] || 30;
     const adjustedDays = Math.max(1, baseDays - Math.floor(score / 10));
@@ -440,18 +457,22 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!lead) return;
 
     const probs = { 
-      new: 10, 
-      contacted: 30, 
+      prospect: 10, 
+      'dnp-callback': 5,
       qualified: 50, 
-      consideration: 70, 
-      negotiation: 85,
+      disqualified: 0,
+      'follow-up': 65,
+      'not-interested': 0,
+      'may-buy-later': 40,
       'meeting-booked': 75,
       'meeting-conducted': 90,
-      won: 95 
+      'interested-to-buy': 80,
+      'on-negotiation': 85,
+      'training-scheduled': 95
     };
-    const labels = ['New', 'Contacted', 'Qualified', 'Consideration', 'Negotiation', 'Meeting Booked', 'Meeting Conducted', 'Won'];
-    const values = [probs.new, probs.contacted, probs.qualified, probs.consideration, probs.negotiation, probs['meeting-booked'], probs['meeting-conducted'], probs.won];
-    const stageOrder = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+    const labels = ['Prospect', 'DNP / Call Back', 'Qualified', 'Disqualified', 'Follow-Up', 'Not Interested', 'May Buy Later', 'Meeting Booked', 'Meeting Conducted', 'Interested to Buy', 'On Negotiation', 'Training Scheduled'];
+    const values = [probs.prospect, probs['dnp-callback'], probs.qualified, probs.disqualified, probs['follow-up'], probs['not-interested'], probs['may-buy-later'], probs['meeting-booked'], probs['meeting-conducted'], probs['interested-to-buy'], probs['on-negotiation'], probs['training-scheduled']];
+    const stageOrder = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
     const currentStage = stageOrder.indexOf(lead.stage);
 
     this.forecastBarData = {
@@ -474,28 +495,36 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   getStageColor(stage: Lead['stage']): string {
     const colors: Record<Lead['stage'], string> = {
-      new: '#10b981',
-      contacted: '#ec4899',
-      qualified: '#ef4444',
-      consideration: '#f97316',
-      negotiation: '#8b5cf6',
-      'meeting-booked': '#8b5cf6',
-      'meeting-conducted': '#06b6d4',
-      won: '#3b82f6'
+      prospect: '#10b981',           // Green
+      'dnp-callback': '#ef4444',     // Red
+      qualified: '#3b82f6',           // Blue
+      disqualified: '#6b7280',        // Gray
+      'follow-up': '#fbbf24',         // Amber
+      'not-interested': '#f87171',    // Light Red
+      'may-buy-later': '#fb923c',     // Orange
+      'meeting-booked': '#8b5cf6',    // Purple
+      'meeting-conducted': '#06b6d4', // Cyan
+      'interested-to-buy': '#10b981', // Green
+      'on-negotiation': '#ec4899',    // Pink
+      'training-scheduled': '#14b8a6' // Teal
     };
     return colors[stage] || '#6b7280';
   }
 
   getStageLabel(stage: Lead['stage']): string {
     const labels: Record<Lead['stage'], string> = {
-      new: 'New',
-      contacted: 'Contacted',
+      prospect: 'Prospect',
+      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
-      consideration: 'Consideration',
-      negotiation: 'Negotiation',
+      disqualified: 'Disqualified',
+      'follow-up': 'Follow-Up',
+      'not-interested': 'Not Interested',
+      'may-buy-later': 'May Buy Later',
       'meeting-booked': 'Meeting Booked',
       'meeting-conducted': 'Meeting Conducted',
-      won: 'Won'
+      'interested-to-buy': 'Interested to Buy',
+      'on-negotiation': 'On Negotiation',
+      'training-scheduled': 'Training Scheduled'
     };
     return labels[stage] || stage.charAt(0).toUpperCase() + stage.slice(1);
   }
@@ -525,6 +554,13 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
           this.toast.show('Please book a meeting first before marking as conducted', 'error');
           return;
         }
+      }
+
+      // If changing to follow-up, open follow-up modal (don't update stage yet)
+      if (stage === 'follow-up') {
+        this.openFollowUpModalForStage();
+        this.toast.show('Please fill follow-up details', 'info');
+        return;
       }
 
       // For other stages, just update normally
@@ -1217,6 +1253,88 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   updateRescheduleLocation(value: string): void {
     this.rescheduleData.set({ ...this.rescheduleData(), location: value });
+  }
+
+  // ================= Follow-up Scheduling =================
+
+  openFollowUpModalForStage(): void {
+    const today = new Date().toISOString().split('T')[0];
+    this.followUpData.set({
+      date: today,
+      time: '10:00',
+      notes: ''
+    });
+    this.showFollowUpModal.set(true);
+  }
+
+  closeFollowUpModal(): void {
+    this.showFollowUpModal.set(false);
+    this.followUpData.set({
+      date: '',
+      time: '',
+      notes: ''
+    });
+  }
+
+  async saveFollowUp(): Promise<void> {
+    if (!this.leadId) return;
+
+    const followUp = this.followUpData();
+    if (!followUp.date || !followUp.time || !followUp.notes.trim()) {
+      this.toast.show('Please fill all fields', 'error');
+      return;
+    }
+
+    this.savingFollowUp.set(true);
+
+    try {
+      await this.crmService.scheduleFollowUp(this.leadId, {
+        date: followUp.date,
+        time: followUp.time,
+        notes: followUp.notes.trim()
+      });
+
+      this.toast.show('✅ Follow-up scheduled successfully!', 'success');
+      this.closeFollowUpModal();
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error scheduling follow-up:', error);
+      this.toast.show('Failed to schedule follow-up', 'error');
+    } finally {
+      this.savingFollowUp.set(false);
+    }
+  }
+
+  // Helper methods for follow-up form
+  updateFollowUpDate(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), date: value });
+  }
+
+  updateFollowUpTime(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), time: value });
+  }
+
+  updateFollowUpNotes(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), notes: value });
+  }
+
+  // Delete Lead
+  async deleteLead(): Promise<void> {
+    if (!this.leadId) return;
+
+    if (!confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      await this.crmService.deleteLead(this.leadId);
+      this.toast.show('✅ Lead deleted successfully!', 'success');
+      // Navigate back to leads list
+      this.router.navigate(['/admin/crm/leads']);
+    } catch (error) {
+      console.error('Error deleting lead:', error);
+      this.toast.show('Failed to delete lead', 'error');
+    }
   }
 }
 

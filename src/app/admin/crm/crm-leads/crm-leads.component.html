@@ -67,6 +67,10 @@
             <i class="bi bi-person-check"></i>
             Bulk Assign
           </button>
+          <button class="btn-bulk-assign" (click)="bulkUnassign()" style="background-color: #ef4444;">
+            <i class="bi bi-person-x"></i>
+            Bulk Unassign
+          </button>
         }
         <span class="selected-count">{{ selectedCount() }} lead(s) selected</span>
       </div>
@@ -288,6 +292,9 @@
               <td>
                 <button class="btn-edit" (click)="openEditLeadModal(lead, $event)" title="Edit Lead">
                   <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn-edit" (click)="deleteLead(lead.id, $event)" title="Delete Lead" style="background-color: #ef4444; margin-left: 8px;">
+                  <i class="bi bi-trash"></i>
                 </button>
               </td>
             </tr>
@@ -772,6 +779,55 @@
     </div>
   }
 
+  <!-- Follow-up Scheduling Modal -->
+  @if (showFollowUpModal()) {
+    <div class="modal-backdrop" (click)="closeFollowUpModal()"></div>
+    <div class="modal-root" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 class="modal-title">📅 Schedule Follow-up</h3>
+          <button class="modal-close" (click)="closeFollowUpModal()">×</button>
+        </div>
+        <div class="modal-form">
+          <div class="form-group">
+            <label>Date <span class="required">*</span></label>
+            <input
+              type="date"
+              [value]="followUpData().date"
+              (input)="updateFollowUpDate($any($event.target).value)"
+              class="form-control"
+              required>
+          </div>
+          <div class="form-group">
+            <label>Time <span class="required">*</span></label>
+            <input
+              type="time"
+              [value]="followUpData().time"
+              (input)="updateFollowUpTime($any($event.target).value)"
+              class="form-control"
+              required>
+          </div>
+          <div class="form-group">
+            <label>Notes <span class="required">*</span></label>
+            <textarea
+              [value]="followUpData().notes"
+              (input)="updateFollowUpNotes($any($event.target).value)"
+              placeholder="Enter follow-up notes..."
+              rows="5"
+              class="form-control"
+              required></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="closeFollowUpModal()">Cancel</button>
+            <button type="button" class="btn-primary" (click)="saveFollowUp()" [disabled]="savingFollowUp() || !followUpData().notes.trim()">
+              {{ savingFollowUp() ? 'Saving...' : 'Schedule Follow-up' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- CSV Bulk Upload Modal -->
   @if (showCsvModal()) {
     <div class="csv-modal">
@@ -798,11 +854,33 @@
                 <tr>
                   @for (h of csvHeaders(); track h) {
                     <td>
-                      <input
-                        class="form-control form-control-sm"
-                        [(ngModel)]="csvPreview()[i][h]"
-                        [class.is-invalid]="isCellInvalid(row, h)"
-                      />
+                      @if (h.toLowerCase() === 'stage') {
+                        <select
+                          class="form-control form-control-sm"
+                          [(ngModel)]="csvPreview()[i][h]"
+                          [class.is-invalid]="isCellInvalid(row, h)"
+                        >
+                          <option value="">Select Stage</option>
+                          <option value="prospect">Prospect</option>
+                          <option value="dnp-callback">DNP / Call Back Later</option>
+                          <option value="qualified">Qualified</option>
+                          <option value="disqualified">Disqualified</option>
+                          <option value="follow-up">Follow-Up</option>
+                          <option value="not-interested">Not Interested</option>
+                          <option value="may-buy-later">May Buy Later</option>
+                          <option value="meeting-booked">Meeting Booked</option>
+                          <option value="meeting-conducted">Meeting Conducted</option>
+                          <option value="interested-to-buy">Interested to Buy</option>
+                          <option value="on-negotiation">On Negotiation</option>
+                          <option value="training-scheduled">Training Scheduled</option>
+                        </select>
+                      } @else {
+                        <input
+                          class="form-control form-control-sm"
+                          [(ngModel)]="csvPreview()[i][h]"
+                          [class.is-invalid]="isCellInvalid(row, h)"
+                        />
+                      }
                     </td>
                   }
                   <td class="text-center">

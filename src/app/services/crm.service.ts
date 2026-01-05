@@ -21,6 +21,15 @@ export interface Meeting {
   completedBy?: string; // User ID who completed
 }
 
+export interface FollowUp {
+  id?: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  notes: string;
+  createdAt?: Date | Timestamp;
+  createdBy?: string;
+}
+
 export interface Lead {
   id?: string;
   name: string;
@@ -30,13 +39,15 @@ export interface Lead {
   city: string;
   state: string;
   source?: string;
-  stage: 'new' | 'contacted' | 'qualified' | 'consideration' | 'negotiation' | 'meeting-booked' | 'meeting-conducted' | 'won';
+  stage: 'prospect' | 'dnp-callback' | 'qualified' | 'disqualified' | 'follow-up' | 'not-interested' | 'may-buy-later' | 'meeting-booked' | 'meeting-conducted' | 'interested-to-buy' | 'on-negotiation' | 'training-scheduled';
   score?: number;
   storeId?: string;
   notes?: string;
   assignedTo?: string;
   meeting?: Meeting; // Current/upcoming meeting
   meetings?: Meeting[]; // All meetings history
+  followUp?: FollowUp; // Current follow-up
+  followUps?: FollowUp[]; // All follow-ups history
   createdAt?: Date | Timestamp;
   updatedAt?: Date | Timestamp;
 }
@@ -152,6 +163,28 @@ export class CrmService {
     await Promise.all(updatePromises);
   }
 
+  // Bulk unassign leads
+  async bulkUnassignLeads(ids: string[]): Promise<void> {
+    const updatePromises = ids.map(id => 
+      updateDoc(doc(this.firestore, this.leadsCollection, id), {
+        assignedTo: deleteField(),
+        updatedAt: Timestamp.now()
+      })
+    );
+    await Promise.all(updatePromises);
+  }
+
+  // Bulk update lead stage
+  async bulkUpdateLeadStage(ids: string[], stage: Lead['stage']): Promise<void> {
+    const updatePromises = ids.map(id => 
+      updateDoc(doc(this.firestore, this.leadsCollection, id), {
+        stage,
+        updatedAt: Timestamp.now()
+      })
+    );
+    await Promise.all(updatePromises);
+  }
+
   // Get leads by stage
   async getLeadsByStage(stage: Lead['stage']): Promise<Observable<Lead[]>> {
     const leads$ = await this.getLeads();
@@ -191,14 +224,18 @@ export class CrmService {
         }).length;
 
         const stageCounts: Record<Lead['stage'], number> = {
-          new: 0,
-          contacted: 0,
+          prospect: 0,
+          'dnp-callback': 0,
           qualified: 0,
-          consideration: 0,
-          negotiation: 0,
+          disqualified: 0,
+          'follow-up': 0,
+          'not-interested': 0,
+          'may-buy-later': 0,
           'meeting-booked': 0,
           'meeting-conducted': 0,
-          won: 0
+          'interested-to-buy': 0,
+          'on-negotiation': 0,
+          'training-scheduled': 0
         } as Record<Lead['stage'], number>;
 
         leads.forEach(lead => {
@@ -240,29 +277,29 @@ export class CrmService {
     const leads$ = await this.getLeads();
     return leads$.pipe(
       map(leads => {
-        const months = ['Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan'];
         const trends: { month: string; leads: number; conversions: number }[] = [];
-
-        months.forEach(month => {
-          const monthIndex = months.indexOf(month);
-          const currentYear = new Date().getFullYear();
-          const monthDate = new Date(currentYear, monthIndex + 7, 1); // Aug = month 7 (0-indexed)
-          const nextMonth = new Date(monthDate);
-          nextMonth.setMonth(nextMonth.getMonth() + 1);
-
+        const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        
+        // Get last 6 months including current month
+        const now = new Date();
+        for (let i = 5; i >= 0; i--) {
+          const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const monthStart = new Date(date.getFullYear(), date.getMonth(), 1);
+          const monthEnd = new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59);
+          
           const monthLeads = leads.filter(l => {
             const created = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
-            return created >= monthDate && created < nextMonth;
+            return created >= monthStart && created <= monthEnd;
           });
 
-          const conversions = monthLeads.filter(l => l.stage === 'won').length;
+          const conversions = monthLeads.filter(l => l.stage === 'training-scheduled').length;
 
           trends.push({
-            month,
+            month: monthNames[date.getMonth()],
             leads: monthLeads.length,
             conversions
           });
-        });
+        }
 
         return trends;
       })
@@ -405,6 +442,58 @@ export class CrmService {
         updatedAt: Timestamp.now()
       });
     }
+  }
+
+  // Schedule a follow-up for a lead
+  async scheduleFollowUp(leadId: string, followUp: Omit<FollowUp, 'id' | 'createdAt' | 'createdBy'>): Promise<string> {
+    const userId = await this.authService.getCurrentUserId();
+    
+    const followUpData: any = {
+      date: followUp.date,
+      time: followUp.time,
+      notes: followUp.notes,
+      createdAt: Timestamp.now()
+    };
+
+    if (userId) {
+      followUpData.createdBy = userId;
+    }
+
+    // Save follow-up to leads/{leadId}/followUps subcollection
+    const followUpsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/followUps`);
+    const newFollowUpRef = doc(followUpsRef);
+    await setDoc(newFollowUpRef, followUpData);
+
+    // Update lead stage to 'follow-up' and add follow-up reference
+    const leadFollowUpData: any = {
+      date: followUp.date,
+      time: followUp.time,
+      notes: followUp.notes,
+      id: newFollowUpRef.id,
+      createdAt: Timestamp.now()
+    };
+
+    if (userId) {
+      leadFollowUpData.createdBy = userId;
+    }
+
+    await this.updateLead(leadId, {
+      stage: 'follow-up',
+      followUp: leadFollowUpData
+    });
+
+    return newFollowUpRef.id;
+  }
+
+  // Get follow-ups for a lead
+  async getLeadFollowUps(leadId: string): Promise<Observable<FollowUp[]>> {
+    const followUpsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/followUps`);
+    return collectionData(followUpsRef, { idField: 'id' }).pipe(
+      map((followUps: any[]) => followUps.map(followUp => ({
+        ...followUp,
+        createdAt: followUp.createdAt?.toDate?.() || followUp.createdAt
+      })))
+    );
   }
 }
 

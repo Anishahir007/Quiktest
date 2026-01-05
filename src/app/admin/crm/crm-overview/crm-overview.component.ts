@@ -23,12 +23,18 @@ export class CrmOverviewComponent implements OnInit {
     avgLeadScore: 0,
     activeLeads: 0,
     stageCounts: {
-      new: 0,
-      contacted: 0,
+      prospect: 0,
+      'dnp-callback': 0,
       qualified: 0,
-      consideration: 0,
-      negotiation: 0,
-      won: 0
+      disqualified: 0,
+      'follow-up': 0,
+      'not-interested': 0,
+      'may-buy-later': 0,
+      'meeting-booked': 0,
+      'meeting-conducted': 0,
+      'interested-to-buy': 0,
+      'on-negotiation': 0,
+      'training-scheduled': 0
     },
     newThisWeek: 0
   });
@@ -45,12 +51,12 @@ export class CrmOverviewComponent implements OnInit {
     city: '',
     state: '',
     source: '',
-    stage: 'new',
+    stage: 'prospect',
     score: 0,
     notes: ''
   };
   savingLead = signal(false);
-  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+  stages: Lead['stage'][] = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
   sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
   // Funnel Chart Data
@@ -204,12 +210,12 @@ export class CrmOverviewComponent implements OnInit {
   funnelStages = computed(() => {
     const s = this.stats();
     const stages = [
-      { key: 'new', label: 'New Lead', count: s.stageCounts.new, color: '#10b981' },
-      { key: 'contacted', label: 'Contacted', count: s.stageCounts.contacted, color: '#a78bfa' },
-      { key: 'qualified', label: 'Qualified', count: s.stageCounts.qualified, color: '#f97316' },
-      { key: 'consideration', label: 'Consideration', count: s.stageCounts.consideration, color: '#ec4899' },
-      { key: 'negotiation', label: 'Negotiation', count: s.stageCounts.negotiation, color: '#fbcfe8' },
-      { key: 'won', label: 'Won', count: s.stageCounts.won, color: '#3b82f6' }
+      { key: 'prospect', label: 'Prospect', count: s.stageCounts.prospect, color: '#10b981' },
+      { key: 'qualified', label: 'Qualified', count: s.stageCounts.qualified, color: '#3b82f6' },
+      { key: 'follow-up', label: 'Follow-Up', count: s.stageCounts['follow-up'], color: '#fbbf24' },
+      { key: 'meeting-booked', label: 'Meeting Booked', count: s.stageCounts['meeting-booked'], color: '#8b5cf6' },
+      { key: 'interested-to-buy', label: 'Interested to Buy', count: s.stageCounts['interested-to-buy'], color: '#ec4899' },
+      { key: 'training-scheduled', label: 'Training Scheduled', count: s.stageCounts['training-scheduled'], color: '#14b8a6' }
     ];
 
     const maxCount = Math.max(...stages.map(st => st.count), 1);
@@ -304,12 +310,18 @@ export class CrmOverviewComponent implements OnInit {
 
   getStageColor(stage: string): string {
     const colors: Record<string, string> = {
-      new: '#10b981',        // Green
-      contacted: '#a78bfa',  // Light purple
-      qualified: '#f97316',  // Orange
-      consideration: '#ec4899', // Pink
-      negotiation: '#fbcfe8', // Light pink
-      won: '#3b82f6'        // Blue
+      prospect: '#10b981',           // Green
+      'dnp-callback': '#ef4444',     // Red
+      qualified: '#3b82f6',           // Blue
+      disqualified: '#6b7280',        // Gray
+      'follow-up': '#fbbf24',         // Amber
+      'not-interested': '#f87171',    // Light Red
+      'may-buy-later': '#fb923c',     // Orange
+      'meeting-booked': '#8b5cf6',    // Purple
+      'meeting-conducted': '#06b6d4', // Cyan
+      'interested-to-buy': '#10b981', // Green
+      'on-negotiation': '#ec4899',    // Pink
+      'training-scheduled': '#14b8a6' // Teal
     };
     return colors[stage] || '#6b7280';
   }
@@ -317,12 +329,18 @@ export class CrmOverviewComponent implements OnInit {
   getBadgeColor(stage: string): string {
     // Badge colors matching first image
     const badgeColors: Record<string, string> = {
-      new: '#10b981',        // Green
-      contacted: '#ec4899',  // Pink
-      qualified: '#ef4444',  // Red-pink (as shown in first image)
-      consideration: '#ec4899', // Pink
-      negotiation: '#fbcfe8', // Light Pink
-      won: '#3b82f6'         // Blue
+      prospect: '#10b981',           // Green
+      'dnp-callback': '#ef4444',     // Red
+      qualified: '#3b82f6',           // Blue
+      disqualified: '#6b7280',        // Gray
+      'follow-up': '#fbbf24',         // Amber
+      'not-interested': '#f87171',    // Light Red
+      'may-buy-later': '#fb923c',     // Orange
+      'meeting-booked': '#8b5cf6',    // Purple
+      'meeting-conducted': '#06b6d4', // Cyan
+      'interested-to-buy': '#10b981', // Green
+      'on-negotiation': '#ec4899',    // Pink
+      'training-scheduled': '#14b8a6' // Teal
     };
     return badgeColors[stage] || '#6b7280';
   }
@@ -340,7 +358,7 @@ export class CrmOverviewComponent implements OnInit {
       city: '',
       state: '',
       source: '',
-      stage: 'new',
+      stage: 'prospect',
       score: 0,
       notes: ''
     };
@@ -357,7 +375,7 @@ export class CrmOverviewComponent implements OnInit {
       city: '',
       state: '',
       source: '',
-      stage: 'new',
+      stage: 'prospect',
       score: 0,
       notes: ''
     };
@@ -380,7 +398,7 @@ export class CrmOverviewComponent implements OnInit {
         city: this.newLead.city!,
         state: this.newLead.state!,
         source: this.newLead.source,
-        stage: this.newLead.stage || 'new',
+        stage: this.newLead.stage || 'prospect',
         score: this.newLead.score,
         notes: this.newLead.notes
       });
@@ -398,12 +416,18 @@ export class CrmOverviewComponent implements OnInit {
 
   getStageLabel(stage: string): string {
     const labels: Record<string, string> = {
-      new: 'New',
-      contacted: 'Contacted',
+      prospect: 'Prospect',
+      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
-      consideration: 'Consideration',
-      negotiation: 'Negotiation',
-      won: 'Won'
+      disqualified: 'Disqualified',
+      'follow-up': 'Follow-Up',
+      'not-interested': 'Not Interested',
+      'may-buy-later': 'May Buy Later',
+      'meeting-booked': 'Meeting Booked',
+      'meeting-conducted': 'Meeting Conducted',
+      'interested-to-buy': 'Interested to Buy',
+      'on-negotiation': 'On Negotiation',
+      'training-scheduled': 'Training Scheduled'
     };
     return labels[stage] || stage;
   }

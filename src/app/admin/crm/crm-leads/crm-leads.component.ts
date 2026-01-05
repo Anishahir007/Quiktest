@@ -69,7 +69,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     city: '',
     state: '',
     source: '',
-    stage: 'new',
+    stage: 'prospect',
     score: 0,
     notes: ''
   };
@@ -82,7 +82,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   updatingLead = signal(false);
   
   // Available filters
-  stages: Lead['stage'][] = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+  stages: Lead['stage'][] = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
   sources = signal<string[]>([]);
   sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
@@ -126,6 +126,15 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   savingMeeting = signal(false);
   pendingLeadId = signal<string | null>(null); // Store lead ID when booking/conducting from edit/add
   isFromEdit = signal(false); // Track if meeting form opened from edit modal
+
+  // Follow-up Scheduling
+  showFollowUpModal = signal(false);
+  followUpData = signal({
+    date: '',
+    time: '',
+    notes: ''
+  });
+  savingFollowUp = signal(false);
 
   constructor(
     private crmService: CrmService,
@@ -399,6 +408,30 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     }
   }
 
+  async bulkUnassign(): Promise<void> {
+    const selected = Array.from(this.selectedLeads());
+    
+    if (selected.length === 0) {
+      this.toastService.show('Please select leads to unassign', 'info');
+      return;
+    }
+
+    if (!confirm(`Are you sure you want to unassign ${selected.length} lead(s)?`)) {
+      return;
+    }
+
+    try {
+      await this.crmService.bulkUnassignLeads(selected);
+      this.toastService.show(`Successfully unassigned ${selected.length} lead(s)`, 'success');
+      this.selectedLeads.set(new Set());
+      this.allSelected.set(false);
+      this.loadLeads();
+    } catch (error) {
+      console.error('Error unassigning leads:', error);
+      this.toastService.show('Failed to unassign leads', 'error');
+    }
+  }
+
   exportCSV(): void {
     const leads = this.filteredLeads();
     const headers = ['Name', 'Company Name', 'Phone', 'Email', 'City', 'State', 'Source', 'Stage', 'Score', 'Created Date'];
@@ -433,28 +466,36 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
 
   getStageColor(stage: Lead['stage']): string {
     const colors: Record<Lead['stage'], string> = {
-      new: '#10b981',
-      contacted: '#ec4899',
-      qualified: '#ef4444',
-      consideration: '#f97316',
-      negotiation: '#8b5cf6',
-      'meeting-booked': '#8b5cf6',
-      'meeting-conducted': '#06b6d4',
-      won: '#3b82f6'
+      prospect: '#10b981',           // Green
+      'dnp-callback': '#ef4444',     // Red
+      qualified: '#3b82f6',           // Blue
+      disqualified: '#6b7280',        // Gray
+      'follow-up': '#fbbf24',         // Amber
+      'not-interested': '#f87171',    // Light Red
+      'may-buy-later': '#fb923c',     // Orange
+      'meeting-booked': '#8b5cf6',    // Purple
+      'meeting-conducted': '#06b6d4', // Cyan
+      'interested-to-buy': '#10b981', // Green
+      'on-negotiation': '#ec4899',    // Pink
+      'training-scheduled': '#14b8a6' // Teal
     };
     return colors[stage] || '#6b7280';
   }
 
   getStageLabel(stage: Lead['stage']): string {
     const labels: Record<Lead['stage'], string> = {
-      new: 'New',
-      contacted: 'Contacted',
+      prospect: 'Prospect',
+      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
-      consideration: 'Consideration',
-      negotiation: 'Negotiation',
+      disqualified: 'Disqualified',
+      'follow-up': 'Follow-Up',
+      'not-interested': 'Not Interested',
+      'may-buy-later': 'May Buy Later',
       'meeting-booked': 'Meeting Booked',
       'meeting-conducted': 'Meeting Conducted',
-      won: 'Won'
+      'interested-to-buy': 'Interested to Buy',
+      'on-negotiation': 'On Negotiation',
+      'training-scheduled': 'Training Scheduled'
     };
     return labels[stage] || stage.charAt(0).toUpperCase() + stage.slice(1);
   }
@@ -682,7 +723,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       city: '',
       state: '',
       source: '',
-      stage: 'new',
+      stage: 'prospect',
       score: 0,
       notes: ''
     };
@@ -699,7 +740,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       city: '',
       state: '',
       source: '',
-      stage: 'new',
+      stage: 'prospect',
       score: 0,
       notes: ''
     };
@@ -713,10 +754,10 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Check if stage is meeting-booked or meeting-conducted
-    const selectedStage = this.newLead.stage || 'new';
-    if (selectedStage === 'meeting-booked' || selectedStage === 'meeting-conducted') {
-      // First save the lead, then open meeting form
+    // Check if stage is meeting-booked, meeting-conducted, or follow-up
+    const selectedStage = this.newLead.stage || 'prospect';
+    if (selectedStage === 'meeting-booked' || selectedStage === 'meeting-conducted' || selectedStage === 'follow-up') {
+      // First save the lead, then open appropriate form
       this.savingLead.set(true);
       try {
         const leadId = await this.crmService.createLead({
@@ -727,7 +768,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
           city: this.newLead.city!,
           state: this.newLead.state!,
           source: this.newLead.source,
-          stage: 'qualified', // Set to qualified first, will update after meeting
+          stage: 'prospect', // Set to prospect first, will update after form submission
           score: this.newLead.score,
           notes: this.newLead.notes
         });
@@ -741,8 +782,10 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         } else if (selectedStage === 'meeting-conducted') {
           this.toastService.show('Please book a meeting first', 'error');
           // Revert to previous stage
-          await this.crmService.updateLead(leadId, { stage: 'qualified' });
+          await this.crmService.updateLead(leadId, { stage: 'prospect' });
           this.loadLeads();
+        } else if (selectedStage === 'follow-up') {
+          this.openFollowUpModal();
         }
       } catch (error) {
         console.error('Error creating lead:', error);
@@ -764,7 +807,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         city: this.newLead.city!,
         state: this.newLead.state!,
         source: this.newLead.source,
-        stage: this.newLead.stage || 'new',
+        stage: this.newLead.stage || 'prospect',
         score: this.newLead.score,
         notes: this.newLead.notes
       });
@@ -831,7 +874,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Check if stage changed to meeting-booked or meeting-conducted
+    // Check if stage changed to meeting-booked, meeting-conducted, or follow-up
     const newStage = this.editLead.stage || this.editingLead.stage;
     const oldStage = this.editingLead.stage;
     
@@ -857,6 +900,37 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         this.isFromEdit.set(true);
         this.closeEditLeadModal();
         this.openBookingModal();
+      } catch (error) {
+        console.error('Error updating lead:', error);
+        this.toastService.show('Failed to update lead', 'error');
+      } finally {
+        this.updatingLead.set(false);
+      }
+      return;
+    }
+
+    if (newStage === 'follow-up' && oldStage !== 'follow-up') {
+      // Update other fields first, then open follow-up modal
+      this.updatingLead.set(true);
+      try {
+        await this.crmService.updateLead(this.editingLead.id, {
+          name: this.editLead.name!,
+          companyName: this.editLead.companyName,
+          phone: this.editLead.phone!,
+          email: this.editLead.email!,
+          city: this.editLead.city!,
+          state: this.editLead.state!,
+          source: this.editLead.source,
+          stage: oldStage, // Keep old stage for now
+          score: this.editLead.score,
+          notes: this.editLead.notes,
+          assignedTo: this.editLead.assignedTo || undefined
+        });
+        
+        this.pendingLeadId.set(this.editingLead.id);
+        this.isFromEdit.set(true);
+        this.closeEditLeadModal();
+        this.openFollowUpModal();
       } catch (error) {
         console.error('Error updating lead:', error);
         this.toastService.show('Failed to update lead', 'error');
@@ -919,7 +993,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         city: this.editLead.city!,
         state: this.editLead.state!,
         source: this.editLead.source,
-        stage: this.editLead.stage || 'new',
+        stage: this.editLead.stage || 'prospect',
         score: this.editLead.score,
         notes: this.editLead.notes,
         assignedTo: this.editLead.assignedTo || undefined
@@ -934,6 +1008,72 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     } finally {
       this.updatingLead.set(false);
     }
+  }
+
+  // ================= Follow-up Scheduling =================
+  
+  openFollowUpModal(): void {
+    const today = new Date().toISOString().split('T')[0];
+    this.followUpData.set({
+      date: today,
+      time: '10:00',
+      notes: ''
+    });
+    this.showFollowUpModal.set(true);
+  }
+
+  closeFollowUpModal(): void {
+    this.showFollowUpModal.set(false);
+    this.followUpData.set({
+      date: '',
+      time: '',
+      notes: ''
+    });
+    this.pendingLeadId.set(null);
+    this.isFromEdit.set(false);
+  }
+
+  async saveFollowUp(): Promise<void> {
+    const leadId = this.pendingLeadId();
+    if (!leadId) return;
+
+    const followUp = this.followUpData();
+    if (!followUp.date || !followUp.time || !followUp.notes.trim()) {
+      this.toastService.show('Please fill all fields', 'error');
+      return;
+    }
+
+    this.savingFollowUp.set(true);
+
+    try {
+      await this.crmService.scheduleFollowUp(leadId, {
+        date: followUp.date,
+        time: followUp.time,
+        notes: followUp.notes.trim()
+      });
+
+      this.toastService.show('✅ Follow-up scheduled successfully!', 'success');
+      this.closeFollowUpModal();
+      this.loadLeads();
+    } catch (error) {
+      console.error('Error scheduling follow-up:', error);
+      this.toastService.show('Failed to schedule follow-up', 'error');
+    } finally {
+      this.savingFollowUp.set(false);
+    }
+  }
+
+  // Helper methods for follow-up form
+  updateFollowUpDate(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), date: value });
+  }
+
+  updateFollowUpTime(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), time: value });
+  }
+
+  updateFollowUpNotes(value: string): void {
+    this.followUpData.set({ ...this.followUpData(), notes: value });
   }
 
   @HostListener('document:click', ['$event'])
@@ -1019,7 +1159,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       
       // Stage validation (if provided, should be valid)
       if (row['stage'] && row['stage'].trim()) {
-        const validStages = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+        const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
         if (!validStages.includes(row['stage'].trim().toLowerCase())) return true;
       }
       
@@ -1056,7 +1196,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     }
     
     if (header === 'stage' && value.trim()) {
-      const validStages = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
+      const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
       return !validStages.includes(value.trim().toLowerCase());
     }
     
@@ -1135,9 +1275,9 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     const pick = (k: string) =>
       row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()] ?? '';
     
-    const stage = (pick('stage') || 'new').trim().toLowerCase();
-    const validStages = ['new', 'contacted', 'qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'];
-    const normalizedStage = validStages.includes(stage) ? stage : 'new';
+    const stage = (pick('stage') || 'prospect').trim().toLowerCase();
+    const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+    const normalizedStage = validStages.includes(stage) ? stage : 'prospect';
     
     return {
       name: (pick('name') || '').trim(),
@@ -1158,7 +1298,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       .replace(/\r\n/g, '\n')
       .replace(/\r/g, '\n')
       .split('\n')
-      .filter((l) => l.trim().length);
+      .filter((l) => l.trim().length && !l.trim().startsWith('#')); // Skip comment lines
     if (!lines.length) return [];
     const headers = this.splitCSVLine(lines[0]).map((h) =>
       h.replace(/^\uFEFF/, '').trim()
@@ -1221,13 +1361,16 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       'Mumbai',
       'Maharashtra',
       'Website',
-      'new',
+      'prospect',
       '50',
       'Interested in product'
     ];
 
+    // Add comment line with valid stage values
+    const stageInfo = '# Valid stages: prospect, dnp-callback, qualified, disqualified, follow-up, not-interested, may-buy-later, meeting-booked, meeting-conducted, interested-to-buy, on-negotiation, training-scheduled';
+
     const csv =
-      [headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
+      [stageInfo, headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1241,6 +1384,33 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   private escapeCSV(val: string) {
     const needs = /[",\n]/.test(val);
     return needs ? `"${val.replace(/"/g, '""')}"` : val;
+  }
+
+  // Delete Lead
+  async deleteLead(leadId: string | undefined, event?: Event): Promise<void> {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
+
+    if (!leadId) {
+      this.toastService.show('Invalid lead ID', 'error');
+      return;
+    }
+
+    if (!confirm('Are you sure you want to delete this lead? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      await this.crmService.deleteLead(leadId);
+      this.toastService.show('✅ Lead deleted successfully!', 'success');
+      this.loadLeads();
+    } catch (error) {
+      console.error('Error deleting lead:', error);
+      this.toastService.show('Failed to delete lead', 'error');
+    }
   }
 }
 
