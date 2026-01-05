@@ -148,7 +148,7 @@ export class CustomisationComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const blob = await this.compressImage(file, 1200, 0.75);
+    const blob = await this.compressImage(file, 1920, 0.90);
     const path = `stores/${this.storeId}/customisation/banner_${uuidv4()}.webp`;
     const storageRef = ref(this.storage, path);
     const snap = await uploadBytes(storageRef, blob);
@@ -169,7 +169,7 @@ export class CustomisationComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const blob = await this.compressImage(file, 1200, 0.75);
+    const blob = await this.compressImage(file, 1920, 0.90);
     const path = `stores/${this.storeId}/customisation/promotional_banner_${index}_${uuidv4()}.webp`;
     const storageRef = ref(this.storage, path);
     const snap = await uploadBytes(storageRef, blob);
@@ -303,7 +303,7 @@ export class CustomisationComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const blob = await this.compressImage(file, 1400, 0.75);
+    const blob = await this.compressImage(file, 1920, 0.90);
     const path = `stores/${this.storeId}/customisation/minimal_banner_${index}_${uuidv4()}.webp`;
     const storageRef = ref(this.storage, path);
     const snap = await uploadBytes(storageRef, blob);
@@ -330,7 +330,7 @@ export class CustomisationComponent implements OnInit {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    const blob = await this.compressImage(file, 1920, 0.75); // Recommended size for footer images
+    const blob = await this.compressImage(file, 1920, 0.90); // High quality for footer images
     const path = `stores/${this.storeId}/customisation/footer_image_${uuidv4()}.webp`;
     const storageRef = ref(this.storage, path);
     const snap = await uploadBytes(storageRef, blob);
