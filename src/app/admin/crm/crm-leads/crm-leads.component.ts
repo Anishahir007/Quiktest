@@ -1232,7 +1232,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         
         const payload: any = {
           ...row,
-          stage: row.stage || 'new',
+          stage: row.stage || 'prospect',
           createdAt: Timestamp.now(),
           updatedAt: Timestamp.now()
         };
@@ -1366,11 +1366,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       'Interested in product'
     ];
 
-    // Add comment line with valid stage values
-    const stageInfo = '# Valid stages: prospect, dnp-callback, qualified, disqualified, follow-up, not-interested, may-buy-later, meeting-booked, meeting-conducted, interested-to-buy, on-negotiation, training-scheduled';
-
     const csv =
-      [stageInfo, headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
+      [headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
