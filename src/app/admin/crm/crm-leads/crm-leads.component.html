@@ -278,9 +278,22 @@
               }
               @if (visibleColumns().stage) {
                 <td>
-                  <span class="stage-badge" [style.background-color]="getStageColor(lead.stage)">
-                    {{ getStageLabel(lead.stage) }}
-                  </span>
+                  <select 
+                    class="stage-select"
+                    [ngModel]="lead.stage"
+                    (ngModelChange)="updateLeadStage(lead.id!, $event)"
+                    [style.background-color]="getStageColor(lead.stage)"
+                    [style.color]="'white'"
+                    [style.border]="'none'"
+                    [style.padding]="'4px 8px'"
+                    [style.border-radius]="'4px'"
+                    [style.cursor]="'pointer'"
+                    [style.font-size]="'12px'"
+                  >
+                    @for (stage of stages; track stage) {
+                      <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                    }
+                  </select>
                 </td>
               }
               @if (visibleColumns().assignedTo) {
@@ -854,33 +867,12 @@
                 <tr>
                   @for (h of csvHeaders(); track h) {
                     <td>
-                      @if (h.toLowerCase() === 'stage') {
-                        <select
-                          class="form-control form-control-sm"
-                          [(ngModel)]="csvPreview()[i][h]"
-                          [class.is-invalid]="isCellInvalid(row, h)"
-                        >
-                          <option value="">Select Stage</option>
-                          <option value="prospect">Prospect</option>
-                          <option value="dnp-callback">DNP / Call Back Later</option>
-                          <option value="qualified">Qualified</option>
-                          <option value="disqualified">Disqualified</option>
-                          <option value="follow-up">Follow-Up</option>
-                          <option value="not-interested">Not Interested</option>
-                          <option value="may-buy-later">May Buy Later</option>
-                          <option value="meeting-booked">Meeting Booked</option>
-                          <option value="meeting-conducted">Meeting Conducted</option>
-                          <option value="interested-to-buy">Interested to Buy</option>
-                          <option value="on-negotiation">On Negotiation</option>
-                          <option value="training-scheduled">Training Scheduled</option>
-                        </select>
-                      } @else {
-                        <input
-                          class="form-control form-control-sm"
-                          [(ngModel)]="csvPreview()[i][h]"
-                          [class.is-invalid]="isCellInvalid(row, h)"
-                        />
-                      }
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview()[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        [placeholder]="h.toLowerCase() === 'stage' ? 'e.g., prospect, qualified, follow-up' : ''"
+                      />
                     </td>
                   }
                   <td class="text-center">

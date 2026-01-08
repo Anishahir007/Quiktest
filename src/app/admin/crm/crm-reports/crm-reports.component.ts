@@ -226,7 +226,7 @@ export class CrmReportsComponent implements OnInit {
     leads.forEach(l => {
       const source = l.source || 'Unknown';
       if (!sourceScores[source]) sourceScores[source] = { total: 0, count: 0 };
-      sourceScores[source].total += (l.score || 0);
+      sourceScores[source].total += this.getLeadScore(l);
       sourceScores[source].count++;
     });
 
@@ -300,9 +300,9 @@ export class CrmReportsComponent implements OnInit {
 
   private generateLeadScoreAnalysisReport(leads: Lead[]) {
     const ranges = {
-      'Hot (80-100)': leads.filter(l => (l.score || 0) >= 80).length,
-      'Warm (50-79)': leads.filter(l => (l.score || 0) >= 50 && (l.score || 0) < 80).length,
-      'Cold (0-49)': leads.filter(l => (l.score || 0) < 50).length
+      'Hot (80-100)': leads.filter(l => this.getLeadScore(l) >= 80).length,
+      'Warm (50-79)': leads.filter(l => this.getLeadScore(l) >= 50 && this.getLeadScore(l) < 80).length,
+      'Cold (0-49)': leads.filter(l => this.getLeadScore(l) < 50).length
     };
 
     this.mainChartData = {
@@ -346,7 +346,7 @@ export class CrmReportsComponent implements OnInit {
 
     const wonCount = stages['won'] || 0;
     const conversionRate = userLeads.length > 0 ? ((wonCount / userLeads.length) * 100).toFixed(1) : '0.0';
-    const totalScore = userLeads.reduce((acc, curr) => acc + (curr.score || 0), 0);
+    const totalScore = userLeads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
     const avgScore = userLeads.length > 0 ? Math.round(totalScore / userLeads.length) : 0;
 
     // Meeting Stats
@@ -435,8 +435,8 @@ export class CrmReportsComponent implements OnInit {
     });
     this.agingSummary.set(aging);
 
-    // 4. High Value Leads
-    this.highValueLeads.set([...leads].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 3));
+    // 4. High Value Leads (sort by actual score using helper function)
+    this.highValueLeads.set([...leads].sort((a, b) => this.getLeadScore(b) - this.getLeadScore(a)).slice(0, 3));
   }
 
   private filterLeadsByDate(leads: Lead[]): Lead[] {
@@ -606,7 +606,7 @@ export class CrmReportsComponent implements OnInit {
           if (!agentStats[name]) agentStats[name] = { total: 0, won: 0, score: 0 };
           agentStats[name].total++;
           if (l.stage === 'training-scheduled') agentStats[name].won++;
-          agentStats[name].score += (l.score || 0);
+          agentStats[name].score += this.getLeadScore(l);
         }
       });
 
@@ -827,10 +827,37 @@ export class CrmReportsComponent implements OnInit {
     return l.stage === 'training-scheduled';
   }
 
+  // Get score based on stage
+  getScoreByStage(stage: Lead['stage']): number {
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    return stageScores[stage] || 20;
+  }
+
+  // Get lead score (use score field or calculate from stage)
+  getLeadScore(lead: Lead): number {
+    if (lead.score !== undefined && lead.score !== null) {
+      return lead.score;
+    }
+    return this.getScoreByStage(lead.stage);
+  }
+
   getAvgScore(): number {
     const leads = this.leads();
     if (leads.length === 0) return 0;
-    const total = leads.reduce((acc, curr) => acc + (curr.score || 0), 0);
+    const total = leads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
     return Math.round(total / leads.length);
   }
 

@@ -25,6 +25,7 @@ import {
 import { ToastService } from '../../../services/toast.service';
 import { AuthService } from '../../../services/auth.service';
 import { CrmService, Lead } from '../../../services/crm.service';
+import { CrmNotificationService } from '../../../services/crm-notification.service';
 import { CommonModule, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -197,7 +198,8 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     private toast: ToastService,
     private authService: AuthService,
     private crmService: CrmService,
-    private zone: NgZone
+    private zone: NgZone,
+    private crmNotifService: CrmNotificationService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -277,6 +279,35 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       }
 
       const leadData = { id: snap.id, ...snap.data() } as Lead;
+      
+      // Auto-update score if missing or doesn't match stage
+      const stageScores: Record<Lead['stage'], number> = {
+        'prospect': 20,
+        'dnp-callback': 15,
+        'qualified': 50,
+        'disqualified': 10,
+        'follow-up': 60,
+        'not-interested': 5,
+        'may-buy-later': 40,
+        'meeting-booked': 70,
+        'meeting-conducted': 85,
+        'interested-to-buy': 75,
+        'on-negotiation': 80,
+        'training-scheduled': 90
+      };
+      const expectedScore = stageScores[leadData.stage] || 20;
+      
+      // If score is missing or doesn't match stage, update it
+      if (!leadData.score || leadData.score !== expectedScore) {
+        leadData.score = expectedScore;
+        // Update in database silently (don't show toast)
+        try {
+          await this.crmService.updateLead(this.leadId, { score: expectedScore });
+        } catch (e) {
+          console.error('Error updating score:', e);
+        }
+      }
+      
       this.lead.set(leadData);
 
       // Load notes
@@ -564,14 +595,26 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       }
 
       // For other stages, just update normally
-      await this.crmService.updateLead(this.leadId, { stage });
-      const currentLead = this.lead();
-      if (currentLead) {
-        this.lead.set({ ...currentLead, stage });
-      }
-      this.calculateLeadScore();
-      this.updateLeadGauge();
-      this.updateForecastBar();
+      // Auto-update score based on stage
+      const stageScores: Record<Lead['stage'], number> = {
+        'prospect': 20,
+        'dnp-callback': 15,
+        'qualified': 50,
+        'disqualified': 10,
+        'follow-up': 60,
+        'not-interested': 5,
+        'may-buy-later': 40,
+        'meeting-booked': 70,
+        'meeting-conducted': 85,
+        'interested-to-buy': 75,
+        'on-negotiation': 80,
+        'training-scheduled': 90
+      };
+      const newScore = stageScores[stage] || 20;
+      
+      await this.crmService.updateLead(this.leadId, { stage, score: newScore });
+      // Reload lead data to get updated score
+      await this.loadLeadData();
       this.toast.show('Stage updated', 'success');
     } catch (error) {
       console.error('Error updating stage:', error);
@@ -826,6 +869,23 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
         link: booking.mode === 'online' ? booking.link : undefined,
         location: booking.mode === 'offline' ? booking.location : undefined
       });
+
+      // Create notification if meeting is today
+      const today = new Date().toISOString().split('T')[0];
+      if (booking.date === today) {
+        const lead = this.lead();
+        await this.crmNotifService.createNotification({
+          type: 'meeting',
+          title: 'Meeting Scheduled Today',
+          message: `Meeting with ${lead?.name || 'Lead'} at ${booking.time}`,
+          leadId: this.leadId,
+          leadName: lead?.name || 'Unknown',
+          date: booking.date,
+          time: booking.time,
+          isRead: false,
+          userId: lead?.assignedTo || undefined
+        });
+      }
 
       this.toast.show('✅ Meeting booked successfully!', 'success');
       this.closeBookingModal();
@@ -1288,11 +1348,52 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.savingFollowUp.set(true);
 
     try {
+      // Schedule follow-up
       await this.crmService.scheduleFollowUp(this.leadId, {
         date: followUp.date,
         time: followUp.time,
         notes: followUp.notes.trim()
       });
+
+      // Create reminder with follow-up date and time
+      const reminderDateTime = new Date(`${followUp.date}T${followUp.time}`);
+      const remindersRef = collection(this.firestore, `leads/${this.leadId}/reminders`);
+      await addDoc(remindersRef, {
+        text: `Follow-up: ${followUp.notes.trim()}`,
+        type: 'follow-up',
+        dueDate: Timestamp.fromDate(reminderDateTime),
+        createdAt: Timestamp.now()
+      });
+
+      // Create note with follow-up notes
+      await this.addNoteInternal(followUp.notes.trim(), 'follow-up');
+
+      // Create notification for follow-up (always create, will show for assigned user or admin)
+      const lead = this.lead();
+      const today = new Date().toISOString().split('T')[0];
+      const isToday = followUp.date === today;
+      
+      // Create notification (will show for assigned user or admin)
+      const notificationTitle = isToday 
+        ? 'Follow-up Due Today' 
+        : `Follow-up on ${followUp.date}`;
+      
+      try {
+        await this.crmNotifService.createNotification({
+          type: 'follow-up',
+          title: notificationTitle,
+          message: `Follow-up scheduled for ${lead?.name || 'Lead'}`,
+          leadId: this.leadId,
+          leadName: lead?.name || 'Unknown',
+          date: followUp.date,
+          time: followUp.time,
+          isRead: false,
+          userId: lead?.assignedTo || undefined
+        });
+        console.log('Follow-up notification created for:', followUp.date, followUp.time);
+      } catch (error) {
+        console.error('Error creating follow-up notification:', error);
+      }
 
       this.toast.show('✅ Follow-up scheduled successfully!', 'success');
       this.closeFollowUpModal();

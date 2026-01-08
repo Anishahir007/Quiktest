@@ -1,10 +1,12 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal } from '@angular/core';
 import { Router, NavigationEnd, ActivatedRoute, Data } from '@angular/router';
 import { filter, map, mergeMap } from 'rxjs/operators';
 import { NotificationService } from '../../services/notification.service';
 import { AuthService } from '../../services/auth.service';
+import { CrmNotificationService, CrmNotification } from '../../services/crm-notification.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 
 
 interface NavItem {
@@ -20,7 +22,7 @@ interface NavItem {
   templateUrl: './layout.component.html',
   styleUrls: ['./layout.component.css']
 })
-export class LayoutComponent implements OnInit {
+export class LayoutComponent implements OnInit, OnDestroy {
   allNavItems: NavItem[] = [
     { route: '/admin/dashboard', icon: 'bi-speedometer2',   label: 'Dashboard' },
     { route: '/admin/stores',    icon: 'bi-shop',           label: 'Stores'    },
@@ -37,12 +39,19 @@ export class LayoutComponent implements OnInit {
   pageTitle = '';
   breadcrumbs: { label: string; link?: string }[] = [];
   notifCount = 0;
+  
+  // CRM Notifications
+  crmNotifications = signal<CrmNotification[]>([]);
+  crmUnreadCount = signal(0);
+  showNotifications = signal(false);
+  private crmNotifSub?: Subscription;
 
   constructor(
     private router: Router,
     private route: ActivatedRoute,
     private notifSvc: NotificationService,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private crmNotifSvc: CrmNotificationService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -69,6 +78,51 @@ export class LayoutComponent implements OnInit {
         this.notifCount = count;
       });
     }
+
+    // Initialize and load CRM notifications
+    this.crmNotifSvc.initialize();
+    
+    this.crmNotifSub = this.crmNotifSvc.notifications$.subscribe(notifications => {
+      this.crmNotifications.set(notifications);
+      console.log('Notifications updated:', notifications.length);
+    });
+
+    this.crmNotifSvc.unreadCount$.subscribe(count => {
+      this.crmUnreadCount.set(count);
+      console.log('Unread count:', count);
+    });
+
+    // Check for today's notifications on load
+    await this.crmNotifSvc.checkAndCreateNotificationsForToday();
+    
+    // Check every hour
+    setInterval(() => {
+      this.crmNotifSvc.checkAndCreateNotificationsForToday();
+    }, 60 * 60 * 1000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.crmNotifSub) {
+      this.crmNotifSub.unsubscribe();
+    }
+  }
+
+  toggleNotifications(): void {
+    this.showNotifications.set(!this.showNotifications());
+    // Reload notifications when opening
+    if (this.showNotifications()) {
+      this.crmNotifSvc.loadNotifications();
+    }
+  }
+
+  async onNotificationClick(notification: CrmNotification): Promise<void> {
+    await this.crmNotifSvc.markAsRead(notification.id);
+    this.router.navigate(['/admin/crm/leads', notification.leadId, 'view']);
+    this.showNotifications.set(false);
+  }
+
+  async markAllNotificationsAsRead(): Promise<void> {
+    await this.crmNotifSvc.markAllAsRead();
   }
   
   // Get initial route data

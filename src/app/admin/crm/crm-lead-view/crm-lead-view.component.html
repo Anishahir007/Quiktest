@@ -23,6 +23,10 @@
               <span><i class="bi bi-telephone me-1"></i>{{ lead()!.phone || '—' }}</span>
               <span class="dot">•</span>
               <span><i class="bi bi-geo-alt me-1"></i>{{ lead()!.city || '—' }}, {{ lead()!.state || '—' }}</span>
+              @if (lead()!.companyName) {
+                <span class="dot">•</span>
+                <span><i class="bi bi-building me-1"></i>{{ lead()!.companyName }}</span>
+              }
               @if (lead()!.source) {
                 <span class="dot">•</span>
                 <span><i class="bi bi-tag me-1"></i>{{ lead()!.source }}</span>

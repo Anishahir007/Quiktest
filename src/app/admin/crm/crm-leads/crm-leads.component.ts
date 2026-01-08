@@ -5,7 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { CrmService, Lead } from '../../../services/crm.service';
 import { ToastService } from '../../../services/toast.service';
 import { AuthService } from '../../../services/auth.service';
-import { Firestore, collection, getDocs, writeBatch, doc, Timestamp } from '@angular/fire/firestore';
+import { CrmNotificationService } from '../../../services/crm-notification.service';
+import { Firestore, collection, getDocs, writeBatch, doc, Timestamp, addDoc } from '@angular/fire/firestore';
 
 @Component({
   selector: 'app-crm-leads',
@@ -86,6 +87,126 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   sources = signal<string[]>([]);
   sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
+  // Get score based on stage
+  getScoreByStage(stage: Lead['stage']): number {
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    return stageScores[stage] || 20;
+  }
+
+  getLeadScore(lead: Lead): number {
+    if (lead.score !== undefined && lead.score !== null) {
+      return lead.score;
+    }
+    return this.getScoreByStage(lead.stage);
+  }
+
+  async updateLeadStage(leadId: string, newStage: string): Promise<void> {
+    if (!leadId) {
+      console.error('Lead ID is missing');
+      return;
+    }
+    
+    // Validate stage
+    if (!this.stages.includes(newStage as Lead['stage'])) {
+      console.error('Invalid stage:', newStage);
+      this.toastService.show('Invalid stage selected', 'error');
+      return;
+    }
+    
+    const validStage = newStage as Lead['stage'];
+    
+    // Special stages that require form submission
+    const specialStages: Lead['stage'][] = ['follow-up', 'meeting-booked', 'meeting-conducted'];
+    
+    if (specialStages.includes(validStage)) {
+      // Get the current lead
+      const lead = this.leads().find(l => l.id === leadId);
+      if (!lead) {
+        this.toastService.show('Lead not found', 'error');
+        return;
+      }
+      
+      // Store original stage to revert if needed
+      const originalStage = lead.stage;
+      
+      // Revert the dropdown to original stage (since ngModel already changed it)
+      const leads = this.leads();
+      const revertedLeads = leads.map(l => 
+        l.id === leadId 
+          ? { ...l, stage: originalStage }
+          : l
+      );
+      this.leads.set(revertedLeads);
+      this.applyFilters();
+      
+      // Set pending lead ID and open appropriate modal
+      this.pendingLeadId.set(leadId);
+      this.isFromEdit.set(false);
+      
+      if (validStage === 'follow-up') {
+        this.openFollowUpModal();
+      } else if (validStage === 'meeting-booked') {
+        this.openBookingModal();
+      } else if (validStage === 'meeting-conducted') {
+        // For meeting-conducted, we need to check if there's a meeting first
+        if (lead.meeting) {
+          this.openConductionModal();
+        } else {
+          this.toastService.show('Please book a meeting first', 'error');
+          return;
+        }
+      }
+      
+      // Don't update stage yet - let the form handle it
+      return;
+    }
+    
+    // Normal stage update for other stages
+    try {
+      // Auto-update score based on new stage
+      const newScore = this.getScoreByStage(validStage);
+      
+      // Update local state immediately for instant UI feedback
+      const leads = this.leads();
+      const updatedLeads = leads.map(lead => 
+        lead.id === leadId 
+          ? { ...lead, stage: validStage, score: newScore }
+          : lead
+      );
+      this.leads.set(updatedLeads);
+      this.applyFilters();
+      
+      // Update in database
+      await this.crmService.updateLead(leadId, { 
+        stage: validStage,
+        score: newScore
+      });
+      
+      // Reload leads from database to ensure data is fresh
+      this.loadLeads();
+      
+      this.toastService.show('Stage updated successfully', 'success');
+    } catch (error) {
+      console.error('Error updating lead stage:', error);
+      this.toastService.show('Failed to update stage', 'error');
+      // Reload leads even on error to ensure UI is in sync
+      this.loadLeads();
+    }
+  }
+
   totalPages = computed(() => Math.ceil(this.filteredLeads().length / this.pageSize()));
   paginatedLeads = computed(() => {
     const start = this.currentPage() * this.pageSize();
@@ -140,7 +261,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     private crmService: CrmService,
     private toastService: ToastService,
     private authService: AuthService,
-    private firestore: Firestore
+    private firestore: Firestore,
+    private crmNotifService: CrmNotificationService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -574,6 +696,23 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         location: booking.mode === 'offline' ? booking.location : undefined
       });
 
+      // Create notification if meeting is today
+      const today = new Date().toISOString().split('T')[0];
+      if (booking.date === today) {
+        const lead = this.leads().find(l => l.id === leadId);
+        await this.crmNotifService.createNotification({
+          type: 'meeting',
+          title: 'Meeting Scheduled Today',
+          message: `Meeting with ${lead?.name || 'Lead'} at ${booking.time}`,
+          leadId: leadId,
+          leadName: lead?.name || 'Unknown',
+          date: booking.date,
+          time: booking.time,
+          isRead: false,
+          userId: lead?.assignedTo || undefined
+        });
+      }
+
       this.toastService.show('✅ Meeting booked successfully!', 'success');
       this.closeBookingModal();
       this.loadLeads();
@@ -799,6 +938,10 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     // Normal save for other stages
     this.savingLead.set(true);
     try {
+      const finalStage = this.newLead.stage || 'prospect';
+      // Auto-set score based on stage
+      const finalScore = this.getScoreByStage(finalStage);
+      
       await this.crmService.createLead({
         name: this.newLead.name!,
         companyName: this.newLead.companyName,
@@ -807,8 +950,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         city: this.newLead.city!,
         state: this.newLead.state!,
         source: this.newLead.source,
-        stage: this.newLead.stage || 'prospect',
-        score: this.newLead.score,
+        stage: finalStage,
+        score: finalScore,
         notes: this.newLead.notes
       });
       
@@ -985,6 +1128,13 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     // Normal update for other stages
     this.updatingLead.set(true);
     try {
+      const finalStage = this.editLead.stage || this.editingLead.stage;
+      // Auto-update score based on stage if stage changed
+      let finalScore = this.editLead.score;
+      if (finalStage !== oldStage) {
+        finalScore = this.getScoreByStage(finalStage);
+      }
+      
       await this.crmService.updateLead(this.editingLead.id, {
         name: this.editLead.name!,
         companyName: this.editLead.companyName,
@@ -993,8 +1143,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         city: this.editLead.city!,
         state: this.editLead.state!,
         source: this.editLead.source,
-        stage: this.editLead.stage || 'prospect',
-        score: this.editLead.score,
+        stage: finalStage,
+        score: finalScore,
         notes: this.editLead.notes,
         assignedTo: this.editLead.assignedTo || undefined
       });
@@ -1046,11 +1196,57 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.savingFollowUp.set(true);
 
     try {
+      // Schedule follow-up
       await this.crmService.scheduleFollowUp(leadId, {
         date: followUp.date,
         time: followUp.time,
         notes: followUp.notes.trim()
       });
+
+      // Create reminder with follow-up date and time
+      const reminderDateTime = new Date(`${followUp.date}T${followUp.time}`);
+      const remindersRef = collection(this.firestore, `leads/${leadId}/reminders`);
+      await addDoc(remindersRef, {
+        text: `Follow-up: ${followUp.notes.trim()}`,
+        type: 'follow-up',
+        dueDate: Timestamp.fromDate(reminderDateTime),
+        createdAt: Timestamp.now()
+      });
+
+      // Create note with follow-up notes
+      const notesRef = collection(this.firestore, `leads/${leadId}/notes`);
+      await addDoc(notesRef, {
+        text: followUp.notes.trim(),
+        type: 'follow-up',
+        createdAt: Timestamp.now()
+      });
+
+      // Create notification for follow-up (always create, will show for assigned user or admin)
+      const lead = this.leads().find(l => l.id === leadId);
+      const today = new Date().toISOString().split('T')[0];
+      const isToday = followUp.date === today;
+      
+      // Create notification (will show for assigned user or admin)
+      const notificationTitle = isToday 
+        ? 'Follow-up Due Today' 
+        : `Follow-up on ${followUp.date}`;
+      
+      try {
+        await this.crmNotifService.createNotification({
+          type: 'follow-up',
+          title: notificationTitle,
+          message: `Follow-up scheduled for ${lead?.name || 'Lead'}`,
+          leadId: leadId,
+          leadName: lead?.name || 'Unknown',
+          date: followUp.date,
+          time: followUp.time,
+          isRead: false,
+          userId: lead?.assignedTo || undefined
+        });
+        console.log('Follow-up notification created for:', followUp.date, followUp.time);
+      } catch (error) {
+        console.error('Error creating follow-up notification:', error);
+      }
 
       this.toastService.show('✅ Follow-up scheduled successfully!', 'success');
       this.closeFollowUpModal();
@@ -1147,9 +1343,14 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       // Required fields: name, phone, email, city, state
       if (!row['name'] || !row['phone'] || !row['email'] || !row['city'] || !row['state']) return true;
       
-      // Phone validation (should be numeric and at least 10 digits)
-      const phone = (row['phone'] || '').trim();
-      if (phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''))) return true;
+      // Phone validation (should be numeric and at least 10 digits after cleaning)
+      let phone = (row['phone'] || '').trim();
+      // Clean phone number same way as in normalizeCSVRow
+      phone = phone.replace(/\s+/g, '').replace(/-/g, '').replace(/\(/g, '').replace(/\)/g, '').replace(/\./g, '');
+      if (!phone.startsWith('+')) {
+        phone = phone.replace(/\D/g, '');
+      }
+      if (phone.length < 10 || (phone.startsWith('+') && phone.length < 12)) return true;
       
       // Email validation
       if (row['email'] && row['email'].trim()) {
@@ -1181,8 +1382,13 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     }
     
     if (header === 'phone') {
-      const phone = value.trim();
-      return !phone || phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''));
+      let phone = value.trim();
+      // Clean phone number same way as in normalizeCSVRow
+      phone = phone.replace(/\s+/g, '').replace(/-/g, '').replace(/\(/g, '').replace(/\)/g, '').replace(/\./g, '');
+      if (!phone.startsWith('+')) {
+        phone = phone.replace(/\D/g, '');
+      }
+      return !phone || phone.length < 10 || (phone.startsWith('+') && phone.length < 12);
     }
     
     if (header === 'email') {
@@ -1230,12 +1436,31 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       for (const row of normalized) {
         const docRef = doc(colRef); // Firestore will generate ID automatically
         
+        // Build payload and remove undefined values (Firestore doesn't allow undefined)
         const payload: any = {
-          ...row,
+          name: row.name || '',
+          phone: row.phone || '',
+          email: row.email || '',
+          city: row.city || '',
+          state: row.state || '',
           stage: row.stage || 'prospect',
           createdAt: Timestamp.now(),
           updatedAt: Timestamp.now()
         };
+        
+        // Only add optional fields if they have values
+        if (row.companyName && row.companyName.trim() !== '') {
+          payload.companyName = row.companyName;
+        }
+        if (row.source && row.source.trim() !== '') {
+          payload.source = row.source;
+        }
+        if (row.score !== undefined && row.score !== null) {
+          payload.score = row.score;
+        }
+        if (row.notes && row.notes.trim() !== '') {
+          payload.notes = row.notes;
+        }
         
         batch.set(docRef, payload);
         ops++;
@@ -1272,23 +1497,111 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   }
 
   private normalizeCSVRow(row: Record<string, string>): any {
-    const pick = (k: string) =>
-      row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()] ?? '';
+    // Helper to find value by key (case-insensitive, handles spaces)
+    const pick = (k: string): string => {
+      // Try exact match first
+      if (row[k] !== undefined && row[k] !== null && row[k].trim() !== '') {
+        return row[k];
+      }
+      // Try lowercase
+      const lowerKey = k.toLowerCase();
+      if (row[lowerKey] !== undefined && row[lowerKey] !== null && row[lowerKey].trim() !== '') {
+        return row[lowerKey];
+      }
+      // Try with spaces removed
+      const noSpaceKey = lowerKey.replace(/\s+/g, '');
+      if (row[noSpaceKey] !== undefined && row[noSpaceKey] !== null && row[noSpaceKey].trim() !== '') {
+        return row[noSpaceKey];
+      }
+      // Try matching against all row keys (case-insensitive, space-insensitive)
+      for (const rowKey of Object.keys(row)) {
+        const normalizedRowKey = rowKey.toLowerCase().replace(/\s+/g, '');
+        if (normalizedRowKey === noSpaceKey && row[rowKey] && row[rowKey].trim() !== '') {
+          return row[rowKey];
+        }
+      }
+      return '';
+    };
     
-    const stage = (pick('stage') || 'prospect').trim().toLowerCase();
+    // Get stage value and normalize it
+    let stageValue = pick('stage');
+    if (!stageValue) {
+      stageValue = 'prospect';
+    }
+    
+    // Normalize stage: trim, lowercase, handle variations
+    let stage = stageValue.trim().toLowerCase()
+      .replace(/\s+/g, '-')  // Replace spaces with hyphens
+      .replace(/_/g, '-');    // Replace underscores with hyphens
+    
+    // Handle common variations
+    const stageMap: Record<string, string> = {
+      'dnp': 'dnp-callback',
+      'callback': 'dnp-callback',
+      'dnp callback': 'dnp-callback',
+      'followup': 'follow-up',
+      'follow up': 'follow-up',
+      'notinterested': 'not-interested',
+      'not interested': 'not-interested',
+      'maybuylater': 'may-buy-later',
+      'may buy later': 'may-buy-later',
+      'meetingbooked': 'meeting-booked',
+      'meeting booked': 'meeting-booked',
+      'meetingconducted': 'meeting-conducted',
+      'meeting conducted': 'meeting-conducted',
+      'interestedtobuy': 'interested-to-buy',
+      'interested to buy': 'interested-to-buy',
+      'onnegotiation': 'on-negotiation',
+      'on negotiation': 'on-negotiation',
+      'trainingscheduled': 'training-scheduled',
+      'training scheduled': 'training-scheduled'
+    };
+    
+    if (stageMap[stage]) {
+      stage = stageMap[stage];
+    }
+    
     const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
     const normalizedStage = validStages.includes(stage) ? stage : 'prospect';
+    
+    // Get phone and handle scientific notation
+    let phoneValue = pick('phone') || pick('mobile') || pick('phonenumber') || pick('mobilenumber');
+    
+    // Clean phone number: remove spaces, dashes, parentheses, dots, and other formatting
+    if (phoneValue) {
+      // Handle scientific notation first
+      if (this.isScientificNotation(phoneValue)) {
+        phoneValue = this.convertScientificToNumber(phoneValue);
+      }
+      
+      // Remove all spaces, dashes, parentheses, dots, and other formatting characters
+      phoneValue = phoneValue.trim()
+        .replace(/\s+/g, '')      // Remove all spaces
+        .replace(/-/g, '')         // Remove dashes
+        .replace(/\(/g, '')        // Remove opening parentheses
+        .replace(/\)/g, '')        // Remove closing parentheses
+        .replace(/\./g, '')        // Remove dots
+        .replace(/\s/g, '');       // Remove any remaining whitespace
+      
+      // If it doesn't start with +, remove all non-digit characters
+      if (!phoneValue.startsWith('+')) {
+        phoneValue = phoneValue.replace(/\D/g, ''); // Remove all non-digits
+      }
+    }
+    
+    // Auto-set score based on stage
+    const stageScore = this.getScoreByStage(normalizedStage as Lead['stage']);
     
     return {
       name: (pick('name') || '').trim(),
       companyName: (pick('companyName') || pick('company') || '').trim() || undefined,
-      phone: (pick('phone') || '').trim(),
+      phone: phoneValue || '',
       email: (pick('email') || '').trim(),
       city: (pick('city') || '').trim(),
       state: (pick('state') || '').trim(),
       source: (pick('source') || '').trim() || undefined,
       stage: normalizedStage as Lead['stage'],
-      score: pick('score') ? parseInt(pick('score').trim()) || 0 : undefined,
+      score: stageScore,
       notes: (pick('notes') || '').trim() || undefined
     };
   }
@@ -1308,11 +1621,66 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       const cells = this.splitCSVLine(lines[i]);
       const row: Record<string, string> = {};
       headers.forEach((h, idx) => {
-        row[h] = (cells[idx] ?? '').trim();
+        let value = (cells[idx] ?? '').trim();
+        
+        // Convert scientific notation to full number (for phone numbers)
+        // Check if header is phone-related or if value looks like scientific notation
+        const headerLower = h.toLowerCase().replace(/\s+/g, '');
+        const isPhoneField = headerLower.includes('phone') || 
+                            headerLower.includes('mobile') || 
+                            headerLower.includes('contact') ||
+                            headerLower === 'phone' ||
+                            headerLower === 'mobile';
+        
+        // If it's a phone field, clean and convert scientific notation
+        if (isPhoneField) {
+          // Handle scientific notation first
+          if (this.isScientificNotation(value)) {
+            value = this.convertScientificToNumber(value);
+          }
+          
+          // Clean phone number: remove spaces, dashes, parentheses, dots
+          value = value.trim()
+            .replace(/\s+/g, '')      // Remove all spaces
+            .replace(/-/g, '')         // Remove dashes
+            .replace(/\(/g, '')        // Remove opening parentheses
+            .replace(/\)/g, '')        // Remove closing parentheses
+            .replace(/\./g, '')        // Remove dots
+            .replace(/\s/g, '');       // Remove any remaining whitespace
+          
+          // If it doesn't start with +, remove all non-digit characters
+          if (!value.startsWith('+')) {
+            value = value.replace(/\D/g, ''); // Remove all non-digits
+          }
+        } else if (this.isScientificNotation(value)) {
+          // For non-phone fields that are scientific notation, just convert
+          value = this.convertScientificToNumber(value);
+        }
+        
+        row[h] = value;
       });
       rows.push(row);
     }
     return rows;
+  }
+
+  private isScientificNotation(value: string): boolean {
+    // Check if value is in scientific notation (e.g., 9.14418E+11, 9.16879E+11)
+    return /^[\d.]+[eE][+-]?\d+$/.test(value.trim());
+  }
+
+  private convertScientificToNumber(value: string): string {
+    try {
+      const num = parseFloat(value);
+      if (!isNaN(num)) {
+        // Convert to integer string (remove decimal if it's a whole number)
+        const intNum = Math.round(num);
+        return intNum.toString();
+      }
+    } catch (e) {
+      console.error('Error converting scientific notation:', e);
+    }
+    return value;
   }
 
   private splitCSVLine(line: string): string[] {

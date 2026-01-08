@@ -210,7 +210,24 @@ export class CrmService {
         const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
         const qualified = leads.filter(l => l.stage === 'qualified').length;
-        const scores = leads.filter(l => l.score).map(l => l.score!);
+        
+        // Calculate scores for all leads (use stage-based score if score is missing)
+        const stageScores: Record<Lead['stage'], number> = {
+          'prospect': 20,
+          'dnp-callback': 15,
+          'qualified': 50,
+          'disqualified': 10,
+          'follow-up': 60,
+          'not-interested': 5,
+          'may-buy-later': 40,
+          'meeting-booked': 70,
+          'meeting-conducted': 85,
+          'interested-to-buy': 75,
+          'on-negotiation': 80,
+          'training-scheduled': 90
+        };
+        
+        const scores = leads.map(l => l.score ?? stageScores[l.stage] ?? 20);
         const avgScore = scores.length > 0 
           ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
           : 0;
@@ -362,8 +379,25 @@ export class CrmService {
       leadMeetingData.createdBy = userId;
     }
 
+    // Auto-update score based on stage
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    
     await this.updateLead(leadId, {
       stage: 'meeting-booked',
+      score: stageScores['meeting-booked'],
       meeting: leadMeetingData
     });
 
@@ -403,8 +437,25 @@ export class CrmService {
       completedAt: Timestamp.now()
     };
 
+    // Auto-update score based on stage
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    
     await updateDoc(leadRef, {
       stage: 'meeting-conducted',
+      score: stageScores['meeting-conducted'],
       meeting: updatedMeeting,
       updatedAt: Timestamp.now()
     });
@@ -477,8 +528,25 @@ export class CrmService {
       leadFollowUpData.createdBy = userId;
     }
 
+    // Auto-update score based on stage
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    
     await this.updateLead(leadId, {
       stage: 'follow-up',
+      score: stageScores['follow-up'],
       followUp: leadFollowUpData
     });
 

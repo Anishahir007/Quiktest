@@ -135,7 +135,7 @@
                 <span class="lead-badge" [style.background-color]="getBadgeColor(lead.stage)">
                   {{ getStageLabel(lead.stage) }}
                 </span>
-                <div class="lead-score">Score: {{ lead.score || 0 }}</div>
+                <div class="lead-score">Score: {{ getLeadScore(lead) }}</div>
               </div>
             </div>
           } @empty {

@@ -276,7 +276,48 @@ export class CrmOverviewComponent implements OnInit {
 
     // Load recent leads
     const recentLeads$ = await this.crmService.getRecentLeads(4);
-    recentLeads$.subscribe((leads: any) => {
+    recentLeads$.subscribe(async (leads: any) => {
+      // Update scores for leads that don't have scores or have wrong scores (silently)
+      const stageScores: Record<Lead['stage'], number> = {
+        'prospect': 20,
+        'dnp-callback': 15,
+        'qualified': 50,
+        'disqualified': 10,
+        'follow-up': 60,
+        'not-interested': 5,
+        'may-buy-later': 40,
+        'meeting-booked': 70,
+        'meeting-conducted': 85,
+        'interested-to-buy': 75,
+        'on-negotiation': 80,
+        'training-scheduled': 90
+      };
+      
+      // Update scores for leads that need updating (batch update)
+      const updatePromises: Promise<void>[] = [];
+      for (const lead of leads) {
+        if (lead.id) {
+          const expectedScore = stageScores[lead.stage as Lead['stage']] || 20;
+          if (!lead.score || lead.score !== expectedScore) {
+            updatePromises.push(
+              this.crmService.updateLead(lead.id, { score: expectedScore })
+                .then(() => {
+                  // Update local lead object
+                  lead.score = expectedScore;
+                })
+                .catch(e => {
+                  console.error('Error updating score for lead:', lead.id, e);
+                })
+            );
+          }
+        }
+      }
+      
+      // Wait for all updates to complete, then set leads
+      if (updatePromises.length > 0) {
+        await Promise.all(updatePromises);
+      }
+      
       this.recentLeads.set(leads);
     });
 
@@ -381,6 +422,25 @@ export class CrmOverviewComponent implements OnInit {
     };
   }
 
+  // Get score based on stage
+  getScoreByStage(stage: Lead['stage']): number {
+    const stageScores: Record<Lead['stage'], number> = {
+      'prospect': 20,
+      'dnp-callback': 15,
+      'qualified': 50,
+      'disqualified': 10,
+      'follow-up': 60,
+      'not-interested': 5,
+      'may-buy-later': 40,
+      'meeting-booked': 70,
+      'meeting-conducted': 85,
+      'interested-to-buy': 75,
+      'on-negotiation': 80,
+      'training-scheduled': 90
+    };
+    return stageScores[stage] || 20;
+  }
+
   async saveLead(): Promise<void> {
     // Validation
     if (!this.newLead.name || !this.newLead.phone || !this.newLead.email || 
@@ -391,6 +451,10 @@ export class CrmOverviewComponent implements OnInit {
 
     this.savingLead.set(true);
     try {
+      const finalStage = this.newLead.stage || 'prospect';
+      // Auto-set score based on stage
+      const finalScore = this.getScoreByStage(finalStage);
+      
       await this.crmService.createLead({
         name: this.newLead.name!,
         phone: this.newLead.phone!,
@@ -398,8 +462,8 @@ export class CrmOverviewComponent implements OnInit {
         city: this.newLead.city!,
         state: this.newLead.state!,
         source: this.newLead.source,
-        stage: this.newLead.stage || 'prospect',
-        score: this.newLead.score,
+        stage: finalStage,
+        score: finalScore,
         notes: this.newLead.notes
       });
       
@@ -439,6 +503,14 @@ export class CrmOverviewComponent implements OnInit {
       .join('')
       .toUpperCase()
       .slice(0, 2);
+  }
+
+  getLeadScore(lead: Lead): number {
+    // If lead has a score, use it; otherwise calculate from stage
+    if (lead.score !== undefined && lead.score !== null) {
+      return lead.score;
+    }
+    return this.getScoreByStage(lead.stage);
   }
 }
 

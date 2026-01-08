@@ -1,0 +1,219 @@
+import { Injectable } from '@angular/core';
+import { Firestore, collection, query, where, getDocs, addDoc, Timestamp, onSnapshot, orderBy, limit, updateDoc, doc } from '@angular/fire/firestore';
+import { AuthService } from './auth.service';
+import { Observable, BehaviorSubject } from 'rxjs';
+
+export interface CrmNotification {
+  id: string;
+  type: 'follow-up' | 'meeting';
+  title: string;
+  message: string;
+  leadId: string;
+  leadName: string;
+  date: string;
+  time: string;
+  isRead: boolean;
+  createdAt: Timestamp | Date;
+  userId?: string; // For user-specific notifications
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class CrmNotificationService {
+  private notificationsSubject = new BehaviorSubject<CrmNotification[]>([]);
+  public notifications$ = this.notificationsSubject.asObservable();
+  
+  private unreadCountSubject = new BehaviorSubject<number>(0);
+  public unreadCount$ = this.unreadCountSubject.asObservable();
+
+  constructor(
+    private firestore: Firestore,
+    private authService: AuthService
+  ) {
+    // Load notifications - will be called when user is authenticated
+  }
+
+  // Public method to initialize notifications (called from layout component)
+  initialize(): void {
+    this.loadNotifications();
+  }
+
+  async loadNotifications(): Promise<void> {
+    try {
+      const userId = await this.authService.getCurrentUserId();
+      if (!userId) return;
+
+      const notificationsRef = collection(this.firestore, 'crm-notifications');
+      
+      // Query for all unread notifications (we'll filter by user role in the callback)
+      const notifQuery = query(
+        notificationsRef,
+        where('isRead', '==', false),
+        orderBy('createdAt', 'desc'),
+        limit(50)
+      );
+
+      // Get user role for filtering
+      const userRole = await this.authService.getCurrentUserRole();
+
+      // Real-time listener
+      onSnapshot(notifQuery, async (snapshot) => {
+        const currentUserRole = await this.authService.getCurrentUserRole();
+        const currentUserId = await this.authService.getCurrentUserId();
+        
+        const notifications: CrmNotification[] = [];
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          const notif = {
+            id: doc.id,
+            ...data,
+            createdAt: data['createdAt']?.toDate?.() || data['createdAt']
+          } as CrmNotification;
+          
+          // Filter: non-admin users only see their notifications or unassigned ones
+          if (currentUserRole !== 'admin' && notif.userId && notif.userId !== currentUserId) {
+            return; // Skip this notification
+          }
+          
+          notifications.push(notif);
+        });
+        this.notificationsSubject.next(notifications);
+        this.unreadCountSubject.next(notifications.length);
+      });
+    } catch (error) {
+      console.error('Error loading notifications:', error);
+    }
+  }
+
+  async createNotification(notification: Omit<CrmNotification, 'id' | 'createdAt'>): Promise<void> {
+    try {
+      const notificationsRef = collection(this.firestore, 'crm-notifications');
+      const notificationData = {
+        ...notification,
+        isRead: false,
+        createdAt: Timestamp.now()
+      };
+      await addDoc(notificationsRef, notificationData);
+      console.log('Notification created:', notificationData);
+    } catch (error) {
+      console.error('Error creating notification:', error);
+    }
+  }
+
+  async markAsRead(notificationId: string): Promise<void> {
+    try {
+      const notificationRef = doc(this.firestore, 'crm-notifications', notificationId);
+      await updateDoc(notificationRef, {
+        isRead: true
+      });
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+    }
+  }
+
+  async markAllAsRead(): Promise<void> {
+    try {
+      const notifications = this.notificationsSubject.value;
+      const updatePromises = notifications.map(n => this.markAsRead(n.id));
+      await Promise.all(updatePromises);
+    } catch (error) {
+      console.error('Error marking all as read:', error);
+    }
+  }
+
+  // Check for today's follow-ups and meetings and create notifications
+  async checkAndCreateNotificationsForToday(): Promise<void> {
+    try {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      // Check follow-ups
+      const followUpsRef = collection(this.firestore, 'leads');
+      const leadsSnapshot = await getDocs(followUpsRef);
+
+      for (const leadDoc of leadsSnapshot.docs) {
+        const leadData = leadDoc.data();
+        const leadId = leadDoc.id;
+
+        // Check follow-ups
+        const followUpsRef = collection(this.firestore, `leads/${leadId}/followUps`);
+        const followUpsSnapshot = await getDocs(followUpsRef);
+
+        for (const followUpDoc of followUpsSnapshot.docs) {
+          const followUpData = followUpDoc.data();
+          const followUpDate = followUpData['date'] || followUpData['dueDate']?.toDate?.()?.toISOString()?.split('T')[0];
+          const todayStr = today.toISOString().split('T')[0];
+          
+          if (followUpDate === todayStr) {
+            // Check if notification already exists
+            const existingNotifs = await getDocs(
+              query(
+                collection(this.firestore, 'crm-notifications'),
+                where('leadId', '==', leadId),
+                where('type', '==', 'follow-up'),
+                where('date', '==', todayStr)
+              )
+            );
+
+            if (existingNotifs.empty) {
+              const userId = leadData['assignedTo'] || null;
+              await this.createNotification({
+                type: 'follow-up',
+                title: 'Follow-up Due Today',
+                message: `Follow-up scheduled for ${leadData['name'] || 'Lead'}`,
+                leadId: leadId,
+                leadName: leadData['name'] || 'Unknown',
+                date: todayStr,
+                time: followUpData['time'] || '',
+                isRead: false,
+                userId: userId
+              });
+            }
+          }
+        }
+
+        // Check meetings
+        const meetingsRef = collection(this.firestore, `leads/${leadId}/meetings`);
+        const meetingsSnapshot = await getDocs(meetingsRef);
+
+        for (const meetingDoc of meetingsSnapshot.docs) {
+          const meetingData = meetingDoc.data();
+          const meetingDate = meetingData['date'];
+          
+          if (meetingDate === today.toISOString().split('T')[0] && meetingData['status'] === 'scheduled') {
+            // Check if notification already exists
+            const existingNotifs = await getDocs(
+              query(
+                collection(this.firestore, 'crm-notifications'),
+                where('leadId', '==', leadId),
+                where('type', '==', 'meeting'),
+                where('date', '==', meetingDate)
+              )
+            );
+
+            if (existingNotifs.empty) {
+              const userId = leadData['assignedTo'] || null;
+              await this.createNotification({
+                type: 'meeting',
+                title: 'Meeting Scheduled Today',
+                message: `Meeting with ${leadData['name'] || 'Lead'} at ${meetingData['time'] || ''}`,
+                leadId: leadId,
+                leadName: leadData['name'] || 'Unknown',
+                date: meetingDate,
+                time: meetingData['time'] || '',
+                isRead: false,
+                userId: userId
+              });
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error checking notifications:', error);
+    }
+  }
+}
+
