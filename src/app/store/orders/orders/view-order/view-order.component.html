@@ -36,6 +36,15 @@
           class="badge bg-light border text-dark px-3 py-2"
           >💳 {{ order.paymentMethod }}</span
         >
+        <select
+          class="form-select form-select-sm w-auto"
+          [ngModel]="order.paymentStatus || 'pending'"
+          (ngModelChange)="updatePaymentStatus($event)"
+        >
+          <option value="pending">Payment: Pending</option>
+          <option value="partial">Payment: Partial</option>
+          <option value="complete">Payment: Complete</option>
+        </select>
         <select class="form-select form-select-sm w-auto" [(ngModel)]="selectedInvoiceFormat" (change)="recalculateAndSetTotals()">
           <option value="format1">GST Invoice</option>
           <option value="format3">Non-GST Invoice</option>
@@ -74,6 +83,10 @@
                 <span class="badge bg-warning text-dark">🚚 Dispatched</span>
               } @else if (order.status === "Delivered") {
                 <span class="badge bg-dark text-white">📬 Delivered</span>
+              } @else if (order.status === "Partially Returned") {
+                <span class="badge bg-warning text-dark">🔄 Partially Returned</span>
+              } @else if (order.status === "Fully Returned") {
+                <span class="badge bg-danger text-white">🔄 Fully Returned</span>
               }
             </div>
             @if (order.status === "Pending") {
@@ -193,6 +206,19 @@
           <div class="d-flex justify-content-between text-muted small">
             <span>Balance</span
             ><span>₹{{ getInvoiceBalance() | number: "1.0-2" }}</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+            <span class="small fw-medium">Payment Status:</span>
+            <select
+              class="form-select form-select-sm w-auto"
+              style="max-width: 150px;"
+              [ngModel]="order.paymentStatus || 'pending'"
+              (ngModelChange)="updatePaymentStatus($event)"
+            >
+              <option value="pending">Pending</option>
+              <option value="partial">Partial</option>
+              <option value="complete">Complete</option>
+            </select>
           </div>
         </div>
 

@@ -108,12 +108,46 @@ export class DashboardComponent implements OnInit {
   public hourAovLineData: ChartData<'line'> = { labels: [], datasets: [] };
   public cohortLtvData: ChartData<'bar'> = { labels: [], datasets: [] };
 
-  public overviewLineOptions: ChartOptions = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { position:'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
-    elements: { line: { tension: 0.35 } },
-    scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } }
-  };
+  public get overviewLineOptions(): ChartOptions {
+    const symbol = this.curSymbol;
+    return {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { 
+        legend: { position:'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+        tooltip: {
+          enabled: true,
+          mode: 'index',
+          intersect: false,
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          padding: 12,
+          titleColor: '#ffffff',
+          bodyColor: '#ffffff',
+          borderColor: 'rgba(255, 255, 255, 0.1)',
+          borderWidth: 1,
+          displayColors: true,
+          callbacks: {
+            title: (items: any[]) => {
+              return items[0]?.label || '';
+            },
+            label: (context: any) => {
+              const value = context.parsed.y || 0;
+              return `${context.dataset.label || 'Sales'}: ${symbol}${value.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+            }
+          }
+        } as any
+      },
+      elements: { 
+        line: { tension: 0.35 },
+        point: { 
+          radius: 0, 
+          hoverRadius: 6, 
+          hoverBorderWidth: 2
+        }
+      },
+      scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } },
+      interaction: { mode: 'index', intersect: false }
+    };
+  }
   public sparklineOptions: ChartOptions = {
     responsive:true,
     plugins:{ legend:{ display:false }, tooltip: {enabled:false} },
@@ -123,18 +157,90 @@ export class DashboardComponent implements OnInit {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { position: 'right' as const, labels: { boxWidth: 10, font: { size: 11 } } } }
   };
-  public aovLineOptions: ChartOptions = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    elements: { line: { tension: 0.35 } },
-    scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } }
-  };
-  public hourAovOptions: ChartOptions = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false } },
-    elements: { line: { tension: 0.25 } },
-    scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } }
-  };
+  public get aovLineOptions(): ChartOptions {
+    const symbol = this.curSymbol;
+    return {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { 
+        legend: { display: false },
+        tooltip: {
+          enabled: true,
+          mode: 'index',
+          intersect: false,
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          padding: 12,
+          titleColor: '#ffffff',
+          bodyColor: '#ffffff',
+          borderColor: 'rgba(255, 255, 255, 0.1)',
+          borderWidth: 1,
+          displayColors: false,
+          callbacks: {
+            title: (items: any[]) => {
+              return items[0]?.label || '';
+            },
+            label: (context: any) => {
+              const value = context.parsed.y || 0;
+              return `${context.dataset.label || 'AOV'}: ${symbol}${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+          }
+        } as any
+      },
+      elements: { 
+        line: { tension: 0.35 }, 
+        point: { 
+          radius: 0, 
+          hoverRadius: 6, 
+          hoverBorderWidth: 2,
+          hoverBackgroundColor: '#007ace',
+          hoverBorderColor: '#ffffff'
+        } 
+      },
+      scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } },
+      interaction: { mode: 'index', intersect: false }
+    };
+  }
+  public get hourAovOptions(): ChartOptions {
+    const symbol = this.curSymbol;
+    return {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { 
+        legend: { display: false },
+        tooltip: {
+          enabled: true,
+          mode: 'index',
+          intersect: false,
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          padding: 12,
+          titleColor: '#ffffff',
+          bodyColor: '#ffffff',
+          borderColor: 'rgba(255, 255, 255, 0.1)',
+          borderWidth: 1,
+          displayColors: false,
+          callbacks: {
+            title: (items: any[]) => {
+              return items[0]?.label || 'Hour';
+            },
+            label: (context: any) => {
+              const value = context.parsed.y || 0;
+              return `AOV: ${symbol}${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+          }
+        } as any
+      },
+      elements: { 
+        line: { tension: 0.25 }, 
+        point: { 
+          radius: 0, 
+          hoverRadius: 6, 
+          hoverBorderWidth: 2,
+          hoverBackgroundColor: '#007ace',
+          hoverBorderColor: '#ffffff'
+        } 
+      },
+      scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } },
+      interaction: { mode: 'index', intersect: false }
+    };
+  }
   public cohortLtvOptions: ChartOptions = {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { display: false } },
@@ -254,15 +360,35 @@ topProducts: TopProduct[] = [];
   }
   private normalizeOrder = (o: OrderDoc): OrderDoc => {
     const created = this.normalizeTimestamp(o.createdAt);
+    
+    // Handle discount: can be 'discount' (singular) or 'discounts' (plural)
+    const discountValue = this.num((o as any).discount ?? o.discounts);
+    
+    // Handle tax: can be object {total, cgst, sgst, igst} or number
+    let taxValue = 0;
+    if (o.taxes) {
+      taxValue = this.num(o.taxes);
+    } else if ((o as any).tax) {
+      const taxObj = (o as any).tax;
+      if (typeof taxObj === 'object' && taxObj !== null) {
+        taxValue = this.num(taxObj.total ?? (taxObj.cgst || 0) + (taxObj.sgst || 0) + (taxObj.igst || 0));
+      } else {
+        taxValue = this.num(taxObj);
+      }
+    }
+    
+    // Handle returns: use returnTotal field (set by return service) or fallback to returns
+    const returnsValue = this.num((o as any).returnTotal ?? o.returns ?? 0);
+    
     return {
       ...o,
       createdAt: created || new Date(0),
       subtotal: this.num(o.subtotal),
       total: this.num(o.total),
-      discounts: this.num(o.discounts),
-      returns: this.num(o.returns),
+      discounts: discountValue,
+      returns: returnsValue,
       shipping: this.num(o.shipping),
-      taxes: this.num(o.taxes),
+      taxes: taxValue,
       returnFees: this.num(o.returnFees),
       cost: this.num(o.cost),
       items: Array.isArray(o.items) ? o.items : []
@@ -474,13 +600,21 @@ topProducts: TopProduct[] = [];
     const prevConv = compareSessions ? (compareOrders.all.length / compareSessions) * 100 : 0;
     this.conversionChange = this.deltaPct(this.conversionRate, prevConv);
 
+    // Calculate returning customer rate from actual orders data
     const nowCust  = this.customersInOrders(inRangeOrders.all);
     const prevCust = this.customersInOrders(compareOrders.all);
     this.activeCustomers = nowCust.length;
-    const nowReturning  = nowCust.filter(c => (c.orderCount ?? 0) > 1).length;
-    const prevReturning = prevCust.filter(c => (c.orderCount ?? 0) > 1).length;
-    this.repeatCustomerRate = nowCust.length ? (nowReturning / nowCust.length) * 100 : 0;
-    const prevRepeatRate = prevCust.length ? (prevReturning / prevCust.length) * 100 : 0;
+    
+    // Count orders per customer from actual orders (not from customer document)
+    const nowOrderCounts = this.countOrdersPerCustomer(inRangeOrders.all);
+    const prevOrderCounts = this.countOrdersPerCustomer(compareOrders.all);
+    
+    // Returning customers = those with 2+ orders in the selected range
+    const nowReturning = Object.values(nowOrderCounts).filter(count => count > 1).length;
+    const prevReturning = Object.values(prevOrderCounts).filter(count => count > 1).length;
+    
+    this.repeatCustomerRate = Object.keys(nowOrderCounts).length ? (nowReturning / Object.keys(nowOrderCounts).length) * 100 : 0;
+    const prevRepeatRate = Object.keys(prevOrderCounts).length ? (prevReturning / Object.keys(prevOrderCounts).length) * 100 : 0;
     this.repeatRateChange = this.deltaPct(this.repeatCustomerRate, prevRepeatRate);
 
     this.topCity = this.computeTopCity(nowCust);
@@ -543,22 +677,33 @@ topProducts: TopProduct[] = [];
 
   /* ------------------------------ Summaries ------------------------------- */
 private summarizeOrders(list: OrderDoc[]) {
-  // If subtotal exists, use it as gross; else sum item totals
-  const gross = list.reduce((s,o)=> s + (o.subtotal ?? this.orderRevenue(o)), 0);
-  
-  // Net should reflect actual total after all deductions
-  const netSales = list.reduce((s,o)=> s + (o.total ?? this.orderRevenue(o)), 0);
-
-  // Now compute other components safely
+  // Sum all components from orders first
   const discounts  = list.reduce((s,o)=> s + (o.discounts || 0), 0);
   const returns    = list.reduce((s,o)=> s + (o.returns || 0), 0);
   const shipping   = list.reduce((s,o)=> s + (o.shipping || 0), 0);
   const taxes      = list.reduce((s,o)=> s + (o.taxes || 0), 0);
   const returnFees = list.reduce((s,o)=> s + (o.returnFees || 0), 0);
   const cost       = list.reduce((s,o)=> s + (o.cost || 0), 0);
+  
+  // Gross sales: Reconstruct original gross from current order state
+  // Current subtotal + current tax + discounts + returns = original gross (before deductions)
+  // This works because: if order had discounts/returns, they were deducted from gross
+  // So gross = current_net + discounts + returns
+  const gross = list.reduce((s, o) => {
+    const subtotal = o.subtotal ?? this.orderRevenue(o);
+    const tax = o.taxes || 0;
+    const discount = o.discounts || 0;
+    const returnAmount = o.returns || 0;
+    // Original gross = current net subtotal + current tax + discounts + returns
+    return s + subtotal + tax + discount + returnAmount;
+  }, 0);
 
-  // Total = net sales + shipping + taxes - return fees
-  const totalSales = netSales + shipping - returnFees + taxes;
+  // Net sales = Gross sales - Discounts - Returns
+  const netSales = Math.max(0, gross - discounts - returns);
+
+  // Total sales = Net sales + Shipping + Taxes - Return fees
+  // Note: Use current taxes (which may be adjusted for returns) for total sales
+  const totalSales = Math.max(0, netSales + shipping + taxes - returnFees);
 
   return { gross, discounts, returns, shipping, taxes, returnFees, netSales, totalSales, cost };
 }
@@ -570,6 +715,20 @@ private summarizeOrders(list: OrderDoc[]) {
     const cids = new Set<string>();
     orders.forEach(o => o.customerId && cids.add(o.customerId));
     return this.allCustomers.filter(c => c.id && cids.has(c.id));
+  }
+
+  /**
+   * Count orders per customer from actual orders data
+   * Returns a map: { customerId: orderCount }
+   */
+  private countOrdersPerCustomer(orders: OrderDoc[]): Record<string, number> {
+    const counts: Record<string, number> = {};
+    orders.forEach(o => {
+      if (o.customerId) {
+        counts[o.customerId] = (counts[o.customerId] || 0) + 1;
+      }
+    });
+    return counts;
   }
   private computeTopCity(customers: CustomerDoc[]) {
     const cityMap: Record<string, number> = {};
@@ -650,9 +809,29 @@ private computeTopProducts(inRange: OrderDoc[]) {
     this.overviewLineData = {
       labels: curBuckets.map(b => b.label),
       datasets: [
-        { label: 'Sales (current)', data: nowRev, borderWidth: 2, pointRadius: 0, borderColor: '#007ace' },
-        { label: this.compareMode==='prevYear' ? 'Sales (prev year)' : 'Sales (prev period)',
-          data: this.alignLength(prevRev, nowRev.length), borderWidth: 2, pointRadius: 0, borderDash: [6, 6], borderColor: '#9ca3af' }
+        { 
+          label: 'Sales (current)', 
+          data: nowRev, 
+          borderWidth: 2, 
+          pointRadius: 0,
+          pointHoverRadius: 6,
+          pointHoverBorderWidth: 2,
+          pointHoverBackgroundColor: '#007ace',
+          pointHoverBorderColor: '#ffffff',
+          borderColor: '#007ace' 
+        },
+        { 
+          label: this.compareMode==='prevYear' ? 'Sales (prev year)' : 'Sales (prev period)',
+          data: this.alignLength(prevRev, nowRev.length), 
+          borderWidth: 2, 
+          pointRadius: 0,
+          pointHoverRadius: 6,
+          pointHoverBorderWidth: 2,
+          pointHoverBackgroundColor: '#9ca3af',
+          pointHoverBorderColor: '#ffffff',
+          borderDash: [6, 6], 
+          borderColor: '#9ca3af' 
+        }
       ]
     };
   }

@@ -30,7 +30,12 @@
   </div>
 
 <div class="product-summary-grid mb-3">
-  <div class="summary-card all-products">
+  <div 
+    class="summary-card all-products" 
+    [class.active]="isFilterActive('all')"
+    (click)="onFilterClick('all')"
+    style="cursor: pointer;"
+  >
    
     <div>
       <p class="summary-label">All Products</p>
@@ -42,7 +47,12 @@
     </div>
   </div>
 
-  <div class="summary-card active-products">
+  <div 
+    class="summary-card active-products" 
+    [class.active]="isFilterActive('active')"
+    (click)="onFilterClick('active')"
+    style="cursor: pointer;"
+  >
    
     <div>
       <p class="summary-label">Active Products</p>
@@ -54,7 +64,12 @@
     </div>
   </div>
 
-  <div class="summary-card inactive-products">
+  <div 
+    class="summary-card inactive-products"
+    [class.active]="isFilterActive('inactive')"
+    (click)="onFilterClick('inactive')"
+    style="cursor: pointer;"
+  >
   
     <div>
       <p class="summary-label">Inactive Products</p>
@@ -66,7 +81,12 @@
     </div>
   </div>
 
-  <div class="summary-card low-stock">
+  <div 
+    class="summary-card low-stock"
+    [class.active]="isFilterActive('lowStock')"
+    (click)="onFilterClick('lowStock')"
+    style="cursor: pointer;"
+  >
     
     <div>
       <p class="summary-label">Low Stock (&lt; {{ LOW_STOCK_THRESHOLD }})</p>

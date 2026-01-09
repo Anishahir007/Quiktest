@@ -257,11 +257,37 @@ export class ReturnService {
 
       // 7. Determine return status
       let returnStatus: 'none' | 'partial' | 'full' = 'none';
+      let newOrderStatus = order.status; // Keep current status by default
+      
+      // Normalize current status for comparison (handle case variations)
+      const currentStatus = (order.status || '').toLowerCase().trim();
+      
+      // Determine new order status based on return amount
       if (newTotal <= 0.01) {
+        // Fully returned - all items returned
         returnStatus = 'full';
+        // Update order status to "Fully Returned" if current status is "Delivered" or "Partially Returned"
+        if (currentStatus === 'delivered' || currentStatus === 'partially returned' || currentStatus === 'fully returned') {
+          newOrderStatus = 'Fully Returned';
+        }
       } else if (newReturnTotal > 0) {
+        // Partially returned - some items returned
         returnStatus = 'partial';
+        // Update order status to "Partially Returned" if current status is "Delivered"
+        if (currentStatus === 'delivered') {
+          newOrderStatus = 'Partially Returned';
+        }
+        // Keep "Partially Returned" if already partially returned
+        else if (currentStatus === 'partially returned') {
+          newOrderStatus = 'Partially Returned';
+        }
+        // If currently "Fully Returned" but now partially returned (edge case - some items re-added)
+        else if (currentStatus === 'fully returned') {
+          newOrderStatus = 'Partially Returned';
+        }
       }
+      
+      console.log(`[Return Service] Current status: "${order.status}", New status: "${newOrderStatus}", Return status: "${returnStatus}"`);
 
       // 8. Update order document (WRITE)
       // Calculate updated tax breakdown
@@ -288,6 +314,15 @@ export class ReturnService {
           createdAt: processedAt
         });
       }
+      
+      // Add status update to timeline if order status is being changed
+      if (newOrderStatus !== order.status) {
+        timelineEntries.push({
+          type: 'status-update',
+          message: `Status automatically updated to ${newOrderStatus} due to return`,
+          createdAt: processedAt
+        });
+      }
 
       const invoiceSnapshot = Array.isArray(order.invoiceItemsSnapshot) && order.invoiceItemsSnapshot.length > 0
         ? order.invoiceItemsSnapshot
@@ -309,7 +344,7 @@ export class ReturnService {
         pricingMode: order.pricingMode || pricingMode
       };
 
-      transaction.update(orderRef, {
+      const orderUpdates: any = {
         items: updatedItems,
         returns: [...existingReturns, ...returnItems],
         returnHistory: [...existingReturnHistory, returnEntry],
@@ -322,7 +357,22 @@ export class ReturnService {
         timeline: timelineEntries,
         invoiceItemsSnapshot: invoiceSnapshot,
         invoiceTotalsSnapshot
-      });
+      };
+      
+      // Update order status if return status changed (case-insensitive comparison)
+      const currentStatusLower = (order.status || '').toLowerCase().trim();
+      const newStatusLower = (newOrderStatus || '').toLowerCase().trim();
+      
+      // Always update status if it's different (case-insensitive) OR if there's a return
+      // This ensures status is updated even if there are case mismatches
+      if (newStatusLower !== currentStatusLower || returnStatus !== 'none') {
+        orderUpdates.status = newOrderStatus;
+        console.log(`[Return Service] ✅ Updating order status from "${order.status}" to "${newOrderStatus}" (Return status: ${returnStatus})`);
+      } else {
+        console.log(`[Return Service] ⚠️ Status unchanged: "${order.status}" (Return status: ${returnStatus})`);
+      }
+      
+      transaction.update(orderRef, orderUpdates);
 
       if (creditNoteEntry) {
         const creditNoteRef = doc(this.firestore, `stores/${storeId}/creditNotes/${creditNoteEntry.id}`);

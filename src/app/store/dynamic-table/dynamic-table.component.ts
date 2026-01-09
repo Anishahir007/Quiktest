@@ -392,6 +392,40 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     return this.allColumns.map(c => c.field);
   }
 
+  getStatusBadgeClass(status: string): string {
+    if (!status) return 'bg-secondary';
+    
+    // Normalize status to handle case variations
+    const normalizedStatus = status.toLowerCase();
+    
+    // Map statuses to Bootstrap badge classes with distinct colors
+    switch (normalizedStatus) {
+      case 'pending':
+        return 'bg-secondary text-white'; // Gray - Waiting
+      case 'accepted':
+        return 'bg-info text-white'; // Light Blue - Accepted
+      case 'fulfilled':
+        return 'bg-primary text-white'; // Dark Blue - Fulfilled
+      case 'processed':
+        return 'bg-warning text-dark'; // Yellow - Processing
+      case 'dispatched':
+        return 'bg-warning text-dark'; // Orange/Yellow - Shipped
+      case 'delivered':
+        return 'bg-success text-white'; // Green - Delivered
+      case 'completed':
+        return 'bg-success text-white'; // Green - Completed
+      case 'partially returned':
+        return 'bg-warning text-dark'; // Yellow/Orange - Partial return
+      case 'fully returned':
+        return 'bg-danger text-white'; // Red - Full return
+      case 'cancelled':
+      case 'canceled':
+        return 'bg-danger text-white'; // Red - Cancelled
+      default:
+        return 'bg-secondary text-white'; // Default gray
+    }
+  }
+
   generateBadgeColor(value: string): string {
     const palette = [
       '#e0f7fa', '#fce4ec', '#e8f5e9', '#fff3e0', '#ede7f6',

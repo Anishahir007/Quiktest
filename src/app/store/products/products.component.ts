@@ -72,8 +72,10 @@ export class ProductsComponent implements OnInit {
 
   storeId!: string;
   products: ProductRow[] = [];
+  allProducts: ProductRow[] = []; // Store all products for filtering
   loading = true;
   readonly LOW_STOCK_THRESHOLD = 10;
+  selectedFilter: 'all' | 'active' | 'inactive' | 'lowStock' = 'all'; // Track selected filter
 
   addProductRoute = '/';
   rowRouteBase = '';
@@ -222,6 +224,8 @@ export class ProductsComponent implements OnInit {
 
         } as ProductRow;
       });
+      this.allProducts = [...this.products]; // Store all products
+      this.applyFilter(); // Apply current filter
       this.generateFilterOptions();
       this.computeInventorySummary();
     } catch (err) {
@@ -308,7 +312,7 @@ export class ProductsComponent implements OnInit {
   }
 
   private computeInventorySummary() {
-    const total = this.products.length;
+    const total = this.allProducts.length;
     let active = 0;
     let inactive = 0;
     let lowStock = 0;
@@ -318,7 +322,7 @@ export class ProductsComponent implements OnInit {
     let lowStockDelta = 0;
     const weekAgo = this.daysAgo(7);
 
-    for (const product of this.products) {
+    for (const product of this.allProducts) {
       const createdAt = product.createdAt instanceof Date ? product.createdAt : product.createdAt ? new Date(product.createdAt) : null;
       const isRecent = !!createdAt && createdAt >= weekAgo;
 
@@ -352,6 +356,37 @@ export class ProductsComponent implements OnInit {
     d.setHours(0, 0, 0, 0);
     d.setDate(d.getDate() - days);
     return d;
+  }
+
+  // Filter methods for summary cards
+  applyFilter() {
+    switch (this.selectedFilter) {
+      case 'active':
+        this.products = this.allProducts.filter(p => p.activeStatus === true);
+        break;
+      case 'inactive':
+        this.products = this.allProducts.filter(p => p.activeStatus === false || !p.activeStatus);
+        break;
+      case 'lowStock':
+        this.products = this.allProducts.filter(p => {
+          const inventory = Number(p.totalInventory) || 0;
+          return inventory < this.LOW_STOCK_THRESHOLD;
+        });
+        break;
+      case 'all':
+      default:
+        this.products = [...this.allProducts];
+        break;
+    }
+  }
+
+  onFilterClick(filter: 'all' | 'active' | 'inactive' | 'lowStock') {
+    this.selectedFilter = filter;
+    this.applyFilter();
+  }
+
+  isFilterActive(filter: 'all' | 'active' | 'inactive' | 'lowStock'): boolean {
+    return this.selectedFilter === filter;
   }
 
   // --------------------

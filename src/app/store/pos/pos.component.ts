@@ -40,6 +40,8 @@ interface OrderItem {
   price: number;
   total: number;
   photo?: string;
+  availableInventory?: number; // Available inventory for selected size
+  originalProduct?: any; // Store original product for inventory lookup
 }
 
 interface Totals {
@@ -70,6 +72,7 @@ export class PosComponent implements OnInit {
 
   // Customer
   customers: any[] = [];
+  filteredCustomers: any[] = [];
   selectedCustomer: any = null;
   customerSearch = '';
   showCustomerDropdown = false;
@@ -94,6 +97,9 @@ export class PosComponent implements OnInit {
   locations: any[] = [];
   selectedLocation: any = null;
 
+  // Store Type
+  storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
+
   // Credit notes
   creditNoteInput = '';
   appliedCreditNotes: any[] = [];
@@ -104,9 +110,11 @@ export class PosComponent implements OnInit {
   // Products Grid (Right Side)
   allProducts: any[] = [];
   filteredProducts: any[] = [];
-  selectedFilter: 'all' | 'categories' | 'collections' = 'all';
+  selectedFilter: 'all' | 'categories' | 'collections' | 'category' | 'collection' = 'all';
   categories: any[] = [];
   collections: any[] = [];
+  selectedCategoryId: string | null = null;
+  selectedCollectionId: string | null = null;
 
   // Settings
   shippingSettings: any = null;
@@ -180,9 +188,9 @@ export class PosComponent implements OnInit {
 
   private attachSizeOptions(product: any): any {
     if (!product) return product;
-    if (!Array.isArray(product._sizeOptions)) {
-      product._sizeOptions = this.buildSizeOptions(product);
-    }
+    // Always rebuild size options to ensure store type is applied correctly
+    // This ensures retailer/manufacturer/wholesaler logic is properly applied
+    product._sizeOptions = this.buildSizeOptions(product);
     return product;
   }
 
@@ -203,13 +211,16 @@ export class PosComponent implements OnInit {
     }
     this.storeId = slug;
 
+    // Load store info first to get store type
+    await this.loadStoreInfo();
+
+    // Then load everything else
     await Promise.all([
       this.loadCustomers(),
       this.loadProducts(),
       this.loadCategories(),
       this.loadCollections(),
       this.loadSettings(),
-      this.loadStoreInfo(),
       this.loadStoreProfile(),
       this.loadLocations()
     ]);
@@ -253,9 +264,26 @@ export class PosComponent implements OnInit {
       const storeSnap = await getDoc(storeRef);
       if (storeSnap.exists()) {
         this.storeInfo = storeSnap.data();
+        // Get store type
+        const type = (this.storeInfo?.type || '').toLowerCase();
+        if (type.includes('retail')) {
+          this.storeType = 'retailer';
+        } else if (type.includes('manufactur')) {
+          this.storeType = 'manufacturer';
+        } else if (type.includes('wholesale')) {
+          this.storeType = 'wholesaler';
+        } else {
+          this.storeType = 'retailer'; // Default to retailer
+        }
       }
     } catch (error) {
       console.error('Error loading store info:', error);
+      this.storeType = 'retailer'; // Default fallback
+    }
+    
+    // If storeType wasn't set, default to retailer
+    if (!this.storeType) {
+      this.storeType = 'retailer';
     }
   }
 
@@ -322,10 +350,45 @@ export class PosComponent implements OnInit {
   }
 
   filterCustomers(): void {
-    if (!this.customerSearch) {
+    const searchTerm = this.customerSearch.trim().toLowerCase();
+    
+    // Clear selected customer if user is typing a new search
+    if (this.selectedCustomer && searchTerm !== (this.selectedCustomer.fullName || '').toLowerCase()) {
+      this.selectedCustomer = null;
+      this.resetCreditNote(true);
+    }
+    
+    if (!searchTerm) {
+      this.filteredCustomers = [];
       this.showCustomerDropdown = false;
       return;
     }
+
+    // Filter customers by name, phone, or email
+    this.filteredCustomers = this.customers.filter(customer => {
+      const fullName = (customer.fullName || '').toLowerCase();
+      const firstName = ((customer.firstName || '') + '').toLowerCase();
+      const lastName = ((customer.lastName || '') + '').toLowerCase();
+      const phone = ((customer.phone || '') + '').replace(/\s+/g, '').toLowerCase();
+      const email = ((customer.email || '') + '').toLowerCase();
+      const searchTermClean = searchTerm.replace(/\s+/g, '').toLowerCase();
+
+      // Match by name (full name, first name, or last name)
+      const nameMatch = fullName.includes(searchTerm) || 
+                       firstName.includes(searchTerm) || 
+                       lastName.includes(searchTerm);
+      
+      // Match by phone number (with or without spaces)
+      const phoneMatch = phone.includes(searchTermClean) || 
+                        customer.phone === searchTerm || 
+                        customer.phone === searchTermClean;
+      
+      // Match by email
+      const emailMatch = email.includes(searchTerm);
+
+      return nameMatch || phoneMatch || emailMatch;
+    });
+
     this.showCustomerDropdown = true;
   }
 
@@ -489,14 +552,19 @@ export class PosComponent implements OnInit {
       if (run.length >= minSetLength) sets.push([...run]);
     }
 
-    const used = new Set<string>(sets.flat());
     const options: SizeOption[] = [];
+    const used = new Set<string>();
 
     const findPrice = (label: string) => {
       const match = rows.find((s: any) => s.label === label);
       return Number(match?.price ?? basePrice);
     };
 
+    // For RETAILER: Show both sets AND individual sizes (even if they're in sets)
+    // For MANUFACTURER/WHOLESALER: Show only sets OR only free sizes (existing behavior)
+    const isRetailer = this.storeType === 'retailer';
+
+    // First, add all sets
     sets.forEach((labels, idx) => {
       let price = labels.reduce((sum, lbl) => sum + findPrice(lbl), 0);
       
@@ -512,11 +580,21 @@ export class PosComponent implements OnInit {
         sizes: labels,
         price
       });
+
+      // For manufacturer/wholesaler: Mark set sizes as used (don't show them individually)
+      // For retailer: Don't mark as used, so individual sizes will also show
+      if (!isRetailer) {
+        labels.forEach(lbl => used.add(lbl));
+      }
     });
 
+    // Then add free sizes (individual sizes)
+    // For retailer: Show all sizes, even if they're in sets
+    // For manufacturer/wholesaler: Show only sizes not in sets
     sorted.forEach((size: any, idx: number) => {
       const label = size.label;
       if (!label || used.has(label)) return;
+      
       options.push({
         id: `single-${label}-${idx}`,
         label,
@@ -526,6 +604,7 @@ export class PosComponent implements OnInit {
       });
     });
 
+    // If no options found, add all sizes as single options
     if (!options.length) {
       rows.forEach((size: any, idx: number) => {
         const label = size?.label || `Size-${idx + 1}`;
@@ -549,7 +628,21 @@ export class PosComponent implements OnInit {
   onSizeOptionChange(item: OrderItem): void {
     const option = this.getSelectedOption(item);
     if (!option) return;
+    
+    // Update price
     item.price = option.price;
+    
+    // Update available inventory for new size
+    if (item.originalProduct) {
+      item.availableInventory = this.getAvailableInventory(item.originalProduct, option);
+      
+      // Check if current quantity exceeds new size inventory
+      if (item.availableInventory !== undefined && item.qty > item.availableInventory) {
+        this.toast.show(`Only ${item.availableInventory} quantity available for this size. Quantity adjusted.`, 'error');
+        item.qty = item.availableInventory;
+      }
+    }
+    
     item.total = item.price * item.qty;
     this.calculateTotals();
   }
@@ -571,14 +664,23 @@ export class PosComponent implements OnInit {
       : sizeOptions[0];
     const price = defaultOption.price ?? product.price ?? 0;
     
+    // Calculate available inventory for selected option
+    const availableInventory = this.getAvailableInventory(product, defaultOption);
+    
     // Check if same product with same size already exists
     const existingItem = this.orderItems.find(
       item => item.productId === product.id && item.selectedOptionId === defaultOption.id
     );
 
     if (existingItem) {
-      existingItem.qty += 1;
+      const newQty = existingItem.qty + 1;
+      if (availableInventory !== undefined && newQty > availableInventory) {
+        this.toast.show(`Only ${availableInventory} quantity available for this size`, 'error');
+        return;
+      }
+      existingItem.qty = newQty;
       existingItem.total = existingItem.price * existingItem.qty;
+      existingItem.availableInventory = availableInventory;
     } else {
       this.orderItems.push({
         productId: product.id,
@@ -589,17 +691,120 @@ export class PosComponent implements OnInit {
         qty: 1,
         price: price,
         total: price,
-        photo: product.photos?.[0] || ''
+        photo: product.photos?.[0] || '',
+        availableInventory: availableInventory,
+        originalProduct: product
       });
     }
 
     this.calculateTotals();
   }
 
+  private getAvailableInventory(product: any, option: SizeOption): number | undefined {
+    if (!product.sizes || !Array.isArray(product.sizes)) {
+      return undefined; // No inventory tracking
+    }
+
+    if (option.type === 'set') {
+      // For sets, take minimum inventory of all sizes in the set
+      let minInventory: number | undefined = undefined;
+      for (const sizeLabel of option.sizes) {
+        const size = product.sizes.find((s: any) => s.label === sizeLabel);
+        if (size && size.inventory !== undefined) {
+          const inv = Number(size.inventory || 0);
+          if (minInventory === undefined || inv < minInventory) {
+            minInventory = inv;
+          }
+        }
+      }
+      return minInventory;
+    } else {
+      // For single size
+      const size = product.sizes.find((s: any) => s.label === option.label || (option.sizes && option.sizes[0] === s.label));
+      if (size && size.inventory !== undefined) {
+        return Number(size.inventory || 0);
+      }
+    }
+
+    return undefined; // No inventory tracking for this size
+  }
+
   updateQuantity(item: OrderItem, change: number): void {
-    item.qty = Math.max(1, item.qty + change);
+    const newQty = Math.max(1, item.qty + change);
+    
+    // Check inventory if available
+    if (item.availableInventory !== undefined && newQty > item.availableInventory) {
+      this.toast.show(`Only ${item.availableInventory} quantity available for this size`, 'error');
+      return;
+    }
+    
+    item.qty = newQty;
     item.total = item.price * item.qty;
     this.calculateTotals();
+  }
+
+  onQuantityChange(item: OrderItem, newQtyStr: string): void {
+    const newQty = parseInt(newQtyStr, 10);
+    
+    // Handle invalid input
+    if (isNaN(newQty) || newQty < 1) {
+      // Reset to 1 if invalid - will be corrected on blur
+      item.qty = newQtyStr === '' || isNaN(newQty) ? 1 : Math.max(1, newQty);
+      item.total = item.price * item.qty;
+      this.calculateTotals();
+      return;
+    }
+
+    // Allow typing even if it exceeds inventory - validation happens on blur
+    // This allows user to see what they're typing
+    item.qty = newQty;
+    item.total = item.price * item.qty;
+    this.calculateTotals();
+  }
+
+  onQuantityBlur(item: OrderItem, event?: Event): void {
+    // Ensure minimum quantity is 1
+    if (item.qty < 1) {
+      item.qty = 1;
+      item.total = item.price * item.qty;
+      this.calculateTotals();
+    }
+
+    // Check inventory if available and adjust if needed
+    if (item.availableInventory !== undefined && item.qty > item.availableInventory) {
+      this.toast.show(`Only ${item.availableInventory} quantity available for this size. Quantity adjusted to ${item.availableInventory}`, 'error');
+      item.qty = item.availableInventory;
+      item.total = item.price * item.qty;
+      this.calculateTotals();
+      
+      // Update input field value if event is provided
+      if (event) {
+        const inputElement = event.target as HTMLInputElement;
+        if (inputElement) {
+          inputElement.value = item.availableInventory.toString();
+        }
+      }
+    }
+  }
+
+  /**
+   * Check if any item in the order has quantity exceeding available inventory
+   */
+  hasOutOfStockItems(): boolean {
+    return this.orderItems.some(item => {
+      if (item.availableInventory === undefined) return false; // No inventory tracking
+      return item.qty > item.availableInventory;
+    });
+  }
+
+  /**
+   * Get list of items that are out of stock
+   */
+  getOutOfStockItems(): OrderItem[] {
+    return this.orderItems.filter(item => {
+      if (item.availableInventory === undefined) return false;
+      return item.qty > item.availableInventory;
+    });
   }
 
   removeItem(item: OrderItem): void {
@@ -636,14 +841,129 @@ export class PosComponent implements OnInit {
 
   filterByCategories(): void {
     this.selectedFilter = 'categories';
-    // Show all products (can be filtered by category later)
-    this.filteredProducts = this.allProducts;
+    this.selectedCategoryId = null;
+    this.selectedCollectionId = null;
+    // Show categories list - no products yet
+    this.filteredProducts = [];
   }
 
   filterByCollections(): void {
     this.selectedFilter = 'collections';
-    // Show all products (can be filtered by collection later)
+    this.selectedCategoryId = null;
+    this.selectedCollectionId = null;
+    // Show collections list - no products yet
+    this.filteredProducts = [];
+  }
+
+  showAllProducts(): void {
+    this.selectedFilter = 'all';
+    this.selectedCategoryId = null;
+    this.selectedCollectionId = null;
     this.filteredProducts = this.allProducts;
+  }
+
+  selectCategory(categoryId: string): void {
+    this.selectedFilter = 'category';
+    this.selectedCategoryId = categoryId;
+    this.selectedCollectionId = null;
+    // Find category name
+    const category = this.categories.find(c => c.id === categoryId);
+    const categoryName = category?.name || '';
+    
+    // Filter products by category name (products store category as name string)
+    this.filteredProducts = this.allProducts.filter(p => {
+      if (!p.category) return false;
+      const productCategory = String(p.category || '').trim().toLowerCase();
+      const searchCategory = categoryName.trim().toLowerCase();
+      return productCategory === searchCategory;
+    });
+  }
+
+  selectCollection(collectionId: string): void {
+    this.selectedFilter = 'collection';
+    this.selectedCollectionId = collectionId;
+    this.selectedCategoryId = null;
+    // Find the collection
+    const collection = this.collections.find(c => c.id === collectionId);
+    if (!collection || !collection.conditions || !Array.isArray(collection.conditions)) {
+      this.filteredProducts = [];
+      return;
+    }
+    
+    // Filter products based on collection conditions
+    this.filteredProducts = this.allProducts.filter(p => this.matchesCollection(p, collection));
+  }
+
+  private matchesCollection(product: any, collection: any): boolean {
+    if (!collection.conditions || !Array.isArray(collection.conditions) || collection.conditions.length === 0) {
+      return false;
+    }
+
+    const simpleStringFields = ['color', 'fabric', 'category', 'fit', 'neckline', 'sleeveType', 'pattern'];
+
+    const checks = collection.conditions.map((cond: any) => {
+      const field = cond.field;
+      const op = cond.operator;
+      const val = cond.value;
+      const productValue = product[field];
+
+      // Tags (Array includes)
+      if (field === 'tags') {
+        const tags: string[] = Array.isArray(product.tags) ? product.tags.map((t: string) => t.toLowerCase()) : [];
+        const condValueLower = String(val || '').trim().toLowerCase();
+        if (op === 'includes') return !!condValueLower && tags.includes(condValueLower);
+        if (op === 'not-includes') return !!condValueLower && !tags.includes(condValueLower);
+        return false;
+      }
+
+      // Price (Numeric comparison)
+      if (field === 'price') {
+        const num = Number(val);
+        if (Number.isNaN(num)) return false;
+        const price = Number(product.price ?? 0);
+        if (op === '>') return price > num;
+        if (op === '<') return price < num;
+        if (op === '=') return price === num;
+        return false;
+      }
+
+      // Simple String Match
+      if (simpleStringFields.includes(field)) {
+        const prodVal = String(productValue || '').trim().toLowerCase();
+        const checkVal = String(val || '').trim().toLowerCase();
+        return op === 'equals' ? prodVal === checkVal : prodVal !== checkVal;
+      }
+
+      return false;
+    });
+
+    return (collection.matchType === 'all') ? checks.every(Boolean) : checks.some(Boolean);
+  }
+
+  getCategoryImage(category: any): string {
+    if (category.photos && Array.isArray(category.photos) && category.photos.length > 0) {
+      return category.photos[0];
+    }
+    if (category.image_url) {
+      return category.image_url;
+    }
+    if (category.image) {
+      return category.image;
+    }
+    return '/assets/placeholder.png';
+  }
+
+  getCollectionImage(collection: any): string {
+    if (collection.photos && Array.isArray(collection.photos) && collection.photos.length > 0) {
+      return collection.photos[0];
+    }
+    if (collection.image_url) {
+      return collection.image_url;
+    }
+    if (collection.image) {
+      return collection.image;
+    }
+    return '/assets/placeholder.png';
   }
 
   // ==================== Totals Calculation ====================
@@ -1035,18 +1355,37 @@ export class PosComponent implements OnInit {
 
   getRemainingMultiplePayment(): number {
     const paid = this.calculateMultiplePaymentTotal();
-    return Math.max(0, this.getPayableTotal() - paid);
+    const totalPaid = paid + this.creditNoteDeduction;
+    return Math.max(0, this.getPayableTotal() - totalPaid);
   }
 
   getMultiplePaymentChange(): number {
     const paid = this.calculateMultiplePaymentTotal();
-    return Math.max(0, paid - this.getPayableTotal());
+    const totalPaid = paid + this.creditNoteDeduction;
+    return Math.max(0, totalPaid - this.getPayableTotal());
+  }
+  
+  getTotalPaidWithCreditNotes(): number {
+    if (this.paymentMethod === 'multiple') {
+      return this.calculateMultiplePaymentTotal() + this.creditNoteDeduction;
+    } else if (this.paymentMethod === 'cash') {
+      return (this.cashAmount || 0) + this.creditNoteDeduction;
+    } else {
+      // card, upi, wallet - assume full payment
+      return this.getPayableTotal();
+    }
+  }
+  
+  getRemainingBalance(): number {
+    const totalPaid = this.getTotalPaidWithCreditNotes();
+    return Math.max(0, this.getPayableTotal() - totalPaid);
   }
 
   isMultiplePaymentValid(): boolean {
     const totalPaid = this.calculateMultiplePaymentTotal();
-    const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled);
-    return atLeastOneEnabled && totalPaid >= this.getPayableTotal();
+    const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled && p.amount > 0);
+    // Allow partial payments - just need at least one payment method with amount > 0
+    return atLeastOneEnabled;
   }
 
   getMultiplePaymentMethodString(): string {
@@ -1058,20 +1397,35 @@ export class PosComponent implements OnInit {
   }
 
   async processPayment(): Promise<void> {
-    // Validate multiple payment
+    // Allow partial payments - no strict validation needed
+    // Calculate total paid amount
+    let totalPaid = 0;
+    
     if (this.paymentMethod === 'multiple') {
-      if (!this.isMultiplePaymentValid()) {
-        this.toast.show('Total payment amount must equal or exceed the order total', 'error');
+      totalPaid = this.calculateMultiplePaymentTotal();
+      // At least one payment method should be enabled with amount > 0
+      const hasValidPayment = this.multiplePayments.some(p => p.enabled && p.amount > 0);
+      if (!hasValidPayment) {
+        this.toast.show('Please enter at least one payment amount', 'error');
         return;
       }
+    } else if (this.paymentMethod === 'cash') {
+      totalPaid = this.cashAmount || 0;
+      if (totalPaid <= 0) {
+        this.toast.show('Please enter cash amount', 'error');
+        return;
+      }
+    } else {
+      // card, upi, wallet - assume full payment
+      totalPaid = this.getPayableTotal();
     }
     
+    // Add credit note deductions to total paid
+    totalPaid += this.creditNoteDeduction;
+    
     const payableTotal = this.getPayableTotal();
-
-    if (this.paymentMethod === 'cash' && this.cashAmount < payableTotal) {
-      this.toast.show('Insufficient cash amount', 'error');
-      return;
-    }
+    const remainingBalance = Math.max(0, payableTotal - totalPaid);
+    const isFullPayment = remainingBalance <= 0.01; // Allow small rounding differences
 
     if (!this.selectedCustomer) {
       this.toast.show('Please select a customer', 'error');
@@ -1087,6 +1441,11 @@ export class PosComponent implements OnInit {
       if (!userId) throw new Error('User not authenticated');
 
     const orderTotal = Math.round(this.totals.total * 100) / 100;
+      
+      // For POS orders: Order status is always "delivered"
+      // Payment status: "complete" for full payment, "partial" for partial payment
+      const paymentStatus = isFullPayment ? 'complete' : 'partial';
+      
       const orderData: any = {
         channel: 'POS',
         paymentMethod: this.paymentMethod === 'multiple' 
@@ -1094,7 +1453,8 @@ export class PosComponent implements OnInit {
           : this.paymentMethod,
         pricingMode: this.pricingMode,
         location: this.selectedLocation, // 🎯 Store location info
-        status: this.status === 'publish' ? 'Completed' : 'Draft',
+        status: 'Delivered', // POS orders always have "Delivered" status (capitalized to match status dropdown)
+        paymentStatus: paymentStatus, // Payment status: "complete" or "partial"
         createdAt: Timestamp.now(),
         firstName: this.selectedCustomer.firstName || '',
         lastName: this.selectedCustomer.lastName || '',
@@ -1133,13 +1493,15 @@ export class PosComponent implements OnInit {
           igst: this.totals.tax,
           total: this.totals.tax
         },
-      total: orderTotal,
-      originalTotal: orderTotal,
-      balance: payableTotal,
-      invoiceFormat: this.invoiceFormat,
-      payments: []
+        total: orderTotal,
+        originalTotal: orderTotal,
+        paidAmount: Math.round(totalPaid * 100) / 100, // Total amount paid (including credit notes)
+        balance: Math.round(remainingBalance * 100) / 100, // Remaining balance
+        invoiceFormat: this.invoiceFormat,
+        payments: []
       };
 
+      // Add credit note payments
       if (appliedCreditNotes.length > 0) {
         orderData.creditNoteAdjustment = {
           creditNoteIds: appliedCreditNotes.map(note => note.id),
@@ -1152,13 +1514,43 @@ export class PosComponent implements OnInit {
         for (const note of appliedCreditNotes) {
           if (note.deductionAmount > 0) {
             orderData.payments.push({
-              amount: note.deductionAmount,
+              amount: Math.round(note.deductionAmount * 100) / 100,
               mode: 'credit-note',
               creditNoteId: note.id,
               createdAt: Timestamp.now()
             });
           }
         }
+      }
+      
+      // Add payment method payments
+      if (this.paymentMethod === 'multiple') {
+        // Add all enabled payment methods
+        for (const payment of this.multiplePayments) {
+          if (payment.enabled && payment.amount > 0) {
+            orderData.payments.push({
+              amount: Math.round(payment.amount * 100) / 100,
+              mode: payment.method,
+              createdAt: Timestamp.now()
+            });
+          }
+        }
+      } else if (this.paymentMethod === 'cash' && totalPaid > this.creditNoteDeduction) {
+        // Cash payment (excluding credit note amount already added)
+        const cashAmount = totalPaid - this.creditNoteDeduction;
+        orderData.payments.push({
+          amount: Math.round(cashAmount * 100) / 100,
+          mode: 'cash',
+          createdAt: Timestamp.now()
+        });
+      } else if (this.paymentMethod && totalPaid > this.creditNoteDeduction) {
+        // card, upi, wallet payment (excluding credit note amount already added)
+        const paymentAmount = totalPaid - this.creditNoteDeduction;
+        orderData.payments.push({
+          amount: Math.round(paymentAmount * 100) / 100,
+          mode: this.paymentMethod,
+          createdAt: Timestamp.now()
+        });
       }
 
       // Generate order number

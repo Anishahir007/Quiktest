@@ -246,6 +246,13 @@
                             [ngStyle]="{ 'background-color': generateBadgeColor(row[col.field]) }">
                             {{ row[col.field] }}
                           </span>
+                        } @else if (col.field === 'status') {
+                          <span 
+                            class="badge status-badge"
+                            [ngClass]="getStatusBadgeClass(row[col.field])"
+                            [attr.title]="row[col.field]">
+                            {{ row[col.field] }}
+                          </span>
                         } @else {
                           <span [attr.title]="getTooltipValue(row[col.field])">
                             {{ row[col.field] }}

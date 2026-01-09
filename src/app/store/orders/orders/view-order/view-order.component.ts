@@ -51,7 +51,7 @@ export class ViewOrderComponent implements OnInit {
   fallbackImage = 'https://via.placeholder.com/60x60?text=No+Image';
   newPayment = { amount: 0, mode: '', transactionId: '' };
 
-  statuses = ['Pending', 'Accepted', 'Fulfilled', 'Processed', 'Dispatched', 'Delivered'];
+  statuses = ['Pending', 'Accepted', 'Fulfilled', 'Processed', 'Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'];
 
   // Store branding (from profile + customisation)
   storeProfile: any = {};
@@ -155,7 +155,53 @@ export class ViewOrderComponent implements OnInit {
 
       this.order = data;
       this.selectedInvoiceFormat = this.order.invoiceFormat || 'format1';
-      this.order.status ??= 'Pending';
+      
+      // Normalize status (handle case variations)
+      if (this.order.status) {
+        // Normalize status to match statuses array format (Title Case for each word)
+        // Handle multi-word statuses like "Partially Returned", "Fully Returned"
+        const normalizeStatus = (status: string): string => {
+          return status
+            .split(' ')
+            .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+            .join(' ');
+        };
+        
+        const normalizedStatus = normalizeStatus(this.order.status);
+        // Check if normalized status exists in statuses array (case-insensitive)
+        const matchingStatus = this.statuses.find(s => 
+          s.toLowerCase() === normalizedStatus.toLowerCase()
+        );
+        
+        if (matchingStatus) {
+          this.order.status = matchingStatus; // Use exact case from statuses array
+        } else {
+          // If not found, try to preserve the original but normalize it
+          this.order.status = normalizedStatus;
+        }
+      }
+      
+      // For POS orders, only ensure status is "Delivered" if it's NOT a return status
+      // Don't override return statuses for POS orders
+      if (this.order.channel === 'POS') {
+        const isReturnStatus = this.order.status === 'Partially Returned' || 
+                              this.order.status === 'Fully Returned' ||
+                              this.order.status?.toLowerCase() === 'partially returned' ||
+                              this.order.status?.toLowerCase() === 'fully returned';
+        
+        // Only force "Delivered" if it's not a return status
+        if (!isReturnStatus && this.order.status !== 'Delivered') {
+          this.order.status = 'Delivered';
+          // Update the stored value in Firestore
+          const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+          updateDoc(orderRef, { status: 'Delivered' }).catch(err => {
+            console.warn('Failed to update POS order status:', err);
+          });
+        }
+      } else {
+        this.order.status ??= 'Pending';
+      }
+      
       this.order.payments ??= [];
       this.order.timeline ??= [];
       this.order.notes ??= ''; 
@@ -504,7 +550,38 @@ export class ViewOrderComponent implements OnInit {
     const currentIndex = this.statuses.indexOf(current);
     const newIndex = this.statuses.indexOf(newStatus);
 
-    if (!(newIndex === currentIndex + 1 || newIndex === currentIndex - 1)) {
+    // Check if statuses are return statuses
+    const isNewReturnStatus = newStatus === 'Partially Returned' || newStatus === 'Fully Returned';
+    const isCurrentReturnStatus = current === 'Partially Returned' || current === 'Fully Returned';
+    const isCurrentDelivered = current === 'Delivered';
+    
+    // Allow return status transitions:
+    // - Delivered -> Partially Returned
+    // - Delivered -> Fully Returned
+    // - Partially Returned -> Fully Returned
+    if (isNewReturnStatus) {
+      if (!isCurrentDelivered && !isCurrentReturnStatus) {
+        alert('Return status can only be set from "Delivered" or another return status.');
+        return;
+      }
+      // Allow Partially Returned -> Fully Returned
+      if (newStatus === 'Fully Returned' && current === 'Partially Returned') {
+        // This is allowed, continue
+      } else if (newStatus === 'Partially Returned' && current === 'Fully Returned') {
+        // Allow going back from Fully to Partially (in case of error)
+        // This is allowed, continue
+      }
+    } else if (isCurrentReturnStatus) {
+      // If current is a return status and trying to change to non-return status
+      // Only allow going back to Delivered
+      if (newStatus !== 'Delivered') {
+        alert('Cannot change from return status to non-return status. Only "Delivered" is allowed.');
+        return;
+      }
+    }
+    
+    // For non-return statuses, enforce step-by-step progression
+    if (!isNewReturnStatus && !isCurrentReturnStatus && !(newIndex === currentIndex + 1 || newIndex === currentIndex - 1)) {
       alert('Status must change step-by-step.');
       return;
     }
@@ -527,6 +604,25 @@ export class ViewOrderComponent implements OnInit {
     this.order.timeline.push(timelineEntry);
   }
 
+  async updatePaymentStatus(newPaymentStatus: string) {
+    const now = Timestamp.now();
+    const timelineEntry = {
+      type: 'payment-status-update',
+      message: `Payment status changed to ${newPaymentStatus}`,
+      createdAt: now
+    };
+
+    const updates = {
+      paymentStatus: newPaymentStatus,
+      timeline: [...(this.order.timeline || []), timelineEntry]
+    };
+
+    const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    await updateDoc(orderRef, updates);
+    this.order.paymentStatus = newPaymentStatus;
+    this.order.timeline.push(timelineEntry);
+  }
+
   async submitPaymentEntry() {
     const pending = this.getRemainingBalance();
     const { amount, mode, transactionId } = this.newPayment;
@@ -543,10 +639,49 @@ export class ViewOrderComponent implements OnInit {
     };
 
     const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    
+    // Add payment to local order first (for calculation)
     this.order.payments.push(entry);
-    await updateDoc(orderRef, { payments: this.order.payments });
+    
+    // Calculate new paid amount directly from payments array (includes credit notes via mergeCreditNotePayment)
+    const allPayments = this.mergeCreditNotePayment(this.order.payments);
+    const newPaidAmount = this.money(
+      allPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
+    );
+    
+    // Get the order total (original total minus credit notes - this is what customer needs to pay)
+    const originalTotal = this.money(Number(this.order.total || 0));
+    const creditNoteAmount = this.money(Number(this.order.creditNoteAdjustment?.creditNoteAmount || 0));
+    const payableTotal = this.money(originalTotal - creditNoteAmount);
+    
+    // Calculate remaining balance
+    const newRemainingBalance = this.money(payableTotal - newPaidAmount);
+    
+    // Prepare update object
+    const updates: any = {
+      payments: this.order.payments
+    };
+    
+    // Always update paidAmount and balance
+    updates.paidAmount = newPaidAmount;
+    updates.balance = newRemainingBalance;
+    this.order.paidAmount = newPaidAmount;
+    this.order.balance = newRemainingBalance;
+    
+    // IMPORTANT: If remaining balance is 0 or less (full payment), update payment status to "complete"
+    if (newRemainingBalance <= 0.01) {
+      updates.paymentStatus = 'complete';
+      this.order.paymentStatus = 'complete';
+    }
+    
+    await updateDoc(orderRef, updates);
 
-    alert('✅ Payment added');
+    if (newRemainingBalance <= 0.01) {
+      alert('✅ Payment added. Order is now fully paid! Payment status updated to "Complete".');
+    } else {
+      alert('✅ Payment added');
+    }
+    
     this.newPayment = { amount: 0, mode: '', transactionId: '' };
   }
 
@@ -619,8 +754,17 @@ export class ViewOrderComponent implements OnInit {
   }
 
   isStatusSelectable(status: string): boolean {
-    const currentIndex = this.statuses.indexOf(this.order.status);
+    const current = this.order.status;
+    const currentIndex = this.statuses.indexOf(current);
     const targetIndex = this.statuses.indexOf(status);
+    
+    // Return statuses can only be selected from "Delivered"
+    const isReturnStatus = status === 'Partially Returned' || status === 'Fully Returned';
+    if (isReturnStatus) {
+      return current === 'Delivered' || current === 'Partially Returned' || current === 'Fully Returned';
+    }
+    
+    // For other statuses, allow step-by-step progression
     return (
       targetIndex === currentIndex ||
       targetIndex === currentIndex + 1 ||

@@ -98,68 +98,9 @@ export class AddVendorComponent implements OnInit, AfterViewInit {
     if (this.vendorId) this.loadVendor(this.vendorId);
   }
 
-  // ---------- Google Places ----------
+  // ---------- Google Places (Removed) ----------
   ngAfterViewInit(): void {
-    const loader = new Loader({
-      apiKey: 'AIzaSyAQuZFJy-7WEHUGAv31PTUPf99rDdxDn20',
-      libraries: ['places']
-    });
-
-    loader.load().then(() => {
-      const input = document.getElementById('vendorAutocomplete') as HTMLInputElement | null;
-      if (!input) return;
-
-      const autocomplete = new google.maps.places.Autocomplete(input, {
-        componentRestrictions: { country: 'in' }
-      });
-
-      autocomplete.addListener('place_changed', () => {
-        this.ngZone.run(() => {
-          const place = autocomplete.getPlace();
-          if (!place.address_components) return;
-          const parsed = this.parseAddressComponents(place.address_components);
-
-          const partialAddress = [
-            parsed.premise,
-            parsed.subpremise,
-            parsed.sublocality,
-            parsed.route,
-            parsed.streetNumber
-          ].filter(Boolean).join(', ').trim();
-
-          this.vendor.address = partialAddress;
-          this.vendor.city = parsed.city;
-          this.vendor.state = parsed.state;
-          this.vendor.pin = parsed.postalCode;
-        });
-      });
-    });
-  }
-
-  private parseAddressComponents(components: google.maps.GeocoderAddressComponent[]) {
-    const address: any = {
-      streetNumber: '',
-      route: '',
-      sublocality: '',
-      premise: '',
-      subpremise: '',
-      city: '',
-      state: '',
-      postalCode: ''
-    };
-
-    for (const c of components) {
-      const t = c.types;
-      if (t.includes('street_number')) address.streetNumber = c.long_name;
-      if (t.includes('route')) address.route = c.long_name;
-      if (t.includes('sublocality') || t.includes('sublocality_level_1')) address.sublocality = c.long_name;
-      if (t.includes('premise')) address.premise = c.long_name;
-      if (t.includes('subpremise')) address.subpremise = c.long_name;
-      if (t.includes('locality')) address.city = c.long_name;
-      if (t.includes('administrative_area_level_1')) address.state = c.long_name;
-      if (t.includes('postal_code')) address.postalCode = c.long_name;
-    }
-    return address;
+    // Google Places autocomplete removed
   }
 
   // ---------- Load / Save ----------

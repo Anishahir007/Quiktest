@@ -50,12 +50,18 @@
             <button class="btn btn-success btn-sm" (click)="openAddCustomerModal()">
               <i class="bi bi-plus-lg"></i>
             </button>
-            @if (showCustomerDropdown && customers.length > 0) {
+            @if (showCustomerDropdown) {
               <div class="customer-dropdown-menu">
-                @for (customer of customers; track customer.id) {
-                  <div class="customer-item" (click)="selectCustomer(customer)">
-                    <div class="customer-name">{{ customer.fullName }}</div>
-                    <div class="customer-contact">{{ customer.phone }} | {{ customer.email }}</div>
+                @if (filteredCustomers.length > 0) {
+                  @for (customer of filteredCustomers; track customer.id) {
+                    <div class="customer-item" (click)="selectCustomer(customer)">
+                      <div class="customer-name">{{ customer.fullName }}</div>
+                      <div class="customer-contact">{{ customer.phone }} | {{ customer.email }}</div>
+                    </div>
+                  }
+                } @else if (customerSearch.trim().length > 0) {
+                  <div class="customer-item no-results">
+                    <div class="customer-name">No customer found</div>
                   </div>
                 }
               </div>
@@ -132,10 +138,41 @@
                     </select>
                   </td>
                   <td>
-                    <div class="quantity-controls">
-                      <button class="btn btn-sm" (click)="updateQuantity(item, -1)">-</button>
-                      <span>{{ item.qty }}</span>
-                      <button class="btn btn-sm" (click)="updateQuantity(item, 1)">+</button>
+                    <div class="quantity-wrapper">
+                      <div class="quantity-controls">
+                        <button 
+                          type="button"
+                          class="quantity-btn" 
+                          (click)="updateQuantity(item, -1)"
+                          [disabled]="item.qty <= 1"
+                        >-</button>
+                        <input 
+                          type="number" 
+                          class="quantity-input" 
+                          [class.out-of-stock]="item.availableInventory !== undefined && item.qty > item.availableInventory"
+                          [value]="item.qty"
+                          min="1"
+                          [max]="item.availableInventory || 9999"
+                          (blur)="onQuantityBlur(item, $event)"
+                          (input)="onQuantityChange(item, $any($event.target).value)"
+                          (keydown.enter)="$any($event.target).blur()"
+                          [title]="item.availableInventory !== undefined && item.qty > item.availableInventory ? 'Out of quantity - Only ' + item.availableInventory + ' available' : ''"
+                        />
+                        <button 
+                          type="button"
+                          class="quantity-btn" 
+                          (click)="updateQuantity(item, 1)"
+                          [disabled]="item.availableInventory !== undefined && item.qty >= item.availableInventory"
+                        >+</button>
+                      </div>
+                      @if (item.availableInventory !== undefined) {
+                        <div class="inventory-info" [class.out-of-stock]="item.qty > item.availableInventory">
+                          <small>Available: {{ item.availableInventory }}</small>
+                          @if (item.qty > item.availableInventory) {
+                            <small class="d-block text-danger">Exceeds available!</small>
+                          }
+                        </div>
+                      }
                     </div>
                   </td>
                   <td>₹{{ item.price | number:'1.2-2' }}</td>
@@ -224,21 +261,48 @@
 
       <!-- Action Buttons -->
       <div class="action-buttons">
-        <button class="btn btn-success btn-lg" (click)="saveAndPrint()" [disabled]="orderItems.length === 0 || loading">
+        <button 
+          class="btn btn-success btn-lg" 
+          (click)="saveAndPrint()" 
+          [disabled]="orderItems.length === 0 || loading || hasOutOfStockItems()"
+          [title]="hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Save and print order'"
+        >
           <i class="bi bi-check-circle"></i> Save & Print
         </button>
-        <button class="btn btn-primary btn-lg" (click)="multiplePay()" [disabled]="orderItems.length === 0 || loading">
+        <button 
+          class="btn btn-primary btn-lg" 
+          (click)="multiplePay()" 
+          [disabled]="orderItems.length === 0 || loading || hasOutOfStockItems()"
+          [title]="hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process multiple payment methods'"
+        >
           <i class="bi bi-credit-card"></i> Multiple Pay
         </button>
-        <button class="btn btn-secondary btn-lg" (click)="cashPay()" [disabled]="orderItems.length === 0 || loading">
+        <button 
+          class="btn btn-secondary btn-lg" 
+          (click)="cashPay()" 
+          [disabled]="orderItems.length === 0 || loading || hasOutOfStockItems()"
+          [title]="hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process cash payment'"
+        >
           <i class="bi bi-cash-coin"></i> Cash
         </button>
       </div>
+      @if (hasOutOfStockItems()) {
+        <div class="out-of-stock-alert">
+          <i class="bi bi-exclamation-triangle"></i>
+          <span>Some items exceed available quantity. Please adjust quantities before processing payment.</span>
+        </div>
+      }
     </div>
 
     <!-- Right Panel: Product Catalog -->
     <div class="pos-right-panel">
       <div class="filter-buttons">
+        <button 
+          class="btn btn-success" 
+          [class.active]="selectedFilter === 'all'"
+          (click)="showAllProducts()">
+          All Products
+        </button>
         <button 
           class="btn btn-success" 
           [class.active]="selectedFilter === 'categories'"
@@ -251,36 +315,99 @@
           (click)="filterByCollections()">
           All Collections
         </button>
-      </div>
-
-      <div class="products-grid">
-        @if (filteredProducts.length === 0) {
-          <div class="empty-state">
-            <p>No products available</p>
-          </div>
-        } @else {
-          @for (product of filteredProducts; track product.id) {
-            <div class="product-card" (click)="addProductToOrder(product)">
-              <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
-              <div class="product-code">{{ product.sku }}</div>
-              <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
-              @if (product._sizeOptions?.length) {
-                <div class="size-chip-row">
-                  @for (option of product._sizeOptions; track option.id) {
-                    <button
-                      class="size-chip"
-                      [class.set]="option.type === 'set'"
-                      (click)="addProductWithOption($event, product, option)"
-                    >
-                      {{ option.label }}
-                    </button>
-                  }
-                </div>
-              }
-            </div>
-          }
+        @if (selectedFilter === 'category' && selectedCategoryId) {
+          <button 
+            class="btn btn-outline-success" 
+            (click)="filterByCategories()">
+            ← Back to Categories
+          </button>
+        }
+        @if (selectedFilter === 'collection' && selectedCollectionId) {
+          <button 
+            class="btn btn-outline-success" 
+            (click)="filterByCollections()">
+            ← Back to Collections
+          </button>
         }
       </div>
+
+      <!-- Categories List -->
+      @if (selectedFilter === 'categories') {
+        <div class="categories-grid">
+          @if (categories.length === 0) {
+            <div class="empty-state">
+              <p>No categories available</p>
+            </div>
+          } @else {
+            @for (category of categories; track category.id) {
+              <div class="category-card" (click)="selectCategory(category.id)">
+                <img 
+                  [src]="getCategoryImage(category)" 
+                  [alt]="category.name || category.id"
+                  class="category-image"
+                  onerror="this.src='/assets/placeholder.png'"
+                />
+                <div class="category-name">{{ category.name || category.id }}</div>
+              </div>
+            }
+          }
+        </div>
+      }
+
+      <!-- Collections List -->
+      @else if (selectedFilter === 'collections') {
+        <div class="categories-grid">
+          @if (collections.length === 0) {
+            <div class="empty-state">
+              <p>No collections available</p>
+            </div>
+          } @else {
+            @for (collection of collections; track collection.id) {
+              <div class="category-card" (click)="selectCollection(collection.id)">
+                <img 
+                  [src]="getCollectionImage(collection)" 
+                  [alt]="collection.name || collection.id"
+                  class="category-image"
+                  onerror="this.src='/assets/placeholder.png'"
+                />
+                <div class="category-name">{{ collection.name || collection.id }}</div>
+              </div>
+            }
+          }
+        </div>
+      }
+
+      <!-- Products Grid -->
+      @else {
+        <div class="products-grid">
+          @if (filteredProducts.length === 0) {
+            <div class="empty-state">
+              <p>No products available</p>
+            </div>
+          } @else {
+            @for (product of filteredProducts; track product.id) {
+              <div class="product-card" (click)="addProductToOrder(product)">
+                <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
+                <div class="product-code">{{ product.sku }}</div>
+                <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
+                @if (product._sizeOptions?.length) {
+                  <div class="size-chip-row">
+                    @for (option of product._sizeOptions; track option.id) {
+                      <button
+                        class="size-chip"
+                        [class.set]="option.type === 'set'"
+                        (click)="addProductWithOption($event, product, option)"
+                      >
+                        {{ option.label }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          }
+        </div>
+      }
     </div>
   </div>
 </div>
@@ -407,11 +534,45 @@
               (input)="calculateChange()"
               placeholder="Enter amount"
             />
-            @if (change > 0) {
-              <div class="change-amount">
-                <strong>Change: ₹{{ change | number:'1.2-2' }}</strong>
+            <div class="cash-payment-summary mt-3">
+              @if (creditNoteDeduction > 0) {
+                <div class="summary-row">
+                  <span>Credit Notes:</span>
+                  <strong class="text-success">- ₹{{ creditNoteDeduction | number:'1.2-2' }}</strong>
+                </div>
+              }
+              <div class="summary-row">
+                <span>Cash Payment:</span>
+                <strong>₹{{ (cashAmount || 0) | number:'1.2-2' }}</strong>
               </div>
-            }
+              <div class="summary-row total-paid-row">
+                <span>Total Paid:</span>
+                <strong>₹{{ getTotalPaidWithCreditNotes() | number:'1.2-2' }}</strong>
+              </div>
+              <div class="summary-row">
+                <span>Order Total:</span>
+                <strong>₹{{ getPayableTotal() | number:'1.2-2' }}</strong>
+              </div>
+              @if (change > 0) {
+                <div class="summary-row change-row">
+                  <span>Change:</span>
+                  <strong class="text-success">₹{{ change | number:'1.2-2' }}</strong>
+                </div>
+              }
+              @if (getRemainingBalance() > 0.01) {
+                <div class="summary-row remaining-row">
+                  <span>Remaining Balance:</span>
+                  <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
+                </div>
+                <div class="alert alert-warning mt-2 mb-0">
+                  <small><i class="bi bi-info-circle"></i> Partial payment - Order status: "Delivered", Payment status: "Partial"</small>
+                </div>
+              } @else if (cashAmount >= getPayableTotal() - creditNoteDeduction) {
+                <div class="alert alert-success mt-2 mb-0">
+                  <small><i class="bi bi-check-circle"></i> Full payment - Order status: "Delivered", Payment status: "Complete"</small>
+                </div>
+              }
+            </div>
           </div>
         }
 
@@ -462,9 +623,19 @@
             </div>
             
             <div class="multiple-payment-summary">
+              @if (creditNoteDeduction > 0) {
+                <div class="summary-row">
+                  <span>Credit Notes:</span>
+                  <strong class="text-success">- ₹{{ creditNoteDeduction | number:'1.2-2' }}</strong>
+                </div>
+              }
               <div class="summary-row">
-                <span>Total Paid:</span>
+                <span>Payment Methods:</span>
                 <strong>₹{{ calculateMultiplePaymentTotal() | number:'1.2-2' }}</strong>
+              </div>
+              <div class="summary-row total-paid-row">
+                <span>Total Paid:</span>
+                <strong>₹{{ getTotalPaidWithCreditNotes() | number:'1.2-2' }}</strong>
               </div>
               <div class="summary-row">
                 <span>Order Total:</span>
@@ -473,13 +644,20 @@
               @if (getMultiplePaymentChange() > 0) {
                 <div class="summary-row change-row">
                   <span>Change:</span>
-                  <strong>₹{{ getMultiplePaymentChange() | number:'1.2-2' }}</strong>
+                  <strong class="text-success">₹{{ getMultiplePaymentChange() | number:'1.2-2' }}</strong>
                 </div>
               }
-              @if (getRemainingMultiplePayment() > 0) {
+              @if (getRemainingBalance() > 0.01) {
                 <div class="summary-row remaining-row">
-                  <span>Remaining:</span>
-                  <strong>₹{{ getRemainingMultiplePayment() | number:'1.2-2' }}</strong>
+                  <span>Remaining Balance:</span>
+                  <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
+                </div>
+                <div class="alert alert-warning mt-2 mb-0">
+                  <small><i class="bi bi-info-circle"></i> Partial payment - Order status: "Delivered", Payment status: "Partial"</small>
+                </div>
+              } @else {
+                <div class="alert alert-success mt-2 mb-0">
+                  <small><i class="bi bi-check-circle"></i> Full payment - Order status: "Delivered", Payment status: "Complete"</small>
                 </div>
               }
             </div>
@@ -492,10 +670,11 @@
             class="btn btn-success btn-lg"
             (click)="processPayment()"
             [disabled]="loading || 
-                       (paymentMethod === 'cash' && cashAmount < getPayableTotal()) || 
-                       (paymentMethod === 'multiple' && !isMultiplePaymentValid())">
+                       (paymentMethod === 'cash' && (!cashAmount || cashAmount <= 0)) || 
+                       (paymentMethod === 'multiple' && !isMultiplePaymentValid()) ||
+                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod)">
             <i class="bi bi-check-circle"></i>
-            {{ loading ? 'Processing...' : 'Complete Payment' }}
+            {{ loading ? 'Processing...' : (getRemainingBalance() > 0.01 ? 'Complete Partial Payment' : 'Complete Payment') }}
           </button>
         </div>
       </div>

@@ -108,6 +108,8 @@ export class AddAgentComponent implements OnInit, AfterViewInit {
   // UI state
   isDragOver = false;
   previewUrls: string[] = [];
+  confirmAccountNumber: string = '';
+  accountNumberMismatch: boolean = false;
   
   // Commission UI
   showTieredConfig = false;
@@ -142,68 +144,17 @@ export class AddAgentComponent implements OnInit, AfterViewInit {
     if (this.agentId) this.loadAgent(this.agentId);
   }
 
-  // ---------- Google Places ----------
-  ngAfterViewInit(): void {
-    const loader = new Loader({
-      apiKey: 'AIzaSyAQuZFJy-7WEHUGAv31PTUPf99rDdxDn20',
-      libraries: ['places']
-    });
-
-    loader.load().then(() => {
-      const input = document.getElementById('agentAutocomplete') as HTMLInputElement | null;
-      if (!input) return;
-
-      const autocomplete = new google.maps.places.Autocomplete(input, {
-        componentRestrictions: { country: 'in' }
-      });
-
-      autocomplete.addListener('place_changed', () => {
-        this.ngZone.run(() => {
-          const place = autocomplete.getPlace();
-          if (!place.address_components) return;
-          const parsed = this.parseAddressComponents(place.address_components);
-
-          const partialAddress = [
-            parsed.premise,
-            parsed.subpremise,
-            parsed.sublocality,
-            parsed.route,
-            parsed.streetNumber
-          ].filter(Boolean).join(', ').trim();
-
-          this.agent.address = partialAddress;
-          this.agent.city = parsed.city;
-          this.agent.state = parsed.state;
-          this.agent.pin = parsed.postalCode;
-        });
-      });
-    });
+  // ---------- Account Number Validation ----------
+  checkAccountNumberMatch(): void {
+    if (this.confirmAccountNumber && this.agent.bankAccountNumber) {
+      this.accountNumberMismatch = this.agent.bankAccountNumber !== this.confirmAccountNumber;
+    } else {
+      this.accountNumberMismatch = false;
+    }
   }
 
-  private parseAddressComponents(components: google.maps.GeocoderAddressComponent[]) {
-    const address: any = {
-      streetNumber: '',
-      route: '',
-      sublocality: '',
-      premise: '',
-      subpremise: '',
-      city: '',
-      state: '',
-      postalCode: ''
-    };
-
-    for (const c of components) {
-      const t = c.types;
-      if (t.includes('street_number')) address.streetNumber = c.long_name;
-      if (t.includes('route')) address.route = c.long_name;
-      if (t.includes('sublocality') || t.includes('sublocality_level_1')) address.sublocality = c.long_name;
-      if (t.includes('premise')) address.premise = c.long_name;
-      if (t.includes('subpremise')) address.subpremise = c.long_name;
-      if (t.includes('locality')) address.city = c.long_name;
-      if (t.includes('administrative_area_level_1')) address.state = c.long_name;
-      if (t.includes('postal_code')) address.postalCode = c.long_name;
-    }
-    return address;
+  ngAfterViewInit(): void {
+    // Google Places autocomplete removed
   }
 
   // ---------- Date Helpers ----------
@@ -400,6 +351,15 @@ export class AddAgentComponent implements OnInit, AfterViewInit {
       // Final validation - must have at least one tier
       if (!this.agent.tieredRanges || this.agent.tieredRanges.length === 0) {
         this.toast.show('Please add at least one tier for tiered commission', 'error');
+        return;
+      }
+    }
+
+    // Validate account number match
+    if (this.agent.bankAccountNumber || this.confirmAccountNumber) {
+      this.checkAccountNumberMatch();
+      if (this.accountNumberMismatch) {
+        this.toast.show('Account numbers do not match. Please check and try again.', 'error');
         return;
       }
     }
