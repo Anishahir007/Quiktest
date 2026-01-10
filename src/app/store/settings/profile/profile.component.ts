@@ -26,6 +26,11 @@ export class ProfileComponent {
     email: '',
     contactNo: '',
     address: '',
+    city: '',
+    district: '',
+    state: '',
+    country: 'India',
+    pincode: '',
     instagram: '',
     facebook: '',
     linkedin: '',
@@ -66,7 +71,30 @@ export class ProfileComponent {
     const docRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
     const snap = await getDoc(docRef);
     if (snap.exists()) {
-      this.profile = { ...this.profile, ...(snap.data() as any) };
+      const data = snap.data() as any;
+      this.profile = { ...this.profile, ...data };
+      
+      // If state is not set but address contains state name, try to extract it
+      if (!this.profile.state && this.profile.address) {
+        const stateNames = [
+          'Rajasthan', 'Maharashtra', 'Delhi', 'Uttar Pradesh', 'Tamil Nadu',
+          'Karnataka', 'Gujarat', 'Punjab', 'Haryana', 'West Bengal',
+          'Madhya Pradesh', 'Andhra Pradesh', 'Telangana', 'Odisha', 'Kerala',
+          'Bihar', 'Assam', 'Jharkhand', 'Uttarakhand', 'Chhattisgarh',
+          'Himachal Pradesh', 'Goa', 'Puducherry', 'Manipur', 'Meghalaya',
+          'Mizoram', 'Nagaland', 'Tripura', 'Sikkim', 'Arunachal Pradesh',
+          'Chandigarh', 'Jammu and Kashmir', 'Ladakh', 'Lakshadweep',
+          'Andaman and Nicobar Islands', 'Dadra and Nagar Haveli and Daman and Diu'
+        ];
+        
+        const addressUpper = this.profile.address.toUpperCase();
+        for (const state of stateNames) {
+          if (addressUpper.includes(state.toUpperCase())) {
+            this.profile.state = state;
+            break;
+          }
+        }
+      }
     }
     this.loading = false;
   }
@@ -74,6 +102,11 @@ export class ProfileComponent {
   async saveProfile() {
     if (!this.profile.email) {
       this.toast.show('Please fill Brand Name and Email.', 'error');
+      return;
+    }
+
+    if (!this.profile.state) {
+      this.toast.show('Please select State. This is required for GST calculation.', 'error');
       return;
     }
 

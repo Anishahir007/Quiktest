@@ -20,7 +20,7 @@ import {
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
-import { getGstRate, calculateGstComponents } from '../../utils/gst-slab.util';
+import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 
 interface SizeOption {
   id: string;
@@ -48,6 +48,9 @@ interface Totals {
   subtotal: number;
   shipping: number;
   tax: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
   total: number;
 }
 
@@ -90,6 +93,9 @@ export class PosComponent implements OnInit {
     subtotal: 0,
     shipping: 0,
     tax: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
     total: 0
   };
 
@@ -970,31 +976,48 @@ export class PosComponent implements OnInit {
   calculateTotals(): void {
     let subtotal = 0;
     let totalTax = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
     let grossTotal = 0;
 
     const isGstInvoice = this.invoiceFormat === 'format1';
+    
+    // Get store state and customer state for GST split calculation
+    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
+    const customerState = this.selectedCustomer?.state || '';
 
     for (const item of this.orderItems) {
       const option = this.getSelectedOption(item);
       const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
       
+      // Pass states to calculateGstComponents for proper CGST/SGST/IGST split
       const itemGst = isGstInvoice 
-        ? calculateGstComponents(item.total, item.price, this.pricingMode, pieceCount)
-        : { baseAmount: item.total, gstAmount: 0, totalWithGst: item.total, rate: 0 };
+        ? calculateGstComponents(item.total, item.price, this.pricingMode, pieceCount, storeState, customerState)
+        : { baseAmount: item.total, gstAmount: 0, totalWithGst: item.total, rate: 0, cgst: 0, sgst: 0, igst: 0 };
       
       if (this.pricingMode === 'inclusive') {
         subtotal += itemGst.baseAmount;
-        totalTax += itemGst.gstAmount;
+        totalTax += itemGst.gstAmount || 0;
+        totalCgst += itemGst.cgst || 0;
+        totalSgst += itemGst.sgst || 0;
+        totalIgst += itemGst.igst || 0;
         grossTotal += item.total;
       } else {
         subtotal += item.total; // total is base in exclusive
-        totalTax += itemGst.gstAmount;
+        totalTax += itemGst.gstAmount || 0;
+        totalCgst += itemGst.cgst || 0;
+        totalSgst += itemGst.sgst || 0;
+        totalIgst += itemGst.igst || 0;
         grossTotal += (itemGst.totalWithGst || item.total);
       }
     }
 
     this.totals.subtotal = Math.round(subtotal * 100) / 100;
     this.totals.tax = Math.round(totalTax * 100) / 100;
+    this.totals.cgst = Math.round(totalCgst * 100) / 100;
+    this.totals.sgst = Math.round(totalSgst * 100) / 100;
+    this.totals.igst = Math.round(totalIgst * 100) / 100;
 
     // Shipping
     if (this.shippingSettings?.enabled) {
@@ -1030,33 +1053,18 @@ export class PosComponent implements OnInit {
   }
 
   calculateCGST(): number {
-    // CGST is half of total tax for same state transactions
-    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
-    const customerState = this.selectedCustomer?.state || '';
-    if (storeState && customerState && storeState.toLowerCase() === customerState.toLowerCase()) {
-      return this.totals.tax / 2;
-    }
-    return 0;
+    // Use calculated CGST from totals (already calculated in calculateTotals)
+    return this.totals.cgst || 0;
   }
 
   calculateSGST(): number {
-    // SGST is half of total tax for same state transactions
-    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
-    const customerState = this.selectedCustomer?.state || '';
-    if (storeState && customerState && storeState.toLowerCase() === customerState.toLowerCase()) {
-      return this.totals.tax / 2;
-    }
-    return 0;
+    // Use calculated SGST from totals (already calculated in calculateTotals)
+    return this.totals.sgst || 0;
   }
 
   calculateIGST(): number {
-    // IGST is full tax for inter-state transactions
-    const storeState = this.storeProfile?.state || this.storeInfo?.state || '';
-    const customerState = this.selectedCustomer?.state || '';
-    if (storeState && customerState && storeState.toLowerCase() !== customerState.toLowerCase()) {
-      return this.totals.tax;
-    }
-    return 0;
+    // Use calculated IGST from totals (already calculated in calculateTotals)
+    return this.totals.igst || 0;
   }
 
   getPayableTotal(): number {
@@ -1488,9 +1496,9 @@ export class PosComponent implements OnInit {
         discount: 0,
         shipping: this.totals.shipping,
         tax: {
-          cgst: 0,
-          sgst: 0,
-          igst: this.totals.tax,
+          cgst: this.totals.cgst || 0,
+          sgst: this.totals.sgst || 0,
+          igst: this.totals.igst || 0,
           total: this.totals.tax
         },
         total: orderTotal,

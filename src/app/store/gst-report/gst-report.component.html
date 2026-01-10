@@ -1,0 +1,1032 @@
+<!-- GST REPORT COMPONENT TEMPLATE -->
+<div class="gst-report-container">
+  <!-- Header -->
+  <div class="gst-report-header">
+    <h1>GST Reports</h1>
+    <p class="subtitle">Indian GST compliant reporting for garment industry</p>
+  </div>
+
+  <!-- Report Type Selection -->
+  <div class="gst-report-selection">
+    <div class="selection-tabs">
+      <button
+        *ngFor="let category of ['Sales', 'Purchase', 'GSTR']"
+        class="tab-button"
+        [class.active]="isCategoryActive(category)"
+        (click)="selectCategory(category)"
+      >
+        {{ category }}
+      </button>
+    </div>
+
+    <div class="report-type-selector">
+      <label>Report Type:</label>
+      <select [(ngModel)]="reportType" (change)="onReportTypeChange()" class="report-select">
+        <optgroup *ngFor="let category of ['Sales', 'Purchase', 'GSTR']" [label]="category">
+          <option
+            *ngFor="let report of getReportsByCategory(category)"
+            [value]="report.value"
+          >
+            {{ report.label }}
+          </option>
+        </optgroup>
+      </select>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="gst-filters">
+    <div class="filter-row">
+      <div class="filter-group">
+        <label>Start Date:</label>
+        <input type="date" [(ngModel)]="startDateStr" (change)="onDateChange(); onFilterChange()" />
+      </div>
+
+      <div class="filter-group">
+        <label>End Date:</label>
+        <input type="date" [(ngModel)]="endDateStr" (change)="onDateChange(); onFilterChange()" />
+      </div>
+
+      <div class="filter-group" *ngIf="reportType.startsWith('sales')">
+        <label>Order Type:</label>
+        <select [(ngModel)]="filters.orderType" (change)="onFilterChange()">
+          <option [value]="undefined">All</option>
+          <option value="B2B">B2B</option>
+          <option value="B2C">B2C</option>
+          <option value="Export">Export</option>
+        </select>
+      </div>
+
+      <div class="filter-group" *ngIf="reportType.startsWith('purchase')">
+        <label>Reverse Charge:</label>
+        <select [(ngModel)]="filters.reverseCharge" (change)="onFilterChange()">
+          <option [value]="undefined">All</option>
+          <option [value]="true">RCM Only</option>
+          <option [value]="false">Normal</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>HSN Code:</label>
+        <input type="text" [(ngModel)]="filters.hsnCode" (change)="onFilterChange()" placeholder="e.g., 621142" />
+      </div>
+
+      <div class="filter-group">
+        <button (click)="loadReport()" class="btn-primary" [disabled]="loading">
+          {{ loading ? 'Loading...' : 'Load Report' }}
+        </button>
+      </div>
+
+      <div class="filter-group">
+        <button (click)="exportToExcel()" class="btn-secondary" [disabled]="loading">
+          Export Excel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="loading-state">
+    <div class="spinner"></div>
+    <p>Loading GST report data...</p>
+  </div>
+
+  <!-- Summary Card -->
+  <div *ngIf="!loading" class="summary-card">
+    <h3>{{ getReportLabel() }} - Summary</h3>
+    <div class="summary-grid">
+      <div class="summary-item">
+        <label>Total Invoices:</label>
+        <span>{{ summary.totalInvoices }}</span>
+      </div>
+      <div class="summary-item">
+        <label>Taxable Value:</label>
+        <span>{{ formatCurrency(summary.totalTaxableValue) }}</span>
+      </div>
+      <div class="summary-item">
+        <label>CGST:</label>
+        <span>{{ formatCurrency(summary.totalCgst) }}</span>
+      </div>
+      <div class="summary-item">
+        <label>SGST:</label>
+        <span>{{ formatCurrency(summary.totalSgst) }}</span>
+      </div>
+      <div class="summary-item">
+        <label>IGST:</label>
+        <span>{{ formatCurrency(summary.totalIgst) }}</span>
+      </div>
+      <div class="summary-item">
+        <label>Total Tax:</label>
+        <span>{{ formatCurrency(summary.totalTax) }}</span>
+      </div>
+      <div class="summary-item">
+        <label>Total Value:</label>
+        <span>{{ formatCurrency(summary.totalValue) }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Report Data -->
+  <div *ngIf="!loading" class="report-data">
+    <!-- Sales Register -->
+    <div *ngIf="reportType === 'sales-register'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Date</th>
+            <th>Customer</th>
+            <th>GSTIN</th>
+            <th>Place of Supply</th>
+            <th>Type</th>
+            <th>Product</th>
+            <th>HSN</th>
+            <th>Qty</th>
+            <th>Taxable Value</th>
+            <th>GST Rate</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of salesRegisterData">
+            <td>{{ row.invoiceNumber }}</td>
+            <td>{{ row.invoiceDate | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ row.customerName }}</td>
+            <td>{{ row.customerGstin || '-' }}</td>
+            <td>{{ row.placeOfSupply }}</td>
+            <td>{{ row.orderType }}</td>
+            <td>{{ row.productName }}</td>
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ row.gstRate }}%</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalInvoiceValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- HSN Summary (Sales) -->
+    <div *ngIf="reportType === 'sales-hsn-summary'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>HSN Code</th>
+            <th>Description</th>
+            <th>UOM</th>
+            <th>Quantity</th>
+            <th>Taxable Value</th>
+            <th>GST Rate</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of hsnSummaryData">
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.description || '-' }}</td>
+            <td>{{ row.uom }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ row.gstRate }}%</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Product-wise -->
+    <div *ngIf="reportType === 'sales-product-wise'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>HSN</th>
+            <th>GST Rate</th>
+            <th>Quantity</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of productWiseData">
+            <td>{{ row.productName }}</td>
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.gstRate }}%</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- City-wise -->
+    <div *ngIf="reportType === 'sales-city-wise'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>City</th>
+            <th>State</th>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of cityWiseData">
+            <td>{{ row.city }}</td>
+            <td>{{ row.state }}</td>
+            <td>{{ row.invoices }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- State-wise -->
+    <div *ngIf="reportType === 'sales-state-wise'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>State</th>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of stateWiseData">
+            <td>{{ row.state }}</td>
+            <td>{{ row.invoices }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Export Sales -->
+    <div *ngIf="reportType === 'sales-export'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Date</th>
+            <th>Customer</th>
+            <th>Place of Supply</th>
+            <th>Product</th>
+            <th>HSN</th>
+            <th>Qty</th>
+            <th>Taxable Value</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of exportSalesData">
+            <td>{{ row.invoiceNumber }}</td>
+            <td>{{ row.invoiceDate | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ row.customerName }}</td>
+            <td>{{ row.placeOfSupply }}</td>
+            <td>{{ row.productName }}</td>
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.totalInvoiceValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Purchase Register -->
+    <div *ngIf="reportType === 'purchase-register'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Date</th>
+            <th>Vendor</th>
+            <th>GSTIN</th>
+            <th>Place of Supply</th>
+            <th>RCM</th>
+            <th>Product</th>
+            <th>HSN</th>
+            <th>Qty</th>
+            <th>Taxable Value</th>
+            <th>GST Rate</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>ITC CGST</th>
+            <th>ITC SGST</th>
+            <th>ITC IGST</th>
+            <th>Total ITC</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of purchaseRegisterData">
+            <td>{{ row.invoiceNumber }}</td>
+            <td>{{ row.invoiceDate | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ row.vendorName }}</td>
+            <td>{{ row.vendorGstin || '-' }}</td>
+            <td>{{ row.placeOfSupply }}</td>
+            <td>{{ row.reverseCharge ? 'Yes' : 'No' }}</td>
+            <td>{{ row.productName }}</td>
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ row.gstRate }}%</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.itcCgst) }}</td>
+            <td>{{ formatCurrency(row.itcSgst) }}</td>
+            <td>{{ formatCurrency(row.itcIgst) }}</td>
+            <td>{{ formatCurrency(row.totalItc) }}</td>
+            <td>{{ formatCurrency(row.totalInvoiceValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Purchase HSN Summary -->
+    <div *ngIf="reportType === 'purchase-hsn-summary'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>HSN Code</th>
+            <th>Description</th>
+            <th>UOM</th>
+            <th>Quantity</th>
+            <th>Taxable Value</th>
+            <th>GST Rate</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of purchaseHsnData">
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.description || '-' }}</td>
+            <td>{{ row.uom }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ row.gstRate }}%</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Vendor-wise -->
+    <div *ngIf="reportType === 'purchase-vendor-wise'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Vendor</th>
+            <th>GSTIN</th>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>ITC CGST</th>
+            <th>ITC SGST</th>
+            <th>ITC IGST</th>
+            <th>Total ITC</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of vendorWiseData">
+            <td>{{ row.vendorName }}</td>
+            <td>{{ row.vendorGstin || '-' }}</td>
+            <td>{{ row.invoices }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.itcCgst) }}</td>
+            <td>{{ formatCurrency(row.itcSgst) }}</td>
+            <td>{{ formatCurrency(row.itcIgst) }}</td>
+            <td>{{ formatCurrency(row.totalItc) }}</td>
+            <td>{{ formatCurrency(row.totalValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- RCM -->
+    <div *ngIf="reportType === 'purchase-rcm'" class="data-table-container">
+      <table class="gst-data-table">
+        <thead>
+          <tr>
+            <th>Invoice #</th>
+            <th>Date</th>
+            <th>Vendor</th>
+            <th>GSTIN</th>
+            <th>Product</th>
+            <th>HSN</th>
+            <th>Qty</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax (Liability)</th>
+            <th>Total Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of rcmData">
+            <td>{{ row.invoiceNumber }}</td>
+            <td>{{ row.invoiceDate | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ row.vendorName }}</td>
+            <td>{{ row.vendorGstin || '-' }}</td>
+            <td>{{ row.productName }}</td>
+            <td>{{ row.hsnCode }}</td>
+            <td>{{ row.quantity }}</td>
+            <td>{{ formatCurrency(row.taxableValue) }}</td>
+            <td>{{ formatCurrency(row.cgstAmount) }}</td>
+            <td>{{ formatCurrency(row.sgstAmount) }}</td>
+            <td>{{ formatCurrency(row.igstAmount) }}</td>
+            <td>{{ formatCurrency(row.totalTax) }}</td>
+            <td>{{ formatCurrency(row.totalInvoiceValue) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- GSTR-1 Summary -->
+    <div *ngIf="reportType === 'gstr-1-summary' && gstr1Data" class="gstr-summary">
+      <div class="gstr-section">
+        <h4>B2B Sales</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ gstr1Data.b2b.invoices }}</td>
+            <td>{{ formatCurrency(gstr1Data.b2b.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr1Data.b2b.cgst) }}</td>
+            <td>{{ formatCurrency(gstr1Data.b2b.sgst) }}</td>
+            <td>{{ formatCurrency(gstr1Data.b2b.igst) }}</td>
+            <td>{{ formatCurrency(gstr1Data.b2b.totalTax) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>B2C Sales</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ (gstr1Data.b2cSmall?.total?.invoices || 0) + (gstr1Data.b2cLarge?.total?.invoices || 0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.taxableValue || 0) + (gstr1Data.b2cLarge?.total?.taxableValue || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.cgst || 0) + (gstr1Data.b2cLarge?.total?.cgst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.sgst || 0) + (gstr1Data.b2cLarge?.total?.sgst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.igst || 0) + (gstr1Data.b2cLarge?.total?.igst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.totalTax || 0) + (gstr1Data.b2cLarge?.total?.totalTax || 0)) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Export Sales (Zero-rated)</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>Total Value</th>
+          </tr>
+          <tr>
+            <td>{{ gstr1Data.export.invoices }}</td>
+            <td>{{ formatCurrency(gstr1Data.export.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr1Data.export.totalValue) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>HSN Summary</h4>
+        <table class="gst-data-table">
+          <thead>
+            <tr>
+              <th>HSN</th>
+              <th>UOM</th>
+              <th>Qty</th>
+              <th>Taxable Value</th>
+              <th>GST Rate</th>
+              <th>CGST</th>
+              <th>SGST</th>
+              <th>IGST</th>
+              <th>Total Tax</th>
+              <th>Total Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of gstr1Data.hsn">
+              <td>{{ row.hsnCode }}</td>
+              <td>{{ row.uom }}</td>
+              <td>{{ row.quantity }}</td>
+              <td>{{ formatCurrency(row.taxableValue) }}</td>
+              <td>{{ row.gstRate }}%</td>
+              <td>{{ formatCurrency(row.cgstAmount) }}</td>
+              <td>{{ formatCurrency(row.sgstAmount) }}</td>
+              <td>{{ formatCurrency(row.igstAmount) }}</td>
+              <td>{{ formatCurrency(row.totalTax) }}</td>
+              <td>{{ formatCurrency(row.totalValue) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Credit Notes</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Count</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ (gstr1Data.creditNotesRegistered?.count || 0) + (gstr1Data.creditNotesUnregistered?.count || 0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.creditNotesRegistered?.taxableValue || 0) + (gstr1Data.creditNotesUnregistered?.taxableValue || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.creditNotesRegistered?.cgst || 0) + (gstr1Data.creditNotesUnregistered?.cgst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.creditNotesRegistered?.sgst || 0) + (gstr1Data.creditNotesUnregistered?.sgst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.creditNotesRegistered?.igst || 0) + (gstr1Data.creditNotesUnregistered?.igst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.creditNotesRegistered?.totalTax || 0) + (gstr1Data.creditNotesUnregistered?.totalTax || 0)) }}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- GSTR-2A Summary -->
+    <div *ngIf="reportType === 'gstr-2a' && gstr2aData" class="gstr-summary">
+      <div class="gstr-section">
+        <h4>B2B Purchases (With GSTIN)</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>ITC CGST</th>
+            <th>ITC SGST</th>
+            <th>ITC IGST</th>
+            <th>Total ITC</th>
+          </tr>
+          <tr>
+            <td>{{ gstr2aData.b2b.invoices }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.cgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.sgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.igst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.totalTax) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.itcCgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.itcSgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.itcIgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2b.totalItc) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section" *ngIf="gstr2aData.b2b.invoicesList && gstr2aData.b2b.invoicesList.length > 0">
+        <h4>B2B Invoice Details</h4>
+        <table class="gst-data-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Date</th>
+              <th>Vendor</th>
+              <th>GSTIN</th>
+              <th>Product</th>
+              <th>HSN</th>
+              <th>Qty</th>
+              <th>Taxable Value</th>
+              <th>GST Rate</th>
+              <th>ITC CGST</th>
+              <th>ITC SGST</th>
+              <th>ITC IGST</th>
+              <th>Total ITC</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of gstr2aData.b2b.invoicesList">
+              <td>{{ row.invoiceNumber }}</td>
+              <td>{{ row.invoiceDate | date: 'dd/MM/yyyy' }}</td>
+              <td>{{ row.vendorName }}</td>
+              <td>{{ row.vendorGstin || '-' }}</td>
+              <td>{{ row.productName }}</td>
+              <td>{{ row.hsnCode }}</td>
+              <td>{{ row.quantity }}</td>
+              <td>{{ formatCurrency(row.taxableValue) }}</td>
+              <td>{{ row.gstRate }}%</td>
+              <td>{{ formatCurrency(row.itcCgst) }}</td>
+              <td>{{ formatCurrency(row.itcSgst) }}</td>
+              <td>{{ formatCurrency(row.itcIgst) }}</td>
+              <td>{{ formatCurrency(row.totalItc) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>B2B Unregistered (Without GSTIN)</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ gstr2aData.b2bUnregistered.invoices }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2bUnregistered.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2bUnregistered.cgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2bUnregistered.sgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2bUnregistered.igst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.b2bUnregistered.totalTax) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Credit/Debit Notes</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Count</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+            <th>ITC CGST</th>
+            <th>ITC SGST</th>
+            <th>ITC IGST</th>
+            <th>Total ITC</th>
+          </tr>
+          <tr>
+            <td>{{ gstr2aData.creditDebitNotes.count }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.cgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.sgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.igst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.totalTax) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.itcCgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.itcSgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.itcIgst) }}</td>
+            <td>{{ formatCurrency(gstr2aData.creditDebitNotes.totalItc) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section" *ngIf="gstr2aData.hsn && gstr2aData.hsn.length > 0">
+        <h4>HSN Summary</h4>
+        <table class="gst-data-table">
+          <thead>
+            <tr>
+              <th>HSN</th>
+              <th>UOM</th>
+              <th>Qty</th>
+              <th>Taxable Value</th>
+              <th>GST Rate</th>
+              <th>CGST</th>
+              <th>SGST</th>
+              <th>IGST</th>
+              <th>Total Tax</th>
+              <th>Total Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let row of gstr2aData.hsn">
+              <td>{{ row.hsnCode }}</td>
+              <td>{{ row.uom }}</td>
+              <td>{{ row.quantity }}</td>
+              <td>{{ formatCurrency(row.taxableValue) }}</td>
+              <td>{{ row.gstRate }}%</td>
+              <td>{{ formatCurrency(row.cgstAmount) }}</td>
+              <td>{{ formatCurrency(row.sgstAmount) }}</td>
+              <td>{{ formatCurrency(row.igstAmount) }}</td>
+              <td>{{ formatCurrency(row.totalTax) }}</td>
+              <td>{{ formatCurrency(row.totalValue) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Total ITC Available</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total</th>
+          </tr>
+          <tr class="total-row">
+            <td><strong>{{ formatCurrency(gstr2aData.totalItc.cgst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2aData.totalItc.sgst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2aData.totalItc.igst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2aData.totalItc.total) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- GSTR-2B Summary -->
+    <div *ngIf="reportType === 'gstr-2b' && gstr2bData" class="gstr-summary">
+      <div class="gstr-section">
+        <h4>ITC Available</h4>
+        <table class="gst-data-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>CGST</th>
+              <th>SGST</th>
+              <th>IGST</th>
+              <th>CESS</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Eligible ITC</strong></td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.eligible.cgst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.eligible.sgst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.eligible.igst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.eligible.cess) }}</td>
+              <td><strong>{{ formatCurrency(gstr2bData.itcAvailable.eligible.total) }}</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Ineligible ITC</strong></td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.ineligible.cgst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.ineligible.sgst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.ineligible.igst) }}</td>
+              <td>{{ formatCurrency(gstr2bData.itcAvailable.ineligible.cess) }}</td>
+              <td><strong>{{ formatCurrency(gstr2bData.itcAvailable.ineligible.total) }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Ineligible ITC - On Account Of</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Section 17(5) Blocked</th>
+            <th>Composition</th>
+            <th>Exempt</th>
+            <th>Non-Business</th>
+            <th>Total</th>
+          </tr>
+          <tr>
+            <td>{{ formatCurrency(gstr2bData.itcAvailable.onAccountOf.section17_5) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcAvailable.onAccountOf.composition) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcAvailable.onAccountOf.exempt) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcAvailable.onAccountOf.nonBusiness) }}</td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcAvailable.onAccountOf.total) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>ITC Reversal</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Rule 37 (180 Days)</th>
+            <th>Rule 42 (Common Credit)</th>
+            <th>Rule 43 (Capital Goods)</th>
+            <th>Other</th>
+            <th>Total</th>
+          </tr>
+          <tr>
+            <td>{{ formatCurrency(gstr2bData.itcReversal.rule37.amount) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcReversal.rule42.amount) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcReversal.rule43.amount) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcReversal.other.amount) }}</td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcReversal.total) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Net ITC</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>CESS</th>
+            <th>Total</th>
+          </tr>
+          <tr class="net-payable-row">
+            <td><strong>{{ formatCurrency(gstr2bData.itcNet.cgst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcNet.sgst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcNet.igst) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcNet.cess) }}</strong></td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcNet.total) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>ITC on Inward Supplies</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Import of Goods</th>
+            <th>Import of Services</th>
+            <th>ISD Received</th>
+            <th>Total</th>
+          </tr>
+          <tr>
+            <td>{{ formatCurrency(gstr2bData.itcInwardSupplies.importOfGoods.itc) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcInwardSupplies.importOfServices.itc) }}</td>
+            <td>{{ formatCurrency(gstr2bData.itcInwardSupplies.isdReceived.itc) }}</td>
+            <td><strong>{{ formatCurrency(gstr2bData.itcInwardSupplies.total.itc) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <p><strong>Month:</strong> {{ gstr2bData.month }}</p>
+      </div>
+    </div>
+
+    <!-- GSTR-3B Summary -->
+    <div *ngIf="reportType === 'gstr-3b-summary' && gstr3bData" class="gstr-summary">
+      <div class="gstr-section">
+        <h4>Outward Supply (Sales)</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>CESS</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.taxableValue) }}</td>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.cgst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.sgst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.igst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.cess) }}</td>
+            <td>{{ formatCurrency(gstr3bData.table3_1a.totalTax) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Input Tax Credit (ITC)</h4>
+        <table class="gst-data-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>CGST</th>
+              <th>SGST</th>
+              <th>IGST</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Eligible ITC</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.itcAvailable.cgst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.itcAvailable.sgst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.itcAvailable.igst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.itcAvailable.total) }}</td>
+            </tr>
+            <tr>
+              <td>Ineligible ITC</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.ineligibleItc.cgst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.ineligibleItc.sgst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.ineligibleItc.igst) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4A.ineligibleItc.total) }}</td>
+            </tr>
+            <tr>
+              <td>RCM Liability</td>
+              <td>{{ formatCurrency(gstr3bData.table4C.itcOnReverseCharge) }}</td>
+              <td>{{ formatCurrency(0) }}</td>
+              <td>{{ formatCurrency(0) }}</td>
+              <td>{{ formatCurrency(gstr3bData.table4C.itcOnReverseCharge) }}</td>
+            </tr>
+            <tr class="total-row">
+              <td><strong>Total ITC</strong></td>
+              <td><strong>{{ formatCurrency(gstr3bData.table4A.netItc.cgst) }}</strong></td>
+              <td><strong>{{ formatCurrency(gstr3bData.table4A.netItc.sgst) }}</strong></td>
+              <td><strong>{{ formatCurrency(gstr3bData.table4A.netItc.igst) }}</strong></td>
+              <td><strong>{{ formatCurrency(gstr3bData.table4A.netItc.total) }}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>Net Payable</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>CESS</th>
+            <th>Total</th>
+          </tr>
+          <tr class="net-payable-row">
+            <td>{{ formatCurrency(gstr3bData.netPayable.cgst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.netPayable.sgst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.netPayable.igst) }}</td>
+            <td>{{ formatCurrency(gstr3bData.netPayable.cess) }}</td>
+            <td><strong>{{ formatCurrency(gstr3bData.netPayable.total) }}</strong></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section" *ngIf="gstr3bData.table5.total > 0">
+        <h4>Interest & Penalty</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Amount</th>
+          </tr>
+          <tr>
+            <td>{{ formatCurrency(gstr3bData.table5.total) }}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div *ngIf="!loading && !hasData() && reportType !== 'gstr-1-summary' && reportType !== 'gstr-2a' && reportType !== 'gstr-2b' && reportType !== 'gstr-3b-summary'" class="empty-state">
+      <p>No data found for the selected filters.</p>
+    </div>
+  </div>
+</div>
+

@@ -84,6 +84,11 @@ export const dashboardRoutes: Routes = [
         component: ReportComponent
       },
       {
+        path: 'gst-report',
+        loadChildren: () =>
+          import('./gst-report/gst-report.routes').then((m) => m.gstReportRoutes)
+      },
+      {
         path: 'pos',
         loadChildren: () =>
           import('./pos/pos.routes').then((m) => m.posRoutes)

@@ -14,7 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
+import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../../../utils/gst-slab.util';
 
 // --- Types copied from CheckoutComponent for full sync ---
 type Tier = { min: number; max?: number | null; rate: number; label?: string };
@@ -433,10 +433,17 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     let totalGrossInvoice = 0;
     let totalSubtotalNet = 0;
     let totalTaxAmount = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
     const discount = 0; 
     const itemLines: any[] = []; 
 
     const isGstInvoice = this.invoiceFormat === 'format1';
+    
+    // Get store state and customer state for GST split calculation
+    const storeState = this.storeProfile?.state || '';
+    const customerState = this.selectedCustomer?.state || '';
 
     // 1. ITERATE THROUGH EACH ITEM LINE to calculate item-specific tax rate
     for (const item of this.orderItems) {
@@ -449,10 +456,10 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
         // Determine piece count for sets
         const pieceCount = item.sizes?.length || 1;
         
-        // Use utility for calculation
+        // Use utility for calculation with state-based split
         const itemGst = isGstInvoice 
-          ? calculateGstComponents(itemTotalGrossOrNet, baseUnitPriceFromDB, pricingMode, pieceCount)
-          : { baseAmount: itemTotalGrossOrNet, gstAmount: 0, totalWithGst: itemTotalGrossOrNet, rate: 0 };
+          ? calculateGstComponents(itemTotalGrossOrNet, baseUnitPriceFromDB, pricingMode, pieceCount, storeState, customerState)
+          : { baseAmount: itemTotalGrossOrNet, gstAmount: 0, totalWithGst: itemTotalGrossOrNet, rate: 0, cgst: 0, sgst: 0, igst: 0 };
         
         let lineTax = itemGst.gstAmount;
         let lineNet = itemGst.baseAmount;
@@ -460,6 +467,9 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
         
         totalSubtotalNet = this.money(totalSubtotalNet + lineNet);
         totalTaxAmount = this.money(totalTaxAmount + lineTax);
+        totalCgst = this.money(totalCgst + (itemGst.cgst || 0));
+        totalSgst = this.money(totalSgst + (itemGst.sgst || 0));
+        totalIgst = this.money(totalIgst + (itemGst.igst || 0));
         totalGrossInvoice = this.money(totalGrossInvoice + lineGross);
 
         itemLines.push({ 
@@ -474,16 +484,16 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     const localShipping = this.computeInternalShipping(totalGrossInvoice); 
     const grandTotal = this.money(totalGrossInvoice + localShipping);
 
-    // 3. Update State
+    // 3. Update State with correct CGST/SGST/IGST split
     this.fullTotals = {
       pricingMode: pricingMode,
       subtotal: totalSubtotalNet,
       discount: discount,
       shipping: localShipping,
       tax: { 
-        cgst: 0, 
-        sgst: 0, 
-        igst: totalTaxAmount, 
+        cgst: totalCgst, 
+        sgst: totalSgst, 
+        igst: totalIgst, 
         total: totalTaxAmount 
       },
       grandTotal: grandTotal,
