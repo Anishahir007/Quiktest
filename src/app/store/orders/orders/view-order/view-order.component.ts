@@ -4,10 +4,9 @@ import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where,
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
+import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -90,7 +89,8 @@ export class ViewOrderComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private returnInvoiceService: ReturnInvoiceService,
-    private router: Router
+    private router: Router,
+    private invoiceService: InvoiceService
   ) {}
 
   async ngOnInit() {
@@ -515,33 +515,219 @@ export class ViewOrderComponent implements OnInit {
 
   // ================= Invoice PDF =================
   async printInvoice() {
-    // ... (Implementation remains the same)
-    const element = document.getElementById('invoicePrint');
-    if (!element) {
-      alert('Invoice template not found');
+    if (!this.order) {
+      alert('Order not found');
       return;
     }
 
-    // Make sure invoice section is visible for capture
-    element.style.display = 'block';
+    try {
+      // Prepare customer data
+      const customerData = {
+        name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
+        phone: this.order.phone || '',
+        email: this.order.email || '',
+        address: this.order.address || '',
+        city: this.order.city || '',
+        state: this.order.state || '',
+        pin: this.order.pin || '',
+        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+      };
 
-    const canvas = await html2canvas(element, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      logging: false
-    });
+      // Get invoice items
+      const invoiceItems = this.getInvoiceItems();
 
-    const imgData = canvas.toDataURL('image/png');
-    const pdf = new jsPDF('p', 'mm', 'a4');
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      // Prepare items data with tax rates
+      const items = invoiceItems.map(item => {
+        // Get piece count for sets
+        let pieceCount = 1;
+        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
+          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
+        }
 
-    pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight, '', 'FAST');
-    pdf.save(`invoice-${this.orderId}.pdf`);
+        // Get base price for tax calculation
+        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
+        const taxRate = this.selectedInvoiceFormat === 'format1' 
+          ? getGstRate(basePrice, pieceCount) * 100 
+          : 0;
 
-    // Hide again after rendering
-    element.style.display = 'none';
+        return {
+          name: item.name,
+          sku: (item as any).sku || '',
+          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
+          hsn: (item as any).hsn || '621142', // Default HSN for garments
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+          taxRate: taxRate
+        };
+      });
+
+      // Get invoice totals snapshot
+      const invoiceTotals = this.getInvoiceTotalsSnapshot();
+
+      // Get store location info (similar to POS component)
+      const storeLocation = this.order.location || null;
+
+      // Prepare invoice data
+      const invoiceData: InvoiceData = {
+        orderId: this.orderId,
+        orderNumber: this.order.orderNumber || this.orderId,
+        date: this.order.createdAt?.toDate ? this.order.createdAt.toDate() : new Date(this.order.createdAt || Date.now()),
+        customer: customerData,
+        items: items,
+        subtotal: invoiceTotals.subtotal,
+        shipping: invoiceTotals.shipping,
+        tax: invoiceTotals.tax.total,
+        cgst: invoiceTotals.tax.cgst,
+        sgst: invoiceTotals.tax.sgst,
+        igst: invoiceTotals.tax.igst,
+        total: invoiceTotals.total,
+        paymentMethod: this.order.paymentMethod || 'Cash',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeLogo: this.storeCustomisation?.logo || '',
+        storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
+        storeState: storeLocation?.state || this.storeProfile?.state || '',
+        storeStateCode: this.storeProfile?.stateCode || '',
+        bankName: this.storeProfile?.bankName || '',
+        bankAccount: this.storeProfile?.bankAccount || '',
+        bankIfsc: this.storeProfile?.bankIfsc || '',
+        bankBranch: this.storeProfile?.bankBranch || ''
+      };
+
+      // Download invoice with selected format
+      await this.invoiceService.downloadInvoice(invoiceData, this.selectedInvoiceFormat, this.storeId);
+    } catch (error) {
+      console.error('Error downloading invoice:', error);
+      alert('Failed to download invoice. Please try again.');
+    }
+  }
+
+  // ================= WhatsApp Share Invoice =================
+  async shareInvoiceViaWhatsApp() {
+    if (!this.order) {
+      alert('Order not found');
+      return;
+    }
+
+    const phoneNumber = this.order.phone || '';
+    if (!phoneNumber) {
+      alert('Customer phone number not found. Cannot share via WhatsApp.');
+      return;
+    }
+
+    try {
+      // First, generate and download the invoice PDF
+      // Reuse the same logic as printInvoice
+      const customerData = {
+        name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
+        phone: phoneNumber,
+        email: this.order.email || '',
+        address: this.order.address || '',
+        city: this.order.city || '',
+        state: this.order.state || '',
+        pin: this.order.pin || '',
+        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+      };
+
+      const invoiceItems = this.getInvoiceItems();
+      const items = invoiceItems.map(item => {
+        let pieceCount = 1;
+        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
+          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
+        }
+        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
+        const taxRate = this.selectedInvoiceFormat === 'format1' 
+          ? getGstRate(basePrice, pieceCount) * 100 
+          : 0;
+
+        return {
+          name: item.name,
+          sku: (item as any).sku || '',
+          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
+          hsn: (item as any).hsn || '621142',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+          taxRate: taxRate
+        };
+      });
+
+      const invoiceTotals = this.getInvoiceTotalsSnapshot();
+      const storeLocation = this.order.location || null;
+
+      const invoiceData: InvoiceData = {
+        orderId: this.orderId,
+        orderNumber: this.order.orderNumber || this.orderId,
+        date: this.order.createdAt?.toDate ? this.order.createdAt.toDate() : new Date(this.order.createdAt || Date.now()),
+        customer: customerData,
+        items: items,
+        subtotal: invoiceTotals.subtotal,
+        shipping: invoiceTotals.shipping,
+        tax: invoiceTotals.tax.total,
+        cgst: invoiceTotals.tax.cgst,
+        sgst: invoiceTotals.tax.sgst,
+        igst: invoiceTotals.tax.igst,
+        total: invoiceTotals.total,
+        paymentMethod: this.order.paymentMethod || 'Cash',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeLogo: this.storeCustomisation?.logo || '',
+        storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
+        storeState: storeLocation?.state || this.storeProfile?.state || '',
+        storeStateCode: this.storeProfile?.stateCode || '',
+        bankName: this.storeProfile?.bankName || '',
+        bankAccount: this.storeProfile?.bankAccount || '',
+        bankIfsc: this.storeProfile?.bankIfsc || '',
+        bankBranch: this.storeProfile?.bankBranch || ''
+      };
+
+      // Generate invoice PDF as blob (without downloading)
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.selectedInvoiceFormat, this.storeId);
+
+      // Prepare message
+      const customerName = customerData.name;
+      const orderNumber = this.order.orderNumber || this.orderId;
+      const invoiceType = this.selectedInvoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+      const message = `Hello ${customerName},\n\nYour ${invoiceType} for Order #${orderNumber} is attached. Total Amount: ₹${invoiceTotals.total.toFixed(2)}\n\nThank you for your business!`;
+
+      // Format phone number for WhatsApp
+      // Remove all non-digit characters (including +, spaces, dashes, etc.)
+      let formattedPhone = phoneNumber.trim().replace(/\D+/g, '');
+      
+      // If it's a 10-digit number (Indian format), add 91 prefix
+      if (formattedPhone.length === 10) {
+        formattedPhone = '91' + formattedPhone;
+      }
+
+      // Download PDF and open WhatsApp Web directly (no share dialog)
+      // User can manually attach the downloaded file in WhatsApp Web
+      const fileName = `Invoice-${orderNumber}.pdf`;
+      const url = URL.createObjectURL(pdfBlob);
+      
+      // Create download link
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      // Clean up and open WhatsApp Web directly after short delay
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+        const whatsappUrl = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
+        window.open(whatsappUrl, '_blank');
+      }, 300);
+    } catch (error) {
+      console.error('Error sharing invoice via WhatsApp:', error);
+      alert('Failed to share invoice via WhatsApp. Please try again.');
+    }
   }
 
   // ================= Status & Payments =================

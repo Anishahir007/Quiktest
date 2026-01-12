@@ -63,6 +63,14 @@
         >
           🖨️ Print Invoice
         </button>
+        <button
+          class="btn btn-success btn-sm"
+          (click)="shareInvoiceViaWhatsApp()"
+          [disabled]="!order?.phone"
+          title="Share invoice via WhatsApp"
+        >
+          💬 WhatsApp
+        </button>
       </div>
     </div>
 

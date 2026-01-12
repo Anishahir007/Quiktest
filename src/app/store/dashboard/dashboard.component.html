@@ -156,6 +156,53 @@
     </div>
   </div>
 
+  <!-- Second Row of KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card clickable" (click)="openProfitModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Profit</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(totalProfit) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: profitChange >= 0, down: profitChange < 0 }">
+        {{ profitChange >= 0 ? '▲' : '▼' }} {{ profitChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['profit'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openInvoicesModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Invoices</div>
+      <div class="kpi-value">{{ totalInvoices }}</div>
+      <div class="kpi-change" [ngClass]="{ up: invoicesChange >= 0, down: invoicesChange < 0 }">
+        {{ invoicesChange >= 0 ? '▲' : '▼' }} {{ invoicesChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['invoices'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openPaymentsModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Payments</div>
+      <div class="kpi-value">{{ totalPayments }}</div>
+      <div class="kpi-change" [ngClass]="{ up: paymentsChange >= 0, down: paymentsChange < 0 }">
+        {{ paymentsChange >= 0 ? '▲' : '▼' }} {{ paymentsChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['payments'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openDuesModal()" style="cursor: pointer;">
+      <div class="kpi-title">Invoice Due / Payment Due</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(totalInvoiceDue) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: invoiceDueChange >= 0, down: invoiceDueChange < 0 }">
+        {{ invoiceDueChange >= 0 ? '▲' : '▼' }} {{ invoiceDueChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['dues'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+  </div>
+
   <div class="main-grid">
     <div class="main-card large-chart-card">
       <div class="card-head">
@@ -382,3 +429,128 @@
     </div>
   </div>
 </div>
+
+<!-- Modals for Detailed Views -->
+@if (showProfitModal || showInvoicesModal || showPaymentsModal || showDuesModal) {
+  <div class="modal-overlay" (click)="closeModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ modalTitle }}</h3>
+        <button class="modal-close" (click)="closeModal()">×</button>
+      </div>
+      <div class="modal-body">
+        @if (showProfitModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Revenue</th>
+                <th>Cost</th>
+                <th>Profit</th>
+                <th>Profit Margin</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.revenue)) | number:'1.2-2' }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.cost)) | number:'1.2-2' }}</td>
+                  <td><strong>{{ curSymbol }}{{ fx(toNumber(item.profit)) | number:'1.2-2' }}</strong></td>
+                  <td>{{ item.profitMargin }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showInvoicesModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Payment Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.amount)) | number:'1.2-2' }}</td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.status">{{ item.status }}</span></td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.paymentStatus">{{ item.paymentStatus }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showPaymentsModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Payment Mode</th>
+                <th>Transaction ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track $index) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.amount)) | number:'1.2-2' }}</td>
+                  <td><span class="payment-mode">{{ item.mode }}</span></td>
+                  <td>{{ item.transactionId }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showDuesModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Total Amount</th>
+                <th>Paid Amount</th>
+                <th>Due Amount</th>
+                <th>Payment Status</th>
+                <th>Days Overdue</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.totalAmount)) | number:'1.2-2' }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.paidAmount)) | number:'1.2-2' }}</td>
+                  <td><strong class="due-amount">{{ curSymbol }}{{ fx(toNumber(item.dueAmount)) | number:'1.2-2' }}</strong></td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.paymentStatus">{{ item.paymentStatus }}</span></td>
+                  <td>{{ item.daysOverdue }} days</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    </div>
+  </div>
+}

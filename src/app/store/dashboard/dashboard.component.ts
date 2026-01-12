@@ -28,7 +28,7 @@ type OrderDoc = {
   createdAt?: Timestamp | { seconds: number; nanoseconds?: number } | any;
   items?: OrderItem[];
 };
-type ProductDoc = { id?: string; name?: string; category?: string; totalSold?: number; photos?: string[]; price?: number }; // Added price to ProductDoc
+type ProductDoc = { id?: string; name?: string; category?: string; totalSold?: number; photos?: string[]; price?: number; costPerItem?: number }; // Added price and costPerItem to ProductDoc
 type CustomerDoc = { id?: string; name?: string; city?: string; totalSpent?: number; orderCount?: number; lastOrderDate?: Timestamp | any };
 
 type CohortRow = { cohort: string; size: number; retention: number[] };
@@ -99,6 +99,21 @@ export class DashboardComponent implements OnInit {
   netSales = 0;       netSalesChange = 0;
   totalSales = 0;     totalSalesChange = 0;
   revenueChange = 0;  ordersChange = 0;
+
+  // New KPIs for second row
+  totalProfit = 0; profitChange = 0;
+  totalInvoices = 0; invoicesChange = 0;
+  totalPayments = 0; paymentsChange = 0;
+  totalInvoiceDue = 0; invoiceDueChange = 0;
+  totalPaymentDue = 0; paymentDueChange = 0;
+
+  // Modal states for detailed views
+  showProfitModal = false;
+  showInvoicesModal = false;
+  showPaymentsModal = false;
+  showDuesModal = false;
+  modalData: any[] = [];
+  modalTitle = '';
 
   /* -------------------------------- Charts -------------------------------- */
   public overviewLineData: ChartData<'line'> = { labels: [], datasets: [] };
@@ -252,6 +267,7 @@ export class DashboardComponent implements OnInit {
   private allProducts: ProductDoc[] = [];
   private allCustomers: CustomerDoc[] = [];
   private allSessions: { createdAt?: Timestamp | any }[] = [];
+  private allPurchases: any[] = []; // Cache purchases for cost calculation
 
   /* -------------------------- Advanced analytics -------------------------- */
 topProducts: TopProduct[] = [];
@@ -319,15 +335,17 @@ topProducts: TopProduct[] = [];
   private async bootstrap() {
     const safeDocs = <T>(snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) as T }));
 
-    const [ordersSnap, productsSnap, customersSnap] = await Promise.all([
+    const [ordersSnap, productsSnap, customersSnap, purchasesSnap] = await Promise.all([
       getDocs(collection(this.firestore, `stores/${this.storeId}/orders`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/products`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/customers`)),
+      getDocs(collection(this.firestore, `stores/${this.storeId}/purchases`)).catch(() => ({ docs: [] })),
     ]);
 
     this.allOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
     this.allProducts = safeDocs<ProductDoc>(productsSnap);
     this.allCustomers = safeDocs<CustomerDoc>(customersSnap).map(this.normalizeCustomer);
+    this.allPurchases = safeDocs<any>(purchasesSnap);
     this.totalProducts = this.allProducts.length;
 
     try {
@@ -412,6 +430,117 @@ topProducts: TopProduct[] = [];
     return this.num(it.price) * this.num(it.qty, 1);
   };
   private orderRevenue = (o: OrderDoc) => (o.items || []).reduce((s, it) => s + this.itemRevenue(it), 0);
+
+  /**
+   * Calculate cost of goods sold (COGS) for an order
+   * Uses FIFO: Finds most recent purchase cost for each product before order date
+   */
+  private orderCost(o: OrderDoc): number {
+    // If order already has cost calculated, use it
+    if (o.cost && o.cost > 0) {
+      return o.cost;
+    }
+
+    // Otherwise calculate from order items × purchase cost (FIFO)
+    const items = o.items || [];
+    if (!items.length) return 0;
+
+    const orderDate = this.normalizeTimestamp(o.createdAt);
+    if (!orderDate) return 0;
+
+    return items.reduce((totalCost, item) => {
+      const productId = item.productId?.trim();
+      if (!productId) return totalCost;
+
+      // Calculate total quantity for this line item
+      let totalQty = 0;
+      
+      // First try: direct qty field
+      if (item.qty) {
+        totalQty = Number(item.qty);
+      }
+      // Second try: quantity field (alternative naming)
+      else if ((item as any).quantity) {
+        totalQty = Number((item as any).quantity);
+      }
+      // Third try: sizes array (each size has qty)
+      else if (Array.isArray((item as any).sizes)) {
+        totalQty = (item as any).sizes.reduce((sum: number, size: any) => {
+          const sizeQty = Number(size.qty || size.quantity || 0);
+          return sum + sizeQty;
+        }, 0);
+      }
+      // Fourth try: selectedSetSizes array (for sets)
+      else if (Array.isArray((item as any).selectedSetSizes) && (item as any).selectedSetSizes.length > 0) {
+        const setPieces = (item as any).selectedSetSizes.length;
+        const setQty = Number(item.qty || (item as any).quantity || 1);
+        totalQty = setPieces * setQty;
+      }
+      // Fallback: default to 1
+      else {
+        totalQty = 1;
+      }
+
+      if (totalQty <= 0) return totalCost;
+
+      // Find cost per item using FIFO: Most recent purchase before order date
+      const costPerItem = this.getProductCostAtDate(productId, orderDate);
+      
+      if (costPerItem <= 0) {
+        // Fallback to product's costPerItem if no purchase found
+        const product = this.allProducts.find(p => p.id === productId);
+        const fallbackCost = Number(product?.costPerItem || 0);
+        if (fallbackCost > 0) {
+          const lineCost = fallbackCost * totalQty;
+          return totalCost + lineCost;
+        }
+        return totalCost;
+      }
+
+      // Calculate cost for this line item: total quantity × cost per item
+      const lineCost = costPerItem * totalQty;
+      
+      return totalCost + lineCost;
+    }, 0);
+  }
+
+  /**
+   * Get product cost per item at a specific date using FIFO
+   * Returns the unit cost from the most recent purchase before the given date
+   */
+  private getProductCostAtDate(productId: string, date: Date): number {
+    // Filter purchases for this product before the order date, sorted by date (newest first)
+    const productPurchases = this.allPurchases
+      .filter(p => {
+        const purchaseDate = this.normalizeTimestamp(p.invoiceDate || p.createdAt);
+        if (!purchaseDate || purchaseDate > date) return false;
+        
+        // Check if this purchase contains the product
+        const items = p.items || [];
+        return items.some((item: any) => (item.productId || '').trim() === productId.trim());
+      })
+      .sort((a, b) => {
+        const dateA = this.normalizeTimestamp(a.invoiceDate || a.createdAt);
+        const dateB = this.normalizeTimestamp(b.invoiceDate || b.createdAt);
+        if (!dateA || !dateB) return 0;
+        return dateB.getTime() - dateA.getTime(); // Newest first
+      });
+
+    // Get unit cost from most recent purchase
+    for (const purchase of productPurchases) {
+      const items = purchase.items || [];
+      for (const item of items) {
+        if ((item.productId || '').trim() === productId.trim()) {
+          const unitCost = Number(item.unitCost || 0);
+          if (unitCost > 0) {
+            return unitCost;
+          }
+        }
+      }
+    }
+
+    return 0; // No purchase found
+  }
 
   /* ================================ UI/FX ================================= */
   onCurrencyChange() { this.curSymbol = this.currency === 'USD' ? '$' : '₹'; }
@@ -620,12 +749,15 @@ topProducts: TopProduct[] = [];
     this.topCity = this.computeTopCity(nowCust);
     this.computeTopProducts(inRangeOrders.all);
 
+    // New KPIs: Profit, Invoices, Payments, Dues
+    this.calculateNewKPIs(inRangeOrders.all, compareOrders.all);
+
     // Charts
     this.updateOverviewChart(curBuckets, inRangeOrders.bucketRevenue, inRangeOrders.bucketOrders,
                              compBuckets, compareOrders.bucketRevenue, compareOrders.bucketOrders);
     this.updateAOVChart(curBuckets, inRangeOrders.bucketRevenue, inRangeOrders.bucketOrders,
                         compBuckets, compareOrders.bucketRevenue, compareOrders.bucketOrders);
-    this.updateSparklines(curBuckets, inRangeOrders.bucketRevenue, inRangeOrders.bucketOrders);
+    this.updateSparklines(curBuckets, inRangeOrders, compareOrders);
     this.updateSalesChannel(inRangeOrders.all);
 
     // Advanced
@@ -683,7 +815,7 @@ private summarizeOrders(list: OrderDoc[]) {
   const shipping   = list.reduce((s,o)=> s + (o.shipping || 0), 0);
   const taxes      = list.reduce((s,o)=> s + (o.taxes || 0), 0);
   const returnFees = list.reduce((s,o)=> s + (o.returnFees || 0), 0);
-  const cost       = list.reduce((s,o)=> s + (o.cost || 0), 0);
+  const cost       = list.reduce((s,o)=> s + this.orderCost(o), 0); // Use calculated COGS from products
   
   // Gross sales: Reconstruct original gross from current order state
   // Current subtotal + current tax + discounts + returns = original gross (before deductions)
@@ -850,23 +982,83 @@ private computeTopProducts(inRange: OrderDoc[]) {
       ]
     };
   }
-  private updateSparklines(curBuckets: {label:string}[], nowRev: number[], nowOrd: number[]) {
+  private updateSparklines(curBuckets: {key: string; label: string; start: Date; end: Date}[], nowOrders: {all: OrderDoc[]; bucketRevenue: number[]; bucketOrders: number[]}, prevOrders: {all: OrderDoc[]; bucketRevenue: number[]; bucketOrders: number[]}) {
     this.kpiSparklines['revenue'] = {
       labels: curBuckets.map(b=>b.label),
-      datasets: [{ data: nowRev, borderColor: '#10B981', pointRadius: 0, borderWidth: 2 }]
+      datasets: [{ data: nowOrders.bucketRevenue, borderColor: '#10B981', pointRadius: 0, borderWidth: 2 }]
     };
     this.kpiSparklines['orders'] = {
       labels: curBuckets.map(b=>b.label),
-      datasets: [{ data: nowOrd, borderColor: '#3B82F6', pointRadius: 0, borderWidth: 2 }]
+      datasets: [{ data: nowOrders.bucketOrders, borderColor: '#3B82F6', pointRadius: 0, borderWidth: 2 }]
     };
     // A simple momentum sparkline: % change vs previous bucket
-    const pct = nowOrd.map((v, i, arr) => {
+    const pct = nowOrders.bucketOrders.map((v, i, arr) => {
       const prev = i ? arr[i-1] : v;
       return prev ? +(((v - prev)/Math.max(prev,1))*100).toFixed(1) : 0;
     });
     this.kpiSparklines['returns'] = {
       labels: curBuckets.map(b=>b.label),
       datasets: [{ data: pct, borderColor: '#7C3AED', pointRadius: 0, borderWidth: 2 }]
+    };
+
+    // Calculate profit, invoices, payments, dues sparklines by buckets
+    // curBuckets already has start/end dates from buildBuckets
+    const profitByBucket = curBuckets.map((b) => {
+      const ordersInBucket = nowOrders.all.filter(o => {
+        const d = o.createdAt as Date;
+        return d >= b.start && d <= b.end;
+      });
+      return ordersInBucket.reduce((sum, o) => {
+        const revenue = this.orderRevenue(o);
+        const cost = this.orderCost(o); // Use calculated COGS from products
+        return sum + (revenue - cost);
+      }, 0);
+    });
+
+    const invoicesByBucket = nowOrders.bucketOrders;
+    
+    const paymentsByBucket = curBuckets.map((b) => {
+      const ordersInBucket = nowOrders.all.filter(o => {
+        const d = o.createdAt as Date;
+        return d >= b.start && d <= b.end;
+      });
+      return ordersInBucket.reduce((sum, o) => {
+        const payments = Array.isArray((o as any).payments) ? (o as any).payments : [];
+        return sum + payments.length;
+      }, 0);
+    });
+
+    const duesByBucket = curBuckets.map((b) => {
+      const ordersInBucket = nowOrders.all.filter(o => {
+        const d = o.createdAt as Date;
+        return d >= b.start && d <= b.end;
+      });
+      return ordersInBucket.reduce((sum, o) => {
+        const paymentStatus = ((o as any).paymentStatus || '').toLowerCase();
+        const total = o.total || this.orderRevenue(o);
+        const paidAmount = (o as any).paidAmount || 0;
+        if (paymentStatus !== 'complete' && paymentStatus !== 'paid') {
+          return sum + Math.max(0, total - paidAmount);
+        }
+        return sum;
+      }, 0);
+    });
+
+    this.kpiSparklines['profit'] = {
+      labels: curBuckets.map(b=>b.label),
+      datasets: [{ data: profitByBucket, borderColor: '#10B981', pointRadius: 0, borderWidth: 2 }]
+    };
+    this.kpiSparklines['invoices'] = {
+      labels: curBuckets.map(b=>b.label),
+      datasets: [{ data: invoicesByBucket, borderColor: '#F59E0B', pointRadius: 0, borderWidth: 2 }]
+    };
+    this.kpiSparklines['payments'] = {
+      labels: curBuckets.map(b=>b.label),
+      datasets: [{ data: paymentsByBucket, borderColor: '#06B6D4', pointRadius: 0, borderWidth: 2 }]
+    };
+    this.kpiSparklines['dues'] = {
+      labels: curBuckets.map(b=>b.label),
+      datasets: [{ data: duesByBucket, borderColor: '#EF4444', pointRadius: 0, borderWidth: 2 }]
     };
   }
   private alignLength<T>(arr: T[], len: number): T[] {
@@ -1150,5 +1342,190 @@ private computeTopProducts(inRange: OrderDoc[]) {
     if (!d || !this.tempStartStr || !this.tempEndStr) return false;
     const ms = d.getTime(); const s = new Date(this.tempStartStr).getTime(); const e = new Date(this.tempEndStr).getTime();
     return ms > Math.min(s, e) && ms < Math.max(s, e);
+  }
+
+  /* ==================== New KPI Calculations ==================== */
+  private calculateNewKPIs(nowOrders: OrderDoc[], prevOrders: OrderDoc[]) {
+    // Calculate Profit: Revenue - Cost (COGS)
+    const nowProfit = nowOrders.reduce((sum, o) => {
+      const revenue = this.orderRevenue(o);
+      const cost = this.orderCost(o); // Use calculated COGS from products
+      return sum + (revenue - cost);
+    }, 0);
+    
+    const prevProfit = prevOrders.reduce((sum, o) => {
+      const revenue = this.orderRevenue(o);
+      const cost = this.orderCost(o); // Use calculated COGS from products
+      return sum + (revenue - cost);
+    }, 0);
+    
+    this.totalProfit = Math.max(0, nowProfit);
+    this.profitChange = this.deltaPct(nowProfit, prevProfit);
+
+    // Calculate Invoices (count of orders)
+    this.totalInvoices = nowOrders.length;
+    this.invoicesChange = this.deltaPct(nowOrders.length, prevOrders.length);
+
+    // Calculate Payments (count from payments array in orders)
+    const nowPayments = nowOrders.reduce((sum, o) => {
+      const payments = Array.isArray((o as any).payments) ? (o as any).payments : [];
+      return sum + payments.length;
+    }, 0);
+    
+    const prevPayments = prevOrders.reduce((sum, o) => {
+      const payments = Array.isArray((o as any).payments) ? (o as any).payments : [];
+      return sum + payments.length;
+    }, 0);
+    
+    this.totalPayments = nowPayments;
+    this.paymentsChange = this.deltaPct(nowPayments, prevPayments);
+
+    // Calculate Invoice Due / Payment Due (unpaid amounts)
+    // Invoice Due = orders with payment status != 'complete'
+    const nowInvoiceDue = nowOrders.reduce((sum, o) => {
+      const paymentStatus = ((o as any).paymentStatus || '').toLowerCase();
+      const total = o.total || this.orderRevenue(o);
+      const paidAmount = (o as any).paidAmount || 0;
+      if (paymentStatus !== 'complete' && paymentStatus !== 'paid') {
+        return sum + Math.max(0, total - paidAmount);
+      }
+      return sum;
+    }, 0);
+
+    const prevInvoiceDue = prevOrders.reduce((sum, o) => {
+      const paymentStatus = ((o as any).paymentStatus || '').toLowerCase();
+      const total = o.total || this.orderRevenue(o);
+      const paidAmount = (o as any).paidAmount || 0;
+      if (paymentStatus !== 'complete' && paymentStatus !== 'paid') {
+        return sum + Math.max(0, total - paidAmount);
+      }
+      return sum;
+    }, 0);
+
+    // Payment Due = same as Invoice Due (outstanding payments)
+    this.totalInvoiceDue = Math.max(0, nowInvoiceDue);
+    this.totalPaymentDue = Math.max(0, nowInvoiceDue); // Same calculation
+    this.invoiceDueChange = this.deltaPct(nowInvoiceDue, prevInvoiceDue);
+    this.paymentDueChange = this.deltaPct(nowInvoiceDue, prevInvoiceDue);
+  }
+
+  /* ==================== Modal Handlers ==================== */
+  openProfitModal() {
+    const curBuckets = this.buildBuckets(this.startDate(), this.endDate(), this.interval());
+    const inRangeOrders = this.sliceOrdersByBuckets(curBuckets);
+    this.modalTitle = 'Profit Details';
+    this.modalData = inRangeOrders.all.map(o => {
+      const revenue = this.orderRevenue(o);
+      const cost = this.orderCost(o); // Use calculated COGS from products
+      const profit = revenue - cost;
+      return {
+        invoiceNumber: o.orderNumber || o.id || '—',
+        date: this.formatDate(this.normalizeTimestamp(o.createdAt)),
+        revenue: revenue.toFixed(2),
+        cost: cost.toFixed(2),
+        profit: profit.toFixed(2),
+        profitMargin: revenue > 0 ? ((profit / revenue) * 100).toFixed(2) + '%' : '0%'
+      };
+    }).filter(item => Number(item.profit) !== 0).sort((a, b) => Number(b.profit) - Number(a.profit));
+    this.showProfitModal = true;
+  }
+
+  openInvoicesModal() {
+    const curBuckets = this.buildBuckets(this.startDate(), this.endDate(), this.interval());
+    const inRangeOrders = this.sliceOrdersByBuckets(curBuckets);
+    this.modalTitle = 'Invoice Details';
+    this.modalData = inRangeOrders.all.map(o => ({
+      invoiceNumber: o.orderNumber || o.id || '—',
+      date: this.formatDate(this.normalizeTimestamp(o.createdAt)),
+      customer: o.customerName || 'Walk-in',
+      amount: (o.total || this.orderRevenue(o)).toFixed(2),
+      status: (o as any).status || 'pending',
+      paymentStatus: ((o as any).paymentStatus || 'pending').toLowerCase()
+    })).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    this.showInvoicesModal = true;
+  }
+
+  openPaymentsModal() {
+    const curBuckets = this.buildBuckets(this.startDate(), this.endDate(), this.interval());
+    const inRangeOrders = this.sliceOrdersByBuckets(curBuckets);
+    this.modalTitle = 'Payment Details';
+    const payments: any[] = [];
+    inRangeOrders.all.forEach(o => {
+      const orderPayments = Array.isArray((o as any).payments) ? (o as any).payments : [];
+      orderPayments.forEach((p: any) => {
+        payments.push({
+          invoiceNumber: o.orderNumber || o.id || '—',
+          date: this.formatDate(p.createdAt ? this.normalizeTimestamp(p.createdAt) : this.normalizeTimestamp(o.createdAt)),
+          amount: (p.amount || 0).toFixed(2),
+          mode: p.mode || 'cash',
+          transactionId: p.transactionId || '—',
+          customer: o.customerName || 'Walk-in'
+        });
+      });
+    });
+    this.modalData = payments.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    this.showPaymentsModal = true;
+  }
+
+  openDuesModal() {
+    const curBuckets = this.buildBuckets(this.startDate(), this.endDate(), this.interval());
+    const inRangeOrders = this.sliceOrdersByBuckets(curBuckets);
+    this.modalTitle = 'Invoice Due / Payment Due';
+    this.modalData = inRangeOrders.all
+      .map(o => {
+        const paymentStatus = ((o as any).paymentStatus || '').toLowerCase();
+        const total = o.total || this.orderRevenue(o);
+        const paidAmount = (o as any).paidAmount || 0;
+        const dueAmount = Math.max(0, total - paidAmount);
+        
+        if (paymentStatus !== 'complete' && paymentStatus !== 'paid' && dueAmount > 0) {
+          const invoiceDate = this.normalizeTimestamp(o.createdAt);
+          return {
+            invoiceNumber: o.orderNumber || o.id || '—',
+            date: this.formatDate(invoiceDate),
+            customer: o.customerName || 'Walk-in',
+            totalAmount: total.toFixed(2),
+            paidAmount: paidAmount.toFixed(2),
+            dueAmount: dueAmount.toFixed(2),
+            paymentStatus: paymentStatus || 'pending',
+            daysOverdue: invoiceDate ? this.calculateDaysOverdue(invoiceDate) : 0
+          };
+        }
+        return null;
+      })
+      .filter(item => item !== null)
+      .sort((a: any, b: any) => Number(b.dueAmount) - Number(a.dueAmount)) as any[];
+    this.showDuesModal = true;
+  }
+
+  private calculateDaysOverdue(date: Date | null): number {
+    if (!date) return 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const invoiceDate = new Date(date);
+    invoiceDate.setHours(0, 0, 0, 0);
+    const diffTime = today.getTime() - invoiceDate.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return Math.max(0, diffDays - 30); // Assuming 30 days payment terms
+  }
+
+  private formatDate(date: Date | null): string {
+    if (!date) return '—';
+    return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  // Helper method for template to convert string to number
+  toNumber(value: any): number {
+    const num = Number(value);
+    return isNaN(num) ? 0 : num;
+  }
+
+  closeModal() {
+    this.showProfitModal = false;
+    this.showInvoicesModal = false;
+    this.showPaymentsModal = false;
+    this.showDuesModal = false;
+    this.modalData = [];
+    this.modalTitle = '';
   }
 }
