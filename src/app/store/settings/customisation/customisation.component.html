@@ -337,6 +337,45 @@
           </label>
         </div>
       </div>
+      
+      <div class="shopify-card">
+        <h6 class="mb-3">📧 Email Settings for Invoice Sending</h6>
+        <div class="mb-3">
+          <label class="form-label">Store Email (Gmail) <span class="text-danger">*</span></label>
+          <input 
+            type="email" 
+            class="form-control" 
+            [(ngModel)]="customisation.storeEmail" 
+            name="storeEmail" 
+            placeholder="yourstore@gmail.com"
+            required
+          />
+          <small class="text-muted d-block mt-1">Gmail address from which invoices will be sent</small>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Gmail App Password <span class="text-danger">*</span></label>
+          <input 
+            type="password" 
+            class="form-control" 
+            [(ngModel)]="customisation.appPassword" 
+            name="appPassword" 
+            placeholder="Enter 16-character app password"
+            required
+          />
+          <small class="text-muted d-block mt-1">
+            Not your regular Gmail password. Generate App Password from 
+            <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-primary">Google Account Settings</a>
+          </small>
+        </div>
+        <div class="alert alert-info mb-0" style="font-size: 0.85em;">
+          <strong>How to get App Password:</strong><br>
+          1. Go to <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-primary">Google Account Settings</a><br>
+          2. Enable 2-Step Verification (if not enabled)<br>
+          3. Generate App Password for "Mail"<br>
+          4. Copy the 16-character password and paste here
+        </div>
+      </div>
+      
       <div class="shopify-card text-end">
         <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
           {{ loading ? 'Saving...' : 'Save Customisation' }}

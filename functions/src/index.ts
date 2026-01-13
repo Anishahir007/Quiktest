@@ -171,3 +171,5 @@ app.get("/", (req, res) => {
 
 export const mapCustomDomain = onRequest(app);
 
+// Export email service function
+export { sendInvoiceEmail } from "./email.service";

@@ -71,6 +71,14 @@
         >
           💬 WhatsApp
         </button>
+        <button
+          class="btn btn-primary btn-sm"
+          (click)="shareInvoiceViaEmail()"
+          [disabled]="!order?.email"
+          title="Send invoice via Email"
+        >
+          ✉️ Email
+        </button>
       </div>
     </div>
 

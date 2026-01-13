@@ -1,6 +1,7 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy } from '@angular/fire/firestore';
+import { Functions, httpsCallable } from '@angular/fire/functions';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -90,7 +91,8 @@ export class ViewOrderComponent implements OnInit {
     private firestore: Firestore,
     private returnInvoiceService: ReturnInvoiceService,
     private router: Router,
-    private invoiceService: InvoiceService
+    private invoiceService: InvoiceService,
+    private functions: Functions
   ) {}
 
   async ngOnInit() {
@@ -727,6 +729,132 @@ export class ViewOrderComponent implements OnInit {
     } catch (error) {
       console.error('Error sharing invoice via WhatsApp:', error);
       alert('Failed to share invoice via WhatsApp. Please try again.');
+    }
+  }
+
+  // ================= Email Share Invoice =================
+  async shareInvoiceViaEmail() {
+    if (!this.order) {
+      alert('Order not found');
+      return;
+    }
+
+    const customerEmail = this.order.email || '';
+    if (!customerEmail) {
+      alert('Customer email not found. Cannot send invoice via Email.');
+      return;
+    }
+
+    try {
+      // Prepare customer data
+      const customerData = {
+        name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
+        phone: this.order.phone || '',
+        email: customerEmail,
+        address: this.order.address || '',
+        city: this.order.city || '',
+        state: this.order.state || '',
+        pin: this.order.pin || '',
+        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+      };
+
+      const invoiceItems = this.getInvoiceItems();
+      const items = invoiceItems.map(item => {
+        let pieceCount = 1;
+        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
+          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
+        }
+        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
+        const taxRate = this.selectedInvoiceFormat === 'format1' 
+          ? getGstRate(basePrice, pieceCount) * 100 
+          : 0;
+
+        return {
+          name: item.name,
+          sku: (item as any).sku || '',
+          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
+          hsn: (item as any).hsn || '621142',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          total: item.total,
+          taxRate: taxRate
+        };
+      });
+
+      const invoiceTotals = this.getInvoiceTotalsSnapshot();
+      const storeLocation = this.order.location || null;
+
+      const invoiceData: InvoiceData = {
+        orderId: this.orderId,
+        orderNumber: this.order.orderNumber || this.orderId,
+        date: this.order.createdAt?.toDate ? this.order.createdAt.toDate() : new Date(this.order.createdAt || Date.now()),
+        customer: customerData,
+        items: items,
+        subtotal: invoiceTotals.subtotal,
+        shipping: invoiceTotals.shipping,
+        tax: invoiceTotals.tax.total,
+        cgst: invoiceTotals.tax.cgst,
+        sgst: invoiceTotals.tax.sgst,
+        igst: invoiceTotals.tax.igst,
+        total: invoiceTotals.total,
+        paymentMethod: this.order.paymentMethod || 'Cash',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeLogo: this.storeCustomisation?.logo || '',
+        storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
+        storeState: storeLocation?.state || this.storeProfile?.state || '',
+        storeStateCode: this.storeProfile?.stateCode || '',
+        bankName: this.storeProfile?.bankName || '',
+        bankAccount: this.storeProfile?.bankAccount || '',
+        bankIfsc: this.storeProfile?.bankIfsc || '',
+        bankBranch: this.storeProfile?.bankBranch || ''
+      };
+
+      // Generate invoice PDF as blob
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.selectedInvoiceFormat, this.storeId);
+
+      // Convert PDF blob to base64
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = (reader.result as string).split(',')[1];
+          resolve(base64String);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(pdfBlob);
+      });
+
+      // Prepare email subject and body
+      const customerName = customerData.name;
+      const orderNumber = this.order.orderNumber || this.orderId;
+      const invoiceType = this.selectedInvoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+      const storeName = storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
+      
+      const emailSubject = `Invoice - Order #${orderNumber} - ${storeName}`;
+      const emailBody = `Hello ${customerName},\n\nPlease find attached your ${invoiceType} for Order #${orderNumber}.\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Total Amount: ₹${invoiceTotals.total.toFixed(2)}\n- Payment Method: ${this.order.paymentMethod || 'Cash'}\n\nThank you for your business!\n\nBest regards,\n${storeName}`;
+
+      // Call Firebase Function to send email
+      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+      const result = await sendEmailFunction({
+        storeId: this.storeId,
+        customerEmail: customerEmail,
+        subject: emailSubject,
+        body: emailBody,
+        pdfBase64: pdfBase64,
+        fileName: `Invoice-${orderNumber}.pdf`
+      });
+
+      if (result.data && (result.data as any).success) {
+        alert(`✅ Invoice sent successfully to ${customerEmail}!`);
+      } else {
+        throw new Error('Email sending failed');
+      }
+    } catch (error: any) {
+      console.error('Error sharing invoice via Email:', error);
+      const errorMessage = error.message || 'Failed to send invoice via Email. Please try again.';
+      alert(errorMessage);
     }
   }
 

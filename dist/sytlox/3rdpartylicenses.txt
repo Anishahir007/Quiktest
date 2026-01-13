@@ -1415,6 +1415,16 @@ License: "Apache-2.0"
    limitations under the License.
 
 --------------------------------------------------------------------------------
+Package: @firebase/functions
+License: "Apache-2.0"
+
+
+--------------------------------------------------------------------------------
+Package: @angular/fire
+License: "MIT"
+
+
+--------------------------------------------------------------------------------
 Package: uuid
 License: "MIT"
 
@@ -1431,11 +1441,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 --------------------------------------------------------------------------------
 Package: @firebase/storage
 License: "Apache-2.0"
-
-
---------------------------------------------------------------------------------
-Package: @angular/fire
-License: "MIT"
 
 
 --------------------------------------------------------------------------------

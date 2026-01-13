@@ -49,6 +49,10 @@ export class CustomisationComponent implements OnInit {
     logoWidth: 180, 
     logoHeight: 50,
     
+    // Email Settings for Invoice Sending
+    storeEmail: '', // Gmail address for sending invoices
+    appPassword: '', // Gmail App Password (not regular password)
+    
     usps: [
         { text: 'Fast Delivery', icon: 'bi-truck' },
         { text: 'Easy Returns', icon: 'bi-arrow-repeat' },
@@ -128,6 +132,8 @@ export class CustomisationComponent implements OnInit {
       this.customisation.pricingMode = data['pricingMode'] ?? this.customisation.pricingMode; // 👈 Load new property
       this.customisation.videoUrl = data['videoUrl'] ?? this.customisation.videoUrl;
       this.customisation.footerImage = data['footerImage'] ?? this.customisation.footerImage;
+      this.customisation.storeEmail = data['storeEmail'] ?? this.customisation.storeEmail;
+      this.customisation.appPassword = data['appPassword'] ?? this.customisation.appPassword;
     }
   }
 
