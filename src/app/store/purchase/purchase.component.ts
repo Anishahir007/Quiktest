@@ -1,6 +1,7 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
+import { Functions, httpsCallable } from '@angular/fire/functions';
 import { ToastService } from '../../services/toast.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -64,12 +65,18 @@ export class PurchaseComponent implements OnInit {
     { label: 'Total', field: 'totalStr' }
   ];
 
-  // Custom actions for download invoice
+  // Custom actions for download invoice and email
   customActions = [
     {
       label: 'Download Invoice',
       icon: 'bi-download',
       click: (row: any) => this.downloadInvoice(row),
+      class: 'btn-sm btn-outline-primary'
+    },
+    {
+      label: 'Email Invoice',
+      icon: 'bi-envelope',
+      click: (row: any) => this.sharePurchaseInvoiceViaEmail(row),
       class: 'btn-sm btn-outline-primary'
     }
   ];
@@ -78,7 +85,8 @@ export class PurchaseComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private toast: ToastService,
-    private purchaseInvoiceService: PurchaseInvoiceService
+    private purchaseInvoiceService: PurchaseInvoiceService,
+    private functions: Functions
   ) {}
 
   ngOnInit(): void {
@@ -138,6 +146,7 @@ export class PurchaseComponent implements OnInit {
       totalQty,
       invoiceDateStr,
       agentName: (p as any)?.agentName || '—',
+      vendorEmail: (p as any)?.vendorEmail || '', // Store vendor email for email functionality
       subtotalStr: this.currency(subtotal),
       shippingStr: this.currency(shipping),
       otherStr: this.currency(other),
@@ -317,6 +326,138 @@ export class PurchaseComponent implements OnInit {
     } catch (error: any) {
       console.error('Error downloading invoice:', error);
       this.toast.show('Failed to download invoice: ' + (error.message || 'Unknown error'), 'error');
+    }
+  }
+
+  // ================= Email Share Purchase Invoice =================
+  async sharePurchaseInvoiceViaEmail(purchase: any) {
+    if (!purchase) {
+      this.toast.show('Purchase not found', 'error');
+      return;
+    }
+
+    try {
+      this.toast.show('Preparing invoice...', 'info');
+      
+      // Load store profile
+      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+
+      // Load vendor details
+      let vendorData: any = { name: purchase.vendorName };
+      if (purchase.vendorId) {
+        try {
+          const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${purchase.vendorId}`);
+          const vendorSnap = await getDoc(vendorRef);
+          if (vendorSnap.exists()) {
+            vendorData = vendorSnap.data();
+          }
+        } catch (e) {
+          console.warn('Could not load vendor details:', e);
+        }
+      }
+
+      const vendorEmail = vendorData?.email || purchase.vendorEmail || '';
+      if (!vendorEmail) {
+        this.toast.show('Vendor email not found. Cannot send invoice via Email.', 'error');
+        return;
+      }
+
+      // Prepare invoice items
+      const invoiceItems = (purchase.items || []).flatMap((item: any) => {
+        if (item.sizeQuantities && item.sizeQuantities.length > 0) {
+          return item.sizeQuantities.map((sq: any) => ({
+            name: item.productName,
+            sku: item.sku || '',
+            size: sq.label,
+            quantity: Number(sq.qty) || 0,
+            unitPrice: Number(item.unitCost) || 0,
+            total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
+          }));
+        } else {
+          return [{
+            name: item.productName,
+            sku: item.sku || '',
+            size: '',
+            quantity: 1,
+            unitPrice: Number(item.unitCost) || 0,
+            total: Number(item.lineTotal) || 0
+          }];
+        }
+      });
+
+      // Prepare invoice data
+      const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
+      const invoiceData: PurchaseInvoiceData = {
+        purchaseId: purchase.id || '',
+        invoiceNo: purchase.invoiceNo || purchase.id || '',
+        invoiceDate: invoiceDate,
+        vendor: {
+          name: vendorData.name || purchase.vendorName,
+          phone: vendorData.phone || '',
+          email: vendorEmail,
+          address: vendorData.address || '',
+          gstin: vendorData.gstin || ''
+        },
+        agent: purchase.agentName ? { name: purchase.agentName } : undefined,
+        items: invoiceItems,
+        subtotal: Number(purchase.subtotal || 0),
+        shipping: Number(purchase.charges?.shipping || 0),
+        other: Number(purchase.charges?.other || 0),
+        discount: Number(purchase.charges?.discount || 0),
+        total: Number(purchase.total || 0),
+        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        storeAddress: (storeProfile as any)?.address || '',
+        storePhone: (storeProfile as any)?.contactNo || '',
+        storeEmail: (storeProfile as any)?.email || '',
+        storeGstin: (storeProfile as any)?.gstNo || '',
+        storeState: (storeProfile as any)?.state || '',
+        storeStateCode: (storeProfile as any)?.stateCode || ''
+      };
+
+      // Generate invoice PDF as blob
+      const pdfBlob = await this.purchaseInvoiceService.generatePurchaseInvoiceBlob(invoiceData, this.storeId);
+
+      // Convert PDF blob to base64
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = (reader.result as string).split(',')[1];
+          resolve(base64String);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(pdfBlob);
+      });
+
+      // Prepare email subject and body
+      const vendorName = vendorData.name || purchase.vendorName;
+      const invoiceNo = purchase.invoiceNo || purchase.id || '';
+      const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
+      
+      const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
+      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${purchase.agentName ? `- Agent: ${purchase.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
+
+      // Call Firebase Function to send email
+      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+      const result = await sendEmailFunction({
+        storeId: this.storeId,
+        customerEmail: vendorEmail,
+        subject: emailSubject,
+        body: emailBody,
+        pdfBase64: pdfBase64,
+        fileName: `Purchase-Invoice-${invoiceNo}.pdf`
+      });
+
+      if (result.data && (result.data as any).success) {
+        this.toast.show(`✅ Purchase Invoice sent successfully to ${vendorEmail}!`, 'success');
+      } else {
+        throw new Error('Email sending failed');
+      }
+    } catch (error: any) {
+      console.error('Error sharing purchase invoice via Email:', error);
+      const errorMessage = error.message || 'Failed to send purchase invoice via Email. Please try again.';
+      this.toast.show(errorMessage, 'error');
     }
   }
 }

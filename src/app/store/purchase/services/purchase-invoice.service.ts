@@ -95,6 +95,59 @@ export class PurchaseInvoiceService {
     }
   }
 
+  async generatePurchaseInvoiceBlob(
+    data: PurchaseInvoiceData,
+    storeId: string
+  ): Promise<Blob> {
+    const template = this.getPurchaseInvoiceTemplate(data);
+
+    // Create a temporary hidden div to render the invoice
+    const tempDiv = document.createElement("div");
+    tempDiv.style.position = "absolute";
+    tempDiv.style.left = "-9999px";
+    tempDiv.style.width = "210mm"; // A4 width
+    tempDiv.style.padding = "20px";
+    tempDiv.style.backgroundColor = "white";
+    tempDiv.innerHTML = template;
+    document.body.appendChild(tempDiv);
+
+    try {
+      // Wait a bit for styles to apply
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // Convert HTML to canvas
+      const canvas = await html2canvas(tempDiv, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: "#ffffff",
+      });
+
+      // Create PDF
+      const pdf = new jsPDF("p", "mm", "a4");
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+      // Add image to PDF
+      const imgData = canvas.toDataURL("image/png");
+      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, "", "FAST");
+
+      // Generate PDF as Blob
+      const blob = pdf.output("blob");
+
+      // Clean up
+      document.body.removeChild(tempDiv);
+      
+      return blob;
+    } catch (error) {
+      console.error("Error generating PDF blob:", error);
+      // Clean up
+      document.body.removeChild(tempDiv);
+      throw error;
+    }
+  }
+
   private getPurchaseInvoiceTemplate(data: PurchaseInvoiceData): string {
     const formatDate = (date: Date) => {
       return date.toLocaleDateString("en-IN", {

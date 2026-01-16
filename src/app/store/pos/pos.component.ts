@@ -20,6 +20,7 @@ import {
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
+import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 
 interface SizeOption {
@@ -206,7 +207,8 @@ export class PosComponent implements OnInit {
     private toast: ToastService,
     private authService: AuthService,
     private router: Router,
-    private invoiceService: InvoiceService
+    private invoiceService: InvoiceService,
+    private functions: Functions
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -1742,6 +1744,9 @@ export class PosComponent implements OnInit {
 
         // Download invoice with selected format immediately
         await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId);
+        
+        // Automatically send invoice email to customer
+        await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
       } catch (invoiceError) {
         console.error('Invoice download error:', invoiceError);
         // Don't fail the transaction if invoice download fails
@@ -1794,6 +1799,58 @@ export class PosComponent implements OnInit {
     const words = title.trim().split(/\s+/);
     if (words.length <= 2) return title;
     return words.slice(0, 2).join(' ') + '...';
+  }
+
+  // ================= Automatic Email Send After Order =================
+  private async sendOrderInvoiceEmail(invoiceData: InvoiceData, orderId: string, orderNumber: string) {
+    const customerEmail = invoiceData.customer.email || '';
+    if (!customerEmail) {
+      // No email configured, skip silently
+      return;
+    }
+
+    try {
+      // Generate invoice PDF as blob
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.invoiceFormat, this.storeId);
+
+      // Convert PDF blob to base64
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = (reader.result as string).split(',')[1];
+          resolve(base64String);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(pdfBlob);
+      });
+
+      // Prepare email subject and body
+      const customerName = invoiceData.customer.name || 'Customer';
+      const invoiceType = this.invoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+      const storeName = invoiceData.storeName || 'Store';
+      
+      const emailSubject = `Invoice - Order #${orderNumber} - ${storeName}`;
+      const emailBody = `Hello ${customerName},\n\nPlease find attached your ${invoiceType} for Order #${orderNumber}.\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n- Payment Method: ${invoiceData.paymentMethod || 'Cash'}\n\nThank you for your business!\n\nBest regards,\n${storeName}`;
+
+      // Call Firebase Function to send email
+      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+      const result = await sendEmailFunction({
+        storeId: this.storeId,
+        customerEmail: customerEmail,
+        subject: emailSubject,
+        body: emailBody,
+        pdfBase64: pdfBase64,
+        fileName: `Invoice-${orderNumber}.pdf`
+      });
+
+      if (result.data && (result.data as any).success) {
+        this.toast.show(`✅ Invoice sent to ${customerEmail}!`, 'success');
+      }
+    } catch (error: any) {
+      // Don't show error to user - email sending failure shouldn't block order save
+      console.error('Error sending order invoice email:', error);
+      // Silently fail - order is already saved
+    }
   }
 }
 

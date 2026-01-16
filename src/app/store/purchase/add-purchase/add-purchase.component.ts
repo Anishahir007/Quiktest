@@ -11,9 +11,11 @@ import {
   addDoc,
   updateDoc
 } from '@angular/fire/firestore';
+import { Functions, httpsCallable } from '@angular/fire/functions';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
+import { PurchaseInvoiceService, PurchaseInvoiceData } from '../services/purchase-invoice.service';
 
 type Vendor = {
   id?: string;
@@ -119,7 +121,9 @@ export class AddPurchaseComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    private functions: Functions,
+    private purchaseInvoiceService: PurchaseInvoiceService
   ) {}
 
   ngOnInit(): void {
@@ -466,6 +470,7 @@ export class AddPurchaseComponent implements OnInit {
       const payload = {
         vendorId: this.selectedVendorId,
         vendorName: (vendor as any)?.name || '',
+        vendorEmail: (vendor as any)?.email || '', // Store vendor email for email functionality
         agentId: this.selectedAgentId || '',
         agentName: agentName,
         commissionAmount: commissionAmount,
@@ -609,6 +614,9 @@ export class AddPurchaseComponent implements OnInit {
           this.toast.show('Purchase saved & inventory updated', 'success');
         }
         await this.handleLabelsAfterSave(payload);
+        
+        // Automatically send invoice email to vendor
+        await this.sendPurchaseInvoiceEmail(payload, purchaseRef.id, vendor);
       }
 
       this.router.navigate([`/stores/${this.storeId}/purchase`]);
@@ -890,4 +898,113 @@ private refreshProductsIfChanged() {
 
   // ===== TEMP tool (unchanged; your existing method body can stay) =====
   async runRebuildInventoryReplace() { /* ... keep your existing implementation ... */ }
+
+  // ================= Automatic Email Send After Purchase =================
+  private async sendPurchaseInvoiceEmail(payload: any, purchaseId: string, vendor: Vendor) {
+    const vendorEmail = (vendor as any)?.email || '';
+    if (!vendorEmail) {
+      // No email configured, skip silently
+      return;
+    }
+
+    try {
+      // Load store profile
+      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+
+      // Prepare invoice items
+      const invoiceItems = (payload.items || []).flatMap((item: any) => {
+        if (item.sizeQuantities && item.sizeQuantities.length > 0) {
+          return item.sizeQuantities.map((sq: any) => ({
+            name: item.productName,
+            sku: item.sku || '',
+            size: sq.label,
+            quantity: Number(sq.qty) || 0,
+            unitPrice: Number(item.unitCost) || 0,
+            total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
+          }));
+        } else {
+          return [{
+            name: item.productName,
+            sku: item.sku || '',
+            size: '',
+            quantity: 1,
+            unitPrice: Number(item.unitCost) || 0,
+            total: Number(item.lineTotal) || 0
+          }];
+        }
+      });
+
+      // Prepare invoice data
+      const invoiceDate = payload.invoiceDate instanceof Date ? payload.invoiceDate : new Date(payload.invoiceDate || Date.now());
+      const invoiceData: PurchaseInvoiceData = {
+        purchaseId: purchaseId,
+        invoiceNo: payload.invoiceNo || purchaseId,
+        invoiceDate: invoiceDate,
+        vendor: {
+          name: (vendor as any)?.name || payload.vendorName,
+          phone: (vendor as any)?.phone || '',
+          email: vendorEmail,
+          address: (vendor as any)?.address || '',
+          gstin: (vendor as any)?.gstin || ''
+        },
+        agent: payload.agentName ? { name: payload.agentName } : undefined,
+        items: invoiceItems,
+        subtotal: Number(payload.subtotal || 0),
+        shipping: Number(payload.charges?.shipping || 0),
+        other: Number(payload.charges?.other || 0),
+        discount: Number(payload.charges?.discount || 0),
+        total: Number(payload.total || 0),
+        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        storeAddress: (storeProfile as any)?.address || '',
+        storePhone: (storeProfile as any)?.contactNo || '',
+        storeEmail: (storeProfile as any)?.email || '',
+        storeGstin: (storeProfile as any)?.gstNo || '',
+        storeState: (storeProfile as any)?.state || '',
+        storeStateCode: (storeProfile as any)?.stateCode || ''
+      };
+
+      // Generate invoice PDF as blob
+      const pdfBlob = await this.purchaseInvoiceService.generatePurchaseInvoiceBlob(invoiceData, this.storeId);
+
+      // Convert PDF blob to base64
+      const pdfBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const base64String = (reader.result as string).split(',')[1];
+          resolve(base64String);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(pdfBlob);
+      });
+
+      // Prepare email subject and body
+      const vendorName = (vendor as any)?.name || payload.vendorName;
+      const invoiceNo = payload.invoiceNo || purchaseId;
+      const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
+      
+      const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
+      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${payload.agentName ? `- Agent: ${payload.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
+
+      // Call Firebase Function to send email
+      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+      const result = await sendEmailFunction({
+        storeId: this.storeId,
+        customerEmail: vendorEmail,
+        subject: emailSubject,
+        body: emailBody,
+        pdfBase64: pdfBase64,
+        fileName: `Purchase-Invoice-${invoiceNo}.pdf`
+      });
+
+      if (result.data && (result.data as any).success) {
+        this.toast.show(`✅ Purchase Invoice sent to ${vendorEmail}!`, 'success');
+      }
+    } catch (error: any) {
+      // Don't show error to user - email sending failure shouldn't block purchase save
+      console.error('Error sending purchase invoice email:', error);
+      // Silently fail - purchase is already saved
+    }
+  }
 }
