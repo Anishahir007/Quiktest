@@ -285,21 +285,41 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       
       usersSnapshot.forEach((userDoc) => {
         const data = userDoc.data() as any;
-        const userInfo = {
-          id: userDoc.id,
-          name: data.name || data.email || 'Unknown',
-          email: data.email || '',
-          role: data.userRole || ''
-        };
         
-        allUsersList.push(userInfo);
+        // Filter: Only include role-based users (admin, sales-manager, sales-associate)
+        // Exclude store-created users (those with 'slug' field)
+        const hasSlug = data.slug || data.storeId || data.storeSlug;
+        const userRole = data.userRole || data.role || '';
         
-        if (data.userRole === 'sales-associate') {
-          associates.push({
+        // Only show users that:
+        // 1. Have a valid role (sales-manager, sales-associate) - admin excluded
+        // 2. Don't have a slug field (not store-created)
+        const isValidRole = ['sales-manager', 'sales-associate'].includes(userRole);
+        
+        if (isValidRole && !hasSlug) {
+          const userName = data.name || data.firstName || 
+                          (data.firstName && data.lastName ? `${data.firstName} ${data.lastName}`.trim() : '') ||
+                          data.displayName || data.email || 'Unknown';
+          const userEmail = data.email || '';
+          
+          const userInfo = {
             id: userDoc.id,
-            name: data.name || data.email || 'Unknown',
-            email: data.email || ''
-          });
+            name: userName,
+            email: userEmail,
+            role: userRole
+          };
+          
+          // Add to all users list (for filter dropdown)
+          allUsersList.push(userInfo);
+          
+          // Add to sales associates (for assignment dropdown)
+          if (userRole === 'sales-associate') {
+            associates.push({
+              id: userDoc.id,
+              name: userName,
+              email: userEmail
+            });
+          }
         }
       });
       
