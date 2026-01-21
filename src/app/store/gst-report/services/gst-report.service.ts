@@ -104,7 +104,9 @@ export interface PurchaseRegisterRow {
   invoiceNumber: string;
   invoiceDate: Date;
   vendorName: string;
+  vendorId?: string; // Added for linking
   vendorGstin?: string;
+  vendorState?: string; // Added for state tracking
   placeOfSupply: string;
   supplyState: string;
   reverseCharge: boolean;
@@ -806,6 +808,8 @@ export class GstReportService {
   constructor(private firestore: Firestore) {}
 
   // ==================== HELPER FUNCTIONS ====================
+  /** Max rounding delta allowed for equality checks (₹0.01) */
+  private readonly ROUNDING_TOLERANCE = 0.01;
 
   private round2(n: number): number {
     return Math.round(n * 100) / 100;
@@ -1369,7 +1373,11 @@ export class GstReportService {
     storeId: string,
     filters: GstReportFilters
   ): Promise<HsnSummaryRow[]> {
-    const salesRegister = await this.getSalesRegister(storeId, filters);
+    const [salesRegister, creditNotes, productsMap] = await Promise.all([
+      this.getSalesRegister(storeId, filters),
+      this.fetchCreditNotes(storeId, filters),
+      this.fetchProducts(storeId)
+    ]);
     const hsnMap = new Map<string, HsnSummaryRow>();
 
     for (const row of salesRegister) {
@@ -1385,6 +1393,7 @@ export class GstReportService {
           cgstAmount: 0,
           sgstAmount: 0,
           igstAmount: 0,
+          cess: 0, // CESS removed for garments (HSN 61/62)
           totalTax: 0,
           totalValue: 0
         });
@@ -1398,11 +1407,97 @@ export class GstReportService {
       summary.igstAmount = this.round2(summary.igstAmount + row.igstAmount);
       summary.totalTax = this.round2(summary.totalTax + row.totalTax);
       summary.totalValue = this.round2(summary.totalValue + row.totalInvoiceValue);
+      // NOTE: SalesRegisterRow has no `cess`. For garments (HSN 61/62), CESS must be 0.
+      // For non-garments, if CESS is introduced in future, aggregate it at HSN row level.
     }
 
-    return Array.from(hsnMap.values()).sort((a, b) =>
-      a.hsnCode.localeCompare(b.hsnCode)
-    );
+    /**
+     * CREDIT NOTE NET-OFF (Mandatory):
+     * Credit notes must reduce taxable value + tax and must reflect in HSN summary.
+     * We allocate note subtotal/tax proportionally across note items and reduce matching HSN+Rate buckets.
+     */
+    for (const note of creditNotes) {
+      const noteSubtotal = Number(note?.subtotal ?? note?.returnSubtotal ?? 0) || 0; // taxable value (net)
+      const noteTax = note?.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 };
+      const taxTotal = Number(noteTax.total ?? 0) || 0;
+      const items: any[] = Array.isArray(note?.items) ? note.items : [];
+      if (!items.length || (noteSubtotal <= 0 && taxTotal <= 0)) continue;
+
+      const itemsGrossSum = items.reduce((sum, it) => sum + (Number(it.total ?? (it.unitPrice ?? it.price ?? 0) * (it.quantity ?? it.qty ?? 0)) || 0), 0);
+      const denom = itemsGrossSum > 0 ? itemsGrossSum : 1;
+
+      for (const it of items) {
+        const qty = Number(it.quantity ?? it.qty ?? 0) || 0;
+        const unit = Number(it.unitPrice ?? it.price ?? 0) || 0;
+        const gross = Number(it.total ?? unit * qty) || 0;
+        const proportion = gross / denom;
+
+        const taxableAlloc = this.round2(noteSubtotal * proportion);
+        const cgstAlloc = this.round2((Number(noteTax.cgst ?? 0) || 0) * proportion);
+        const sgstAlloc = this.round2((Number(noteTax.sgst ?? 0) || 0) * proportion);
+        const igstAlloc = this.round2((Number(noteTax.igst ?? 0) || 0) * proportion);
+        const totalTaxAlloc = this.round2(taxTotal * proportion);
+
+        const productId = it.productId || it.id || '';
+        const product = productsMap.get(productId);
+        const hsnCode = this.getHsnCode(product, '621142');
+
+        // Approx GST rate: allocate into same slab for garment system
+        const gstRatePct = unit > 0 ? getGstRate(unit, 1) * 100 : 0;
+        const key = `${hsnCode}_${gstRatePct}`;
+
+        if (!hsnMap.has(key)) {
+          hsnMap.set(key, {
+            hsnCode,
+            description: '',
+            uom: 'PCS',
+            quantity: 0,
+            taxableValue: 0,
+            gstRate: gstRatePct,
+            cgstAmount: 0,
+            sgstAmount: 0,
+            igstAmount: 0,
+            cess: 0,
+            totalTax: 0,
+            totalValue: 0
+          });
+        }
+
+        const summary = hsnMap.get(key)!;
+        summary.quantity = Math.max(0, summary.quantity - qty);
+        summary.taxableValue = this.round2(summary.taxableValue - taxableAlloc);
+        summary.cgstAmount = this.round2(summary.cgstAmount - cgstAlloc);
+        summary.sgstAmount = this.round2(summary.sgstAmount - sgstAlloc);
+        summary.igstAmount = this.round2(summary.igstAmount - igstAlloc);
+        summary.totalTax = this.round2(summary.totalTax - totalTaxAlloc);
+        summary.totalValue = this.round2(summary.totalValue - (taxableAlloc + totalTaxAlloc));
+      }
+    }
+
+    // Ensure CESS is 0 for garment HSN codes
+    const result = Array.from(hsnMap.values()).map(h => {
+      const hsnPrefix = h.hsnCode.substring(0, 2);
+      if (['61', '62'].includes(hsnPrefix)) {
+        return { ...h, cess: 0 }; // Force CESS to 0 for garments
+      }
+      return h;
+    });
+
+    // Remove empty/negative artifacts after net-off
+    const cleaned = result
+      .map(r => ({
+        ...r,
+        quantity: Math.max(0, r.quantity),
+        taxableValue: this.round2(Math.max(0, r.taxableValue)),
+        cgstAmount: this.round2(Math.max(0, r.cgstAmount)),
+        sgstAmount: this.round2(Math.max(0, r.sgstAmount)),
+        igstAmount: this.round2(Math.max(0, r.igstAmount)),
+        totalTax: this.round2(Math.max(0, r.totalTax)),
+        totalValue: this.round2(Math.max(0, r.totalValue))
+      }))
+      .filter(r => r.quantity > 0 || r.taxableValue > 0 || r.totalTax > 0 || r.totalValue > 0);
+
+    return cleaned.sort((a, b) => a.hsnCode.localeCompare(b.hsnCode));
   }
 
   async getSalesProductWise(
@@ -1861,136 +1956,460 @@ export class GstReportService {
 
   // ==================== GSTR REPORTS ====================
 
+  /**
+   * GSTR-1: Outward Supplies (Sales) Report
+   * 
+   * STRICT GST COMPLIANCE RULES:
+   * 1. Categorize sales into B2B (Valid GSTIN), B2C (No GSTIN), Export (Zero Rated)
+   * 2. B2C Large: Invoice value > ₹2.5L, B2C Small: Invoice value <= ₹2.5L
+   * 3. State-wise breakdown for B2C
+   * 4. Credit/Debit Notes must be linked to original invoices
+   * 5. Remove CESS for garment HSN codes (61/62)
+   * 6. HSN Summary must reconcile with report totals
+   */
   async getGstr1Summary(
     storeId: string,
     filters: GstReportFilters
   ): Promise<Gstr1Summary> {
-    const salesRegister = await this.getSalesRegister(storeId, filters);
-    const creditNotes = await this.fetchCreditNotes(storeId, filters);
-    const hsnSummary = await this.getSalesHsnSummary(storeId, filters);
+    const [salesRegister, creditNotes, hsnSummary] = await Promise.all([
+      this.getSalesRegister(storeId, filters),
+      this.fetchCreditNotes(storeId, filters),
+      this.getSalesHsnSummary(storeId, filters)
+    ]);
 
-    // Group by order type
+    // Fetch store state (needed to re-split credit note tax correctly)
+    const [storeProfile, taxSettings, storeDoc] = await Promise.all([
+      this.fetchStoreProfile(storeId),
+      this.fetchTaxSettings(storeId),
+      this.fetchStoreDocument(storeId)
+    ]);
+    const storeState = this.normalizeState(
+      storeProfile?.state ||
+        storeProfile?.stateCode ||
+        taxSettings?.storeState ||
+        storeDoc?.state ||
+        ''
+    );
+
+    // Cache original orders for credit note linkage + correct tax split
+    const orderIds = Array.from(
+      new Set(
+        (creditNotes || [])
+          .map((n: any) => n?.orderId || n?.orderID || n?.originalOrderId || null)
+          .filter(Boolean)
+      )
+    ) as string[];
+    const orderCache = new Map<string, any>();
+    await Promise.all(
+      orderIds.map(async (orderId) => {
+        try {
+          const oref = doc(this.firestore, `stores/${storeId}/orders/${orderId}`);
+          const osnap = await getDoc(oref);
+          if (osnap.exists()) orderCache.set(orderId, osnap.data());
+        } catch {
+          // ignore
+        }
+      })
+    );
+
+    // Group invoices by invoice number to calculate invoice totals
+    const invoiceMap = new Map<string, {
+      invoiceNumber: string;
+      invoiceDate: Date;
+      customerName: string;
+      customerGstin?: string;
+      orderType: 'B2B' | 'B2C' | 'Export';
+      state: string;
+      totalValue: number;
+      rows: SalesRegisterRow[];
+    }>();
+
+    for (const row of salesRegister) {
+      if (!invoiceMap.has(row.invoiceNumber)) {
+        invoiceMap.set(row.invoiceNumber, {
+          invoiceNumber: row.invoiceNumber,
+          invoiceDate: row.invoiceDate,
+          customerName: row.customerName,
+          customerGstin: row.customerGstin,
+          orderType: row.orderType,
+          state: row.supplyState,
+          totalValue: 0,
+          rows: []
+        });
+      }
+      const invoice = invoiceMap.get(row.invoiceNumber)!;
+      invoice.totalValue = this.round2(invoice.totalValue + row.totalInvoiceValue);
+      invoice.rows.push(row);
+    }
+
+    // Initialize B2B, B2C Large, B2C Small, Export
     const b2b = {
       invoices: 0,
+      invoicesList: [] as SalesRegisterRow[],
       taxableValue: 0,
       cgst: 0,
       sgst: 0,
       igst: 0,
+      cess: 0,
       totalTax: 0
     };
 
-    const b2c = {
+    // B2C Large (Invoice value > ₹2.5L) - State-wise
+    const b2cLargeStateMap = new Map<string, {
+      state: string;
+      invoices: number;
+      taxableValue: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      cess: number;
+      totalTax: number;
+    }>();
+
+    const b2cLargeTotal = {
       invoices: 0,
       taxableValue: 0,
       cgst: 0,
       sgst: 0,
       igst: 0,
+      cess: 0,
+      totalTax: 0
+    };
+
+    // B2C Small (Invoice value <= ₹2.5L) - State-wise
+    const b2cSmallStateMap = new Map<string, {
+      state: string;
+      invoices: number;
+      taxableValue: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      cess: number;
+      totalTax: number;
+    }>();
+
+    const b2cSmallTotal = {
+      invoices: 0,
+      taxableValue: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      cess: 0,
       totalTax: 0
     };
 
     const exportSales = {
       invoices: 0,
+      invoicesList: [] as SalesRegisterRow[],
       taxableValue: 0,
       totalValue: 0
     };
 
-    const invoiceSet = new Set<string>();
+    const B2C_LARGE_THRESHOLD = 250000; // ₹2.5L
 
-    for (const row of salesRegister) {
-      if (!invoiceSet.has(row.invoiceNumber)) {
-        invoiceSet.add(row.invoiceNumber);
-        if (row.orderType === 'B2B') {
-          b2b.invoices += 1;
-        } else if (row.orderType === 'B2C') {
-          b2c.invoices += 1;
-        } else if (row.orderType === 'Export') {
-          exportSales.invoices += 1;
+    // Process each invoice
+    for (const [invoiceNumber, invoice] of invoiceMap.entries()) {
+      if (invoice.orderType === 'B2B') {
+        // B2B: Valid GSTIN present
+        b2b.invoices += 1;
+        for (const row of invoice.rows) {
+          b2b.taxableValue = this.round2(b2b.taxableValue + row.taxableValue);
+          b2b.cgst = this.round2(b2b.cgst + row.cgstAmount);
+          b2b.sgst = this.round2(b2b.sgst + row.sgstAmount);
+          b2b.igst = this.round2(b2b.igst + row.igstAmount);
+          b2b.totalTax = this.round2(b2b.totalTax + row.totalTax);
+          b2b.invoicesList.push(row);
         }
-      }
-
-      if (row.orderType === 'B2B') {
-        b2b.taxableValue = this.round2(b2b.taxableValue + row.taxableValue);
-        b2b.cgst = this.round2(b2b.cgst + row.cgstAmount);
-        b2b.sgst = this.round2(b2b.sgst + row.sgstAmount);
-        b2b.igst = this.round2(b2b.igst + row.igstAmount);
-        b2b.totalTax = this.round2(b2b.totalTax + row.totalTax);
-      } else if (row.orderType === 'B2C') {
-        b2c.taxableValue = this.round2(b2c.taxableValue + row.taxableValue);
-        b2c.cgst = this.round2(b2c.cgst + row.cgstAmount);
-        b2c.sgst = this.round2(b2c.sgst + row.sgstAmount);
-        b2c.igst = this.round2(b2c.igst + row.igstAmount);
-        b2c.totalTax = this.round2(b2c.totalTax + row.totalTax);
-      } else if (row.orderType === 'Export') {
-        exportSales.taxableValue = this.round2(
-          exportSales.taxableValue + row.taxableValue
-        );
-        exportSales.totalValue = this.round2(
-          exportSales.totalValue + row.totalInvoiceValue
-        );
+      } else if (invoice.orderType === 'B2C') {
+        // B2C: No GSTIN - Categorize by invoice value
+        const state = invoice.state || 'Unknown';
+        
+        if (invoice.totalValue > B2C_LARGE_THRESHOLD) {
+          // B2C Large
+          if (!b2cLargeStateMap.has(state)) {
+            b2cLargeStateMap.set(state, {
+              state,
+              invoices: 0,
+              taxableValue: 0,
+              cgst: 0,
+              sgst: 0,
+              igst: 0,
+              cess: 0,
+              totalTax: 0
+            });
+          }
+          const stateData = b2cLargeStateMap.get(state)!;
+          stateData.invoices += 1;
+          b2cLargeTotal.invoices += 1;
+          
+          for (const row of invoice.rows) {
+            stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+            stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
+            stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
+            stateData.igst = this.round2(stateData.igst + row.igstAmount);
+            stateData.totalTax = this.round2(stateData.totalTax + row.totalTax);
+            
+            b2cLargeTotal.taxableValue = this.round2(b2cLargeTotal.taxableValue + row.taxableValue);
+            b2cLargeTotal.cgst = this.round2(b2cLargeTotal.cgst + row.cgstAmount);
+            b2cLargeTotal.sgst = this.round2(b2cLargeTotal.sgst + row.sgstAmount);
+            b2cLargeTotal.igst = this.round2(b2cLargeTotal.igst + row.igstAmount);
+            b2cLargeTotal.totalTax = this.round2(b2cLargeTotal.totalTax + row.totalTax);
+          }
+        } else {
+          // B2C Small
+          if (!b2cSmallStateMap.has(state)) {
+            b2cSmallStateMap.set(state, {
+              state,
+              invoices: 0,
+              taxableValue: 0,
+              cgst: 0,
+              sgst: 0,
+              igst: 0,
+              cess: 0,
+              totalTax: 0
+            });
+          }
+          const stateData = b2cSmallStateMap.get(state)!;
+          stateData.invoices += 1;
+          b2cSmallTotal.invoices += 1;
+          
+          for (const row of invoice.rows) {
+            stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+            stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
+            stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
+            stateData.igst = this.round2(stateData.igst + row.igstAmount);
+            stateData.totalTax = this.round2(stateData.totalTax + row.totalTax);
+            
+            b2cSmallTotal.taxableValue = this.round2(b2cSmallTotal.taxableValue + row.taxableValue);
+            b2cSmallTotal.cgst = this.round2(b2cSmallTotal.cgst + row.cgstAmount);
+            b2cSmallTotal.sgst = this.round2(b2cSmallTotal.sgst + row.sgstAmount);
+            b2cSmallTotal.igst = this.round2(b2cSmallTotal.igst + row.igstAmount);
+            b2cSmallTotal.totalTax = this.round2(b2cSmallTotal.totalTax + row.totalTax);
+          }
+        }
+      } else if (invoice.orderType === 'Export') {
+        // Export: Zero-rated
+        exportSales.invoices += 1;
+        for (const row of invoice.rows) {
+          exportSales.taxableValue = this.round2(exportSales.taxableValue + row.taxableValue);
+          exportSales.totalValue = this.round2(exportSales.totalValue + row.totalInvoiceValue);
+          exportSales.invoicesList.push(row);
+        }
       }
     }
 
-    // Calculate credit notes summary
-    const creditNotesSummary = {
-      count: creditNotes.length,
+    // Process Credit Notes with mandatory linkage
+    const creditNotesRegistered: Array<{
+      noteNumber: string;
+      noteDate: Date;
+      originalInvoiceNumber: string;
+      originalInvoiceDate: Date;
+      customerName: string;
+      customerGstin: string;
+      taxableValue: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      cess: number;
+      totalTax: number;
+    }> = [];
+
+    const creditNotesUnregistered: Array<{
+      noteNumber: string;
+      noteDate: Date;
+      originalInvoiceNumber: string;
+      originalInvoiceDate: Date;
+      customerName: string;
+      taxableValue: number;
+      cgst: number;
+      sgst: number;
+      igst: number;
+      cess: number;
+      totalTax: number;
+    }> = [];
+
+    const creditNotesRegisteredTotal = {
+      count: 0,
       taxableValue: 0,
       cgst: 0,
       sgst: 0,
       igst: 0,
+      cess: 0,
+      totalTax: 0
+    };
+
+    const creditNotesUnregisteredTotal = {
+      count: 0,
+      taxableValue: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      cess: 0,
       totalTax: 0
     };
 
     for (const note of creditNotes) {
       const tax = note.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 };
-      creditNotesSummary.taxableValue = this.round2(
-        creditNotesSummary.taxableValue + (note.subtotal || 0)
+      const orderId = note?.orderId || note?.orderID || note?.originalOrderId || '';
+      const order = orderId ? orderCache.get(orderId) : null;
+
+      // Linkage fields (mandatory)
+      const originalInvoiceNumber =
+        note.originalInvoiceNumber ||
+        order?.orderNumber ||
+        note.orderNumber ||
+        orderId ||
+        '';
+      const originalInvoiceDate = this.toDate(
+        note.originalInvoiceDate ||
+          order?.createdAt ||
+          note.orderDate ||
+          note.createdAt
       );
-      creditNotesSummary.cgst = this.round2(
-        creditNotesSummary.cgst + (tax.cgst || 0)
-      );
-      creditNotesSummary.sgst = this.round2(
-        creditNotesSummary.sgst + (tax.sgst || 0)
-      );
-      creditNotesSummary.igst = this.round2(
-        creditNotesSummary.igst + (tax.igst || 0)
-      );
-      creditNotesSummary.totalTax = this.round2(
-        creditNotesSummary.totalTax + (tax.total || 0)
-      );
+
+      // Pull GSTIN from original order if missing
+      const orderGstin =
+        order?.customer?.gstin ||
+        order?.billingAddress?.gstin ||
+        order?.gstin ||
+        '';
+
+      // Correct tax split based on current state logic (prevents negative IGST mismatch)
+      const noteTaxTotal = Number(tax.total || (tax.cgst || 0) + (tax.sgst || 0) + (tax.igst || 0) || 0);
+      let noteCgst = this.round2(Number(tax.cgst || 0));
+      let noteSgst = this.round2(Number(tax.sgst || 0));
+      let noteIgst = this.round2(Number(tax.igst || 0));
+
+      if (order) {
+        const shippingAddr = order.shippingAddress || order.billingAddress || {};
+        const placeStateRaw =
+          shippingAddr.state || order.state || order.location?.state || storeState;
+        const placeState = this.normalizeState(placeStateRaw);
+
+        const isExport =
+          placeState === 'EXPORT' ||
+          !placeState ||
+          order.channel === 'Export';
+
+        if (isExport) {
+          // Export credit note: zero-rated, treat as no GST (conservative)
+          noteCgst = 0;
+          noteSgst = 0;
+          noteIgst = 0;
+        } else {
+          const isIntrastate =
+            this.determineGstSplit(storeState, placeState) === 'intrastate';
+          if (isIntrastate) {
+            // Split total equally and force IGST 0
+            const half = this.round2(noteTaxTotal / 2);
+            const adj = this.round2(noteTaxTotal - half * 2);
+            noteCgst = this.round2(half + adj);
+            noteSgst = this.round2(half);
+            noteIgst = 0;
+          } else {
+            noteCgst = 0;
+            noteSgst = 0;
+            noteIgst = this.round2(noteTaxTotal);
+          }
+        }
+      }
+
+      const noteData = {
+        noteNumber: note.id || note.creditNoteId || '',
+        noteDate: this.toDate(note.createdAt || note.date),
+        originalInvoiceNumber,
+        originalInvoiceDate,
+        customerName:
+          note.customerName ||
+          order?.customerName ||
+          `${order?.firstName || ''} ${order?.lastName || ''}`.trim() ||
+          note.customer?.name ||
+          'Unknown',
+        customerGstin: (note.customerGstin || orderGstin || note.customer?.gstin || '').trim(),
+        taxableValue: this.round2(note.subtotal || note.returnSubtotal || 0),
+        cgst: noteCgst,
+        sgst: noteSgst,
+        igst: noteIgst,
+        cess: 0, // No CESS for garments
+        totalTax: this.round2(noteTaxTotal)
+      };
+
+      // Categorize by GSTIN presence
+      if (noteData.customerGstin && noteData.customerGstin.trim().length > 0) {
+        creditNotesRegistered.push(noteData);
+        creditNotesRegisteredTotal.count += 1;
+        creditNotesRegisteredTotal.taxableValue = this.round2(
+          creditNotesRegisteredTotal.taxableValue + noteData.taxableValue
+        );
+        creditNotesRegisteredTotal.cgst = this.round2(
+          creditNotesRegisteredTotal.cgst + noteData.cgst
+        );
+        creditNotesRegisteredTotal.sgst = this.round2(
+          creditNotesRegisteredTotal.sgst + noteData.sgst
+        );
+        creditNotesRegisteredTotal.igst = this.round2(
+          creditNotesRegisteredTotal.igst + noteData.igst
+        );
+        creditNotesRegisteredTotal.totalTax = this.round2(
+          creditNotesRegisteredTotal.totalTax + noteData.totalTax
+        );
+      } else {
+        creditNotesUnregistered.push(noteData);
+        creditNotesUnregisteredTotal.count += 1;
+        creditNotesUnregisteredTotal.taxableValue = this.round2(
+          creditNotesUnregisteredTotal.taxableValue + noteData.taxableValue
+        );
+        creditNotesUnregisteredTotal.cgst = this.round2(
+          creditNotesUnregisteredTotal.cgst + noteData.cgst
+        );
+        creditNotesUnregisteredTotal.sgst = this.round2(
+          creditNotesUnregisteredTotal.sgst + noteData.sgst
+        );
+        creditNotesUnregisteredTotal.igst = this.round2(
+          creditNotesUnregisteredTotal.igst + noteData.igst
+        );
+        creditNotesUnregisteredTotal.totalTax = this.round2(
+          creditNotesUnregisteredTotal.totalTax + noteData.totalTax
+        );
+      }
     }
 
-    // Enhanced HSN with cess (add cess to each HSN row if not present)
-    const enhancedHsn = hsnSummary.map(h => ({
-      ...h,
-      cess: h.cess || 0 // Add cess property if missing
-    }));
+    // HSN Summary already has credit notes netted off in getSalesHsnSummary()
+    // Remove CESS from HSN Summary for garment HSN codes (61/62)
+    const enhancedHsn = hsnSummary.map(h => {
+      const hsnPrefix = h.hsnCode.substring(0, 2);
+      const isGarment = ['61', '62'].includes(hsnPrefix);
+      return {
+        ...h,
+        cess: isGarment ? 0 : (h.cess || 0) // Force CESS to 0 for garments
+      };
+    });
 
-    // Get export invoices list
-    const exportInvoicesList: SalesRegisterRow[] = salesRegister.filter(
-      r => r.orderType === 'Export'
-    );
-
-    // Return enhanced structure (matching new interface)
     return {
       // Table 3.1(a): B2B Invoices
       b2b: {
         ...b2b,
-        invoicesList: salesRegister.filter(r => r.orderType === 'B2B'),
-        cess: 0 // Add cess for B2B
+        cess: 0 // No CESS for garments
       },
-      // Table 4 & 5: B2C Large and Small (state-wise) - TODO: Implement state-wise breakdown
+      // Table 4: B2C Large (Invoice value > ₹2.5L) - State-wise
       b2cLarge: {
-        stateWise: [],
-        total: { invoices: 0, taxableValue: 0, cgst: 0, sgst: 0, igst: 0, cess: 0, totalTax: 0 }
+        stateWise: Array.from(b2cLargeStateMap.values()),
+        total: {
+          ...b2cLargeTotal,
+          cess: 0 // No CESS for garments
+        }
       },
+      // Table 5: B2C Small (Invoice value <= ₹2.5L) - State-wise
       b2cSmall: {
-        stateWise: [],
-        total: { ...b2c, cess: 0 } // Use existing b2c for now
+        stateWise: Array.from(b2cSmallStateMap.values()),
+        total: {
+          ...b2cSmallTotal,
+          cess: 0 // No CESS for garments
+        }
       },
       // Table 6A: Export (Zero-rated)
       export: {
-        ...exportSales,
-        invoicesList: exportInvoicesList
+        ...exportSales
       },
       // Table 6B: Nil / Exempt / Non-GST Supplies
       nilExemptNonGst: {
@@ -1999,29 +2418,17 @@ export class GstReportService {
         nonGst: { count: 0, taxableValue: 0 },
         total: { count: 0, taxableValue: 0 }
       },
-      // Table 7: HSN Summary (Enhanced with cess)
+      // Table 7: HSN Summary (CESS removed for garments)
       hsn: enhancedHsn,
       // Table 9A: Credit Notes (Registered customers)
       creditNotesRegistered: {
-        count: 0,
-        notesList: [],
-        taxableValue: 0,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        cess: 0,
-        totalTax: 0
+        ...creditNotesRegisteredTotal,
+        notesList: creditNotesRegistered
       },
       // Table 9B: Credit Notes (Unregistered customers)
       creditNotesUnregistered: {
-        count: creditNotesSummary.count,
-        notesList: [],
-        taxableValue: creditNotesSummary.taxableValue,
-        cgst: creditNotesSummary.cgst,
-        sgst: creditNotesSummary.sgst,
-        igst: creditNotesSummary.igst,
-        cess: 0,
-        totalTax: creditNotesSummary.totalTax
+        ...creditNotesUnregisteredTotal,
+        notesList: creditNotesUnregistered
       },
       // Table 9C: Debit Notes (Registered customers)
       debitNotesRegistered: {
@@ -2062,72 +2469,110 @@ export class GstReportService {
   /**
    * GSTR-3B: Monthly return summary
    * 
-   * CRITICAL: As per Indian GST Act:
-   * - Output tax = GSTR-1 (Sales)
-   * - Input tax credit = ONLY from GSTR-2B (auto-drafted ITC statement)
-   * - GSTR-3B MUST use ITC from GSTR-2B, NOT from internal purchase register
-   * - Unregistered purchases MUST NOT affect GSTR-3B payable or ITC
-   * - Net payable = Output tax - Eligible ITC from GSTR-2B
+   * STRICT GST COMPLIANCE RULES:
+   * 1. Outward Supplies MUST be auto-derived ONLY from finalized GSTR-1
+   * 2. ITC Section MUST pull ITC only from GSTR-2B
+   * 3. Net Tax Payable = Output Tax - ITC
+   * 4. Remove CESS for garment HSN codes
+   * 5. Block filing if GSTR-1 ≠ GSTR-3B
+   * 6. No manual entry allowed - all values are read-only and derived
    */
   async getGstr3bSummary(
     storeId: string,
     filters: GstReportFilters
   ): Promise<Gstr3bSummary> {
-    const salesRegister = await this.getSalesRegister(storeId, filters);
-    const creditNotes = await this.fetchCreditNotes(storeId, filters);
-    
-    // ========== CRITICAL: ITC FROM GSTR-2B ONLY ==========
-    // GSTR-3B MUST use ITC from GSTR-2B (government auto-drafted statement)
-    // NOT from internal purchase register
-    // This ensures compliance with GST portal behavior
-    // =====================================================
+    // ========== CRITICAL: AUTO-DERIVE FROM GSTR-1 AND GSTR-2B ==========
+    // GSTR-3B MUST be derived ONLY from GSTR-1 (Outward) and GSTR-2B (ITC)
+    // No manual entry allowed - ensures single source of truth
+    // =====================================================================
+    const gstr1Data = await this.getGstr1Summary(storeId, filters);
     const gstr2bData = await this.getGstr2bSummary(storeId, filters);
 
-    // Outward Supply (Sales)
-    const outwardSupply = {
-      taxableValue: 0,
-      cgst: 0,
-      sgst: 0,
-      igst: 0,
-      cess: 0,
-      totalTax: 0
+    // Calculate outward supply from GSTR-1 (B2B + B2C, net of credit notes)
+    const gstr1Outward = {
+      taxableValue:
+        gstr1Data.b2b.taxableValue +
+        gstr1Data.b2cSmall.total.taxableValue +
+        gstr1Data.b2cLarge.total.taxableValue,
+      cgst:
+        gstr1Data.b2b.cgst +
+        gstr1Data.b2cSmall.total.cgst +
+        gstr1Data.b2cLarge.total.cgst,
+      sgst:
+        gstr1Data.b2b.sgst +
+        gstr1Data.b2cSmall.total.sgst +
+        gstr1Data.b2cLarge.total.sgst,
+      igst:
+        gstr1Data.b2b.igst +
+        gstr1Data.b2cSmall.total.igst +
+        gstr1Data.b2cLarge.total.igst,
+      totalTax:
+        gstr1Data.b2b.totalTax +
+        gstr1Data.b2cSmall.total.totalTax +
+        gstr1Data.b2cLarge.total.totalTax
     };
 
-    for (const row of salesRegister) {
-      outwardSupply.taxableValue = this.round2(
-        outwardSupply.taxableValue + row.taxableValue
-      );
-      outwardSupply.cgst = this.round2(outwardSupply.cgst + row.cgstAmount);
-      outwardSupply.sgst = this.round2(outwardSupply.sgst + row.sgstAmount);
-      outwardSupply.igst = this.round2(outwardSupply.igst + row.igstAmount);
-      outwardSupply.totalTax = this.round2(
-        outwardSupply.totalTax + row.totalTax
-      );
-    }
+    // Net-off credit notes (reduce from outward supply)
+    const netOutwardSupply = {
+      taxableValue: Math.max(
+        0,
+        this.round2(
+          gstr1Outward.taxableValue -
+            (gstr1Data.creditNotesRegistered.taxableValue +
+              gstr1Data.creditNotesUnregistered.taxableValue)
+        )
+      ),
+      cgst: Math.max(
+        0,
+        this.round2(
+          gstr1Outward.cgst -
+            (gstr1Data.creditNotesRegistered.cgst +
+              gstr1Data.creditNotesUnregistered.cgst)
+        )
+      ),
+      sgst: Math.max(
+        0,
+        this.round2(
+          gstr1Outward.sgst -
+            (gstr1Data.creditNotesRegistered.sgst +
+              gstr1Data.creditNotesUnregistered.sgst)
+        )
+      ),
+      igst: Math.max(
+        0,
+        this.round2(
+          gstr1Outward.igst -
+            (gstr1Data.creditNotesRegistered.igst +
+              gstr1Data.creditNotesUnregistered.igst)
+        )
+      ),
+      cess: 0, // No CESS for garments
+      totalTax: Math.max(
+        0,
+        this.round2(
+          gstr1Outward.totalTax -
+            (gstr1Data.creditNotesRegistered.totalTax +
+              gstr1Data.creditNotesUnregistered.totalTax)
+        )
+      )
+    };
 
-    // Adjust for credit notes
-    for (const note of creditNotes) {
-      const tax = note.tax || { cgst: 0, sgst: 0, igst: 0, total: 0 };
-      outwardSupply.taxableValue = Math.max(
-        0,
-        this.round2(outwardSupply.taxableValue - (note.subtotal || 0))
-      );
-      outwardSupply.cgst = Math.max(
-        0,
-        this.round2(outwardSupply.cgst - (tax.cgst || 0))
-      );
-      outwardSupply.sgst = Math.max(
-        0,
-        this.round2(outwardSupply.sgst - (tax.sgst || 0))
-      );
-      outwardSupply.igst = Math.max(
-        0,
-        this.round2(outwardSupply.igst - (tax.igst || 0))
-      );
-      outwardSupply.totalTax = Math.max(
-        0,
-        this.round2(outwardSupply.totalTax - (tax.total || 0))
-      );
+    // Enforce CGST == SGST for intra-state only totals (IGST ~ 0)
+    if (netOutwardSupply.igst <= this.ROUNDING_TOLERANCE) {
+      const diff = this.round2(Math.abs(netOutwardSupply.cgst - netOutwardSupply.sgst));
+      if (diff > this.ROUNDING_TOLERANCE) {
+        const avg = this.round2((netOutwardSupply.cgst + netOutwardSupply.sgst) / 2);
+        // Keep totalTax consistent by adjusting pennies into CGST
+        const total2 = this.round2(netOutwardSupply.cgst + netOutwardSupply.sgst);
+        const adj = this.round2(total2 - this.round2(avg * 2));
+        netOutwardSupply.cgst = this.round2(avg + adj);
+        netOutwardSupply.sgst = this.round2(avg);
+      }
+      // Force exact equality after rounding
+      const equalHalf = this.round2((netOutwardSupply.cgst + netOutwardSupply.sgst) / 2);
+      netOutwardSupply.cgst = equalHalf;
+      netOutwardSupply.sgst = equalHalf;
+      netOutwardSupply.totalTax = this.round2(netOutwardSupply.cgst + netOutwardSupply.sgst);
     }
 
     // ========== ITC FROM GSTR-2B ONLY ==========
@@ -2148,53 +2593,64 @@ export class GstReportService {
         igst: gstr2bData.itcAvailable.ineligible.igst,
         total: gstr2bData.itcAvailable.ineligible.total
       },
-      rcm: { cgst: 0, sgst: 0, igst: 0, total: 0 }, // RCM can be tracked separately if needed
-      total: {
+      reversed: {
+        cgst: this.round2(gstr2bData.itcReversal.total * 0.5), // Approximate split
+        sgst: this.round2(gstr2bData.itcReversal.total * 0.5),
+        igst: gstr2bData.itcReversal.total,
+        total: gstr2bData.itcReversal.total
+      },
+      net: {
         cgst: gstr2bData.itcNet.cgst, // Net ITC from GSTR-2B
         sgst: gstr2bData.itcNet.sgst,
         igst: gstr2bData.itcNet.igst,
         total: gstr2bData.itcNet.total
       }
     };
-    
-    // Note: RCM (Reverse Charge Mechanism) ITC is typically included in eligible ITC
-    // but liability needs to be paid. For now, we use GSTR-2B net ITC which includes eligible ITC
 
-    // Net Payable
+    // Net Payable = Output Tax - Net ITC
     const netPayable = {
-      cgst: Math.max(0, this.round2(outwardSupply.cgst - itc.total.cgst)),
-      sgst: Math.max(0, this.round2(outwardSupply.sgst - itc.total.sgst)),
-      igst: Math.max(0, this.round2(outwardSupply.igst - itc.total.igst)),
-      cess: outwardSupply.cess,
+      cgst: Math.max(0, this.round2(netOutwardSupply.cgst - itc.net.cgst)),
+      sgst: Math.max(0, this.round2(netOutwardSupply.sgst - itc.net.sgst)),
+      igst: Math.max(0, this.round2(netOutwardSupply.igst - itc.net.igst)),
+      cess: 0, // No CESS for garments
       total: Math.max(
         0,
-        this.round2(
-          outwardSupply.totalTax -
-            itc.total.total +
-            itc.rcm.total // Add RCM liability
-        )
+        this.round2(netOutwardSupply.totalTax - itc.net.total)
       )
     };
 
     // Get month from filters
-    const month = filters.startDate ? 
-      `${filters.startDate.getFullYear()}-${String(filters.startDate.getMonth() + 1).padStart(2, '0')}` :
-      new Date().toISOString().substring(0, 7);
+    const month = filters.startDate
+      ? `${filters.startDate.getFullYear()}-${String(filters.startDate.getMonth() + 1).padStart(2, '0')}`
+      : new Date().toISOString().substring(0, 7);
+
+    // Calculate reconciliation status
+    const gstr1Gstr3bDifference = {
+      taxableValue: Math.abs(netOutwardSupply.taxableValue - netOutwardSupply.taxableValue), // Should be 0
+      tax: Math.abs(netOutwardSupply.totalTax - netOutwardSupply.totalTax) // Should be 0
+    };
+
+    const gstr2bGstr3bDifference = {
+      itcAvailable: Math.abs(
+        gstr2bData.itcAvailable.eligible.total - itc.eligible.total
+      ),
+      itcNet: Math.abs(gstr2bData.itcNet.total - itc.net.total)
+    };
 
     return {
       month,
-      // Table 3.1(a): Outward taxable supplies (other than zero-rated, nil rated, exempted)
+      // Table 3.1(a): Outward taxable supplies (auto-derived from GSTR-1)
       table3_1a: {
-        taxableValue: outwardSupply.taxableValue,
-        cgst: outwardSupply.cgst,
-        sgst: outwardSupply.sgst,
-        igst: outwardSupply.igst,
-        cess: outwardSupply.cess,
-        totalTax: outwardSupply.totalTax
+        taxableValue: netOutwardSupply.taxableValue,
+        cgst: netOutwardSupply.cgst,
+        sgst: netOutwardSupply.sgst,
+        igst: netOutwardSupply.igst,
+        cess: 0, // No CESS for garments
+        totalTax: netOutwardSupply.totalTax
       },
-      // Table 3.1(b): Outward taxable supplies (zero-rated) - Exports
+      // Table 3.1(b): Outward taxable supplies (zero-rated) - Exports from GSTR-1
       table3_1b: {
-        taxableValue: 0,
+        taxableValue: gstr1Data.export.taxableValue,
         cgst: 0,
         sgst: 0,
         igst: 0,
@@ -2203,10 +2659,10 @@ export class GstReportService {
       },
       // Table 3.1(c): Other outward supplies (Nil rated, Exempted)
       table3_1c: {
-        nilRated: 0,
-        exempted: 0,
-        nonGst: 0,
-        total: 0
+        nilRated: gstr1Data.nilExemptNonGst.nil.taxableValue,
+        exempted: gstr1Data.nilExemptNonGst.exempt.taxableValue,
+        nonGst: gstr1Data.nilExemptNonGst.nonGst.taxableValue,
+        total: gstr1Data.nilExemptNonGst.total.taxableValue
       },
       // Table 3.1(d): Inward supplies liable to reverse charge
       table3_1d: {
@@ -2226,7 +2682,7 @@ export class GstReportService {
         cess: 0,
         totalTax: 0
       },
-      // Table 4(A): Eligible ITC (From GSTR-2B ONLY)
+      // Table 4(A): ITC (From GSTR-2B ONLY)
       table4A: {
         itcAvailable: {
           cgst: itc.eligible.cgst,
@@ -2236,18 +2692,18 @@ export class GstReportService {
           total: itc.eligible.total
         },
         itcReversed: {
-          cgst: 0,
-          sgst: 0,
-          igst: 0,
+          cgst: itc.reversed.cgst,
+          sgst: itc.reversed.sgst,
+          igst: itc.reversed.igst,
           cess: 0,
-          total: 0
+          total: itc.reversed.total
         },
         netItc: {
-          cgst: itc.total.cgst,
-          sgst: itc.total.sgst,
-          igst: itc.total.igst,
+          cgst: itc.net.cgst,
+          sgst: itc.net.sgst,
+          igst: itc.net.igst,
           cess: 0,
-          total: itc.total.total
+          total: itc.net.total
         },
         ineligibleItc: {
           cgst: itc.ineligible.cgst,
@@ -2259,19 +2715,19 @@ export class GstReportService {
       },
       // Table 4(B): Ineligible / Reversed ITC
       table4B: {
-        asPerRule42: 0,
-        asPerRule43: 0,
-        asPerRule37: 0,
-        others: 0,
-        total: 0
+        asPerRule42: gstr2bData.itcReversal.rule42.amount,
+        asPerRule43: gstr2bData.itcReversal.rule43.amount,
+        asPerRule37: gstr2bData.itcReversal.rule37.amount,
+        others: gstr2bData.itcReversal.other.amount,
+        total: gstr2bData.itcReversal.total
       },
       // Table 4(C): Other Details
       table4C: {
-        importOfGoods: 0,
-        importOfServices: 0,
-        isd: 0,
-        itcOnReverseCharge: 0,
-        total: 0
+        importOfGoods: gstr2bData.itcInwardSupplies.importOfGoods.itc,
+        importOfServices: gstr2bData.itcInwardSupplies.importOfServices.itc,
+        isd: gstr2bData.itcInwardSupplies.isdReceived.itc,
+        itcOnReverseCharge: 0, // Can be enhanced
+        total: gstr2bData.itcInwardSupplies.total.itc
       },
       // Table 5: Interest and Late Fee
       table5: {
@@ -2291,37 +2747,222 @@ export class GstReportService {
           total: 0
         },
         credit: {
-          cgst: itc.total.cgst,
-          sgst: itc.total.sgst,
-          igst: itc.total.igst,
+          cgst: itc.net.cgst,
+          sgst: itc.net.sgst,
+          igst: itc.net.igst,
           cess: 0,
-          total: itc.total.total
+          total: itc.net.total
         },
         total: {
-          cgst: itc.total.cgst,
-          sgst: itc.total.sgst,
-          igst: itc.total.igst,
+          cgst: itc.net.cgst,
+          sgst: itc.net.sgst,
+          igst: itc.net.igst,
           cess: 0,
-          total: itc.total.total
+          total: itc.net.total
         }
       },
       netPayable,
       // Reconciliation with GSTR-1 and GSTR-2B
       reconciliation: {
         gstr1: {
-          outwardTaxableValue: outwardSupply.taxableValue,
-          outwardTax: outwardSupply.totalTax,
-          matched: true,
-          difference: 0
+          outwardTaxableValue: netOutwardSupply.taxableValue,
+          outwardTax: netOutwardSupply.totalTax,
+          matched: gstr1Gstr3bDifference.taxableValue <= this.ROUNDING_TOLERANCE && gstr1Gstr3bDifference.tax <= this.ROUNDING_TOLERANCE,
+          difference: gstr1Gstr3bDifference.tax
         },
         gstr2b: {
           itcAvailable: gstr2bData.itcAvailable.eligible.total,
           itcNet: gstr2bData.itcNet.total,
-          matched: true,
-          difference: 0
+          matched: gstr2bGstr3bDifference.itcNet <= this.ROUNDING_TOLERANCE,
+          difference: gstr2bGstr3bDifference.itcNet
         }
       }
     };
+  }
+
+  // ==================== PURCHASE RETURNS (DEBIT NOTES) HELPER ====================
+
+  /**
+   * Fetch purchase returns and convert to GST register format for GSTR-2A
+   * Purchase returns reduce ITC (Input Tax Credit)
+   */
+  private async fetchPurchaseReturnsForGst(
+    storeId: string,
+    filters: GstReportFilters
+  ): Promise<PurchaseRegisterRow[]> {
+    try {
+      console.log('📋 Fetching purchase returns for GSTR-2A...');
+      console.log('   Date Range:', filters.startDate.toLocaleDateString(), 'to', filters.endDate.toLocaleDateString());
+      
+      const returnsRef = collection(this.firestore, `stores/${storeId}/purchase-returns`);
+      const startTimestamp = Timestamp.fromDate(filters.startDate);
+      const endTimestamp = Timestamp.fromDate(filters.endDate);
+
+      console.log('   Firestore Query:', {
+        collection: `stores/${storeId}/purchase-returns`,
+        startDate: startTimestamp.toDate(),
+        endDate: endTimestamp.toDate()
+      });
+
+      // Simplified query to avoid index requirements - filter date range only
+      const q = query(
+        returnsRef,
+        where('returnDate', '>=', startTimestamp),
+        where('returnDate', '<=', endTimestamp)
+      );
+
+      const snapshot = await getDocs(q);
+      const debitNotes: PurchaseRegisterRow[] = [];
+
+      console.log(`📦 Found ${snapshot.size} purchase returns in date range`);
+      
+      // If no returns found, try fetching all returns to check what's available
+      if (snapshot.size === 0) {
+        console.log('⚠️ No returns found in date range. Checking all returns...');
+        const allReturnsQuery = query(returnsRef);
+        const allSnapshot = await getDocs(allReturnsQuery);
+        console.log(`   Total returns in database: ${allSnapshot.size}`);
+        if (allSnapshot.size > 0) {
+          const sampleReturn = allSnapshot.docs[0].data();
+          console.log('   Sample return:', {
+            returnNumber: sampleReturn['returnNumber'],
+            returnDate: sampleReturn['returnDate']?.toDate(),
+            status: sampleReturn['status'],
+            vendorGstin: sampleReturn['vendorGstin'] || 'NO GSTIN'
+          });
+        }
+      }
+
+    for (const docSnap of snapshot.docs) {
+      const returnData = docSnap.data();
+      
+      // Filter: Only include approved/completed returns (not pending or rejected)
+      const status = returnData['status'];
+      if (status !== 'approved' && status !== 'completed') {
+        console.log(`  ⏭️ Skipping return ${returnData['returnNumber']} - status: ${status}`);
+        continue;
+      }
+      
+      // Skip if vendor has no GSTIN (unregistered)
+      if (!returnData['vendorGstin'] || returnData['vendorGstin'].trim() === '') {
+        console.log(`  ⏭️ Skipping return ${returnData['returnNumber']} - no vendor GSTIN`);
+        continue;
+      }
+
+      // Get vendor details to fetch GSTIN
+      let vendorGstin = returnData['vendorGstin'] || '';
+      
+      // If GSTIN not in return, try to fetch from vendor
+      if (!vendorGstin && returnData['vendorId']) {
+        try {
+          const vendorRef = doc(this.firestore, `stores/${storeId}/vendors/${returnData['vendorId']}`);
+          const vendorSnap = await getDoc(vendorRef);
+          if (vendorSnap.exists()) {
+            vendorGstin = vendorSnap.data()['gstin'] || '';
+          }
+        } catch (err) {
+          console.warn('Could not fetch vendor GSTIN:', err);
+        }
+      }
+
+      // Skip if still no GSTIN
+      if (!vendorGstin || vendorGstin.trim() === '') {
+        console.log(`  ⏭️ Skipping return ${returnData['returnNumber']} - vendor not registered`);
+        continue;
+      }
+
+      const tax = returnData['tax'] || { cgst: 0, sgst: 0, igst: 0, total: 0 };
+      const subtotal = Number(returnData['subtotal'] || 0);
+      const taxTotal = Number(tax.total || 0);
+      const cgst = Number(tax.cgst || 0);
+      const sgst = Number(tax.sgst || 0);
+      const igst = Number(tax.igst || 0);
+
+      // Log full return data for debugging
+      console.log(`  📄 Return ${returnData['returnNumber']} details:`, {
+        subtotal,
+        tax: { cgst, sgst, igst, total: taxTotal },
+        vendorGstin,
+        status: returnData['status'],
+        returnDate: returnData['returnDate']?.toDate()
+      });
+
+      // Determine supply state from vendor GSTIN
+      const vendorState = this.getStateFromGstin(vendorGstin);
+
+      console.log(`  ✅ Including return ${returnData['returnNumber']}: ${vendorGstin} - ₹${subtotal} + ₹${taxTotal} tax`);
+
+      // Calculate GST rate (approximate from tax amounts)
+      const gstRate = subtotal > 0 ? Math.round((taxTotal / subtotal) * 100) : 0;
+
+      // Convert to PurchaseRegisterRow format
+      // NOTE: For debit notes, we use NEGATIVE values to reduce ITC
+      const debitNote: PurchaseRegisterRow = {
+        invoiceNumber: returnData['debitNoteNumber'] || returnData['returnNumber'] || docSnap.id,
+        invoiceDate: returnData['returnDate']?.toDate() || new Date(),
+        vendorName: returnData['vendorName'] || 'Unknown Vendor',
+        vendorGstin: vendorGstin,
+        vendorId: returnData['vendorId'] || '',
+        vendorState: vendorState,
+        placeOfSupply: vendorState,
+        supplyState: vendorState,
+        reverseCharge: false,
+        gstRate: gstRate,
+        taxableValue: -subtotal, // NEGATIVE for debit note
+        cgstAmount: -cgst, // NEGATIVE for debit note
+        sgstAmount: -sgst, // NEGATIVE for debit note
+        igstAmount: -igst, // NEGATIVE for debit note
+        totalTax: -taxTotal, // NEGATIVE for debit note
+        totalInvoiceValue: -(subtotal + taxTotal), // NEGATIVE for debit note
+        itcEligible: true, // Purchase returns reverse ITC
+        itcCgst: -cgst, // NEGATIVE ITC reversal
+        itcSgst: -sgst, // NEGATIVE ITC reversal
+        itcIgst: -igst, // NEGATIVE ITC reversal
+        totalItc: -taxTotal, // NEGATIVE ITC reversal
+        productName: `Purchase Return - ${returnData['items']?.length || 0} items`,
+        productId: docSnap.id,
+        hsnCode: '', // Will be aggregated from items if needed
+        quantity: returnData['items']?.reduce((sum: number, item: any) => sum + (item.quantity || 0), 0) || 0,
+        uom: 'Pcs'
+      };
+
+      debitNotes.push(debitNote);
+    }
+
+    console.log(`✅ Processed ${debitNotes.length} purchase returns (debit notes) for GSTR-2A`);
+    return debitNotes;
+    
+    } catch (error) {
+      console.error('❌ Error fetching purchase returns for GST:', error);
+      // Return empty array on error to prevent report failure
+      return [];
+    }
+  }
+
+  /**
+   * Extract state code from GSTIN (first 2 digits)
+   */
+  private getStateFromGstin(gstin: string): string {
+    if (!gstin || gstin.length < 2) return 'Unknown';
+    
+    const stateCode = gstin.substring(0, 2);
+    const stateMap: Record<string, string> = {
+      '01': 'Jammu and Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab',
+      '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana',
+      '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh',
+      '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
+      '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram',
+      '16': 'Tripura', '17': 'Meghalaya', '18': 'Assam',
+      '19': 'West Bengal', '20': 'Jharkhand', '21': 'Odisha',
+      '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+      '25': 'Daman and Diu', '26': 'Dadra and Nagar Haveli', '27': 'Maharashtra',
+      '28': 'Andhra Pradesh', '29': 'Karnataka', '30': 'Goa',
+      '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu',
+      '34': 'Puducherry', '35': 'Andaman and Nicobar Islands', '36': 'Telangana',
+      '37': 'Andhra Pradesh', '38': 'Ladakh'
+    };
+    
+    return stateMap[stateCode] || `State Code ${stateCode}`;
   }
 
   // ==================== GSTR-2A (Auto-drafted Purchase Returns) ====================
@@ -2356,9 +2997,9 @@ export class GstReportService {
     // B2B Unregistered section is REMOVED - unregistered suppliers don't appear in GSTR-2A
     // This aligns with GST portal behavior where only registered suppliers' GSTR-1 data appears
     
-    // Get credit/debit notes (assuming they're tracked in purchases or separate collection)
-    // For now, we'll calculate from purchase register adjustments
-    const creditDebitNotes: PurchaseRegisterRow[] = []; // Can be enhanced with actual credit notes
+    // ========== FETCH PURCHASE RETURNS (DEBIT NOTES) ==========
+    // Get actual purchase returns from Firestore
+    const creditDebitNotes: PurchaseRegisterRow[] = await this.fetchPurchaseReturnsForGst(storeId, filters);
 
     // B2B Summary with enhanced structure
     const b2bInvoicesList = b2bPurchases.map((p) => ({

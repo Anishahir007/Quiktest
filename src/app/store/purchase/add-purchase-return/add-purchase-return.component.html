@@ -1,0 +1,358 @@
+<div class="container-fluid py-4">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1"><i class="bi bi-arrow-return-left me-2"></i>Purchase Return</h2>
+      <p class="text-muted mb-0">Return items to vendor and generate debit note</p>
+    </div>
+    <button class="btn btn-outline-secondary" (click)="goBack()" [disabled]="submitting">
+      <i class="bi bi-arrow-left me-2"></i>Back to Purchases
+    </button>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-3 text-muted">Loading purchase details...</p>
+  </div>
+
+  <!-- Main Content -->
+  <div *ngIf="!loading && purchase" class="row">
+    <!-- Left Column: Items Selection -->
+    <div class="col-lg-8 mb-4">
+      <!-- Purchase Info Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-file-text me-2"></i>Original Purchase Details</h5>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Invoice No</strong>
+              <span>{{ purchase.invoiceNo || purchase.id }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Vendor</strong>
+              <span>{{ purchase.vendorName }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Date</strong>
+              <span>{{ (purchase.invoiceDate?.toDate() || purchase.createdAt?.toDate())?.toLocaleDateString() }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="purchase.agentName">
+              <strong class="text-muted d-block small">Agent</strong>
+              <span>{{ purchase.agentName }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Total Amount</strong>
+              <span class="text-success fw-bold">₹{{ (purchase.total || 0).toFixed(2) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Return Items Card -->
+      <div class="card shadow-sm">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-box-seam me-2"></i>Select Items to Return</h5>
+        </div>
+        <div class="card-body">
+          <div class="alert alert-info">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong>Important:</strong> "Available" column shows remaining quantity that can be returned (after deducting previous returns). You cannot return more than the available quantity.
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th style="width: 40px;">
+                    <input 
+                      type="checkbox" 
+                      class="form-check-input"
+                      #selectAllCheck
+                      (change)="selectAll(selectAllCheck.checked)"
+                    />
+                  </th>
+                  <th>Product</th>
+                  <th style="width: 80px;">Size</th>
+                  <th style="width: 100px;" class="text-end">Available</th>
+                  <th style="width: 120px;">Return Qty</th>
+                  <th style="width: 110px;" class="text-end">Unit Cost</th>
+                  <th style="width: 110px;" class="text-end">Line Total</th>
+                  <th style="width: 200px;">Reason</th>
+                  <th style="width: 150px;">Condition</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of returnItems; let i = index" [class.table-active]="item.selected">
+                  <td>
+                    <input 
+                      type="checkbox" 
+                      class="form-check-input"
+                      [(ngModel)]="item.selected"
+                      (change)="onItemSelect(item, item.selected)"
+                    />
+                  </td>
+                  <td>
+                    <div class="fw-medium">{{ item.productName }}</div>
+                    <small class="text-muted">{{ item.sku }}</small>
+                  </td>
+                  <td>
+                    <span class="badge bg-secondary">{{ item.size }}</span>
+                  </td>
+                  <td class="text-end">
+                    <span class="badge bg-primary">{{ item.availableQty }}</span>
+                  </td>
+                  <td>
+                    <input 
+                      type="number" 
+                      class="form-control form-control-sm"
+                      [(ngModel)]="item.quantity"
+                      [max]="item.availableQty"
+                      min="0"
+                      [disabled]="!item.selected"
+                      (ngModelChange)="onQuantityChange(item)"
+                      placeholder="0"
+                    />
+                  </td>
+                  <td class="text-end">
+                    ₹{{ item.unitCost.toFixed(2) }}
+                  </td>
+                  <td class="text-end">
+                    <span class="fw-medium">₹{{ item.lineTotal.toFixed(2) }}</span>
+                  </td>
+                  <td>
+                    <select 
+                      class="form-select form-select-sm"
+                      [(ngModel)]="item.reason"
+                      [disabled]="!item.selected"
+                    >
+                      <option value="">Select reason</option>
+                      <option *ngFor="let reason of returnReasons" [value]="reason.value">
+                        {{ reason.label }}
+                      </option>
+                    </select>
+                  </td>
+                  <td>
+                    <select 
+                      class="form-select form-select-sm"
+                      [(ngModel)]="item.condition"
+                      [disabled]="!item.selected"
+                    >
+                      <option value="damaged">Damaged</option>
+                      <option value="defective">Defective</option>
+                      <option value="wrong-item">Wrong Item</option>
+                      <option value="excess">Excess</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr *ngIf="returnItems.length === 0">
+                  <td colspan="9" class="text-center text-muted py-4">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    No items available for return
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notes Card -->
+      <div class="card shadow-sm mt-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-chat-left-text me-2"></i>Notes</h5>
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label fw-medium">Vendor Notes (visible to vendor)</label>
+            <textarea 
+              class="form-control" 
+              rows="3"
+              [(ngModel)]="notes"
+              placeholder="Add any notes for the vendor..."
+            ></textarea>
+          </div>
+          <div>
+            <label class="form-label fw-medium">Internal Notes (for your reference only)</label>
+            <textarea 
+              class="form-control" 
+              rows="3"
+              [(ngModel)]="internalNotes"
+              placeholder="Add internal notes..."
+            ></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Summary & Actions -->
+    <div class="col-lg-4">
+      <!-- Return Summary Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+          <h5 class="mb-0"><i class="bi bi-calculator me-2"></i>Return Summary</h5>
+        </div>
+        <div class="card-body">
+          <!-- Adjustments -->
+          <div class="mb-3">
+            <label class="form-label fw-medium">Restocking Fee (%)</label>
+            <input 
+              type="number" 
+              class="form-control"
+              [(ngModel)]="restockingFeePercent"
+              (ngModelChange)="onRestockingFeeChange()"
+              min="0"
+              max="100"
+              step="0.5"
+              placeholder="0"
+            />
+            <small class="text-muted">Percentage deducted from refund amount</small>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-medium">Transport Charges (₹)</label>
+            <input 
+              type="number" 
+              class="form-control"
+              [(ngModel)]="transportCharges"
+              (ngModelChange)="onTransportChargesChange()"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+            />
+            <small class="text-muted">Additional charges to be refunded</small>
+          </div>
+
+          <hr />
+
+          <!-- Calculation Display -->
+          <div *ngIf="calculation" class="calculation-summary">
+            <div class="d-flex justify-content-between mb-2">
+              <span class="text-muted">Subtotal:</span>
+              <span class="fw-medium">₹{{ calculation.subtotal.toFixed(2) }}</span>
+            </div>
+            
+            <div class="mb-2">
+              <div class="d-flex justify-content-between">
+                <span class="text-muted small">CGST:</span>
+                <span class="small">₹{{ calculation.tax.cgst.toFixed(2) }}</span>
+              </div>
+              <div class="d-flex justify-content-between">
+                <span class="text-muted small">SGST:</span>
+                <span class="small">₹{{ calculation.tax.sgst.toFixed(2) }}</span>
+              </div>
+              <div class="d-flex justify-content-between">
+                <span class="text-muted small">IGST:</span>
+                <span class="small">₹{{ calculation.tax.igst.toFixed(2) }}</span>
+              </div>
+              <div class="d-flex justify-content-between mb-2">
+                <span class="text-muted">Total Tax:</span>
+                <span class="fw-medium">₹{{ calculation.tax.total.toFixed(2) }}</span>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between mb-2">
+              <span class="text-muted">Gross Total:</span>
+              <span class="fw-medium">₹{{ calculation.total.toFixed(2) }}</span>
+            </div>
+
+            <div class="d-flex justify-content-between text-danger mb-2" *ngIf="calculation.restockingFee > 0">
+              <span>Restocking Fee:</span>
+              <span class="fw-medium">-₹{{ calculation.restockingFee.toFixed(2) }}</span>
+            </div>
+
+            <div class="d-flex justify-content-between text-success mb-2" *ngIf="calculation.transportCharges > 0">
+              <span>Transport Charges:</span>
+              <span class="fw-medium">+₹{{ calculation.transportCharges.toFixed(2) }}</span>
+            </div>
+
+            <hr class="my-3" />
+
+            <div class="d-flex justify-content-between">
+              <span class="fs-5 fw-bold">Net Refund Amount:</span>
+              <span class="fs-5 fw-bold text-success">₹{{ calculation.netRefundAmount.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div *ngIf="!calculation" class="text-center text-muted py-4">
+            <i class="bi bi-calculator fs-1 d-block mb-2"></i>
+            <p class="mb-0">Select items to see calculation</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Refund Options Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-credit-card me-2"></i>Refund Method</h5>
+        </div>
+        <div class="card-body">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="radio" [(ngModel)]="refundMethod" value="adjustment" id="refundAdjustment">
+            <label class="form-check-label" for="refundAdjustment">
+              <strong>Adjustment</strong>
+              <small class="d-block text-muted">Adjust in next purchase</small>
+            </label>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="radio" [(ngModel)]="refundMethod" value="bank-transfer" id="refundBank">
+            <label class="form-check-label" for="refundBank">
+              <strong>Bank Transfer</strong>
+              <small class="d-block text-muted">Direct to vendor account</small>
+            </label>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="radio" [(ngModel)]="refundMethod" value="cash" id="refundCash">
+            <label class="form-check-label" for="refundCash">
+              <strong>Cash</strong>
+              <small class="d-block text-muted">Cash refund</small>
+            </label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" [(ngModel)]="refundMethod" value="credit" id="refundCredit">
+            <label class="form-check-label" for="refundCredit">
+              <strong>Credit Note</strong>
+              <small class="d-block text-muted">Issue credit for future use</small>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Info Alert -->
+      <div class="alert alert-info mb-4">
+        <i class="bi bi-info-circle me-2"></i>
+        <strong>Note:</strong> Inventory will be automatically updated when this return is approved by management.
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="card shadow-sm border-primary">
+        <div class="card-body">
+          <button 
+            class="btn btn-primary btn-lg w-100 mb-2"
+            (click)="submitReturn()"
+            [disabled]="!calculation || submitting"
+          >
+            <span *ngIf="!submitting">
+              <i class="bi bi-check-circle me-2"></i>Create Return
+            </span>
+            <span *ngIf="submitting">
+              <span class="spinner-border spinner-border-sm me-2"></span>Processing...
+            </span>
+          </button>
+          <button 
+            class="btn btn-outline-secondary w-100"
+            (click)="goBack()"
+            [disabled]="submitting"
+          >
+            <i class="bi bi-x-circle me-2"></i>Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

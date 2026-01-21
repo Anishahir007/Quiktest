@@ -5,6 +5,8 @@ import { VendorComponent } from './vendor/vendor.component';
 import { AddVendorComponent } from './add-vendor/add-vendor.component';
 import { AgentComponent } from './agent/agent.component';
 import { AddAgentComponent } from './add-agent/add-agent.component';
+import { PurchaseReturnsComponent } from './purchase-returns/purchase-returns.component';
+import { AddPurchaseReturnComponent } from './add-purchase-return/add-purchase-return.component';
 
 
 export const purchaseRoutes: Routes = [
@@ -37,6 +39,28 @@ export const purchaseRoutes: Routes = [
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'returns',
+    component: PurchaseReturnsComponent,
+    data: {
+      title: 'Purchase Returns',
+      breadcrumb: [
+        { label: 'Purchase', link: '/purchase' },
+        { label: 'Returns', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'return/:id',
+    component: AddPurchaseReturnComponent,
+    data: {
+      title: 'Create Purchase Return',
+      breadcrumb: [
+        { label: 'Purchase', link: '/purchase' },
+        { label: 'Return', link: '' }
       ]
     }
   },

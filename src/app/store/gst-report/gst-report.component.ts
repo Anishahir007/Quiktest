@@ -21,6 +21,7 @@ import {
   Gstr2bSummary,
   Gstr3bSummary
 } from './services/gst-report.service';
+import { GstComplianceGuardService, ComplianceCheckResult } from './services/gst-compliance-guard.service';
 
 @Component({
   selector: 'app-gst-report',
@@ -33,10 +34,15 @@ import {
 export class GstReportComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private gstReportService = inject(GstReportService);
+  private complianceGuard = inject(GstComplianceGuardService);
 
   // ==================== STATE ====================
   storeId = '';
   loading = false;
+  
+  // Compliance validation
+  complianceResult: ComplianceCheckResult | null = null;
+  showComplianceModal = false;
 
   // Report selection
   reportType: GstReportType = 'sales-register';
@@ -193,6 +199,20 @@ export class GstReportComponent implements OnInit {
               this.filters
             );
           this.calculateSummary(this.hsnSummaryData);
+          // Auto-validate HSN reconciliation
+          if (this.hsnSummaryData.length > 0) {
+            this.complianceResult = this.complianceGuard.validateHsnReconciliation(
+              this.hsnSummaryData,
+              {
+                taxableValue: this.summary.totalTaxableValue,
+                cgst: this.summary.totalCgst,
+                sgst: this.summary.totalSgst,
+                igst: this.summary.totalIgst,
+                totalTax: this.summary.totalTax,
+                totalValue: this.summary.totalValue
+              }
+            );
+          }
           break;
 
         case 'sales-product-wise':
@@ -269,6 +289,10 @@ export class GstReportComponent implements OnInit {
             this.filters
           );
           this.calculateGstr1Summary();
+          // Auto-validate compliance
+          if (this.gstr1Data) {
+            this.complianceResult = this.complianceGuard.validateGstr1(this.gstr1Data);
+          }
           break;
 
         case 'gstr-2a':
@@ -288,11 +312,34 @@ export class GstReportComponent implements OnInit {
           break;
 
         case 'gstr-3b-summary':
+          // GSTR-3B requires GSTR-1 and GSTR-2B for validation
+          // Load them if not already loaded
+          if (!this.gstr1Data) {
+            this.gstr1Data = await this.gstReportService.getGstr1Summary(
+              this.storeId,
+              this.filters
+            );
+          }
+          if (!this.gstr2bData) {
+            this.gstr2bData = await this.gstReportService.getGstr2bSummary(
+              this.storeId,
+              this.filters
+            );
+          }
+          
           this.gstr3bData = await this.gstReportService.getGstr3bSummary(
             this.storeId,
             this.filters
           );
           this.calculateGstr3bSummary();
+          // Auto-validate compliance (requires GSTR-1 and GSTR-2B)
+          if (this.gstr3bData && this.gstr1Data && this.gstr2bData) {
+            this.complianceResult = this.complianceGuard.validateGstr3b(
+              this.gstr3bData,
+              this.gstr1Data,
+              this.gstr2bData
+            );
+          }
           break;
       }
     } catch (error) {
@@ -502,7 +549,13 @@ export class GstReportComponent implements OnInit {
     if (!this.gstr3bData) return;
 
     this.summary = {
-      totalInvoices: 0, // Not applicable for GSTR-3B
+      // Derive invoice count from GSTR-1 (single source of truth)
+      totalInvoices: this.gstr1Data
+        ? (this.gstr1Data.b2b.invoices +
+          this.gstr1Data.b2cSmall.total.invoices +
+          this.gstr1Data.b2cLarge.total.invoices +
+          this.gstr1Data.export.invoices)
+        : 0,
       totalTaxableValue: this.gstr3bData.table3_1a.taxableValue,
       totalCgst: this.gstr3bData.netPayable.cgst,
       totalSgst: this.gstr3bData.netPayable.sgst,
@@ -525,6 +578,48 @@ export class GstReportComponent implements OnInit {
   // ==================== EXPORT ====================
 
   async exportToExcel(): Promise<void> {
+    // ========== GST COMPLIANCE GUARD ==========
+    // Validate compliance before allowing export
+    // Block export if any mismatch exists
+    // ===========================================
+    if (this.reportType === 'gstr-1-summary' && this.gstr1Data) {
+      const validation = this.complianceGuard.validateGstr1(this.gstr1Data);
+      if (!validation.isValid) {
+        this.complianceResult = validation;
+        this.showComplianceModal = true;
+        return; // Block export
+      }
+    } else if (this.reportType === 'gstr-3b-summary' && this.gstr3bData && this.gstr1Data && this.gstr2bData) {
+      const validation = this.complianceGuard.validateGstr3b(
+        this.gstr3bData,
+        this.gstr1Data,
+        this.gstr2bData
+      );
+      if (!validation.isValid) {
+        this.complianceResult = validation;
+        this.showComplianceModal = true;
+        return; // Block export
+      }
+    } else if (this.reportType === 'sales-hsn-summary' && this.hsnSummaryData.length > 0) {
+      // Validate HSN reconciliation
+      const validation = this.complianceGuard.validateHsnReconciliation(
+        this.hsnSummaryData,
+        {
+          taxableValue: this.summary.totalTaxableValue,
+          cgst: this.summary.totalCgst,
+          sgst: this.summary.totalSgst,
+          igst: this.summary.totalIgst,
+          totalTax: this.summary.totalTax,
+          totalValue: this.summary.totalValue
+        }
+      );
+      if (!validation.isValid) {
+        this.complianceResult = validation;
+        this.showComplianceModal = true;
+        return; // Block export
+      }
+    }
+
     let csv = '';
     let filename = `${this.reportType}_${this.startDateStr}_${this.endDateStr}.csv`;
 
@@ -542,6 +637,45 @@ export class GstReportComponent implements OnInit {
       csv = this.exportGstr3bToCSV();
     } else {
       // Export regular reports
+      const data = this.getCurrentData();
+      if (!data || data.length === 0) {
+        alert('No data available to export');
+        return;
+      }
+      csv = this.convertToCSV(data);
+    }
+
+    if (!csv) {
+      alert('No data available to export');
+      return;
+    }
+
+    this.downloadCSV(csv, filename);
+  }
+
+  closeComplianceModal(): void {
+    this.showComplianceModal = false;
+    this.complianceResult = null;
+  }
+
+  async forceExport(): Promise<void> {
+    // Allow export even with warnings (user acknowledges)
+    this.showComplianceModal = false;
+    this.complianceResult = null;
+    
+    // Proceed with export
+    let csv = '';
+    let filename = `${this.reportType}_${this.startDateStr}_${this.endDateStr}.csv`;
+
+    if (this.reportType === 'gstr-1-summary' && this.gstr1Data) {
+      csv = this.exportGstr1ToCSV();
+    } else if (this.reportType === 'gstr-2a' && this.gstr2aData) {
+      csv = this.exportGstr2aToCSV();
+    } else if (this.reportType === 'gstr-2b' && this.gstr2bData) {
+      csv = this.exportGstr2bToCSV();
+    } else if (this.reportType === 'gstr-3b-summary' && this.gstr3bData) {
+      csv = this.exportGstr3bToCSV();
+    } else {
       const data = this.getCurrentData();
       if (!data || data.length === 0) {
         alert('No data available to export');

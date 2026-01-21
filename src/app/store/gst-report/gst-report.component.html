@@ -82,6 +82,21 @@
           Export Excel
         </button>
       </div>
+      
+      <!-- Compliance Status Indicator -->
+      @if (reportType === 'gstr-1-summary' || reportType === 'gstr-3b-summary' || reportType === 'sales-hsn-summary') {
+        <div class="filter-group">
+          @if (complianceResult) {
+            <span [class]="complianceResult.isValid ? 'badge bg-success' : 'badge bg-danger'" style="padding: 8px 12px;">
+              @if (complianceResult.isValid) {
+                <i class="bi bi-check-circle me-1"></i>Compliant
+              } @else {
+                <i class="bi bi-x-circle me-1"></i>{{ complianceResult.errors.length }} Error(s)
+              }
+            </span>
+          }
+        </div>
+      }
     </div>
   </div>
 
@@ -1028,5 +1043,108 @@
       <p>No data found for the selected filters.</p>
     </div>
   </div>
+
+  <!-- GST Compliance Guard Modal -->
+  @if (showComplianceModal && complianceResult) {
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5); z-index: 1050;">
+      <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+          <div class="modal-header bg-danger text-white">
+            <h5 class="modal-title">⚠️ GST Compliance Validation Failed</h5>
+            <button type="button" class="btn-close btn-close-white" (click)="closeComplianceModal()"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-danger">
+              <strong>Export Blocked:</strong> The report has compliance issues that must be resolved before export.
+            </div>
+
+            <h6 class="mb-3">Validation Errors:</h6>
+            <ul class="list-group mb-3">
+              @for (error of complianceResult.errors; track $index) {
+                <li class="list-group-item list-group-item-danger">
+                  <i class="bi bi-x-circle me-2"></i>{{ error }}
+                </li>
+              }
+            </ul>
+
+            @if (complianceResult.warnings.length > 0) {
+              <h6 class="mb-3">Warnings:</h6>
+              <ul class="list-group mb-3">
+                @for (warning of complianceResult.warnings; track $index) {
+                  <li class="list-group-item list-group-item-warning">
+                    <i class="bi bi-exclamation-triangle me-2"></i>{{ warning }}
+                  </li>
+                }
+              </ul>
+            }
+
+            <div class="card mt-3">
+              <div class="card-header bg-light">
+                <strong>Validation Details:</strong>
+              </div>
+              <div class="card-body">
+                <div class="row">
+                  <div class="col-md-6">
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.cgstSgstMatch ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.cgstSgstMatch ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        CGST = SGST Match
+                      </span>
+                    </div>
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.hsnReconciliation ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.hsnReconciliation ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        HSN Summary Reconciliation
+                      </span>
+                    </div>
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.cessRemoved ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.cessRemoved ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        CESS Removed (Garments)
+                      </span>
+                    </div>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.gstr1Gstr3bMatch ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.gstr1Gstr3bMatch ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        GSTR-1 = GSTR-3B Match
+                      </span>
+                    </div>
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.gstr2bGstr3bMatch ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.gstr2bGstr3bMatch ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        GSTR-2B = GSTR-3B ITC Match
+                      </span>
+                    </div>
+                    <div class="mb-2">
+                      <span [class]="complianceResult.details.creditNotesLinked ? 'text-success' : 'text-danger'">
+                        <i [class]="complianceResult.details.creditNotesLinked ? 'bi bi-check-circle' : 'bi bi-x-circle'"></i>
+                        Credit Notes Linked
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="alert alert-info mt-3">
+              <strong>Note:</strong> Please resolve all errors before exporting. The report must comply with Indian GST Act requirements.
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" (click)="closeComplianceModal()">
+              Close
+            </button>
+            @if (complianceResult.warnings.length > 0 && complianceResult.errors.length === 0) {
+              <button type="button" class="btn btn-warning" (click)="forceExport()">
+                Export with Warnings
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  }
 </div>
 

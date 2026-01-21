@@ -1,5 +1,5 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { ToastService } from '../../services/toast.service';
@@ -65,8 +65,14 @@ export class PurchaseComponent implements OnInit {
     { label: 'Total', field: 'totalStr' }
   ];
 
-  // Custom actions for download invoice and email
+  // Custom actions for download invoice, email, and return
   customActions = [
+    {
+      label: 'Create Return',
+      icon: 'bi-arrow-return-left',
+      click: (row: any) => this.createReturn(row),
+      class: 'btn-sm btn-outline-warning'
+    },
     {
       label: 'Download Invoice',
       icon: 'bi-download',
@@ -83,6 +89,7 @@ export class PurchaseComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
     private purchaseInvoiceService: PurchaseInvoiceService,
@@ -330,6 +337,14 @@ export class PurchaseComponent implements OnInit {
   }
 
   // ================= Email Share Purchase Invoice =================
+  createReturn(purchase: any) {
+    if (!purchase || !purchase.id) {
+      this.toast.show('Purchase not found', 'error');
+      return;
+    }
+    this.router.navigate([`/stores/${this.storeId}/purchase/return/${purchase.id}`]);
+  }
+
   async sharePurchaseInvoiceViaEmail(purchase: any) {
     if (!purchase) {
       this.toast.show('Purchase not found', 'error');
