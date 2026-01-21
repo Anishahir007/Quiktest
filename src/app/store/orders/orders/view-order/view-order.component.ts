@@ -53,6 +53,11 @@ export class ViewOrderComponent implements OnInit {
 
   statuses = ['Pending', 'Accepted', 'Fulfilled', 'Processed', 'Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'];
 
+  // Tracking modal state
+  showTrackingModal = false;
+  trackingData = { trackingNumber: '', trackingLink: '' };
+  savingTracking = false;
+
   // Store branding (from profile + customisation)
   storeProfile: any = {};
   storeCustomisation: any = {};
@@ -900,6 +905,19 @@ export class ViewOrderComponent implements OnInit {
       return;
     }
 
+    // If status is being changed to "Dispatched", open tracking modal first
+    if (newStatus === 'Dispatched' && current !== 'Dispatched') {
+      this.trackingData = { trackingNumber: '', trackingLink: '' };
+      this.showTrackingModal = true;
+      // Don't update status yet - wait for tracking details
+      return;
+    }
+
+    // Update status and send notifications
+    await this.updateStatusAndNotify(newStatus, current);
+  }
+
+  async updateStatusAndNotify(newStatus: string, oldStatus: string) {
     const now = Timestamp.now();
     const timelineEntry = {
       type: 'status-update',
@@ -907,7 +925,7 @@ export class ViewOrderComponent implements OnInit {
       createdAt: now
     };
 
-    const updates = {
+    const updates: any = {
       status: newStatus,
       timeline: [...(this.order.timeline || []), timelineEntry]
     };
@@ -916,6 +934,144 @@ export class ViewOrderComponent implements OnInit {
     await updateDoc(orderRef, updates);
     this.order.status = newStatus;
     this.order.timeline.push(timelineEntry);
+
+    // Send notifications (WhatsApp message and Email)
+    await this.sendStatusUpdateNotifications(newStatus, oldStatus);
+  }
+
+  async sendStatusUpdateNotifications(newStatus: string, oldStatus: string) {
+    try {
+      const customerName = `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer';
+      const orderNumber = this.order.orderNumber || this.orderId;
+      const storeName = this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
+
+      // Prepare status message
+      const statusMessages: { [key: string]: string } = {
+        'Pending': 'Your order has been received and is pending confirmation.',
+        'Accepted': 'Your order has been accepted and is being processed.',
+        'Fulfilled': 'Your order has been fulfilled and is ready for dispatch.',
+        'Processed': 'Your order has been processed and is being prepared for shipment.',
+        'Dispatched': 'Your order has been dispatched! Track your order using the details provided.',
+        'Delivered': 'Your order has been delivered. Thank you for shopping with us!',
+        'Partially Returned': 'A partial return has been processed for your order.',
+        'Fully Returned': 'Your order has been fully returned and refund processed.'
+      };
+
+      const statusMessage = statusMessages[newStatus] || `Your order status has been updated to ${newStatus}.`;
+
+      // Email notification only (WhatsApp removed)
+      if (this.order.email) {
+        const emailSubject = `Order #${orderNumber} Status Update - ${storeName}`;
+        const emailBody = `Hello ${customerName},\n\nYour order #${orderNumber} status has been updated to: ${newStatus}\n\n${statusMessage}\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Status: ${newStatus}\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
+        
+        await this.sendStatusUpdateEmail(this.order.email, emailSubject, emailBody);
+      }
+    } catch (error) {
+      console.error('Error sending status update notifications:', error);
+      // Don't block status update if notifications fail
+    }
+  }
+
+  async sendStatusUpdateEmail(customerEmail: string, subject: string, body: string) {
+    try {
+      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+      await sendEmailFunction({
+        storeId: this.storeId,
+        customerEmail: customerEmail,
+        subject: subject,
+        body: body,
+        // No PDF attachment for status updates
+        pdfBase64: undefined,
+        fileName: undefined
+      });
+    } catch (error: any) {
+      console.error('Error sending status update email:', error);
+      throw error;
+    }
+  }
+
+  // Tracking modal functions
+  openTrackingModal() {
+    this.trackingData = { trackingNumber: '', trackingLink: '' };
+    this.showTrackingModal = true;
+  }
+
+  closeTrackingModal() {
+    this.showTrackingModal = false;
+    this.trackingData = { trackingNumber: '', trackingLink: '' };
+  }
+
+  async saveTrackingDetails() {
+    if (!this.trackingData.trackingNumber && !this.trackingData.trackingLink) {
+      alert('Please enter either tracking number or tracking link');
+      return;
+    }
+
+    this.savingTracking = true;
+    try {
+      const now = Timestamp.now();
+      const timelineEntry = {
+        type: 'status-update',
+        message: `Status changed to Dispatched with tracking details`,
+        createdAt: now
+      };
+
+      const updates: any = {
+        status: 'Dispatched',
+        trackingNumber: this.trackingData.trackingNumber || '',
+        trackingLink: this.trackingData.trackingLink || '',
+        dispatchedAt: now,
+        timeline: [...(this.order.timeline || []), timelineEntry]
+      };
+
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, updates);
+      
+      // Update local order
+      this.order.status = 'Dispatched';
+      this.order.trackingNumber = this.trackingData.trackingNumber || '';
+      this.order.trackingLink = this.trackingData.trackingLink || '';
+      this.order.timeline.push(timelineEntry);
+
+      // Send tracking email
+      await this.sendTrackingEmail();
+
+      this.closeTrackingModal();
+      alert('✅ Order dispatched with tracking details! Email sent to customer.');
+    } catch (error) {
+      console.error('Error saving tracking details:', error);
+      alert('Failed to save tracking details. Please try again.');
+    } finally {
+      this.savingTracking = false;
+    }
+  }
+
+  async sendTrackingEmail() {
+    try {
+      const customerName = `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer';
+      const orderNumber = this.order.orderNumber || this.orderId;
+      const storeName = this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
+      const trackingNumber = this.trackingData.trackingNumber || '';
+      const trackingLink = this.trackingData.trackingLink || '';
+
+      let trackingInfo = '';
+      if (trackingNumber && trackingLink) {
+        trackingInfo = `Tracking Number: ${trackingNumber}\nTracking Link: ${trackingLink}`;
+      } else if (trackingNumber) {
+        trackingInfo = `Tracking Number: ${trackingNumber}`;
+      } else if (trackingLink) {
+        trackingInfo = `Tracking Link: ${trackingLink}`;
+      }
+
+      const emailSubject = `Track Your Order #${orderNumber} - ${storeName}`;
+      const emailBody = `Hello ${customerName},\n\nGreat news! Your order #${orderNumber} has been dispatched.\n\nYou can now track your order:\n${trackingInfo}\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Status: Dispatched\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
+
+      if (this.order.email) {
+        await this.sendStatusUpdateEmail(this.order.email, emailSubject, emailBody);
+      }
+    } catch (error) {
+      console.error('Error sending tracking email:', error);
+    }
   }
 
   async updatePaymentStatus(newPaymentStatus: string) {
