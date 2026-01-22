@@ -7,6 +7,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from './services/purchase-invoice.service';
+import { migratePurchaseGstin } from '../../utils/migrate-purchase-gstin';
 
 type PurchaseDoc = {
   id?: string;
@@ -42,6 +43,7 @@ export class PurchaseComponent implements OnInit {
   storeId = '';
   purchases: any[] = [];
   loading = true;
+  migrating = false;
   summary = {
     all: { count: 0, delta: 0 },
     cancelled: { count: 0, delta: 0 },
@@ -343,6 +345,69 @@ export class PurchaseComponent implements OnInit {
       return;
     }
     this.router.navigate([`/stores/${this.storeId}/purchase/return/${purchase.id}`]);
+  }
+
+  // ================= Migration: Add Vendor GSTIN to Old Purchases =================
+  async migrateGstinToPurchases() {
+    if (this.migrating) {
+      this.toast.show('Migration already in progress', 'info');
+      return;
+    }
+
+    try {
+      this.migrating = true;
+      this.toast.show('Running migration dry-run...', 'info');
+
+      // Step 1: Dry run to see what will be updated
+      const dryRunResults = await migratePurchaseGstin(this.firestore, this.storeId, true);
+      
+      console.log('Dry run results:', dryRunResults);
+      
+      const message = `Migration Preview:
+      
+✅ Purchases to update: ${dryRunResults.updated}
+⏭️ Purchases to skip: ${dryRunResults.skipped}
+❌ Errors: ${dryRunResults.errors}
+
+Skipped purchases are either:
+- Already have GSTIN
+- Vendor has no GSTIN
+- Invalid vendor ID
+
+Do you want to proceed with updating ${dryRunResults.updated} purchases?`;
+
+      if (!confirm(message)) {
+        this.migrating = false;
+        this.toast.show('Migration cancelled', 'info');
+        return;
+      }
+
+      // Step 2: Run actual migration
+      this.toast.show(`Updating ${dryRunResults.updated} purchases...`, 'info');
+      const results = await migratePurchaseGstin(this.firestore, this.storeId, false);
+      
+      console.log('Migration results:', results);
+      
+      const successMessage = `Migration Complete!
+      
+✅ Updated: ${results.updated}
+⏭️ Skipped: ${results.skipped}
+❌ Errors: ${results.errors}
+
+Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
+
+      alert(successMessage);
+      this.toast.show(`Successfully updated ${results.updated} purchases!`, 'success');
+      
+      // Reload purchases to show updated data
+      this.loadPurchases();
+
+    } catch (error: any) {
+      console.error('Migration error:', error);
+      this.toast.show('Migration failed: ' + (error.message || 'Unknown error'), 'error');
+    } finally {
+      this.migrating = false;
+    }
   }
 
   async sharePurchaseInvoiceViaEmail(purchase: any) {

@@ -522,6 +522,37 @@ export class PurchaseReturnService {
   }
 
   /**
+   * Complete purchase return (final step after approval)
+   */
+  async completePurchaseReturn(
+    storeId: string,
+    returnId: string
+  ): Promise<void> {
+    const returnRef = doc(this.firestore, `stores/${storeId}/purchase-returns/${returnId}`);
+    const returnSnap = await getDoc(returnRef);
+
+    if (!returnSnap.exists()) {
+      throw new Error('Purchase return not found');
+    }
+
+    const returnData = returnSnap.data() as PurchaseReturnEntry;
+
+    if (returnData.status !== 'approved') {
+      throw new Error('Purchase return must be approved before completing');
+    }
+
+    // Update return status to completed
+    await updateDoc(returnRef, {
+      status: 'completed',
+      refundStatus: 'completed',
+      refundDate: Timestamp.now(),
+      updatedAt: Timestamp.now()
+    });
+
+    console.log(`✅ Purchase return ${returnData.returnNumber} marked as completed`);
+  }
+
+  /**
    * Generate debit note
    */
   async generateDebitNote(
@@ -544,13 +575,18 @@ export class PurchaseReturnService {
     // Generate debit note number
     const debitNoteNumber = await this.generateDebitNoteNumber(storeId);
 
-    // Update return with debit note info
+    // Update return with debit note info and mark as completed
     await updateDoc(returnRef, {
       debitNoteNumber,
       debitNoteGenerated: true,
       debitNoteGeneratedAt: Timestamp.now(),
+      status: 'completed', // Automatically complete when debit note is generated
+      refundStatus: 'completed',
+      refundDate: Timestamp.now(),
       updatedAt: Timestamp.now()
     });
+
+    console.log(`✅ Debit note ${debitNoteNumber} generated and return marked as completed`);
 
     return debitNoteNumber;
   }

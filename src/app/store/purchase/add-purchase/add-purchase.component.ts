@@ -16,12 +16,16 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from '../services/purchase-invoice.service';
+import { getGstRate, determineGstSplit, normalizeState } from '../../../utils/gst-slab.util';
 
 type Vendor = {
   id?: string;
   name: string;
   email?: string;
   phone?: string;
+  state?: string;
+  stateCode?: string;
+  gstin?: string;
 };
 
 type Agent = {
@@ -104,6 +108,18 @@ export class AddPurchaseComponent implements OnInit {
   discount = 0;
   grandTotal = 0;
 
+  // GST fields - calculated per line based on price slab
+  taxCgst = 0;
+  taxSgst = 0;
+  taxIgst = 0;
+  totalTax = 0;
+  
+  // Store state for inter-state calculation
+  storeState = '';
+  storeStateCode = '';
+  vendorState = '';
+  vendorStateCode = '';
+
   costingMethod: 'average' | 'replace' = 'average';
 
   // ===== Label preferences =====
@@ -134,6 +150,7 @@ export class AddPurchaseComponent implements OnInit {
     this.showFixTools = this.route.snapshot.queryParamMap.get('fixInv') === '1';
     this.purchaseId = this.route.snapshot.paramMap.get('id');
 
+    this.loadStoreState();
     this.loadVendors();
     this.loadAgents();
     this.loadProducts();
@@ -177,11 +194,41 @@ export class AddPurchaseComponent implements OnInit {
   }
 
   // ---------- Data loads ----------
+  async loadStoreState() {
+    try {
+      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const storeProfileSnap = await getDoc(storeProfileRef);
+      if (storeProfileSnap.exists()) {
+        const profile = storeProfileSnap.data();
+        this.storeState = profile['state'] || '';
+        this.storeStateCode = profile['stateCode'] || '';
+      }
+    } catch (e) {
+      console.error('Error loading store state:', e);
+    }
+  }
+
   loadVendors() {
     const ref = collection(this.firestore, `stores/${this.storeId}/vendors`);
     collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
       this.vendors = rows as Vendor[];
     });
+  }
+
+  async onVendorChange() {
+    if (this.selectedVendorId) {
+      try {
+        const vendorSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/vendors/${this.selectedVendorId}`));
+        if (vendorSnap.exists()) {
+          const vendor = vendorSnap.data() as any;
+          this.vendorState = vendor['state'] || '';
+          this.vendorStateCode = vendor['stateCode'] || '';
+          await this.recalcTotals();
+        }
+      } catch (e) {
+        console.error('Error loading vendor state:', e);
+      }
+    }
   }
 
   loadAgents() {
@@ -227,6 +274,19 @@ export class AddPurchaseComponent implements OnInit {
       this.shippingCharge = Number(data?.charges?.shipping || 0);
       this.otherCharge   = Number(data?.charges?.other || 0);
       this.discount      = Number(data?.charges?.discount || 0);
+
+      // Load existing tax data if available
+      if (data.tax) {
+        this.taxCgst = Number(data.tax.cgst || 0);
+        this.taxSgst = Number(data.tax.sgst || 0);
+        this.taxIgst = Number(data.tax.igst || 0);
+        this.totalTax = Number(data.tax.total || 0);
+      }
+
+      // Load vendor state for tax calculation
+      if (this.selectedVendorId) {
+        await this.onVendorChange();
+      }
 
       const items = Array.isArray(data.items) ? data.items : [];
       this.lines = items.map((it: any) => {
@@ -333,7 +393,62 @@ export class AddPurchaseComponent implements OnInit {
     const ship = Number(this.shippingCharge) || 0;
     const other = Number(this.otherCharge) || 0;
     const disc = Number(this.discount) || 0;
-    this.grandTotal = Math.max(this.subtotal + ship + other - disc, 0);
+    
+    // Calculate GST per line item based on unit price slab
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
+    
+    // Determine if inter-state or intra-state
+    const gstSplitType = determineGstSplit(this.storeState, this.vendorState);
+    const isIntraState = gstSplitType === 'intrastate';
+    
+    for (const line of this.lines) {
+      const unitCost = Number(line.unitCost) || 0;
+      const lineTotal = Number(line.lineTotal) || 0;
+      
+      if (lineTotal > 0 && unitCost > 0) {
+        // Get GST rate based on unit price (5% if < 2500, 18% if >= 2500)
+        const gstRate = getGstRate(unitCost, 1);
+        const lineGst = lineTotal * gstRate;
+        
+        if (isIntraState) {
+          // Intra-state: Split into CGST and SGST (50-50)
+          const halfTax = lineGst / 2;
+          const adjustment = lineGst - (halfTax * 2); // Handle rounding
+          totalCgst += halfTax + adjustment;
+          totalSgst += halfTax;
+        } else {
+          // Inter-state: Use IGST
+          totalIgst += lineGst;
+        }
+      }
+    }
+    
+    // Apply GST on shipping, other charges, and discount if needed
+    // Using a default 18% for charges (as they don't have unit prices)
+    const chargesTotal = ship + other - disc;
+    if (chargesTotal > 0) {
+      const chargesGst = chargesTotal * 0.18; // 18% on charges
+      
+      if (isIntraState) {
+        const halfTax = chargesGst / 2;
+        const adjustment = chargesGst - (halfTax * 2);
+        totalCgst += halfTax + adjustment;
+        totalSgst += halfTax;
+      } else {
+        totalIgst += chargesGst;
+      }
+    }
+    
+    // Round and set final values
+    this.taxCgst = this.round2(totalCgst);
+    this.taxSgst = this.round2(totalSgst);
+    this.taxIgst = this.round2(totalIgst);
+    this.totalTax = this.round2(totalCgst + totalSgst + totalIgst);
+    
+    const taxableAmount = this.subtotal + ship + other - disc;
+    this.grandTotal = Math.max(taxableAmount + this.totalTax, 0);
     
     // Recalculate commission if agent is selected
     if (this.selectedAgentId && this.grandTotal > 0) {
@@ -341,6 +456,10 @@ export class AddPurchaseComponent implements OnInit {
     } else {
       this.calculatedCommission = { amount: 0, details: '' };
     }
+  }
+  
+  private round2(num: number): number {
+    return Math.round(num * 100) / 100;
   }
 
   async onAgentChange() {
@@ -447,6 +566,11 @@ export class AddPurchaseComponent implements OnInit {
       const vendorSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/vendors/${this.selectedVendorId}`));
       const vendor = vendorSnap.exists() ? (vendorSnap.data() as Vendor) : { name: 'Unknown' as any };
 
+      // Get vendor GSTIN for GST reporting (GSTR-2A)
+      const vendorGstin = (vendor as any)?.gstin || '';
+      const vendorState = (vendor as any)?.state || '';
+      const vendorStateCode = (vendor as any)?.stateCode || '';
+
       // Get agent name if selected
       let agentName = '';
       let commissionAmount = 0;
@@ -467,7 +591,7 @@ export class AddPurchaseComponent implements OnInit {
         }
       }
 
-      const payload = {
+      const payload: any = {
         vendorId: this.selectedVendorId,
         vendorName: (vendor as any)?.name || '',
         vendorEmail: (vendor as any)?.email || '', // Store vendor email for email functionality
@@ -496,8 +620,33 @@ export class AddPurchaseComponent implements OnInit {
           discount: Number(this.discount || 0)
         },
         subtotal: Number(this.subtotal || 0),
+        tax: {
+          cgst: this.round2(this.taxCgst),
+          sgst: this.round2(this.taxSgst),
+          igst: this.round2(this.taxIgst),
+          total: this.round2(this.totalTax)
+        },
         total: Number(this.grandTotal || 0),
       };
+
+      // Add vendor GSTIN if available (required for GSTR-2A reporting)
+      if (vendorGstin) {
+        payload.vendorGstin = vendorGstin;
+        // FIX: Set itcEligible = true for registered suppliers (with GSTIN)
+        // By default, purchases from registered suppliers are ITC eligible
+        payload.itcEligible = true;
+      } else {
+        // Unregistered suppliers - no ITC
+        payload.itcEligible = false;
+      }
+      
+      // Add vendor state info for GST tracking
+      if (vendorState) {
+        payload.vendorState = vendorState;
+      }
+      if (vendorStateCode) {
+        payload.vendorStateCode = vendorStateCode;
+      }
 
       if (this.purchaseId) {
         const pRef = doc(this.firestore, `stores/${this.storeId}/purchases/${this.purchaseId}`);

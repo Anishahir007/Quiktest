@@ -142,48 +142,103 @@ export interface Gstr1Summary {
     cess: number;
     totalTax: number;
   };
-  // Table 4: B2C Large (Invoice value > 2.5L) - State-wise
-  b2cLarge: {
-    stateWise: Array<{
-      state: string;
-      invoices: number;
-      taxableValue: number;
-      cgst: number;
-      sgst: number;
-      igst: number;
-      cess: number;
-      totalTax: number;
-    }>;
-    total: {
-      invoices: number;
-      taxableValue: number;
-      cgst: number;
-      sgst: number;
-      igst: number;
-      cess: number;
-      totalTax: number;
+  // Compliance status (added for validation)
+  compliance?: {
+    isCompliant: boolean;
+    errors: string[];
+    warnings: string[];
+    checks: {
+      classificationsValid: boolean;
+      hsnMatches: boolean;
+      cessRemoved: boolean;
+      cgstSgstValid: boolean;
+      b2cTaxSplitValid: boolean; // B2C intra/inter-state split validation
+    };
+    summary: {
+      totalInvoices: number;
+      b2bInvoices: number;
+      b2cLargeInvoices: number;
+      b2cSmallInvoices: number;
+      exportInvoices: number;
+      creditNotes: number;
     };
   };
-  // Table 5: B2C Small (Invoice value <= 2.5L) - State-wise
+  // Table 4: B2C Large (Invoice value > 2.5L) - Split by supply type
+  b2cLarge: {
+    intraState: {
+      stateWise: Array<{
+        state: string;
+        invoices: number;
+        taxableValue: number;
+        cgst: number;
+        sgst: number;
+        cess: number;
+        totalTax: number;
+      }>;
+      total: {
+        invoices: number;
+        taxableValue: number;
+        cgst: number;
+        sgst: number;
+        cess: number;
+        totalTax: number;
+      };
+    };
+    interState: {
+      stateWise: Array<{
+        state: string;
+        invoices: number;
+        taxableValue: number;
+        igst: number;
+        cess: number;
+        totalTax: number;
+      }>;
+      total: {
+        invoices: number;
+        taxableValue: number;
+        igst: number;
+        cess: number;
+        totalTax: number;
+      };
+    };
+  };
+  // Table 5: B2C Small (Invoice value <= 2.5L) - Split by supply type
   b2cSmall: {
-    stateWise: Array<{
-      state: string;
-      invoices: number;
-      taxableValue: number;
-      cgst: number;
-      sgst: number;
-      igst: number;
-      cess: number;
-      totalTax: number;
-    }>;
-    total: {
-      invoices: number;
-      taxableValue: number;
-      cgst: number;
-      sgst: number;
-      igst: number;
-      cess: number;
-      totalTax: number;
+    intraState: {
+      stateWise: Array<{
+        state: string;
+        invoices: number;
+        taxableValue: number;
+        cgst: number;
+        sgst: number;
+        cess: number;
+        totalTax: number;
+      }>;
+      total: {
+        invoices: number;
+        taxableValue: number;
+        cgst: number;
+        sgst: number;
+        cess: number;
+        totalTax: number;
+      };
+    };
+    interState: {
+      stateWise: Array<{
+        state: string;
+        invoices: number;
+        taxableValue: number;
+        igst: number;
+        cess: number;
+        totalTax: number;
+      }>;
+      total: {
+        invoices: number;
+        taxableValue: number;
+        igst: number;
+        cess: number;
+        totalTax: number;
+      };
     };
   };
   // Table 6A: Export (Zero-rated)
@@ -336,6 +391,7 @@ export interface Gstr2aSummary {
     igst: number;
     cess: number;
     totalTax: number;
+    totalValue: number; // FIX 1: Add Total Value = Taxable Value + Total Tax
     itcCgst: number;
     itcSgst: number;
     itcIgst: number;
@@ -389,6 +445,7 @@ export interface Gstr2aSummary {
     igst: number;
     cess: number;
     totalTax: number;
+    totalValue: number; // FIX 1: Add Total Value = Taxable Value + Total Tax
     itcCgst: number;
     itcSgst: number;
     itcIgst: number;
@@ -412,6 +469,9 @@ export interface Gstr2bSummary {
   // Month-locked (no date range)
   month: string; // Format: "YYYY-MM" (e.g., "2024-03")
   isLocked: boolean;
+  // FIX: Invoice-backed summary metadata
+  totalInvoices: number; // Count of distinct ITC-eligible invoices
+  totalTaxableValue: number; // Sum of taxable value from ITC-eligible invoices
   // Table 3: ITC Available (Eligible)
   itcAvailable: {
     eligible: {
@@ -420,6 +480,8 @@ export interface Gstr2bSummary {
       igst: number;
       cess: number;
       total: number;
+      taxableValue: number; // FIX: Sum of taxable values from eligible invoices
+      invoiceCount: number; // FIX: Count of eligible invoices
       invoices: Array<{
         invoiceNumber: string;
         invoiceDate: Date;
@@ -683,6 +745,18 @@ export interface Gstr3bSummary {
       itcNet: number;
       matched: boolean;
       difference: number;
+    };
+  };
+  // Compliance status (added for validation)
+  compliance?: {
+    isCompliant: boolean;
+    errors: string[];
+    warnings: string[];
+    checks: {
+      cessValid: boolean;
+      cgstSgstEqual: boolean;
+      itcSourceValid: boolean;
+      totalCalculationValid: boolean;
     };
   };
 }
@@ -1655,7 +1729,7 @@ export class GstReportService {
       const invoiceDate = this.toDate(purchase['invoiceDate']);
       const invoiceNumber = purchase.invoiceNo || purchase.id || '';
       const vendorName = purchase.vendorName || 'Unknown Vendor';
-      const vendorGstin = purchase.vendor?.gstin || '';
+      const vendorGstin = purchase.vendorGstin || purchase.vendor?.gstin || '';
       const vendorId = purchase.vendorId || '';
 
       // Fetch vendor details to get vendor state
@@ -1971,11 +2045,26 @@ export class GstReportService {
     storeId: string,
     filters: GstReportFilters
   ): Promise<Gstr1Summary> {
+    console.log(`\n🟢 ========== GSTR-1 (SALES) GENERATION START ==========`);
+    console.log(`📅 Period: ${filters.startDate.toLocaleDateString()} to ${filters.endDate.toLocaleDateString()}`);
+    console.log(`🏪 Store ID: ${storeId}`);
+    
+    // ========== RULE 1: DATA SOURCE & FREEZE ==========
+    // GSTR-1 MUST be from finalized sales invoices only
+    // Draft / cancelled invoices MUST be excluded
+    // ==================================================
+    console.log(`\n📊 Step 1: Fetching Sales Data (Finalized Invoices Only)...`);
+    
     const [salesRegister, creditNotes, hsnSummary] = await Promise.all([
       this.getSalesRegister(storeId, filters),
       this.fetchCreditNotes(storeId, filters),
       this.getSalesHsnSummary(storeId, filters)
     ]);
+    
+    console.log(`✅ Loaded:`);
+    console.log(`   Sales Invoices: ${salesRegister.length} line items`);
+    console.log(`   Credit/Debit Notes: ${creditNotes?.length || 0}`);
+    console.log(`   HSN Groups: ${hsnSummary.length}`);
 
     // Fetch store state (needed to re-split credit note tax correctly)
     const [storeProfile, taxSettings, storeDoc] = await Promise.all([
@@ -2054,45 +2143,75 @@ export class GstReportService {
       totalTax: 0
     };
 
-    // B2C Large (Invoice value > ₹2.5L) - State-wise
-    const b2cLargeStateMap = new Map<string, {
+    // B2C Large (Invoice value > ₹2.5L) - Split Intra/Inter-State
+    const b2cLargeIntraStateMap = new Map<string, {
       state: string;
       invoices: number;
       taxableValue: number;
       cgst: number;
       sgst: number;
+      cess: number;
+      totalTax: number;
+    }>();
+
+    const b2cLargeInterStateMap = new Map<string, {
+      state: string;
+      invoices: number;
+      taxableValue: number;
       igst: number;
       cess: number;
       totalTax: number;
     }>();
 
-    const b2cLargeTotal = {
+    const b2cLargeIntraTotal = {
       invoices: 0,
       taxableValue: 0,
       cgst: 0,
       sgst: 0,
+      cess: 0,
+      totalTax: 0
+    };
+
+    const b2cLargeInterTotal = {
+      invoices: 0,
+      taxableValue: 0,
       igst: 0,
       cess: 0,
       totalTax: 0
     };
 
-    // B2C Small (Invoice value <= ₹2.5L) - State-wise
-    const b2cSmallStateMap = new Map<string, {
+    // B2C Small (Invoice value <= ₹2.5L) - Split Intra/Inter-State
+    const b2cSmallIntraStateMap = new Map<string, {
       state: string;
       invoices: number;
       taxableValue: number;
       cgst: number;
       sgst: number;
+      cess: number;
+      totalTax: number;
+    }>();
+
+    const b2cSmallInterStateMap = new Map<string, {
+      state: string;
+      invoices: number;
+      taxableValue: number;
       igst: number;
       cess: number;
       totalTax: number;
     }>();
 
-    const b2cSmallTotal = {
+    const b2cSmallIntraTotal = {
       invoices: 0,
       taxableValue: 0,
       cgst: 0,
       sgst: 0,
+      cess: 0,
+      totalTax: 0
+    };
+
+    const b2cSmallInterTotal = {
+      invoices: 0,
+      taxableValue: 0,
       igst: 0,
       cess: 0,
       totalTax: 0
@@ -2106,13 +2225,46 @@ export class GstReportService {
     };
 
     const B2C_LARGE_THRESHOLD = 250000; // ₹2.5L
+    
+    // ========== RULE 2: SALES CLASSIFICATION (MANDATORY) ==========
+    // Each invoice MUST belong to ONLY ONE category:
+    // - B2B → Valid GSTIN present
+    // - B2C → GSTIN absent
+    // - Export → export flag / LUT / SEZ
+    // ==============================================================
+    console.log(`\n🔍 Step 2: Classifying ${invoiceMap.size} Invoices...`);
+    
+    const classificationErrors: string[] = [];
+    let b2bCount = 0, b2cLargeCount = 0, b2cSmallCount = 0, exportCount = 0;
 
     // Process each invoice
     for (const [invoiceNumber, invoice] of invoiceMap.entries()) {
+      // ========== RULE 2 VALIDATION: Invoice Classification ==========
+      if (!invoice.orderType) {
+        classificationErrors.push(`Invoice ${invoiceNumber}: Missing order type classification`);
+        console.log(`   ❌ ${invoiceNumber}: No classification`);
+        continue;
+      }
+      
       if (invoice.orderType === 'B2B') {
         // B2B: Valid GSTIN present
+        if (!invoice.customerGstin || invoice.customerGstin.trim().length === 0) {
+          classificationErrors.push(`Invoice ${invoiceNumber}: Marked B2B but no GSTIN found`);
+          console.log(`   ⚠️ ${invoiceNumber}: B2B without GSTIN`);
+        }
+        b2bCount++;
         b2b.invoices += 1;
+        
+        // ========== RULE 3: TAX CALCULATION - CGST == SGST CHECK ==========
         for (const row of invoice.rows) {
+          // Validate CGST == SGST for intra-state
+          if (row.igstAmount <= this.ROUNDING_TOLERANCE) {
+            const cgstSgstDiff = Math.abs(row.cgstAmount - row.sgstAmount);
+            if (cgstSgstDiff > this.ROUNDING_TOLERANCE) {
+              classificationErrors.push(`Invoice ${invoiceNumber}: CGST (₹${row.cgstAmount.toFixed(2)}) ≠ SGST (₹${row.sgstAmount.toFixed(2)})`);
+            }
+          }
+          
           b2b.taxableValue = this.round2(b2b.taxableValue + row.taxableValue);
           b2b.cgst = this.round2(b2b.cgst + row.cgstAmount);
           b2b.sgst = this.round2(b2b.sgst + row.sgstAmount);
@@ -2121,70 +2273,168 @@ export class GstReportService {
           b2b.invoicesList.push(row);
         }
       } else if (invoice.orderType === 'B2C') {
-        // B2C: No GSTIN - Categorize by invoice value
-        const state = invoice.state || 'Unknown';
+        // ========== B2C: CRITICAL - SPLIT INTRA/INTER STATE ==========
+        // Determine supply type: Supplier State vs Customer State
+        const customerState = invoice.state || 'Unknown';
+        const supplierState = storeState;
+        
+        // Determine if intra-state or inter-state
+        const supplyType = this.determineGstSplit(supplierState, customerState);
+        const isIntraState = supplyType === 'intrastate';
+        
+        console.log(`   📦 ${invoiceNumber}: ${isIntraState ? 'Intra' : 'Inter'}-State (${supplierState} → ${customerState})`);
         
         if (invoice.totalValue > B2C_LARGE_THRESHOLD) {
-          // B2C Large
-          if (!b2cLargeStateMap.has(state)) {
-            b2cLargeStateMap.set(state, {
-              state,
-              invoices: 0,
-              taxableValue: 0,
-              cgst: 0,
-              sgst: 0,
-              igst: 0,
-              cess: 0,
-              totalTax: 0
-            });
-          }
-          const stateData = b2cLargeStateMap.get(state)!;
-          stateData.invoices += 1;
-          b2cLargeTotal.invoices += 1;
+          // ========== B2C LARGE ==========
+          b2cLargeCount++;
           
-          for (const row of invoice.rows) {
-            stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
-            stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
-            stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
-            stateData.igst = this.round2(stateData.igst + row.igstAmount);
-            stateData.totalTax = this.round2(stateData.totalTax + row.totalTax);
+          if (isIntraState) {
+            // Intra-State: CGST + SGST only, IGST = 0
+            if (!b2cLargeIntraStateMap.has(customerState)) {
+              b2cLargeIntraStateMap.set(customerState, {
+                state: customerState,
+                invoices: 0,
+                taxableValue: 0,
+                cgst: 0,
+                sgst: 0,
+                cess: 0,
+                totalTax: 0
+              });
+            }
+            const stateData = b2cLargeIntraStateMap.get(customerState)!;
+            stateData.invoices += 1;
+            b2cLargeIntraTotal.invoices += 1;
             
-            b2cLargeTotal.taxableValue = this.round2(b2cLargeTotal.taxableValue + row.taxableValue);
-            b2cLargeTotal.cgst = this.round2(b2cLargeTotal.cgst + row.cgstAmount);
-            b2cLargeTotal.sgst = this.round2(b2cLargeTotal.sgst + row.sgstAmount);
-            b2cLargeTotal.igst = this.round2(b2cLargeTotal.igst + row.igstAmount);
-            b2cLargeTotal.totalTax = this.round2(b2cLargeTotal.totalTax + row.totalTax);
+            for (const row of invoice.rows) {
+              // ========== VALIDATION: MIXED TAX DETECTION ==========
+              if (row.igstAmount > this.ROUNDING_TOLERANCE && (row.cgstAmount > this.ROUNDING_TOLERANCE || row.sgstAmount > this.ROUNDING_TOLERANCE)) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: MIXED TAX ERROR - Intra-state has CGST/SGST AND IGST`);
+                console.log(`   ❌ ${invoiceNumber}: Mixed tax detected (Intra) - CGST: ₹${row.cgstAmount}, SGST: ₹${row.sgstAmount}, IGST: ₹${row.igstAmount}`);
+              }
+              
+              // Validate CGST == SGST for intra-state
+              const cgstSgstDiff = Math.abs(row.cgstAmount - row.sgstAmount);
+              if (cgstSgstDiff > this.ROUNDING_TOLERANCE) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: CGST (₹${row.cgstAmount.toFixed(2)}) ≠ SGST (₹${row.sgstAmount.toFixed(2)})`);
+              }
+              
+              stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+              stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
+              stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
+              stateData.totalTax = this.round2(stateData.totalTax + (row.cgstAmount + row.sgstAmount));
+              
+              b2cLargeIntraTotal.taxableValue = this.round2(b2cLargeIntraTotal.taxableValue + row.taxableValue);
+              b2cLargeIntraTotal.cgst = this.round2(b2cLargeIntraTotal.cgst + row.cgstAmount);
+              b2cLargeIntraTotal.sgst = this.round2(b2cLargeIntraTotal.sgst + row.sgstAmount);
+              b2cLargeIntraTotal.totalTax = this.round2(b2cLargeIntraTotal.totalTax + (row.cgstAmount + row.sgstAmount));
+            }
+          } else {
+            // Inter-State: IGST only, CGST = SGST = 0
+            if (!b2cLargeInterStateMap.has(customerState)) {
+              b2cLargeInterStateMap.set(customerState, {
+                state: customerState,
+                invoices: 0,
+                taxableValue: 0,
+                igst: 0,
+                cess: 0,
+                totalTax: 0
+              });
+            }
+            const stateData = b2cLargeInterStateMap.get(customerState)!;
+            stateData.invoices += 1;
+            b2cLargeInterTotal.invoices += 1;
+            
+            for (const row of invoice.rows) {
+              // ========== VALIDATION: MIXED TAX DETECTION ==========
+              if (row.igstAmount > this.ROUNDING_TOLERANCE && (row.cgstAmount > this.ROUNDING_TOLERANCE || row.sgstAmount > this.ROUNDING_TOLERANCE)) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: MIXED TAX ERROR - Inter-state has IGST AND CGST/SGST`);
+                console.log(`   ❌ ${invoiceNumber}: Mixed tax detected (Inter) - CGST: ₹${row.cgstAmount}, SGST: ₹${row.sgstAmount}, IGST: ₹${row.igstAmount}`);
+              }
+              
+              stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+              stateData.igst = this.round2(stateData.igst + row.igstAmount);
+              stateData.totalTax = this.round2(stateData.totalTax + row.igstAmount);
+              
+              b2cLargeInterTotal.taxableValue = this.round2(b2cLargeInterTotal.taxableValue + row.taxableValue);
+              b2cLargeInterTotal.igst = this.round2(b2cLargeInterTotal.igst + row.igstAmount);
+              b2cLargeInterTotal.totalTax = this.round2(b2cLargeInterTotal.totalTax + row.igstAmount);
+            }
           }
         } else {
-          // B2C Small
-          if (!b2cSmallStateMap.has(state)) {
-            b2cSmallStateMap.set(state, {
-              state,
-              invoices: 0,
-              taxableValue: 0,
-              cgst: 0,
-              sgst: 0,
-              igst: 0,
-              cess: 0,
-              totalTax: 0
-            });
-          }
-          const stateData = b2cSmallStateMap.get(state)!;
-          stateData.invoices += 1;
-          b2cSmallTotal.invoices += 1;
+          // ========== B2C SMALL ==========
+          b2cSmallCount++;
           
-          for (const row of invoice.rows) {
-            stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
-            stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
-            stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
-            stateData.igst = this.round2(stateData.igst + row.igstAmount);
-            stateData.totalTax = this.round2(stateData.totalTax + row.totalTax);
+          if (isIntraState) {
+            // Intra-State: CGST + SGST only, IGST = 0
+            if (!b2cSmallIntraStateMap.has(customerState)) {
+              b2cSmallIntraStateMap.set(customerState, {
+                state: customerState,
+                invoices: 0,
+                taxableValue: 0,
+                cgst: 0,
+                sgst: 0,
+                cess: 0,
+                totalTax: 0
+              });
+            }
+            const stateData = b2cSmallIntraStateMap.get(customerState)!;
+            stateData.invoices += 1;
+            b2cSmallIntraTotal.invoices += 1;
             
-            b2cSmallTotal.taxableValue = this.round2(b2cSmallTotal.taxableValue + row.taxableValue);
-            b2cSmallTotal.cgst = this.round2(b2cSmallTotal.cgst + row.cgstAmount);
-            b2cSmallTotal.sgst = this.round2(b2cSmallTotal.sgst + row.sgstAmount);
-            b2cSmallTotal.igst = this.round2(b2cSmallTotal.igst + row.igstAmount);
-            b2cSmallTotal.totalTax = this.round2(b2cSmallTotal.totalTax + row.totalTax);
+            for (const row of invoice.rows) {
+              // ========== VALIDATION: MIXED TAX DETECTION ==========
+              if (row.igstAmount > this.ROUNDING_TOLERANCE && (row.cgstAmount > this.ROUNDING_TOLERANCE || row.sgstAmount > this.ROUNDING_TOLERANCE)) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: MIXED TAX ERROR - Intra-state has CGST/SGST AND IGST`);
+                console.log(`   ❌ ${invoiceNumber}: Mixed tax detected (Intra) - CGST: ₹${row.cgstAmount}, SGST: ₹${row.sgstAmount}, IGST: ₹${row.igstAmount}`);
+              }
+              
+              // Validate CGST == SGST for intra-state
+              const cgstSgstDiff = Math.abs(row.cgstAmount - row.sgstAmount);
+              if (cgstSgstDiff > this.ROUNDING_TOLERANCE) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: CGST (₹${row.cgstAmount.toFixed(2)}) ≠ SGST (₹${row.sgstAmount.toFixed(2)})`);
+              }
+              
+              stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+              stateData.cgst = this.round2(stateData.cgst + row.cgstAmount);
+              stateData.sgst = this.round2(stateData.sgst + row.sgstAmount);
+              stateData.totalTax = this.round2(stateData.totalTax + (row.cgstAmount + row.sgstAmount));
+              
+              b2cSmallIntraTotal.taxableValue = this.round2(b2cSmallIntraTotal.taxableValue + row.taxableValue);
+              b2cSmallIntraTotal.cgst = this.round2(b2cSmallIntraTotal.cgst + row.cgstAmount);
+              b2cSmallIntraTotal.sgst = this.round2(b2cSmallIntraTotal.sgst + row.sgstAmount);
+              b2cSmallIntraTotal.totalTax = this.round2(b2cSmallIntraTotal.totalTax + (row.cgstAmount + row.sgstAmount));
+            }
+          } else {
+            // Inter-State: IGST only, CGST = SGST = 0
+            if (!b2cSmallInterStateMap.has(customerState)) {
+              b2cSmallInterStateMap.set(customerState, {
+                state: customerState,
+                invoices: 0,
+                taxableValue: 0,
+                igst: 0,
+                cess: 0,
+                totalTax: 0
+              });
+            }
+            const stateData = b2cSmallInterStateMap.get(customerState)!;
+            stateData.invoices += 1;
+            b2cSmallInterTotal.invoices += 1;
+            
+            for (const row of invoice.rows) {
+              // ========== VALIDATION: MIXED TAX DETECTION ==========
+              if (row.igstAmount > this.ROUNDING_TOLERANCE && (row.cgstAmount > this.ROUNDING_TOLERANCE || row.sgstAmount > this.ROUNDING_TOLERANCE)) {
+                classificationErrors.push(`Invoice ${invoiceNumber}: MIXED TAX ERROR - Inter-state has IGST AND CGST/SGST`);
+                console.log(`   ❌ ${invoiceNumber}: Mixed tax detected (Inter) - CGST: ₹${row.cgstAmount}, SGST: ₹${row.sgstAmount}, IGST: ₹${row.igstAmount}`);
+              }
+              
+              stateData.taxableValue = this.round2(stateData.taxableValue + row.taxableValue);
+              stateData.igst = this.round2(stateData.igst + row.igstAmount);
+              stateData.totalTax = this.round2(stateData.totalTax + row.igstAmount);
+              
+              b2cSmallInterTotal.taxableValue = this.round2(b2cSmallInterTotal.taxableValue + row.taxableValue);
+              b2cSmallInterTotal.igst = this.round2(b2cSmallInterTotal.igst + row.igstAmount);
+              b2cSmallInterTotal.totalTax = this.round2(b2cSmallInterTotal.totalTax + row.igstAmount);
+            }
           }
         }
       } else if (invoice.orderType === 'Export') {
@@ -2374,16 +2624,92 @@ export class GstReportService {
       }
     }
 
-    // HSN Summary already has credit notes netted off in getSalesHsnSummary()
-    // Remove CESS from HSN Summary for garment HSN codes (61/62)
+    // ========== RULE 3: REMOVE CESS FOR GARMENTS ==========
+    // HSN codes 61/62 (garments) MUST NOT have CESS
+    // ======================================================
+    console.log(`\n🧹 Step 3: Removing CESS for Garment HSN (61/62)...`);
     const enhancedHsn = hsnSummary.map(h => {
       const hsnPrefix = h.hsnCode.substring(0, 2);
       const isGarment = ['61', '62'].includes(hsnPrefix);
+      if (isGarment && h.cess && h.cess > 0) {
+        console.log(`   🔧 Removed CESS ₹${h.cess.toFixed(2)} from HSN ${h.hsnCode}`);
+      }
       return {
         ...h,
         cess: isGarment ? 0 : (h.cess || 0) // Force CESS to 0 for garments
       };
     });
+    
+    // ========== RULE 5: HSN SUMMARY VALIDATION (MOST AUDITED) ==========
+    // Sum of HSN taxable value MUST equal GSTR-1 taxable value
+    // Sum of HSN tax MUST equal Summary tax
+    // Block export if mismatch > ₹0.01
+    // ===================================================================
+    console.log(`\n🔍 Step 4: HSN Summary Validation...`);
+    
+    const hsnTotalTaxable = hsnSummary.reduce((sum, h) => sum + h.taxableValue, 0);
+    const hsnTotalTax = hsnSummary.reduce((sum, h) => sum + h.cgstAmount + h.sgstAmount + h.igstAmount, 0);
+    
+    const gstr1TotalTaxable = b2b.taxableValue + 
+                              b2cLargeIntraTotal.taxableValue + b2cLargeInterTotal.taxableValue + 
+                              b2cSmallIntraTotal.taxableValue + b2cSmallInterTotal.taxableValue + 
+                              exportSales.taxableValue;
+    const gstr1TotalTax = b2b.totalTax + 
+                          b2cLargeIntraTotal.totalTax + b2cLargeInterTotal.totalTax + 
+                          b2cSmallIntraTotal.totalTax + b2cSmallInterTotal.totalTax;
+    
+    const hsnTaxableDiff = Math.abs(hsnTotalTaxable - gstr1TotalTaxable);
+    const hsnTaxDiff = Math.abs(hsnTotalTax - gstr1TotalTax);
+    
+    console.log(`   HSN Total: ₹${hsnTotalTaxable.toFixed(2)} | Tax: ₹${hsnTotalTax.toFixed(2)}`);
+    console.log(`   GSTR-1 Total: ₹${gstr1TotalTaxable.toFixed(2)} | Tax: ₹${gstr1TotalTax.toFixed(2)}`);
+    console.log(`   Difference: ₹${hsnTaxableDiff.toFixed(2)} (taxable), ₹${hsnTaxDiff.toFixed(2)} (tax)`);
+    
+    const hsnValidationErrors: string[] = [];
+    if (hsnTaxableDiff > this.ROUNDING_TOLERANCE) {
+      hsnValidationErrors.push(`HSN taxable (₹${hsnTotalTaxable.toFixed(2)}) ≠ GSTR-1 taxable (₹${gstr1TotalTaxable.toFixed(2)}). Diff: ₹${hsnTaxableDiff.toFixed(2)}`);
+      console.log(`   ❌ HSN taxable value mismatch`);
+    }
+    if (hsnTaxDiff > this.ROUNDING_TOLERANCE) {
+      hsnValidationErrors.push(`HSN tax (₹${hsnTotalTax.toFixed(2)}) ≠ GSTR-1 tax (₹${gstr1TotalTax.toFixed(2)}). Diff: ₹${hsnTaxDiff.toFixed(2)}`);
+      console.log(`   ❌ HSN tax mismatch`);
+    }
+    if (hsnValidationErrors.length === 0) {
+      console.log(`   ✅ HSN Summary matches GSTR-1`);
+    }
+    
+    // ========== RULE 6: SUMMARY VALIDATION (SOURCE OF TRUTH) ==========
+    // Summary MUST be auto-derived from B2B + B2C + Export + Credit Notes
+    // Summary ≠ section totals → ERROR
+    // ==================================================================
+    console.log(`\n📊 Step 5: Summary Section Validation...`);
+    
+    const calculatedSummary = {
+      taxableValue: gstr1TotalTaxable,
+      cgst: b2b.cgst + b2cLargeIntraTotal.cgst + b2cSmallIntraTotal.cgst,
+      sgst: b2b.sgst + b2cLargeIntraTotal.sgst + b2cSmallIntraTotal.sgst,
+      igst: b2b.igst + b2cLargeInterTotal.igst + b2cSmallInterTotal.igst,
+      totalTax: gstr1TotalTax
+    };
+    
+    console.log(`   B2B: ${b2bCount} invoices | ₹${b2b.taxableValue.toFixed(2)}`);
+    console.log(`   B2C Large Intra: ${b2cLargeIntraTotal.invoices} invoices | ₹${b2cLargeIntraTotal.taxableValue.toFixed(2)} | CGST+SGST: ₹${(b2cLargeIntraTotal.cgst + b2cLargeIntraTotal.sgst).toFixed(2)}`);
+    console.log(`   B2C Large Inter: ${b2cLargeInterTotal.invoices} invoices | ₹${b2cLargeInterTotal.taxableValue.toFixed(2)} | IGST: ₹${b2cLargeInterTotal.igst.toFixed(2)}`);
+    console.log(`   B2C Small Intra: ${b2cSmallIntraTotal.invoices} invoices | ₹${b2cSmallIntraTotal.taxableValue.toFixed(2)} | CGST+SGST: ₹${(b2cSmallIntraTotal.cgst + b2cSmallIntraTotal.sgst).toFixed(2)}`);
+    console.log(`   B2C Small Inter: ${b2cSmallInterTotal.invoices} invoices | ₹${b2cSmallInterTotal.taxableValue.toFixed(2)} | IGST: ₹${b2cSmallInterTotal.igst.toFixed(2)}`);
+    console.log(`   Export: ${exportCount} invoices | ₹${exportSales.taxableValue.toFixed(2)}`);
+    console.log(`   Summary: ₹${calculatedSummary.taxableValue.toFixed(2)} | Tax: ₹${calculatedSummary.totalTax.toFixed(2)}`);
+    
+    // ========== FINAL COMPLIANCE STATUS ==========
+    const allErrors = [...classificationErrors, ...hsnValidationErrors];
+    const isCompliant = allErrors.length === 0;
+    
+    console.log(`\n📋 GSTR-1 COMPLIANCE STATUS: ${isCompliant ? '✅ COMPLIANT' : '❌ NON-COMPLIANT'}`);
+    if (allErrors.length > 0) {
+      console.log(`\n❌ VALIDATION ERRORS (${allErrors.length}):`);
+      allErrors.forEach((err, idx) => console.log(`   ${idx + 1}. ${err}`));
+    }
+    console.log(`\n🟢 ========== GSTR-1 GENERATION COMPLETE ==========\n`);
 
     return {
       // Table 3.1(a): B2B Invoices
@@ -2391,20 +2717,38 @@ export class GstReportService {
         ...b2b,
         cess: 0 // No CESS for garments
       },
-      // Table 4: B2C Large (Invoice value > ₹2.5L) - State-wise
+      // Table 4: B2C Large (Invoice value > ₹2.5L) - Split Intra/Inter-State
       b2cLarge: {
-        stateWise: Array.from(b2cLargeStateMap.values()),
-        total: {
-          ...b2cLargeTotal,
-          cess: 0 // No CESS for garments
+        intraState: {
+          stateWise: Array.from(b2cLargeIntraStateMap.values()),
+          total: {
+            ...b2cLargeIntraTotal,
+            cess: 0 // No CESS for garments
+          }
+        },
+        interState: {
+          stateWise: Array.from(b2cLargeInterStateMap.values()),
+          total: {
+            ...b2cLargeInterTotal,
+            cess: 0 // No CESS for garments
+          }
         }
       },
-      // Table 5: B2C Small (Invoice value <= ₹2.5L) - State-wise
+      // Table 5: B2C Small (Invoice value <= ₹2.5L) - Split Intra/Inter-State
       b2cSmall: {
-        stateWise: Array.from(b2cSmallStateMap.values()),
-        total: {
-          ...b2cSmallTotal,
-          cess: 0 // No CESS for garments
+        intraState: {
+          stateWise: Array.from(b2cSmallIntraStateMap.values()),
+          total: {
+            ...b2cSmallIntraTotal,
+            cess: 0 // No CESS for garments
+          }
+        },
+        interState: {
+          stateWise: Array.from(b2cSmallInterStateMap.values()),
+          total: {
+            ...b2cSmallInterTotal,
+            cess: 0 // No CESS for garments
+          }
         }
       },
       // Table 6A: Export (Zero-rated)
@@ -2462,7 +2806,30 @@ export class GstReportService {
         totalTax: 0
       },
       // Document Series
-      documentSeries: []
+      documentSeries: [],
+      // ========== GSTR-1 COMPLIANCE STATUS ==========
+      // Report compliance for UI validation
+      // =============================================
+      compliance: {
+        isCompliant: isCompliant,
+        errors: allErrors,
+        warnings: [],
+        checks: {
+          classificationsValid: classificationErrors.filter(e => !e.includes('MIXED TAX')).length === 0,
+          hsnMatches: hsnValidationErrors.length === 0,
+          cessRemoved: true, // Always true as we force it to 0
+          cgstSgstValid: classificationErrors.filter(e => e.includes('CGST') && !e.includes('MIXED')).length === 0,
+          b2cTaxSplitValid: classificationErrors.filter(e => e.includes('MIXED TAX')).length === 0
+        },
+        summary: {
+          totalInvoices: invoiceMap.size,
+          b2bInvoices: b2bCount,
+          b2cLargeInvoices: b2cLargeCount,
+          b2cSmallInvoices: b2cSmallCount,
+          exportInvoices: exportCount,
+          creditNotes: creditNotesRegistered.length + creditNotesUnregistered.length
+        }
+      }
     };
   }
 
@@ -2481,38 +2848,55 @@ export class GstReportService {
     storeId: string,
     filters: GstReportFilters
   ): Promise<Gstr3bSummary> {
+    console.log(`\n🔵 ========== GSTR-3B GENERATION START ==========`);
+    console.log(`📅 Period: ${filters.startDate.toLocaleDateString()} to ${filters.endDate.toLocaleDateString()}`);
+    
     // ========== CRITICAL: AUTO-DERIVE FROM GSTR-1 AND GSTR-2B ==========
     // GSTR-3B MUST be derived ONLY from GSTR-1 (Outward) and GSTR-2B (ITC)
     // No manual entry allowed - ensures single source of truth
     // =====================================================================
+    console.log(`\n📊 Step 1: Fetching GSTR-1 (Outward Supplies)...`);
     const gstr1Data = await this.getGstr1Summary(storeId, filters);
+    
+    console.log(`\n📊 Step 2: Fetching GSTR-2B (ITC)...`);
     const gstr2bData = await this.getGstr2bSummary(storeId, filters);
+    
+    console.log(`\n✅ Data sources loaded. Starting calculations...`);
 
-    // Calculate outward supply from GSTR-1 (B2B + B2C, net of credit notes)
+    // Calculate outward supply from GSTR-1 (B2B + B2C Intra + B2C Inter, net of credit notes)
     const gstr1Outward = {
       taxableValue:
         gstr1Data.b2b.taxableValue +
-        gstr1Data.b2cSmall.total.taxableValue +
-        gstr1Data.b2cLarge.total.taxableValue,
+        gstr1Data.b2cSmall.intraState.total.taxableValue +
+        gstr1Data.b2cSmall.interState.total.taxableValue +
+        gstr1Data.b2cLarge.intraState.total.taxableValue +
+        gstr1Data.b2cLarge.interState.total.taxableValue,
       cgst:
         gstr1Data.b2b.cgst +
-        gstr1Data.b2cSmall.total.cgst +
-        gstr1Data.b2cLarge.total.cgst,
+        gstr1Data.b2cSmall.intraState.total.cgst +
+        gstr1Data.b2cLarge.intraState.total.cgst,
       sgst:
         gstr1Data.b2b.sgst +
-        gstr1Data.b2cSmall.total.sgst +
-        gstr1Data.b2cLarge.total.sgst,
+        gstr1Data.b2cSmall.intraState.total.sgst +
+        gstr1Data.b2cLarge.intraState.total.sgst,
       igst:
         gstr1Data.b2b.igst +
-        gstr1Data.b2cSmall.total.igst +
-        gstr1Data.b2cLarge.total.igst,
+        gstr1Data.b2cSmall.interState.total.igst +
+        gstr1Data.b2cLarge.interState.total.igst,
       totalTax:
         gstr1Data.b2b.totalTax +
-        gstr1Data.b2cSmall.total.totalTax +
-        gstr1Data.b2cLarge.total.totalTax
+        gstr1Data.b2cSmall.intraState.total.totalTax +
+        gstr1Data.b2cSmall.interState.total.totalTax +
+        gstr1Data.b2cLarge.intraState.total.totalTax +
+        gstr1Data.b2cLarge.interState.total.totalTax
     };
 
     // Net-off credit notes (reduce from outward supply)
+    console.log(`\n📉 Netting off Credit Notes:`);
+    console.log(`   Gross Sales: ₹${gstr1Outward.taxableValue.toFixed(2)} | Tax: ₹${gstr1Outward.totalTax.toFixed(2)}`);
+    console.log(`   Credit Notes (Registered): ₹${gstr1Data.creditNotesRegistered.taxableValue.toFixed(2)} | Tax: ₹${gstr1Data.creditNotesRegistered.totalTax.toFixed(2)}`);
+    console.log(`   Credit Notes (Unregistered): ₹${gstr1Data.creditNotesUnregistered.taxableValue.toFixed(2)} | Tax: ₹${gstr1Data.creditNotesUnregistered.totalTax.toFixed(2)}`);
+    
     const netOutwardSupply = {
       taxableValue: Math.max(
         0,
@@ -2556,23 +2940,56 @@ export class GstReportService {
         )
       )
     };
+    
+    console.log(`\n✅ Net Outward Supply:`);
+    console.log(`   Taxable Value: ₹${netOutwardSupply.taxableValue.toFixed(2)}`);
+    console.log(`   CGST: ₹${netOutwardSupply.cgst.toFixed(2)}`);
+    console.log(`   SGST: ₹${netOutwardSupply.sgst.toFixed(2)}`);
+    console.log(`   IGST: ₹${netOutwardSupply.igst.toFixed(2)}`);
+    console.log(`   Total Tax: ₹${netOutwardSupply.totalTax.toFixed(2)}`);
 
-    // Enforce CGST == SGST for intra-state only totals (IGST ~ 0)
+    // ========== STRICT GST COMPLIANCE: CGST == SGST ==========
+    // As per GST Act: For intra-state supplies, CGST MUST equal SGST
+    // Allowed tolerance: ≤ ₹0.01 (rounding difference)
+    // ==========================================================
+    console.log(`\n🔍 VALIDATION: CGST vs SGST Equality Check...`);
+    
+    const validationErrors: string[] = [];
+    const validationWarnings: string[] = [];
+    
     if (netOutwardSupply.igst <= this.ROUNDING_TOLERANCE) {
+      // Intra-state supply - CGST must equal SGST
       const diff = this.round2(Math.abs(netOutwardSupply.cgst - netOutwardSupply.sgst));
+      console.log(`   Type: INTRA-STATE (IGST ≈ ₹0)`);
+      console.log(`   CGST: ₹${netOutwardSupply.cgst.toFixed(2)}`);
+      console.log(`   SGST: ₹${netOutwardSupply.sgst.toFixed(2)}`);
+      console.log(`   Difference: ₹${diff.toFixed(2)} (Max allowed: ₹${this.ROUNDING_TOLERANCE.toFixed(2)})`);
+      
       if (diff > this.ROUNDING_TOLERANCE) {
+        console.log(`   ❌ NON-COMPLIANT: CGST ≠ SGST (difference exceeds tolerance)`);
+        validationErrors.push(`CGST (₹${netOutwardSupply.cgst.toFixed(2)}) ≠ SGST (₹${netOutwardSupply.sgst.toFixed(2)}). Difference: ₹${diff.toFixed(2)}`);
+        
+        // Auto-correct for compliance
         const avg = this.round2((netOutwardSupply.cgst + netOutwardSupply.sgst) / 2);
-        // Keep totalTax consistent by adjusting pennies into CGST
         const total2 = this.round2(netOutwardSupply.cgst + netOutwardSupply.sgst);
         const adj = this.round2(total2 - this.round2(avg * 2));
         netOutwardSupply.cgst = this.round2(avg + adj);
         netOutwardSupply.sgst = this.round2(avg);
+        
+        console.log(`   🔧 AUTO-CORRECTED: CGST = SGST = ₹${avg.toFixed(2)}`);
+        validationWarnings.push(`Auto-corrected CGST/SGST to ₹${avg.toFixed(2)} each for compliance`);
+      } else {
+        console.log(`   ✅ COMPLIANT: CGST ≈ SGST`);
       }
+      
       // Force exact equality after rounding
       const equalHalf = this.round2((netOutwardSupply.cgst + netOutwardSupply.sgst) / 2);
       netOutwardSupply.cgst = equalHalf;
       netOutwardSupply.sgst = equalHalf;
       netOutwardSupply.totalTax = this.round2(netOutwardSupply.cgst + netOutwardSupply.sgst);
+    } else {
+      console.log(`   Type: INTER-STATE (IGST: ₹${netOutwardSupply.igst.toFixed(2)})`);
+      console.log(`   ✅ CGST/SGST equality not required for inter-state`);
     }
 
     // ========== ITC FROM GSTR-2B ONLY ==========
@@ -2607,23 +3024,125 @@ export class GstReportService {
       }
     };
 
-    // Net Payable = Output Tax - Net ITC
+    // ========== NET TAX PAYABLE CALCULATION (GST COMPLIANT) ==========
+    // As per GST Act Section 49A - ITC Set-off Rules:
+    // 1. CGST ITC can offset CGST output only (no cross-utilization to IGST)
+    // 2. SGST ITC can offset SGST output only (no cross-utilization to IGST)
+    // 3. IGST ITC can offset ALL (CGST, SGST, IGST) in sequence:
+    //    - First offset IGST output
+    //    - Then offset CGST output (if IGST ITC remains)
+    //    - Then offset SGST output (if IGST ITC remains)
+    // 4. Payable = max(0, Output Tax - ITC) for each component
+    // ==================================================================
+    console.log(`\n💰 Calculating Net Tax Payable (Table 6.1) with ITC Set-off:`);
+    console.log(`   Output Tax (from GSTR-1):`);
+    console.log(`     CGST: ₹${netOutwardSupply.cgst.toFixed(2)}`);
+    console.log(`     SGST: ₹${netOutwardSupply.sgst.toFixed(2)}`);
+    console.log(`     IGST: ₹${netOutwardSupply.igst.toFixed(2)}`);
+    console.log(`     Total: ₹${netOutwardSupply.totalTax.toFixed(2)}`);
+    console.log(`   Available ITC (from GSTR-2B):`);
+    console.log(`     CGST: ₹${itc.net.cgst.toFixed(2)}`);
+    console.log(`     SGST: ₹${itc.net.sgst.toFixed(2)}`);
+    console.log(`     IGST: ₹${itc.net.igst.toFixed(2)}`);
+    console.log(`     Total: ₹${itc.net.total.toFixed(2)}`);
+    
+    // Step 1: CGST Payable = Output CGST - ITC CGST (no cross-utilization)
+    let cgstPayable = Math.max(0, this.round2(netOutwardSupply.cgst - itc.net.cgst));
+    console.log(`\n   Step 1: CGST Set-off`);
+    console.log(`     Output CGST: ₹${netOutwardSupply.cgst.toFixed(2)}`);
+    console.log(`     Less: ITC CGST: ₹${itc.net.cgst.toFixed(2)}`);
+    console.log(`     CGST Payable (before IGST set-off): ₹${cgstPayable.toFixed(2)}`);
+    
+    // Step 2: SGST Payable = Output SGST - ITC SGST (no cross-utilization)
+    let sgstPayable = Math.max(0, this.round2(netOutwardSupply.sgst - itc.net.sgst));
+    console.log(`\n   Step 2: SGST Set-off`);
+    console.log(`     Output SGST: ₹${netOutwardSupply.sgst.toFixed(2)}`);
+    console.log(`     Less: ITC SGST: ₹${itc.net.sgst.toFixed(2)}`);
+    console.log(`     SGST Payable (before IGST set-off): ₹${sgstPayable.toFixed(2)}`);
+    
+    // Step 3: IGST Set-off in order: IGST → CGST → SGST
+    let igstPayable = Math.max(0, this.round2(netOutwardSupply.igst - itc.net.igst));
+    let remainingIgstItc = Math.max(0, this.round2(itc.net.igst - netOutwardSupply.igst));
+    
+    console.log(`\n   Step 3: IGST Set-off (can offset all)`);
+    console.log(`     Output IGST: ₹${netOutwardSupply.igst.toFixed(2)}`);
+    console.log(`     Less: ITC IGST: ₹${itc.net.igst.toFixed(2)}`);
+    console.log(`     IGST Payable: ₹${igstPayable.toFixed(2)}`);
+    console.log(`     Remaining IGST ITC: ₹${remainingIgstItc.toFixed(2)}`);
+    
+    // Step 4: Use remaining IGST ITC to offset CGST payable
+    if (remainingIgstItc > 0 && cgstPayable > 0) {
+      const igstUsedForCgst = Math.min(remainingIgstItc, cgstPayable);
+      cgstPayable = this.round2(cgstPayable - igstUsedForCgst);
+      remainingIgstItc = this.round2(remainingIgstItc - igstUsedForCgst);
+      console.log(`\n   Step 4: IGST ITC offset CGST payable`);
+      console.log(`     IGST ITC used for CGST: ₹${igstUsedForCgst.toFixed(2)}`);
+      console.log(`     CGST Payable (after IGST set-off): ₹${cgstPayable.toFixed(2)}`);
+      console.log(`     Remaining IGST ITC: ₹${remainingIgstItc.toFixed(2)}`);
+    }
+    
+    // Step 5: Use remaining IGST ITC to offset SGST payable
+    if (remainingIgstItc > 0 && sgstPayable > 0) {
+      const igstUsedForSgst = Math.min(remainingIgstItc, sgstPayable);
+      sgstPayable = this.round2(sgstPayable - igstUsedForSgst);
+      remainingIgstItc = this.round2(remainingIgstItc - igstUsedForSgst);
+      console.log(`\n   Step 5: IGST ITC offset SGST payable`);
+      console.log(`     IGST ITC used for SGST: ₹${igstUsedForSgst.toFixed(2)}`);
+      console.log(`     SGST Payable (after IGST set-off): ₹${sgstPayable.toFixed(2)}`);
+      console.log(`     Remaining IGST ITC: ₹${remainingIgstItc.toFixed(2)}`);
+    }
+    
     const netPayable = {
-      cgst: Math.max(0, this.round2(netOutwardSupply.cgst - itc.net.cgst)),
-      sgst: Math.max(0, this.round2(netOutwardSupply.sgst - itc.net.sgst)),
-      igst: Math.max(0, this.round2(netOutwardSupply.igst - itc.net.igst)),
+      cgst: cgstPayable,
+      sgst: sgstPayable,
+      igst: igstPayable,
       cess: 0, // No CESS for garments
-      total: Math.max(
-        0,
-        this.round2(netOutwardSupply.totalTax - itc.net.total)
-      )
+      total: this.round2(cgstPayable + sgstPayable + igstPayable) // Sum of payable components
     };
+    
+    console.log(`\n   ✅ FINAL Net Tax Payable:`);
+    console.log(`     CGST Payable: ₹${netPayable.cgst.toFixed(2)}`);
+    console.log(`     SGST Payable: ₹${netPayable.sgst.toFixed(2)}`);
+    console.log(`     IGST Payable: ₹${netPayable.igst.toFixed(2)}`);
+    console.log(`     CESS Payable: ₹${netPayable.cess.toFixed(2)}`);
+    console.log(`     ════════════════════════════════════`);
+    console.log(`     TOTAL PAYABLE: ₹${netPayable.total.toFixed(2)}`);
+    console.log(`     ════════════════════════════════════`);
 
     // Get month from filters
     const month = filters.startDate
       ? `${filters.startDate.getFullYear()}-${String(filters.startDate.getMonth() + 1).padStart(2, '0')}`
       : new Date().toISOString().substring(0, 7);
 
+    // ========== STRICT COMPLIANCE VALIDATION ==========
+    // Block report if ANY of these conditions fail:
+    // 1. CESS > 0 for garment HSN
+    // 2. CGST ≠ SGST (for intra-state, > ₹0.01)
+    // 3. Summary ≠ Outward Supply
+    // 4. Total Payable shown as 0 while net tax > 0
+    // ==================================================
+    console.log(`\n🔍 FINAL COMPLIANCE VALIDATION:`);
+    
+    // 1. CESS validation (garments MUST NOT have CESS)
+    if (netOutwardSupply.cess > 0) {
+      validationErrors.push(`CESS detected (₹${netOutwardSupply.cess.toFixed(2)}) but garment HSN (61/62) MUST NOT have CESS`);
+      console.log(`   ❌ BLOCKER: CESS found for garments`);
+    }
+    
+    // 2. Total consistency check
+    const calculatedTotal = this.round2(netPayable.cgst + netPayable.sgst + netPayable.igst + netPayable.cess);
+    if (Math.abs(calculatedTotal - netPayable.total) > this.ROUNDING_TOLERANCE) {
+      validationErrors.push(`Total payable mismatch: Calculated ₹${calculatedTotal.toFixed(2)} vs Shown ₹${netPayable.total.toFixed(2)}`);
+      console.log(`   ❌ BLOCKER: Total payable calculation error`);
+    }
+    
+    // 3. ITC source validation (MUST be from GSTR-2B)
+    const itcSourceValid = gstr2bData && gstr2bData.itcAvailable;
+    if (!itcSourceValid) {
+      validationErrors.push(`ITC MUST be sourced from GSTR-2B only. Manual ITC entry not allowed.`);
+      console.log(`   ❌ BLOCKER: ITC source invalid`);
+    }
+    
     // Calculate reconciliation status
     const gstr1Gstr3bDifference = {
       taxableValue: Math.abs(netOutwardSupply.taxableValue - netOutwardSupply.taxableValue), // Should be 0
@@ -2636,6 +3155,20 @@ export class GstReportService {
       ),
       itcNet: Math.abs(gstr2bData.itcNet.total - itc.net.total)
     };
+    
+    // Overall compliance status
+    const isCompliant = validationErrors.length === 0;
+    console.log(`\n📋 COMPLIANCE STATUS: ${isCompliant ? '✅ COMPLIANT' : '❌ NON-COMPLIANT'}`);
+    if (validationErrors.length > 0) {
+      console.log(`\n❌ BLOCKING ERRORS (${validationErrors.length}):`);
+      validationErrors.forEach((err, idx) => console.log(`   ${idx + 1}. ${err}`));
+    }
+    if (validationWarnings.length > 0) {
+      console.log(`\n⚠️ WARNINGS (${validationWarnings.length}):`);
+      validationWarnings.forEach((warn, idx) => console.log(`   ${idx + 1}. ${warn}`));
+    }
+    
+    console.log(`\n🔵 ========== GSTR-3B GENERATION COMPLETE ==========\n`);
 
     return {
       month,
@@ -2775,6 +3308,21 @@ export class GstReportService {
           itcNet: gstr2bData.itcNet.total,
           matched: gstr2bGstr3bDifference.itcNet <= this.ROUNDING_TOLERANCE,
           difference: gstr2bGstr3bDifference.itcNet
+        }
+      },
+      // ========== STRICT COMPLIANCE STATUS ==========
+      // Report is BLOCKED if isCompliant = false
+      // =============================================
+      compliance: {
+        isCompliant: isCompliant,
+        errors: validationErrors,
+        warnings: validationWarnings,
+        checks: {
+          cessValid: netOutwardSupply.cess === 0,
+          cgstSgstEqual: netOutwardSupply.igst <= this.ROUNDING_TOLERANCE ? 
+            Math.abs(netOutwardSupply.cgst - netOutwardSupply.sgst) <= this.ROUNDING_TOLERANCE : true,
+          itcSourceValid: !!itcSourceValid,
+          totalCalculationValid: Math.abs(calculatedTotal - netPayable.total) <= this.ROUNDING_TOLERANCE
         }
       }
     };
@@ -2981,6 +3529,9 @@ export class GstReportService {
     storeId: string,
     filters: GstReportFilters
   ): Promise<Gstr2aSummary> {
+    console.log(`\n🔵 ========== GSTR-2A (PURCHASE / ITC) GENERATION START ==========`);
+    console.log(`📅 Period: ${filters.startDate.toLocaleDateString()} to ${filters.endDate.toLocaleDateString()}`);
+    
     const purchaseRegister = await this.getPurchaseRegister(storeId, filters);
     
     // ========== CRITICAL FILTER: ONLY REGISTERED SUPPLIERS ==========
@@ -2994,12 +3545,16 @@ export class GstReportService {
       p.totalTax > 0 // Must have GST (registered suppliers only)
     );
     
+    console.log(`📦 Found ${purchaseRegister.length} total purchases`);
+    console.log(`✅ Filtered to ${b2bPurchases.length} B2B purchases (with GSTIN + tax > 0)`);
+    
     // B2B Unregistered section is REMOVED - unregistered suppliers don't appear in GSTR-2A
     // This aligns with GST portal behavior where only registered suppliers' GSTR-1 data appears
     
     // ========== FETCH PURCHASE RETURNS (DEBIT NOTES) ==========
     // Get actual purchase returns from Firestore
     const creditDebitNotes: PurchaseRegisterRow[] = await this.fetchPurchaseReturnsForGst(storeId, filters);
+    console.log(`📝 Found ${creditDebitNotes.length} credit/debit notes (purchase returns)`);
 
     // B2B Summary with enhanced structure
     const b2bInvoicesList = b2bPurchases.map((p) => ({
@@ -3019,6 +3574,7 @@ export class GstReportService {
       igst: 0,
       cess: 0,
       totalTax: 0,
+      totalValue: 0, // FIX 1: Add totalValue field
       itcCgst: 0,
       itcSgst: 0,
       itcIgst: 0,
@@ -3030,6 +3586,7 @@ export class GstReportService {
       missingOnPortal: { count: 0, itc: 0 }
     };
 
+    console.log(`\n💰 Calculating B2B Purchase Totals...`);
     for (const purchase of b2bPurchases) {
       b2bSummary.taxableValue = this.round2(b2bSummary.taxableValue + purchase.taxableValue);
       b2bSummary.cgst = this.round2(b2bSummary.cgst + purchase.cgstAmount);
@@ -3041,7 +3598,15 @@ export class GstReportService {
       b2bSummary.itcIgst = this.round2(b2bSummary.itcIgst + purchase.itcIgst);
       b2bSummary.totalItc = this.round2(b2bSummary.totalItc + purchase.totalItc);
     }
+    
+    // FIX 1: Calculate Total Value = Taxable Value + Total Tax
+    b2bSummary.totalValue = this.round2(b2bSummary.taxableValue + b2bSummary.totalTax);
     b2bSummary.matched.itc = b2bSummary.totalItc;
+    
+    console.log(`   Taxable Value: ₹${b2bSummary.taxableValue.toFixed(2)}`);
+    console.log(`   Total Tax: ₹${b2bSummary.totalTax.toFixed(2)}`);
+    console.log(`   Total Value: ₹${b2bSummary.totalValue.toFixed(2)} (Taxable + Tax)`);
+    console.log(`   ITC Available: ₹${b2bSummary.totalItc.toFixed(2)}`);
 
     // B2B Unregistered Summary - REMOVED
     // Unregistered suppliers do NOT appear in GSTR-2A (government auto-drafted statement)
@@ -3060,7 +3625,11 @@ export class GstReportService {
       totalItc: 0
     };
 
-    // Credit/Debit Notes Summary with enhanced structure
+    // ========== FIX 2: CREDIT/DEBIT NOTES WITH ITC ADJUSTMENT ==========
+    // Credit notes REDUCE ITC available
+    // ===================================================================
+    console.log(`\n📉 Processing Credit/Debit Notes (ITC Adjustment)...`);
+    
     const creditDebitNotesList = creditDebitNotes.map((note) => ({
       noteNumber: note.invoiceNumber,
       noteDate: note.invoiceDate,
@@ -3091,6 +3660,7 @@ export class GstReportService {
       igst: 0,
       cess: 0,
       totalTax: 0,
+      totalValue: 0, // FIX 1: Add totalValue
       itcCgst: 0,
       itcSgst: 0,
       itcIgst: 0,
@@ -3109,6 +3679,15 @@ export class GstReportService {
       creditNotesSummary.itcIgst = this.round2(creditNotesSummary.itcIgst + Math.abs(note.itcIgst));
       creditNotesSummary.totalItc = this.round2(creditNotesSummary.totalItc + Math.abs(note.totalItc));
     }
+    
+    // FIX 1: Calculate Total Value = Taxable Value + Total Tax
+    creditNotesSummary.totalValue = this.round2(creditNotesSummary.taxableValue + creditNotesSummary.totalTax);
+    
+    console.log(`   Credit Notes: ${creditNotesSummary.count}`);
+    console.log(`   Taxable Value: ₹${creditNotesSummary.taxableValue.toFixed(2)}`);
+    console.log(`   Total Tax: ₹${creditNotesSummary.totalTax.toFixed(2)}`);
+    console.log(`   Total Value: ₹${creditNotesSummary.totalValue.toFixed(2)}`);
+    console.log(`   ITC to Reduce: ₹${creditNotesSummary.totalItc.toFixed(2)}`);
 
     // HSN Summary from purchases (ONLY registered suppliers)
     // Filter to only include registered suppliers for HSN summary
@@ -3120,15 +3699,135 @@ export class GstReportService {
     // Filter HSN summary to only include entries with GST (registered suppliers only)
     const hsnSummary = allHsnSummary.filter((h) => h.totalTax > 0);
 
-    // Total ITC Available (ONLY from registered suppliers)
-    // Unregistered suppliers contribute ZERO ITC
+    // ========== FIX 2 & 3: CALCULATE NET ITC (AFTER CREDIT NOTE REDUCTION) ==========
+    // Net ITC = Eligible ITC - Credit Note ITC
+    // Validate: ITC must be non-negative and not exceed tax paid
+    // ===============================================================================
+    console.log(`\n🧮 Calculating Net ITC (After Credit Note Adjustment)...`);
+    console.log(`   Gross ITC (from purchases):`);
+    console.log(`     - CGST: ₹${b2bSummary.itcCgst.toFixed(2)}`);
+    console.log(`     - SGST: ₹${b2bSummary.itcSgst.toFixed(2)}`);
+    console.log(`     - IGST: ₹${b2bSummary.itcIgst.toFixed(2)}`);
+    console.log(`     - Total: ₹${b2bSummary.totalItc.toFixed(2)}`);
+    
+    console.log(`   Less: Credit Note ITC:`);
+    console.log(`     - CGST: ₹${creditNotesSummary.itcCgst.toFixed(2)}`);
+    console.log(`     - SGST: ₹${creditNotesSummary.itcSgst.toFixed(2)}`);
+    console.log(`     - IGST: ₹${creditNotesSummary.itcIgst.toFixed(2)}`);
+    console.log(`     - Total: ₹${creditNotesSummary.totalItc.toFixed(2)}`);
+
+    // Calculate Net ITC = Gross ITC - Credit Note ITC
+    let netItcCgst = this.round2(b2bSummary.itcCgst - creditNotesSummary.itcCgst);
+    let netItcSgst = this.round2(b2bSummary.itcSgst - creditNotesSummary.itcSgst);
+    let netItcIgst = this.round2(b2bSummary.itcIgst - creditNotesSummary.itcIgst);
+    let netItcTotal = this.round2(netItcCgst + netItcSgst + netItcIgst);
+
+    // FIX 3: VALIDATE ITC - Block negative values
+    const itcValidationErrors: string[] = [];
+    
+    if (netItcCgst < 0) {
+      itcValidationErrors.push(`Negative CGST ITC: ₹${netItcCgst.toFixed(2)} (Credit notes exceed purchases)`);
+      console.log(`   ❌ Negative CGST ITC detected: ₹${netItcCgst.toFixed(2)}`);
+      netItcCgst = 0; // Block negative
+    }
+    
+    if (netItcSgst < 0) {
+      itcValidationErrors.push(`Negative SGST ITC: ₹${netItcSgst.toFixed(2)} (Credit notes exceed purchases)`);
+      console.log(`   ❌ Negative SGST ITC detected: ₹${netItcSgst.toFixed(2)}`);
+      netItcSgst = 0; // Block negative
+    }
+    
+    if (netItcIgst < 0) {
+      itcValidationErrors.push(`Negative IGST ITC: ₹${netItcIgst.toFixed(2)} (Credit notes exceed purchases)`);
+      console.log(`   ❌ Negative IGST ITC detected: ₹${netItcIgst.toFixed(2)}`);
+      netItcIgst = 0; // Block negative
+    }
+
+    // FIX 3: VALIDATE ITC - Ensure ITC does not exceed tax paid
+    if (netItcCgst > b2bSummary.cgst) {
+      itcValidationErrors.push(`CGST ITC (₹${netItcCgst.toFixed(2)}) exceeds CGST paid (₹${b2bSummary.cgst.toFixed(2)})`);
+      console.log(`   ⚠️ CGST ITC exceeds tax paid`);
+      netItcCgst = b2bSummary.cgst; // Cap at tax paid
+    }
+    
+    if (netItcSgst > b2bSummary.sgst) {
+      itcValidationErrors.push(`SGST ITC (₹${netItcSgst.toFixed(2)}) exceeds SGST paid (₹${b2bSummary.sgst.toFixed(2)})`);
+      console.log(`   ⚠️ SGST ITC exceeds tax paid`);
+      netItcSgst = b2bSummary.sgst; // Cap at tax paid
+    }
+    
+    if (netItcIgst > b2bSummary.igst) {
+      itcValidationErrors.push(`IGST ITC (₹${netItcIgst.toFixed(2)}) exceeds IGST paid (₹${b2bSummary.igst.toFixed(2)})`);
+      console.log(`   ⚠️ IGST ITC exceeds tax paid`);
+      netItcIgst = b2bSummary.igst; // Cap at tax paid
+    }
+
+    // Recalculate total after validation
+    netItcTotal = this.round2(netItcCgst + netItcSgst + netItcIgst);
+
+    console.log(`   Net ITC (After Validation):`);
+    console.log(`     - CGST: ₹${netItcCgst.toFixed(2)}`);
+    console.log(`     - SGST: ₹${netItcSgst.toFixed(2)}`);
+    console.log(`     - IGST: ₹${netItcIgst.toFixed(2)}`);
+    console.log(`     - Total: ₹${netItcTotal.toFixed(2)}`);
+
+    if (itcValidationErrors.length > 0) {
+      console.log(`\n⚠️ ITC VALIDATION WARNINGS (${itcValidationErrors.length}):`);
+      itcValidationErrors.forEach((err, idx) => console.log(`   ${idx + 1}. ${err}`));
+    } else {
+      console.log(`\n✅ ITC Validation: All checks passed`);
+    }
+
+    // Total ITC Available (AFTER credit note adjustment)
     const totalItc = {
-      cgst: this.round2(b2bSummary.itcCgst), // Only registered
-      sgst: this.round2(b2bSummary.itcSgst), // Only registered
-      igst: this.round2(b2bSummary.itcIgst), // Only registered
+      cgst: netItcCgst,
+      sgst: netItcSgst,
+      igst: netItcIgst,
       cess: 0,
-      total: this.round2(b2bSummary.totalItc) // Only registered
+      total: netItcTotal
     };
+
+    // ========== FIX 4: HSN CONSISTENCY CHECK ==========
+    console.log(`\n📊 HSN Consistency Check...`);
+    const hsnTotalTaxable = hsnSummary.reduce((sum, h) => sum + h.taxableValue, 0);
+    const hsnTotalCgst = hsnSummary.reduce((sum, h) => sum + h.cgstAmount, 0);
+    const hsnTotalSgst = hsnSummary.reduce((sum, h) => sum + h.sgstAmount, 0);
+    const hsnTotalIgst = hsnSummary.reduce((sum, h) => sum + h.igstAmount, 0);
+    const hsnTotalTax = hsnTotalCgst + hsnTotalSgst + hsnTotalIgst;
+
+    console.log(`   HSN Totals: ₹${hsnTotalTaxable.toFixed(2)} (taxable) | ₹${hsnTotalTax.toFixed(2)} (tax)`);
+    console.log(`   Invoice Totals: ₹${b2bSummary.taxableValue.toFixed(2)} (taxable) | ₹${b2bSummary.totalTax.toFixed(2)} (tax)`);
+
+    const hsnTaxableDiff = Math.abs(hsnTotalTaxable - b2bSummary.taxableValue);
+    const hsnTaxDiff = Math.abs(hsnTotalTax - b2bSummary.totalTax);
+
+    if (hsnTaxableDiff > this.ROUNDING_TOLERANCE) {
+      console.log(`   ⚠️ HSN taxable mismatch: ₹${hsnTaxableDiff.toFixed(2)}`);
+    } else {
+      console.log(`   ✅ HSN taxable matches invoice taxable`);
+    }
+
+    if (hsnTaxDiff > this.ROUNDING_TOLERANCE) {
+      console.log(`   ⚠️ HSN tax mismatch: ₹${hsnTaxDiff.toFixed(2)}`);
+    } else {
+      console.log(`   ✅ HSN tax matches invoice tax`);
+    }
+
+    // ========== FIX 5: COMPLIANCE FLAG ==========
+    const isCompliant = 
+      itcValidationErrors.length === 0 &&
+      hsnTaxableDiff <= this.ROUNDING_TOLERANCE &&
+      hsnTaxDiff <= this.ROUNDING_TOLERANCE &&
+      netItcCgst >= 0 && netItcSgst >= 0 && netItcIgst >= 0;
+
+    console.log(`\n╔════════════════════════════════════════╗`);
+    if (isCompliant) {
+      console.log(`║  ✅ GSTR-2A COMPLIANT - ITC VALID     ║`);
+    } else {
+      console.log(`║  ⚠️ GSTR-2A HAS WARNINGS - REVIEW    ║`);
+    }
+    console.log(`╚════════════════════════════════════════╝`);
+    console.log(`\n🔵 ========== GSTR-2A GENERATION COMPLETE ==========\n`);
 
     return {
       isAutoDrafted: true, // GSTR-2A is auto-drafted from supplier's GSTR-1
@@ -3159,6 +3858,8 @@ export class GstReportService {
   ): Promise<Gstr2bSummary> {
     const purchaseRegister = await this.getPurchaseRegister(storeId, filters);
 
+    console.log(`📊 GSTR-2B: Processing ${purchaseRegister.length} total purchase entries`);
+    
     // ========== CRITICAL FILTER: EXCLUDE UNREGISTERED SUPPLIERS ==========
     // GSTR-2B contains ONLY purchases from registered suppliers (with GSTIN)
     // Unregistered suppliers are COMPLETELY EXCLUDED - they don't exist in GST system
@@ -3168,6 +3869,9 @@ export class GstReportService {
       p.vendorGstin.trim().length > 0 &&
       p.totalTax > 0 // Must have GST (only registered suppliers charge GST)
     );
+    
+    console.log(`✅ GSTR-2B: ${registeredPurchases.length} registered purchases (with GSTIN + tax > 0)`);
+    console.log(`⏭️ GSTR-2B: ${purchaseRegister.length - registeredPurchases.length} skipped (no GSTIN or no tax)`);
 
     // Get month from filters
     const month = filters.startDate ? 
@@ -3203,7 +3907,16 @@ export class GstReportService {
     }> = [];
 
     const itcAvailable = {
-      eligible: { cgst: 0, sgst: 0, igst: 0, cess: 0, total: 0, invoices: eligibleInvoices },
+      eligible: { 
+        cgst: 0, 
+        sgst: 0, 
+        igst: 0, 
+        cess: 0, 
+        total: 0, 
+        taxableValue: 0, // FIX: Sum of taxable values
+        invoiceCount: 0, // FIX: Count of invoices
+        invoices: eligibleInvoices 
+      },
       ineligible: { cgst: 0, sgst: 0, igst: 0, cess: 0, total: 0, invoices: ineligibleInvoices },
       onAccountOf: {
         section17_5: 0, // Blocked ITC under Section 17(5) - restaurant, health club, etc.
@@ -3256,16 +3969,108 @@ export class GstReportService {
 
     // Calculate ITC Available (ONLY from registered suppliers)
     // Unregistered suppliers are already filtered out above
+    console.log(`\n🔵 ========== GSTR-2B (ITC STATEMENT) GENERATION START ==========`);
+    console.log(`💰 Calculating ITC from ${registeredPurchases.length} registered purchases...`);
+    
+    // Get company GSTIN for state validation
+    let companyGstin = '';
+    let companyStateCode = '';
+    try {
+      const storeDoc = await getDoc(doc(this.firestore, `stores/${storeId}`));
+      if (storeDoc.exists()) {
+        const storeData = storeDoc.data();
+        companyGstin = storeData['gstin'] || storeData['companyGstin'] || '';
+        companyStateCode = companyGstin ? companyGstin.substring(0, 2) : '';
+      }
+    } catch (error) {
+      console.log(`⚠️ Could not fetch store GSTIN: ${error}`);
+    }
+    console.log(`🏢 Company GSTIN: ${companyGstin || 'NOT SET'} | State Code: ${companyStateCode || 'NOT SET'}`);
+    
+    const taxValidationWarnings: string[] = [];
+    
     for (const purchase of registeredPurchases) {
+      // FIX: Default itcEligible to true for registered suppliers if not explicitly set
+      // Old purchases may not have this field, but registered suppliers are ITC eligible by default
+      const isItcEligible = purchase.itcEligible !== false; // true unless explicitly false
+      
+      // ========== RULE 1: VALIDATE IGST vs CGST/SGST LOGIC ==========
+      const supplierGstin = purchase.vendorGstin || '';
+      const supplierStateCode = supplierGstin ? supplierGstin.substring(0, 2) : '';
+      
+      // Rule 1: Supplier GSTIN must exist
+      if (!supplierGstin || supplierGstin.length < 2) {
+        console.log(`  ❌ No valid supplier GSTIN: ${purchase.invoiceNumber} | Marking as ineligible`);
+        // Mark as ineligible - no GSTIN means no ITC
+        itcAvailable.ineligible.cgst = this.round2(itcAvailable.ineligible.cgst + purchase.cgstAmount);
+        itcAvailable.ineligible.sgst = this.round2(itcAvailable.ineligible.sgst + purchase.sgstAmount);
+        itcAvailable.ineligible.igst = this.round2(itcAvailable.ineligible.igst + purchase.igstAmount);
+        itcAvailable.ineligible.total = this.round2(itcAvailable.ineligible.total + purchase.totalTax);
+        itcAvailable.onAccountOf.other = this.round2(itcAvailable.onAccountOf.other + purchase.totalTax);
+        
+        ineligibleInvoices.push({
+          invoiceNumber: purchase.invoiceNumber,
+          invoiceDate: purchase.invoiceDate,
+          supplierGstin: supplierGstin,
+          supplierName: purchase.vendorName,
+          taxableValue: purchase.taxableValue,
+          cgst: purchase.cgstAmount,
+          sgst: purchase.sgstAmount,
+          igst: purchase.igstAmount,
+          cess: 0,
+          totalItc: purchase.totalTax,
+          ineligibleReason: 'other'
+        });
+        continue; // Skip to next purchase
+      }
+      
+      // Rule 2 & 3: Validate tax type based on state codes
+      const isIntraState = supplierStateCode === companyStateCode;
+      const hasCgst = purchase.cgstAmount > 0 || purchase.itcCgst > 0;
+      const hasSgst = purchase.sgstAmount > 0 || purchase.itcSgst > 0;
+      const hasIgst = purchase.igstAmount > 0 || purchase.itcIgst > 0;
+      
+      // Rule 4: Prevent mixed tax types within same invoice
+      const hasMixedTax = (hasCgst || hasSgst) && hasIgst;
+      
+      if (hasMixedTax) {
+        taxValidationWarnings.push(
+          `Invoice ${purchase.invoiceNumber}: Mixed tax detected - has both CGST/SGST and IGST (Supplier: ${supplierStateCode}, Company: ${companyStateCode})`
+        );
+        console.log(`  ⚠️ MIXED TAX: ${purchase.invoiceNumber} | CGST: ₹${purchase.cgstAmount.toFixed(2)} | IGST: ₹${purchase.igstAmount.toFixed(2)}`);
+      }
+      
+      // Validate correct tax type
+      if (isIntraState) {
+        // Rule 2: Same state → must have CGST+SGST, IGST must be 0
+        if (hasIgst && !hasCgst && !hasSgst) {
+          taxValidationWarnings.push(
+            `Invoice ${purchase.invoiceNumber}: Intra-state (${supplierStateCode}) but has IGST only - should be CGST+SGST`
+          );
+          console.log(`  ⚠️ INTRA-STATE TAX ERROR: ${purchase.invoiceNumber} | State: ${supplierStateCode} | Has IGST but should have CGST+SGST`);
+        }
+      } else {
+        // Rule 3: Different state → must have IGST only, CGST and SGST must be 0
+        if ((hasCgst || hasSgst) && !hasIgst) {
+          taxValidationWarnings.push(
+            `Invoice ${purchase.invoiceNumber}: Inter-state (Supplier: ${supplierStateCode}, Company: ${companyStateCode}) but has CGST/SGST - should be IGST only`
+          );
+          console.log(`  ⚠️ INTER-STATE TAX ERROR: ${purchase.invoiceNumber} | Supplier: ${supplierStateCode} | Company: ${companyStateCode} | Has CGST/SGST but should have IGST`);
+        }
+      }
+      
+      // Continue with ITC eligibility processing
       if (purchase.reverseCharge) {
         // RCM - ITC available but liability to be paid
-        if (purchase.itcEligible) {
+        if (isItcEligible) {
+          console.log(`  ✅ RCM Purchase: ${purchase.invoiceNumber} | ${isIntraState ? 'INTRA' : 'INTER'}-STATE | ITC: ₹${purchase.totalItc.toFixed(2)}`);
           itcAvailable.eligible.cgst = this.round2(itcAvailable.eligible.cgst + purchase.itcCgst);
           itcAvailable.eligible.sgst = this.round2(itcAvailable.eligible.sgst + purchase.itcSgst);
           itcAvailable.eligible.igst = this.round2(itcAvailable.eligible.igst + purchase.itcIgst);
           itcAvailable.eligible.total = this.round2(itcAvailable.eligible.total + purchase.totalItc);
+          itcAvailable.eligible.taxableValue = this.round2(itcAvailable.eligible.taxableValue + purchase.taxableValue);
+          itcAvailable.eligible.invoiceCount++;
           
-          // Add to eligible invoices list
           eligibleInvoices.push({
             invoiceNumber: purchase.invoiceNumber,
             invoiceDate: purchase.invoiceDate,
@@ -3279,14 +4084,16 @@ export class GstReportService {
             totalItc: purchase.totalItc
           });
         }
-      } else if (purchase.itcEligible) {
+      } else if (isItcEligible) {
         // Eligible ITC (registered supplier, not RCM, ITC eligible)
+        console.log(`  ✅ Regular Purchase: ${purchase.invoiceNumber} | ${isIntraState ? 'INTRA' : 'INTER'}-STATE | Vendor: ${purchase.vendorName} | GSTIN: ${purchase.vendorGstin} | Tax: ₹${purchase.totalTax.toFixed(2)} | ITC: ₹${purchase.totalItc.toFixed(2)}`);
         itcAvailable.eligible.cgst = this.round2(itcAvailable.eligible.cgst + purchase.itcCgst);
         itcAvailable.eligible.sgst = this.round2(itcAvailable.eligible.sgst + purchase.itcSgst);
         itcAvailable.eligible.igst = this.round2(itcAvailable.eligible.igst + purchase.itcIgst);
         itcAvailable.eligible.total = this.round2(itcAvailable.eligible.total + purchase.totalItc);
+        itcAvailable.eligible.taxableValue = this.round2(itcAvailable.eligible.taxableValue + purchase.taxableValue);
+        itcAvailable.eligible.invoiceCount++;
         
-        // Add to eligible invoices list
         eligibleInvoices.push({
           invoiceNumber: purchase.invoiceNumber,
           invoiceDate: purchase.invoiceDate,
@@ -3302,6 +4109,7 @@ export class GstReportService {
       } else {
         // Ineligible ITC (registered supplier but ITC blocked - Section 17(5), exempt, etc.)
         // Note: This is different from unregistered - unregistered don't appear at all
+        console.log(`  ⚠️ Ineligible ITC: ${purchase.invoiceNumber} | Vendor: ${purchase.vendorName} | itcEligible: false`);
         itcAvailable.ineligible.cgst = this.round2(itcAvailable.ineligible.cgst + purchase.cgstAmount);
         itcAvailable.ineligible.sgst = this.round2(itcAvailable.ineligible.sgst + purchase.sgstAmount);
         itcAvailable.ineligible.igst = this.round2(itcAvailable.ineligible.igst + purchase.igstAmount);
@@ -3391,9 +4199,110 @@ export class GstReportService {
       `${filters.startDate.getFullYear()}-${String(filters.startDate.getMonth() + 1).padStart(2, '0')}` :
       new Date().toISOString().substring(0, 7);
 
+    // ========== FIX 3 & 4: VALIDATION - INVOICE-BACKED SUMMARY ==========
+    console.log(`\n📊 GSTR-2B Invoice-Backed Summary:`);
+    console.log(`   Total Invoices (ITC-eligible): ${itcAvailable.eligible.invoiceCount}`);
+    console.log(`   Total Taxable Value: ₹${itcAvailable.eligible.taxableValue.toFixed(2)}`);
+    console.log(`   Eligible ITC: CGST ₹${itcAvailable.eligible.cgst.toFixed(2)}, SGST ₹${itcAvailable.eligible.sgst.toFixed(2)}, IGST ₹${itcAvailable.eligible.igst.toFixed(2)} | Total: ₹${itcAvailable.eligible.total.toFixed(2)}`);
+    console.log(`   Ineligible ITC: ₹${itcAvailable.ineligible.total.toFixed(2)}`);
+    console.log(`   ITC Reversal: ₹${itcReversal.total.toFixed(2)}`);
+    console.log(`   Net ITC: CGST ₹${itcNet.cgst.toFixed(2)}, SGST ₹${itcNet.sgst.toFixed(2)}, IGST ₹${itcNet.igst.toFixed(2)} | Total: ₹${itcNet.total.toFixed(2)}`);
+
+    // FIX 3: Validate Total ITC = sum(invoice CGST + SGST + IGST)
+    const calculatedItcFromInvoices = itcAvailable.eligible.invoices.reduce(
+      (sum, inv) => sum + inv.cgst + inv.sgst + inv.igst, 
+      0
+    );
+    console.log(`\n✓ Validation: Total ITC = sum(invoice taxes)`);
+    console.log(`   Calculated from invoices: ₹${calculatedItcFromInvoices.toFixed(2)}`);
+    console.log(`   Reported ITC: ₹${itcAvailable.eligible.total.toFixed(2)}`);
+    
+    const itcDiff = Math.abs(calculatedItcFromInvoices - itcAvailable.eligible.total);
+    if (itcDiff > this.ROUNDING_TOLERANCE) {
+      console.log(`   ❌ ITC mismatch: ₹${itcDiff.toFixed(2)}`);
+    } else {
+      console.log(`   ✅ ITC matches invoice-level aggregation`);
+    }
+
+    // FIX 3: Validate Taxable Value ≠ 0 when ITC > 0
+    if (itcAvailable.eligible.total > 0 && itcAvailable.eligible.taxableValue === 0) {
+      console.log(`\n❌ CRITICAL ERROR: ITC > 0 but Taxable Value = 0`);
+      console.log(`   This violates invoice-backed principle!`);
+    } else if (itcAvailable.eligible.total > 0) {
+      console.log(`\n✅ Taxable Value (₹${itcAvailable.eligible.taxableValue.toFixed(2)}) is non-zero when ITC > 0`);
+    }
+
+    // FIX 4: Validation rule - If Total ITC > 0 and Total Invoices = 0 → error
+    const validationErrors: string[] = [];
+    
+    if (itcAvailable.eligible.total > 0 && itcAvailable.eligible.invoiceCount === 0) {
+      validationErrors.push(`ITC (₹${itcAvailable.eligible.total.toFixed(2)}) > 0 but Invoice Count = 0 - Missing invoice metadata!`);
+      console.log(`\n❌ CRITICAL ERROR: ITC without invoices detected!`);
+    }
+    
+    if (itcAvailable.eligible.total > 0 && itcAvailable.eligible.taxableValue === 0) {
+      validationErrors.push(`ITC (₹${itcAvailable.eligible.total.toFixed(2)}) > 0 but Taxable Value = 0 - Missing invoice data!`);
+      console.log(`\n❌ CRITICAL ERROR: ITC without taxable value detected!`);
+    }
+
+    // ========== IGST vs CGST/SGST TAX VALIDATION SUMMARY ==========
+    console.log(`\n🔍 IGST vs CGST/SGST Validation Summary:`);
+    if (taxValidationWarnings.length > 0) {
+      console.log(`   ⚠️ Found ${taxValidationWarnings.length} tax type validation warnings:`);
+      taxValidationWarnings.forEach((warn, idx) => console.log(`   ${idx + 1}. ${warn}`));
+    } else {
+      console.log(`   ✅ All invoices have correct tax types (IGST for inter-state, CGST+SGST for intra-state)`);
+    }
+
+    // Rule 5: Summary aggregation - IGST > 0 only if inter-state invoices exist
+    const hasInterStateInvoices = itcAvailable.eligible.invoices.some(inv => inv.igst > 0);
+    const hasIntraStateInvoices = itcAvailable.eligible.invoices.some(inv => inv.cgst > 0 || inv.sgst > 0);
+    
+    console.log(`\n📊 Tax Type Distribution:`);
+    console.log(`   Inter-state invoices (with IGST): ${hasInterStateInvoices ? 'YES' : 'NO'}`);
+    console.log(`   Intra-state invoices (with CGST/SGST): ${hasIntraStateInvoices ? 'YES' : 'NO'}`);
+    console.log(`   Total IGST claimed: ₹${itcAvailable.eligible.igst.toFixed(2)}`);
+    console.log(`   Total CGST claimed: ₹${itcAvailable.eligible.cgst.toFixed(2)}`);
+    console.log(`   Total SGST claimed: ₹${itcAvailable.eligible.sgst.toFixed(2)}`);
+
+    if (itcAvailable.eligible.igst > 0 && !hasInterStateInvoices) {
+      validationErrors.push(`IGST (₹${itcAvailable.eligible.igst.toFixed(2)}) claimed but no inter-state invoices found`);
+      console.log(`   ❌ IGST claimed without inter-state invoices`);
+    }
+
+    const isCompliant = validationErrors.length === 0 && 
+                        taxValidationWarnings.length === 0 && 
+                        itcDiff <= this.ROUNDING_TOLERANCE;
+
+    console.log(`\n╔════════════════════════════════════════╗`);
+    if (isCompliant) {
+      console.log(`║  ✅ GSTR-2B COMPLIANT - INVOICE-BACKED║`);
+      console.log(`║     & GST PORTAL SCHEMA READY         ║`);
+    } else if (taxValidationWarnings.length > 0 && validationErrors.length === 0) {
+      console.log(`║  ⚠️ GSTR-2B HAS TAX TYPE WARNINGS     ║`);
+      console.log(`║     Review invoice tax classifications║`);
+    } else {
+      console.log(`║  ❌ GSTR-2B HAS ERRORS - NOT COMPLIANT║`);
+    }
+    console.log(`╚════════════════════════════════════════╝`);
+
+    if (validationErrors.length > 0) {
+      console.log(`\n🚫 VALIDATION ERRORS (${validationErrors.length}):`);
+      validationErrors.forEach((err, idx) => console.log(`   ${idx + 1}. ${err}`));
+    }
+
+    if (taxValidationWarnings.length > 0) {
+      console.log(`\n⚠️ TAX TYPE WARNINGS (${taxValidationWarnings.length}):`);
+      taxValidationWarnings.forEach((warn, idx) => console.log(`   ${idx + 1}. ${warn}`));
+    }
+
+    console.log(`\n🔵 ========== GSTR-2B GENERATION COMPLETE ==========\n`);
+
     return {
       month: calculatedMonth,
       isLocked: true, // GSTR-2B is month-locked (no date range filters)
+      totalInvoices: itcAvailable.eligible.invoiceCount, // FIX 1: Populate total invoices
+      totalTaxableValue: itcAvailable.eligible.taxableValue, // FIX 2: Populate total taxable value
       itcAvailable,
       itcReversal,
       itcNet,

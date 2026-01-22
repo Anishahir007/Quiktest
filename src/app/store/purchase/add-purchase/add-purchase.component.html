@@ -8,7 +8,7 @@
         <div class="row">
           <div class="col-md-4 mb-3">
             <label class="form-label">Vendor</label>
-            <select class="form-select form-select-sm" [(ngModel)]="selectedVendorId" name="vendorId" required>
+            <select class="form-select form-select-sm" [(ngModel)]="selectedVendorId" name="vendorId" (ngModelChange)="onVendorChange()" required>
               <option value="">-- Select Vendor --</option>
               @for (v of vendors; track v.id) {
                 <option [value]="v.id">{{ v.name }}</option>
@@ -273,6 +273,34 @@
         </div>
 
         <hr class="my-2"/>
+
+        <!-- GST Section -->
+        @if (totalTax > 0) {
+          <div class="mb-2">
+            <div class="small mb-1 text-muted" style="font-size: 0.75rem;">
+              <i class="bi bi-info-circle"></i> GST: 5% (< ₹2500) or 18% (≥ ₹2500)
+            </div>
+          </div>
+
+          @if (taxIgst > 0) {
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>IGST</span><span>₹{{ taxIgst | number:'1.2-2' }}</span>
+            </div>
+          } @else {
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>CGST</span><span>₹{{ taxCgst | number:'1.2-2' }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>SGST</span><span>₹{{ taxSgst | number:'1.2-2' }}</span>
+            </div>
+          }
+
+          <div class="d-flex justify-content-between small mb-2 fw-semibold">
+            <span>Total Tax (GST)</span><span>₹{{ totalTax | number:'1.2-2' }}</span>
+          </div>
+
+          <hr class="my-2"/>
+        }
 
         @if (selectedAgentId && calculatedCommission.amount > 0) {
           <div class="d-flex justify-content-between small mb-2 text-success">

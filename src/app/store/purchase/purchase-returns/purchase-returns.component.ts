@@ -6,6 +6,7 @@ import { Firestore, collection, collectionData, orderBy, query } from '@angular/
 import { ToastService } from '../../../services/toast.service';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 import { PurchaseReturnService } from '../services/purchase-return.service';
+import { migratePurchaseReturnGstin } from '../../../utils/migrate-return-gstin';
 
 @Component({
   selector: 'app-purchase-returns',
@@ -18,6 +19,7 @@ export class PurchaseReturnsComponent implements OnInit {
   storeId = '';
   returns: any[] = [];
   loading = true;
+  migrating = false;
 
   summary = {
     all: { count: 0, amount: 0 },
@@ -238,6 +240,69 @@ export class PurchaseReturnsComponent implements OnInit {
   downloadDebitNote(row: any) {
     // TODO: Implement debit note PDF download
     this.toast.show('Debit note download feature coming soon', 'info');
+  }
+
+  // ================= Migration: Add Vendor GSTIN to Old Returns =================
+  async migrateGstinToReturns() {
+    if (this.migrating) {
+      this.toast.show('Migration already in progress', 'info');
+      return;
+    }
+
+    try {
+      this.migrating = true;
+      this.toast.show('Running migration dry-run...', 'info');
+
+      // Step 1: Dry run to see what will be updated
+      const dryRunResults = await migratePurchaseReturnGstin(this.firestore, this.storeId, true);
+      
+      console.log('Dry run results:', dryRunResults);
+      
+      const message = `Migration Preview:
+      
+✅ Returns to update: ${dryRunResults.updated}
+⏭️ Returns to skip: ${dryRunResults.skipped}
+❌ Errors: ${dryRunResults.errors}
+
+Skipped returns are either:
+- Already have GSTIN
+- Vendor has no GSTIN
+- Invalid vendor ID
+
+Do you want to proceed with updating ${dryRunResults.updated} purchase returns?`;
+
+      if (!confirm(message)) {
+        this.migrating = false;
+        this.toast.show('Migration cancelled', 'info');
+        return;
+      }
+
+      // Step 2: Run actual migration
+      this.toast.show(`Updating ${dryRunResults.updated} returns...`, 'info');
+      const results = await migratePurchaseReturnGstin(this.firestore, this.storeId, false);
+      
+      console.log('Migration results:', results);
+      
+      const successMessage = `Migration Complete!
+      
+✅ Updated: ${results.updated}
+⏭️ Skipped: ${results.skipped}
+❌ Errors: ${results.errors}
+
+Your purchase returns now have vendor GSTIN and will appear in GSTR-2A reports.`;
+
+      alert(successMessage);
+      this.toast.show(`Successfully updated ${results.updated} returns!`, 'success');
+      
+      // Reload returns to show updated data
+      this.loadReturns();
+
+    } catch (error: any) {
+      console.error('Migration error:', error);
+      this.toast.show('Migration failed: ' + (error.message || 'Unknown error'), 'error');
+    } finally {
+      this.migrating = false;
+    }
   }
 
   goToAddReturn() {

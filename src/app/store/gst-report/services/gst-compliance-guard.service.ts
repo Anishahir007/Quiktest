@@ -26,6 +26,8 @@ import {
 
 export interface ComplianceCheckResult {
   isValid: boolean;
+  isCompliant?: boolean; // Overall compliance flag (for final validation)
+  summary?: string; // Summary message for compliance status
   errors: string[];
   warnings: string[];
   details: {
@@ -69,9 +71,9 @@ export class GstComplianceGuardService {
       gstr1Data.b2b.igst
     );
     const b2cCgstSgstMatch = this.checkCgstSgstMatch(
-      gstr1Data.b2cSmall.total.cgst + gstr1Data.b2cLarge.total.cgst,
-      gstr1Data.b2cSmall.total.sgst + gstr1Data.b2cLarge.total.sgst,
-      gstr1Data.b2cSmall.total.igst + gstr1Data.b2cLarge.total.igst
+      gstr1Data.b2cSmall.intraState.total.cgst + gstr1Data.b2cLarge.intraState.total.cgst,
+      gstr1Data.b2cSmall.intraState.total.sgst + gstr1Data.b2cLarge.intraState.total.sgst,
+      gstr1Data.b2cSmall.interState.total.igst + gstr1Data.b2cLarge.interState.total.igst
     );
 
     if (!b2bCgstSgstMatch.isValid) {
@@ -366,25 +368,29 @@ export class GstComplianceGuardService {
     const gstr1Totals = {
       taxableValue:
         gstr1Data.b2b.taxableValue +
-        gstr1Data.b2cSmall.total.taxableValue +
-        gstr1Data.b2cLarge.total.taxableValue +
+        gstr1Data.b2cSmall.intraState.total.taxableValue +
+        gstr1Data.b2cSmall.interState.total.taxableValue +
+        gstr1Data.b2cLarge.intraState.total.taxableValue +
+        gstr1Data.b2cLarge.interState.total.taxableValue +
         gstr1Data.export.taxableValue, // Include export taxable value
       cgst:
         gstr1Data.b2b.cgst +
-        gstr1Data.b2cSmall.total.cgst +
-        gstr1Data.b2cLarge.total.cgst,
+        gstr1Data.b2cSmall.intraState.total.cgst +
+        gstr1Data.b2cLarge.intraState.total.cgst,
       sgst:
         gstr1Data.b2b.sgst +
-        gstr1Data.b2cSmall.total.sgst +
-        gstr1Data.b2cLarge.total.sgst,
+        gstr1Data.b2cSmall.intraState.total.sgst +
+        gstr1Data.b2cLarge.intraState.total.sgst,
       igst:
         gstr1Data.b2b.igst +
-        gstr1Data.b2cSmall.total.igst +
-        gstr1Data.b2cLarge.total.igst,
+        gstr1Data.b2cSmall.interState.total.igst +
+        gstr1Data.b2cLarge.interState.total.igst,
       totalTax:
         gstr1Data.b2b.totalTax +
-        gstr1Data.b2cSmall.total.totalTax +
-        gstr1Data.b2cLarge.total.totalTax
+        gstr1Data.b2cSmall.intraState.total.totalTax +
+        gstr1Data.b2cSmall.interState.total.totalTax +
+        gstr1Data.b2cLarge.intraState.total.totalTax +
+        gstr1Data.b2cLarge.interState.total.totalTax
     };
 
     const creditNoteTotals = {
@@ -517,7 +523,10 @@ export class GstComplianceGuardService {
       gstr1Data.creditNotesUnregistered.totalTax;
 
     // This is a warning, not an error (credit notes can exceed original invoice in some cases)
-    if (totalCreditNotesValue > gstr1Data.b2b.taxableValue + gstr1Data.b2cSmall.total.taxableValue + gstr1Data.b2cLarge.total.taxableValue) {
+    const b2cTotalTaxableValue = 
+      gstr1Data.b2cSmall.intraState.total.taxableValue + gstr1Data.b2cSmall.interState.total.taxableValue +
+      gstr1Data.b2cLarge.intraState.total.taxableValue + gstr1Data.b2cLarge.interState.total.taxableValue;
+    if (totalCreditNotesValue > gstr1Data.b2b.taxableValue + b2cTotalTaxableValue) {
       warnings.push(
         `Total Credit Notes Value (₹${totalCreditNotesValue}) exceeds Total Sales Value. Please verify.`
       );
@@ -543,24 +552,28 @@ export class GstComplianceGuardService {
     const gstr1Totals = {
       taxableValue:
         gstr1Data.b2b.taxableValue +
-        gstr1Data.b2cSmall.total.taxableValue +
-        gstr1Data.b2cLarge.total.taxableValue,
+        gstr1Data.b2cSmall.intraState.total.taxableValue +
+        gstr1Data.b2cSmall.interState.total.taxableValue +
+        gstr1Data.b2cLarge.intraState.total.taxableValue +
+        gstr1Data.b2cLarge.interState.total.taxableValue,
       cgst:
         gstr1Data.b2b.cgst +
-        gstr1Data.b2cSmall.total.cgst +
-        gstr1Data.b2cLarge.total.cgst,
+        gstr1Data.b2cSmall.intraState.total.cgst +
+        gstr1Data.b2cLarge.intraState.total.cgst,
       sgst:
         gstr1Data.b2b.sgst +
-        gstr1Data.b2cSmall.total.sgst +
-        gstr1Data.b2cLarge.total.sgst,
+        gstr1Data.b2cSmall.intraState.total.sgst +
+        gstr1Data.b2cLarge.intraState.total.sgst,
       igst:
         gstr1Data.b2b.igst +
-        gstr1Data.b2cSmall.total.igst +
-        gstr1Data.b2cLarge.total.igst,
+        gstr1Data.b2cSmall.interState.total.igst +
+        gstr1Data.b2cLarge.interState.total.igst,
       totalTax:
         gstr1Data.b2b.totalTax +
-        gstr1Data.b2cSmall.total.totalTax +
-        gstr1Data.b2cLarge.total.totalTax
+        gstr1Data.b2cSmall.intraState.total.totalTax +
+        gstr1Data.b2cSmall.interState.total.totalTax +
+        gstr1Data.b2cLarge.intraState.total.totalTax +
+        gstr1Data.b2cLarge.interState.total.totalTax
     };
 
     // Adjust for credit notes (net-off)

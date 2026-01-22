@@ -546,7 +546,7 @@
       </div>
 
       <div class="gstr-section">
-        <h4>B2C Sales</h4>
+        <h4>B2C Sales - Intra-State (CGST + SGST)</h4>
         <table class="gst-data-table">
           <tr>
             <th>Invoices</th>
@@ -557,12 +557,34 @@
             <th>Total Tax</th>
           </tr>
           <tr>
-            <td>{{ (gstr1Data.b2cSmall?.total?.invoices || 0) + (gstr1Data.b2cLarge?.total?.invoices || 0) }}</td>
-            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.taxableValue || 0) + (gstr1Data.b2cLarge?.total?.taxableValue || 0)) }}</td>
-            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.cgst || 0) + (gstr1Data.b2cLarge?.total?.cgst || 0)) }}</td>
-            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.sgst || 0) + (gstr1Data.b2cLarge?.total?.sgst || 0)) }}</td>
-            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.igst || 0) + (gstr1Data.b2cLarge?.total?.igst || 0)) }}</td>
-            <td>{{ formatCurrency((gstr1Data.b2cSmall?.total?.totalTax || 0) + (gstr1Data.b2cLarge?.total?.totalTax || 0)) }}</td>
+            <td>{{ (gstr1Data.b2cSmall?.intraState?.total?.invoices || 0) + (gstr1Data.b2cLarge?.intraState?.total?.invoices || 0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.intraState?.total?.taxableValue || 0) + (gstr1Data.b2cLarge?.intraState?.total?.taxableValue || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.intraState?.total?.cgst || 0) + (gstr1Data.b2cLarge?.intraState?.total?.cgst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.intraState?.total?.sgst || 0) + (gstr1Data.b2cLarge?.intraState?.total?.sgst || 0)) }}</td>
+            <td>{{ formatCurrency(0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.intraState?.total?.totalTax || 0) + (gstr1Data.b2cLarge?.intraState?.total?.totalTax || 0)) }}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="gstr-section">
+        <h4>B2C Sales - Inter-State (IGST)</h4>
+        <table class="gst-data-table">
+          <tr>
+            <th>Invoices</th>
+            <th>Taxable Value</th>
+            <th>CGST</th>
+            <th>SGST</th>
+            <th>IGST</th>
+            <th>Total Tax</th>
+          </tr>
+          <tr>
+            <td>{{ (gstr1Data.b2cSmall?.interState?.total?.invoices || 0) + (gstr1Data.b2cLarge?.interState?.total?.invoices || 0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.interState?.total?.taxableValue || 0) + (gstr1Data.b2cLarge?.interState?.total?.taxableValue || 0)) }}</td>
+            <td>{{ formatCurrency(0) }}</td>
+            <td>{{ formatCurrency(0) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.interState?.total?.igst || 0) + (gstr1Data.b2cLarge?.interState?.total?.igst || 0)) }}</td>
+            <td>{{ formatCurrency((gstr1Data.b2cSmall?.interState?.total?.totalTax || 0) + (gstr1Data.b2cLarge?.interState?.total?.totalTax || 0)) }}</td>
           </tr>
         </table>
       </div>
