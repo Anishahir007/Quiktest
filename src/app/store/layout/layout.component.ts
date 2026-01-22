@@ -168,6 +168,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Invoices', route: '/settings/invoices', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Locations', route: '/settings/locations', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Instagram Posts', route: '/settings/instagram-posts', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Email Broadcast', route: '/settings/email-broadcast', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Blog', route: '/settings/blog', allowedRoles: ['store-admin','store-owner'] },
       ]
     }

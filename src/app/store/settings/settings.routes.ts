@@ -10,6 +10,7 @@ import { LocationsComponent } from './locations/locations.component';
 import { ThemeComponent } from './theme/theme.component';
 import { InstagramPostsComponent } from './instagram-posts/instagram-posts.component';
 import { BlogComponent } from './blog/blog.component';
+import { EmailBroadcastComponent } from './email-broadcast/email-broadcast.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -97,6 +98,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/invoices' },
         { label: 'Invoices', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'email-broadcast',
+    component: EmailBroadcastComponent,
+    data: {
+      title: 'Email Marketing & Broadcast',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/email-broadcast' },
+        { label: 'Email Broadcast', link: '' }
       ]
     }
   },
