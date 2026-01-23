@@ -27,6 +27,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   selectedStage = signal<string>('');
   selectedSource = signal<string>('');
   selectedAgentId = signal<string>('');
+  selectedAssignedStatus = signal<string>('');
   selectedDate = signal<string>('');
   
   // CSV bulk upload
@@ -398,6 +399,14 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       filtered = filtered.filter(lead => lead.assignedTo === agentId);
     }
 
+    // Assigned Status filter
+    const assignedStatus = this.selectedAssignedStatus();
+    if (assignedStatus === 'assigned') {
+      filtered = filtered.filter(lead => lead.assignedTo && lead.assignedTo.trim() !== '');
+    } else if (assignedStatus === 'unassigned') {
+      filtered = filtered.filter(lead => !lead.assignedTo || lead.assignedTo.trim() === '');
+    }
+
     // Date filter
     const date = this.selectedDate();
     if (date) {
@@ -432,6 +441,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.selectedStage.set('');
     this.selectedSource.set('');
     this.selectedAgentId.set('');
+    this.selectedAssignedStatus.set('');
     this.selectedDate.set('');
     this.applyFilters();
   }

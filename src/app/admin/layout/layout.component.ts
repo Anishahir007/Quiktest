@@ -124,6 +124,32 @@ export class LayoutComponent implements OnInit, OnDestroy {
   async markAllNotificationsAsRead(): Promise<void> {
     await this.crmNotifSvc.markAllAsRead();
   }
+
+  getNotificationIcon(type: string): string {
+    switch (type) {
+      case 'meeting':
+        return '📅';
+      case 'follow-up':
+        return '📞';
+      case 'reminder':
+        return '⏰';
+      default:
+        return '🔔';
+    }
+  }
+
+  getNotificationColor(type: string): string {
+    switch (type) {
+      case 'meeting':
+        return '#3b82f6';
+      case 'follow-up':
+        return '#10b981';
+      case 'reminder':
+        return '#f59e0b';
+      default:
+        return '#6b7280';
+    }
+  }
   
   // Get initial route data
   private setRouteData(route: ActivatedRoute) {

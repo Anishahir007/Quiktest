@@ -288,6 +288,8 @@
   min-width: 80px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
   padding: 8px 0;
+  cursor: pointer;
+  user-select: none;
 }
 
 
@@ -307,8 +309,14 @@
 }
 
 .funnel-stage-tooltip:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  filter: brightness(1.1);
+}
+
+.funnel-stage-tooltip:active {
+  transform: translateY(0px) scale(0.98);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .funnel-tooltip {

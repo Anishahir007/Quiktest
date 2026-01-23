@@ -45,8 +45,8 @@
                       (mouseleave)="$any($event.currentTarget).style.background=(notif.isRead ? '#ffffff' : '#f0f9ff')"
                     >
                       <div style="display: flex; gap: 12px;">
-                        <div [style.background-color]="notif.type === 'meeting' ? '#3b82f6' : '#10b981'" style="flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 18px;">
-                          {{ notif.type === 'meeting' ? '📅' : '📞' }}
+                        <div [style.background-color]="getNotificationColor(notif.type)" style="flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 18px;">
+                          {{ getNotificationIcon(notif.type) }}
                         </div>
                         <div style="flex: 1; min-width: 0;">
                           <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px; color: #111827;">
@@ -66,6 +66,11 @@
                     </div>
                   }
                 }
+              </div>
+              <div style="padding: 12px 16px; border-top: 1px solid #e5e7eb; text-align: center;">
+                <a routerLink="/admin/notifications" style="color: #3b82f6; text-decoration: none; font-size: 14px; font-weight: 500;">
+                  View All Notifications
+                </a>
               </div>
             </div>
           }

@@ -1,6 +1,6 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CrmService, Lead } from '../../../services/crm.service';
 import { ToastService } from '../../../services/toast.service';
@@ -250,7 +250,8 @@ export class CrmOverviewComponent implements OnInit {
   constructor(
     private crmService: CrmService,
     private toastService: ToastService,
-    private authService: AuthService
+    private authService: AuthService,
+    private router: Router
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -511,6 +512,20 @@ export class CrmOverviewComponent implements OnInit {
       return lead.score;
     }
     return this.getScoreByStage(lead.stage);
+  }
+
+  // Navigate to leads page with stage filter
+  navigateToLeadsByStage(stageKey: string): void {
+    if (!stageKey) return;
+    
+    // Navigate to leads page with stage query parameter
+    this.router.navigate(['/admin/crm/leads'], {
+      queryParams: { stage: stageKey }
+    });
+    
+    // Show toast notification
+    const stageLabel = this.funnelStages().find(s => s.key === stageKey)?.label || stageKey;
+    this.toastService.show(`Showing leads in "${stageLabel}" stage`, 'info');
   }
 }
 

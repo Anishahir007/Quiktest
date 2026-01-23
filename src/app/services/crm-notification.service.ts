@@ -1,11 +1,11 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, query, where, getDocs, addDoc, Timestamp, onSnapshot, orderBy, limit, updateDoc, doc } from '@angular/fire/firestore';
+import { Firestore, collection, query, where, getDocs, addDoc, Timestamp, onSnapshot, orderBy, limit, updateDoc, doc, deleteDoc } from '@angular/fire/firestore';
 import { AuthService } from './auth.service';
 import { Observable, BehaviorSubject } from 'rxjs';
 
 export interface CrmNotification {
   id: string;
-  type: 'follow-up' | 'meeting';
+  type: 'follow-up' | 'meeting' | 'reminder';
   title: string;
   message: string;
   leadId: string;
@@ -15,6 +15,7 @@ export interface CrmNotification {
   isRead: boolean;
   createdAt: Timestamp | Date;
   userId?: string; // For user-specific notifications
+  reminderId?: string; // For reminder notifications
 }
 
 @Injectable({
@@ -122,21 +123,64 @@ export class CrmNotificationService {
     }
   }
 
-  // Check for today's follow-ups and meetings and create notifications
+  // Check for today's follow-ups, meetings, and reminders and create notifications
   async checkAndCreateNotificationsForToday(): Promise<void> {
     try {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const todayStr = today.toISOString().split('T')[0];
 
-      // Check follow-ups
-      const followUpsRef = collection(this.firestore, 'leads');
-      const leadsSnapshot = await getDocs(followUpsRef);
+      // Check leads
+      const leadsRef = collection(this.firestore, 'leads');
+      const leadsSnapshot = await getDocs(leadsRef);
 
       for (const leadDoc of leadsSnapshot.docs) {
         const leadData = leadDoc.data();
         const leadId = leadDoc.id;
+
+        // Check reminders
+        const remindersRef = collection(this.firestore, `leads/${leadId}/reminders`);
+        const remindersSnapshot = await getDocs(remindersRef);
+
+        for (const reminderDoc of remindersSnapshot.docs) {
+          const reminderData = reminderDoc.data();
+          const dueDate = reminderData['dueDate'];
+          
+          if (dueDate) {
+            const dueDateObj = dueDate.toDate ? dueDate.toDate() : new Date(dueDate);
+            const dueDateStr = dueDateObj.toISOString().split('T')[0];
+            
+            if (dueDateStr === todayStr) {
+              // Check if notification already exists
+              const existingNotifs = await getDocs(
+                query(
+                  collection(this.firestore, 'crm-notifications'),
+                  where('leadId', '==', leadId),
+                  where('type', '==', 'reminder'),
+                  where('reminderId', '==', reminderDoc.id),
+                  where('date', '==', todayStr)
+                )
+              );
+
+              if (existingNotifs.empty) {
+                const userId = leadData['assignedTo'] || null;
+                const reminderTime = dueDateObj.toTimeString().split(' ')[0].substring(0, 5); // HH:MM format
+                await this.createNotification({
+                  type: 'reminder',
+                  title: `Reminder: ${reminderData['text'] || 'Reminder'}`,
+                  message: `Reminder for ${leadData['name'] || 'Lead'}`,
+                  leadId: leadId,
+                  leadName: leadData['name'] || 'Unknown',
+                  date: todayStr,
+                  time: reminderTime,
+                  isRead: false,
+                  userId: userId,
+                  reminderId: reminderDoc.id
+                });
+              }
+            }
+          }
+        }
 
         // Check follow-ups
         const followUpsRef = collection(this.firestore, `leads/${leadId}/followUps`);
@@ -145,7 +189,6 @@ export class CrmNotificationService {
         for (const followUpDoc of followUpsSnapshot.docs) {
           const followUpData = followUpDoc.data();
           const followUpDate = followUpData['date'] || followUpData['dueDate']?.toDate?.()?.toISOString()?.split('T')[0];
-          const todayStr = today.toISOString().split('T')[0];
           
           if (followUpDate === todayStr) {
             // Check if notification already exists
@@ -183,7 +226,7 @@ export class CrmNotificationService {
           const meetingData = meetingDoc.data();
           const meetingDate = meetingData['date'];
           
-          if (meetingDate === today.toISOString().split('T')[0] && meetingData['status'] === 'scheduled') {
+          if (meetingDate === todayStr && meetingData['status'] === 'scheduled') {
             // Check if notification already exists
             const existingNotifs = await getDocs(
               query(
@@ -213,6 +256,101 @@ export class CrmNotificationService {
       }
     } catch (error) {
       console.error('Error checking notifications:', error);
+    }
+  }
+
+  // Get all notifications (read and unread) for View All page
+  async getAllNotifications(): Promise<CrmNotification[]> {
+    try {
+      const userId = await this.authService.getCurrentUserId();
+      if (!userId) return [];
+
+      const userRole = await this.authService.getCurrentUserRole();
+      const notificationsRef = collection(this.firestore, 'crm-notifications');
+      
+      const notifQuery = query(
+        notificationsRef,
+        orderBy('createdAt', 'desc'),
+        limit(100)
+      );
+
+      const snapshot = await getDocs(notifQuery);
+      const notifications: CrmNotification[] = [];
+      
+      snapshot.forEach(doc => {
+        const data = doc.data();
+        const notif = {
+          id: doc.id,
+          ...data,
+          createdAt: data['createdAt']?.toDate?.() || data['createdAt']
+        } as CrmNotification;
+        
+        // Filter: non-admin users only see their notifications or unassigned ones
+        if (userRole !== 'admin' && notif.userId && notif.userId !== userId) {
+          return; // Skip this notification
+        }
+        
+        notifications.push(notif);
+      });
+      
+      return notifications;
+    } catch (error) {
+      console.error('Error loading all notifications:', error);
+      return [];
+    }
+  }
+
+  // Delete read notifications older than 7 days
+  async cleanupOldReadNotifications(): Promise<void> {
+    try {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const sevenDaysAgoTimestamp = Timestamp.fromDate(sevenDaysAgo);
+      
+      const notificationsRef = collection(this.firestore, 'crm-notifications');
+      const queryRef = query(
+        notificationsRef,
+        where('isRead', '==', true),
+        orderBy('createdAt', 'asc')
+      );
+      
+      const snapshot = await getDocs(queryRef);
+      const deletePromises: Promise<void>[] = [];
+      
+      snapshot.forEach(docSnap => {
+        const data = docSnap.data();
+        const createdAt = data['createdAt'];
+        let createdAtDate: Date;
+        
+        if (createdAt?.toDate) {
+          createdAtDate = createdAt.toDate();
+        } else if (createdAt instanceof Timestamp) {
+          createdAtDate = createdAt.toDate();
+        } else if (createdAt instanceof Date) {
+          createdAtDate = createdAt;
+        } else {
+          return; // Skip if we can't parse the date
+        }
+        
+        if (createdAtDate < sevenDaysAgo) {
+          const docRef = doc(this.firestore, 'crm-notifications', docSnap.id);
+          deletePromises.push(
+            deleteDoc(docRef).then(() => {
+              console.log('Deleted old notification:', docSnap.id);
+            }).catch(err => {
+              console.error('Error deleting notification:', err);
+            })
+          );
+        }
+      });
+      
+      if (deletePromises.length > 0) {
+        await Promise.all(deletePromises);
+        // Reload notifications after cleanup
+        this.loadNotifications();
+      }
+    } catch (error) {
+      console.error('Error cleaning up old notifications:', error);
     }
   }
 }

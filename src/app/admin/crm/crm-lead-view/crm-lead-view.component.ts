@@ -632,7 +632,7 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       };
       const newScore = stageScores[stage] || 20;
       
-      await this.crmService.updateLead(this.leadId, { stage, score: newScore });
+      await this.crmService.updateLead(this.leadId, { stage, score: newScore }, this.currentUserId || undefined);
       // Reload lead data to get updated score
       await this.loadLeadData();
       this.toast.show('Stage updated', 'success');
@@ -659,7 +659,7 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     try {
-      await this.crmService.updateLead(this.leadId, { assignedTo: assignToId });
+      await this.crmService.updateLead(this.leadId, { assignedTo: assignToId }, this.currentUserId || undefined);
       const currentLead = this.lead();
       if (currentLead) {
         this.lead.set({ ...currentLead, assignedTo: assignToId });
@@ -746,12 +746,35 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
     try {
       const remindersRef = collection(this.firestore, `leads/${this.leadId}/reminders`);
-      await addDoc(remindersRef, {
+      const reminderDoc = await addDoc(remindersRef, {
         text: reminderText,
         type: this.newReminderType(),
         dueDate: Timestamp.fromDate(new Date(dueDate)),
         createdAt: Timestamp.now()
       });
+      
+      // Create notification for the reminder
+      const dueDateObj = new Date(dueDate);
+      const dueDateStr = dueDateObj.toISOString().split('T')[0];
+      const reminderTime = dueDateObj.toTimeString().split(' ')[0].substring(0, 5); // HH:MM format
+      const today = new Date().toISOString().split('T')[0];
+      
+      // Only create notification if due date is today or in the future
+      if (dueDateStr >= today) {
+        const lead = this.lead();
+        await this.crmNotifService.createNotification({
+          type: 'reminder',
+          title: `Reminder: ${reminderText}`,
+          message: `Reminder for ${lead?.name || 'Lead'}`,
+          leadId: this.leadId,
+          leadName: lead?.name || 'Unknown',
+          date: dueDateStr,
+          time: reminderTime,
+          isRead: false,
+          userId: lead?.assignedTo || undefined,
+          reminderId: reminderDoc.id
+        });
+      }
       
       this.toast.show('Reminder added', 'success');
       await this.loadLeadData();

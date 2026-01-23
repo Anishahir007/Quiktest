@@ -85,8 +85,13 @@
       <!-- Live Lead Stages -->
       <div class="card">
         <div class="card-header">
-          <h3>Live lead stages</h3>
-          <p class="card-subtitle">Monthly lead generation & stages</p>
+          <div>
+            <h3>Live lead stages</h3>
+            <p class="card-subtitle">Monthly lead generation & stages</p>
+          </div>
+          <small class="text-muted" style="font-size: 12px;">
+            <i class="bi bi-cursor-fill me-1"></i>Click any stage to view leads
+          </small>
         </div>
         <div class="funnel-wrapper">
           <div class="funnel-container">
@@ -95,7 +100,10 @@
                 <div class="funnel-stage-wrapper">
                   <div class="funnel-stage funnel-stage-tooltip" 
                        [style.width.%]="stage.width"
-                       [style.background-color]="stage.color">
+                       [style.background-color]="stage.color"
+                       [style.cursor]="'pointer'"
+                       (click)="navigateToLeadsByStage(stage.key)"
+                       [title]="'Click to view all ' + stage.label + ' leads'">
                     <span class="funnel-stage-label">{{ stage.label }}</span>
                     @if (stage.key === 'training-scheduled') {
                       <div class="deal-closed-text">Deal closed</div>
@@ -104,6 +112,9 @@
                       <div class="tooltip-content">
                         <strong>{{ stage.label }}</strong>
                         <div class="tooltip-count">{{ stage.count }} {{ stage.count === 1 ? 'lead' : 'leads' }}</div>
+                        <div class="tooltip-hint" style="margin-top: 4px; font-size: 11px; opacity: 0.8;">
+                          <i class="bi bi-cursor-fill"></i> Click to view
+                        </div>
                       </div>
                     </div>
                   </div>

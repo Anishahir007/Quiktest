@@ -123,6 +123,14 @@
                 </select>
               </div>
               <div class="filter-group">
+                <label>Assigned Status</label>
+                <select [value]="selectedAssignedStatus()" (change)="selectedAssignedStatus.set($any($event.target).value); applyFilters()">
+                  <option value="">All Leads</option>
+                  <option value="assigned">Assigned Leads</option>
+                  <option value="unassigned">Unassigned Leads</option>
+                </select>
+              </div>
+              <div class="filter-group">
                 <label>Created Date</label>
                 <input type="date" [value]="selectedDate()" (input)="selectedDate.set($any($event.target).value); applyFilters()" />
               </div>

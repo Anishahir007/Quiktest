@@ -48,6 +48,14 @@ export interface Lead {
   meetings?: Meeting[]; // All meetings history
   followUp?: FollowUp; // Current follow-up
   followUps?: FollowUp[]; // All follow-ups history
+  activities?: Array<{
+    type: string;
+    timestamp: Date | Timestamp;
+    from?: string;
+    to?: string;
+    by?: string;
+    note?: string;
+  }>; // Activity history for tracking
   createdAt?: Date | Timestamp;
   updatedAt?: Date | Timestamp;
 }
@@ -120,13 +128,25 @@ export class CrmService {
   }
 
   // Update lead
-  async updateLead(id: string, updates: Partial<Lead>): Promise<void> {
+  async updateLead(id: string, updates: Partial<Lead>, userId?: string): Promise<void> {
     const leadRef = doc(this.firestore, this.leadsCollection, id);
+    
+    // Get current lead data for tracking changes
+    const leadDoc = await getDoc(leadRef);
+    const currentLead = leadDoc.data() as Lead;
+    
+    console.log('🔍 UPDATE LEAD - Current Lead:', currentLead?.stage);
+    console.log('🔍 UPDATE LEAD - Updates:', updates);
+    console.log('🔍 UPDATE LEAD - User ID:', userId);
     
     // Filter out undefined values and convert them to deleteField()
     const cleanUpdates: any = {
       updatedAt: Timestamp.now()
     };
+    
+    // Track activities
+    const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+    console.log('🔍 Current activities count:', activities.length);
     
     for (const [key, value] of Object.entries(updates)) {
       if (value === undefined) {
@@ -134,10 +154,44 @@ export class CrmService {
         cleanUpdates[key] = deleteField();
       } else {
         cleanUpdates[key] = value;
+        
+        // Track stage changes
+        if (key === 'stage' && currentLead?.stage && currentLead.stage !== value) {
+          const newActivity = {
+            type: 'stage-change',
+            timestamp: Timestamp.now(),
+            from: currentLead.stage,
+            to: value,
+            by: userId || 'system'
+          };
+          activities.push(newActivity);
+          console.log('✅ Stage change recorded:', newActivity);
+        }
+        
+        // Track assignment changes
+        if (key === 'assignedTo' && currentLead?.assignedTo !== value) {
+          const newActivity = {
+            type: 'assignment-change',
+            timestamp: Timestamp.now(),
+            from: currentLead?.assignedTo || 'unassigned',
+            to: value || 'unassigned',
+            by: userId || 'system'
+          };
+          activities.push(newActivity);
+          console.log('✅ Assignment change recorded:', newActivity);
+        }
       }
     }
     
+    // Always add activities if there are any
+    if (activities.length > 0) {
+      cleanUpdates.activities = activities;
+      console.log('✅ Saving activities to Firestore:', activities.length, 'total activities');
+    }
+    
+    console.log('🔥 Final updates being saved:', cleanUpdates);
     await updateDoc(leadRef, cleanUpdates);
+    console.log('✅ Lead updated successfully');
   }
 
   // Delete lead
@@ -153,13 +207,27 @@ export class CrmService {
   }
 
   // Bulk assign leads (assignedTo should be user ID)
-  async bulkAssignLeads(ids: string[], assignedTo: string): Promise<void> {
-    const updatePromises = ids.map(id => 
-      updateDoc(doc(this.firestore, this.leadsCollection, id), {
+  async bulkAssignLeads(ids: string[], assignedTo: string, userId?: string): Promise<void> {
+    const updatePromises = ids.map(async (id) => {
+      const leadRef = doc(this.firestore, this.leadsCollection, id);
+      const leadDoc = await getDoc(leadRef);
+      const currentLead = leadDoc.data() as Lead;
+      
+      const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+      activities.push({
+        type: 'assignment-change',
+        timestamp: Timestamp.now(),
+        from: currentLead?.assignedTo || 'unassigned',
+        to: assignedTo,
+        by: userId || 'system'
+      });
+      
+      return updateDoc(leadRef, {
         assignedTo,
+        activities,
         updatedAt: Timestamp.now()
-      })
-    );
+      });
+    });
     await Promise.all(updatePromises);
   }
 
@@ -175,13 +243,29 @@ export class CrmService {
   }
 
   // Bulk update lead stage
-  async bulkUpdateLeadStage(ids: string[], stage: Lead['stage']): Promise<void> {
-    const updatePromises = ids.map(id => 
-      updateDoc(doc(this.firestore, this.leadsCollection, id), {
+  async bulkUpdateLeadStage(ids: string[], stage: Lead['stage'], userId?: string): Promise<void> {
+    const updatePromises = ids.map(async (id) => {
+      const leadRef = doc(this.firestore, this.leadsCollection, id);
+      const leadDoc = await getDoc(leadRef);
+      const currentLead = leadDoc.data() as Lead;
+      
+      const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+      if (currentLead?.stage && currentLead.stage !== stage) {
+        activities.push({
+          type: 'stage-change',
+          timestamp: Timestamp.now(),
+          from: currentLead.stage,
+          to: stage,
+          by: userId || 'system'
+        });
+      }
+      
+      return updateDoc(leadRef, {
         stage,
+        activities,
         updatedAt: Timestamp.now()
-      })
-    );
+      });
+    });
     await Promise.all(updatePromises);
   }
 

@@ -1,6 +1,6 @@
 import { Component, OnInit, signal, computed, ViewEncapsulation } from '@angular/core';
 import { CommonModule, formatDate } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CrmService, Lead } from '../../../services/crm.service';
 import { AuthService } from '../../../services/auth.service';
@@ -55,11 +55,28 @@ export class CrmReportsComponent implements OnInit {
   // Table search
   tableSearchText = '';
   
+  // Daily Activity Detail Modal
+  showDailyDetailModal = signal(false);
+  selectedDailyDetail = signal<{
+    date: string;
+    assigned: Lead[];
+    stageChanges: Array<{
+      lead: Lead;
+      from: string;
+      to: string;
+      timestamp: Date;
+      by?: string;
+    }>;
+  } | null>(null);
+  
   // AI Search state
   aiSearchQuery = signal<string>('');
   aiLoading = signal(false);
   aiNarrative = signal<string>('');
   private genAI?: GoogleGenerativeAI;
+
+  // Expose Math to template
+  Math = Math;
 
   topSource = signal<string>('');
   topAgent = signal<string>('');
@@ -82,6 +99,34 @@ export class CrmReportsComponent implements OnInit {
     maintainAspectRatio: false,
     plugins: {
       legend: { display: true, position: 'bottom' }
+    },
+    onClick: (event: any, elements: any[]) => {
+      if (elements && elements.length > 0) {
+        const element = elements[0];
+        const index = element.index;
+        
+        // Only enable clicking for stage-related reports
+        const clickableReportTypes = ['conversion-funnel', 'leads-by-stage', 'lead-aging'];
+        if (clickableReportTypes.includes(this.reportType())) {
+          // Get the stage/label from chart data
+          if (this.mainChartData && this.mainChartData.labels) {
+            const clickedLabel = this.mainChartData.labels[index];
+            if (clickedLabel !== undefined && clickedLabel !== null) {
+              this.navigateToLeadsByStage(String(clickedLabel));
+            }
+          }
+        }
+      }
+    },
+    onHover: (event: any, elements: any[]) => {
+      // Change cursor to pointer for clickable reports
+      const clickableReportTypes = ['conversion-funnel', 'leads-by-stage', 'lead-aging'];
+      if (clickableReportTypes.includes(this.reportType())) {
+        const target = event.native?.target as HTMLElement;
+        if (target) {
+          target.style.cursor = elements.length > 0 ? 'pointer' : 'default';
+        }
+      }
     }
   };
 
@@ -89,7 +134,8 @@ export class CrmReportsComponent implements OnInit {
     private crmService: CrmService,
     private userService: UserService,
     private authService: AuthService,
-    private toastService: ToastService
+    private toastService: ToastService,
+    private router: Router
   ) {
     if (environment.gemini) {
       this.genAI = new GoogleGenerativeAI(environment.gemini);
@@ -323,47 +369,124 @@ export class CrmReportsComponent implements OnInit {
       return;
     }
 
-    const userLeads = leads.filter(l => l.assignedTo === uid);
+    // Get ALL user's leads (regardless of date range) for activity tracking
+    // This ensures we capture stage changes made recently on old leads
+    const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
+    
+    console.log('🎯 ALL USER LEADS (including old):', allUserLeads.length);
+    console.log('🎯 Selected User:', uid);
+    
+    // Date range for tracking activities
+    const startDate = new Date(this.startDate());
+    const endDate = new Date(this.endDate());
+    endDate.setHours(23, 59, 59, 999);
+    
+    console.log('📅 Filtering activities between:', startDate.toISOString(), 'and', endDate.toISOString());
+    
+    // For current status (not date-filtered)
     const stages: Record<string, number> = {};
     const sources: Record<string, number> = {};
-    const monthlyData: Record<string, { leads: number, wins: number }> = {};
+    const dailyData: Record<string, { assigned: number, stageChanges: number }> = {};
     
-    userLeads.forEach(l => {
-      // Stages
+    // Calculate current stage distribution from ALL user leads (not filtered by date)
+    allUserLeads.forEach(l => {
+      // Stages - current status
       stages[l.stage] = (stages[l.stage] || 0) + 1;
       
       // Sources
       const source = l.source || 'Unknown';
       sources[source] = (sources[source] || 0) + 1;
-
-      // Monthly trend
-      const created = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
-      const monthKey = formatDate(created, 'MMM yyyy', 'en-US');
-      if (!monthlyData[monthKey]) monthlyData[monthKey] = { leads: 0, wins: 0 };
-      monthlyData[monthKey].leads++;
-      if (l.stage === 'training-scheduled') monthlyData[monthKey].wins++;
     });
 
-    const wonCount = stages['won'] || 0;
-    const conversionRate = userLeads.length > 0 ? ((wonCount / userLeads.length) * 100).toFixed(1) : '0.0';
-    const totalScore = userLeads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
-    const avgScore = userLeads.length > 0 ? Math.round(totalScore / userLeads.length) : 0;
+    // Track daily activities (assignments and stage changes)
+    console.log('📊 REPORT DEBUG - Processing', allUserLeads.length, 'leads for user:', uid);
+    console.log('📊 Date Range:', startDate, 'to', endDate);
+    
+    allUserLeads.forEach(l => {
+      const createdDate = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
+      const leadCreatedDateStr = formatDate(createdDate, 'yyyy-MM-dd', 'en-US');
+      const isNewlyAssigned = createdDate >= startDate && createdDate <= endDate;
+      
+      console.log('🔍 Processing Lead:', l.name);
+      console.log('  Created:', leadCreatedDateStr, isNewlyAssigned ? '✅ IN RANGE' : '❌ OLD LEAD');
+      
+      // Count NEWLY assigned leads (only those assigned in date range)
+      if (isNewlyAssigned) {
+        const dateKey = leadCreatedDateStr;
+        if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
+        dailyData[dateKey].assigned++;
+        console.log('  ✅ Counted as ASSIGNED on', dateKey);
+      }
+
+      // Count ALL stage changes that happened in date range (regardless of when lead was created)
+      console.log('  Activities array:', l.activities?.length || 0, 'activities');
+      if (l.activities && Array.isArray(l.activities)) {
+        let stageChangesForThisLead = 0;
+        l.activities.forEach((activity: any) => {
+          if (activity.type === 'stage-change' && activity.timestamp) {
+            const activityDate = activity.timestamp instanceof Date ? activity.timestamp : activity.timestamp?.toDate?.() || new Date();
+            const activityDateStr = formatDate(activityDate, 'yyyy-MM-dd', 'en-US');
+            const inRange = activityDate >= startDate && activityDate <= endDate;
+            
+            console.log('    Stage change:', activity.from, '→', activity.to, 'on', activityDateStr, inRange ? '✅ COUNTED' : '❌ IGNORED');
+            
+            if (inRange) {
+              const dateKey = activityDateStr;
+              if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
+              dailyData[dateKey].stageChanges++;
+              stageChangesForThisLead++;
+            }
+          }
+        });
+        console.log('  📊 Total stage changes for this lead in period:', stageChangesForThisLead);
+      } else {
+        // For old leads without activities, count if updatedAt is in range as fallback
+        const updatedDate = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || null;
+        if (updatedDate && updatedDate >= startDate && updatedDate <= endDate) {
+          const dateKey = formatDate(updatedDate, 'yyyy-MM-dd', 'en-US');
+          if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
+          dailyData[dateKey].stageChanges++;
+          console.log('  ⚡ FALLBACK: Lead updated on', dateKey, '- counting as 1 stage change');
+        } else {
+          console.log('  ⚠️ NO ACTIVITIES - Old lead, no recent updates');
+        }
+      }
+    });
+    
+    console.log('📊 Final Daily Data:', dailyData);
+
+    const wonCount = stages['training-scheduled'] || 0;
+    const conversionRate = allUserLeads.length > 0 ? ((wonCount / allUserLeads.length) * 100).toFixed(1) : '0.0';
+    const totalScore = allUserLeads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
+    const avgScore = allUserLeads.length > 0 ? Math.round(totalScore / allUserLeads.length) : 0;
+
+    // Calculate total stage changes in period
+    const totalStageChanges = Object.values(dailyData).reduce((sum, day) => sum + day.stageChanges, 0);
+    const totalAssigned = Object.values(dailyData).reduce((sum, day) => sum + day.assigned, 0);
 
     // Meeting Stats
     const meetingStats = {
-      booked: userLeads.filter(l => l.stage === 'meeting-booked').length,
-      conducted: userLeads.filter(l => l.stage === 'meeting-conducted').length,
+      booked: allUserLeads.filter(l => l.stage === 'meeting-booked').length,
+      conducted: allUserLeads.filter(l => l.stage === 'meeting-conducted').length,
       won: wonCount
     };
 
+    console.log('📊 FINAL METRICS:');
+    console.log('  Total Leads:', allUserLeads.length);
+    console.log('  Assigned in period:', totalAssigned);
+    console.log('  Stage changes in period:', totalStageChanges);
+    console.log('  Daily breakdown:', dailyData);
+
     this.userMetrics.set({
-      totalLeads: userLeads.length,
+      totalLeads: allUserLeads.length,
+      totalAssigned: totalAssigned,
+      totalStageChanges: totalStageChanges,
       wonLeads: wonCount,
       conversionRate,
       avgScore,
       topSource: Object.entries(sources).sort((a, b) => b[1] - a[1])[0]?.[0] || 'N/A',
       meetingStats,
-      monthlyTrend: monthlyData
+      dailyActivity: dailyData
     });
 
     // Default chart for individual is the stage breakdown
@@ -815,8 +938,9 @@ export class CrmReportsComponent implements OnInit {
   }
 
   getUserName(uid: string): string {
+    if (!uid || uid === 'system') return 'System';
     const user = this.users().find(u => u.id === uid);
-    return user ? user.name || user.email : 'Unknown';
+    return user ? (user.name || user.email) : 'Unknown User';
   }
 
   getInitials(name: string): string {
@@ -886,6 +1010,226 @@ export class CrmReportsComponent implements OnInit {
     return leads.slice(0, 50); // Limit for performance
   }
 
+  // Open Daily Detail Modal
+  openDailyDetail(date: string): void {
+    const uid = this.selectedUserId();
+    if (!uid) return;
+
+    const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
+    // Parse date string (format: YYYY-MM-DD)
+    const [year, month, day] = date.split('-').map(Number);
+    const startOfDay = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+
+    console.log('📅 Opening daily detail for:', date);
+    console.log('🔍 Filtering between:', startOfDay.toISOString(), 'and', endOfDay.toISOString());
+    
+    // Debug: Check a sample lead's activities structure
+    const sampleLead = allUserLeads.find(l => l.activities && l.activities.length > 0);
+    if (sampleLead) {
+      console.log('🔬 Sample lead activities structure:', {
+        leadName: sampleLead.name,
+        activitiesCount: sampleLead.activities?.length,
+        firstActivity: sampleLead.activities?.[0],
+        allActivities: sampleLead.activities
+      });
+    } else {
+      console.log('⚠️ No leads found with activities array!');
+    }
+
+    // Find leads assigned on this date
+    const assignedLeads = allUserLeads.filter(l => {
+      const createdDate = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
+      return createdDate >= startOfDay && createdDate <= endOfDay;
+    });
+
+    console.log('✅ Leads assigned on this date:', assignedLeads.length);
+
+    // Find all stage changes on this date
+    const stageChanges: Array<{
+      lead: Lead;
+      from: string;
+      to: string;
+      timestamp: Date;
+      by?: string;
+    }> = [];
+
+    let leadsWithActivities = 0;
+    let leadsFallback = 0;
+    let totalActivitiesChecked = 0;
+    
+    allUserLeads.forEach(l => {
+      if (l.activities && Array.isArray(l.activities) && l.activities.length > 0) {
+        leadsWithActivities++;
+        totalActivitiesChecked += l.activities.length;
+        
+        console.log(`🔍 Processing lead "${l.name}" with ${l.activities.length} activities`);
+        
+        l.activities.forEach((activity: any, index: number) => {
+          if (activity.type === 'stage-change' && activity.timestamp) {
+            // Debug: Log full activity object
+            console.log(`  📋 Full Activity ${index + 1}:`, JSON.stringify(activity, null, 2));
+            
+            // Convert timestamp to Date if it's a Firestore Timestamp
+            let activityDate: Date;
+            if (activity.timestamp instanceof Date) {
+              activityDate = activity.timestamp;
+            } else if (activity.timestamp?.toDate) {
+              activityDate = activity.timestamp.toDate();
+            } else if (activity.timestamp?.seconds) {
+              // Firestore Timestamp format
+              activityDate = new Date(activity.timestamp.seconds * 1000);
+            } else {
+              activityDate = new Date(activity.timestamp);
+            }
+            
+            // Normalize to start of day for comparison
+            const activityDateOnly = new Date(Date.UTC(
+              activityDate.getFullYear(),
+              activityDate.getMonth(),
+              activityDate.getDate()
+            ));
+            const targetDateOnly = new Date(Date.UTC(year, month - 1, day));
+            
+            console.log(`  Activity ${index + 1}: ${activity.from || 'MISSING FROM'} → ${activity.to || 'MISSING TO'} on ${activityDate.toISOString()}, by: ${activity.by || 'MISSING BY'}`);
+            console.log(`    Comparing: ${activityDateOnly.toISOString()} === ${targetDateOnly.toISOString()}`);
+            
+            if (activityDateOnly.getTime() === targetDateOnly.getTime()) {
+              console.log(`    ✅ DATE MATCH! Adding to stageChanges`);
+              
+              // Try multiple ways to get from stage
+              let fromStage = activity.from || 
+                             activity.fromStage || 
+                             activity.oldStage ||
+                             activity.previousStage;
+              
+              // Clean up: remove "Unknown Stage" if present
+              if (fromStage === 'Unknown Stage' || fromStage === 'unknown' || fromStage === '') {
+                fromStage = null; // Reset to null so we can infer
+              }
+              
+              console.log(`    🔍 Initial fromStage check: "${fromStage}" (raw: "${activity.from}")`);
+              
+              // If still missing, try to infer from lead's activity history
+              if (!fromStage) {
+                console.log(`    🔍 fromStage missing, trying to infer from activity history...`);
+                
+                // Strategy 1: Look at previous activities in the array (before current index)
+                // The activities array should be in chronological order
+                const allActivities = l.activities || [];
+                
+                // Find the most recent stage-change activity BEFORE this one (going backwards from current index)
+                for (let i = index - 1; i >= 0; i--) {
+                  const prevActivity = allActivities[i];
+                  if (prevActivity && prevActivity.type === 'stage-change' && prevActivity.to) {
+                    fromStage = prevActivity.to;
+                    console.log(`    ✅ Found previous stage-change at index ${i}: "${fromStage}"`);
+                    break;
+                  }
+                }
+                
+                // Strategy 2: If still missing, this might be the FIRST stage change
+                // Check if there are any stage-change activities before this one
+                if (!fromStage || fromStage === 'Unknown Stage') {
+                  const stageChangeActivitiesBefore = allActivities
+                    .slice(0, index)
+                    .filter((a: any) => a && a.type === 'stage-change');
+                  
+                  if (stageChangeActivitiesBefore.length === 0) {
+                    fromStage = 'Initial Stage'; // First change ever
+                    console.log(`    📌 This is the first stage change, marking as "Initial Stage"`);
+                  }
+                }
+                
+                // Strategy 3: Last resort - cannot determine, but don't use "Unknown Stage"
+                if (!fromStage) {
+                  fromStage = 'Previous Stage';
+                  console.log(`    ⚠️ Cannot determine previous stage - marking as "Previous Stage"`);
+                }
+              }
+              
+              // Final safety check: Never allow "Unknown Stage" or empty - replace with something meaningful
+              if (!fromStage || fromStage === 'Unknown Stage' || fromStage === 'unknown' || fromStage.trim() === '') {
+                fromStage = 'Previous Stage';
+                console.log(`    🛡️ Safety check: Replaced invalid fromStage with "Previous Stage"`);
+              }
+              
+              // Ensure we have proper to stage
+              const toStage = activity.to || 
+                             activity.toStage || 
+                             activity.newStage ||
+                             l.stage || 
+                             'Unknown Stage';
+              
+              // Ensure we have proper user
+              const changedBy = activity.by || 
+                              activity.changedBy || 
+                              activity.userId ||
+                              'system';
+              
+              console.log(`    📝 Final values: from="${fromStage}", to="${toStage}", by="${changedBy}"`);
+              
+              stageChanges.push({
+                lead: l,
+                from: fromStage,
+                to: toStage,
+                timestamp: activityDate,
+                by: changedBy
+              });
+            } else {
+              console.log(`    ❌ DATE MISMATCH`);
+            }
+          }
+        });
+      } else {
+        // FALLBACK: For old leads without activities array, try to infer from lead history
+        const updatedDate = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || null;
+        if (updatedDate && updatedDate >= startOfDay && updatedDate <= endOfDay) {
+          leadsFallback++;
+          console.log(`⚡ FALLBACK: Lead "${l.name}" updated on ${updatedDate.toISOString()} but no activities array`);
+          
+          // Try to get previous stage from lead's stage history if available
+          // For now, we'll show current stage as "to" and mark from as unknown
+          stageChanges.push({
+            lead: l,
+            from: 'Unknown Stage', // Can't determine without activities
+            to: l.stage || 'Unknown',
+            timestamp: updatedDate,
+            by: 'system' // Old data, no user tracking
+          });
+        }
+      }
+    });
+    
+    console.log(`📊 Summary: ${leadsWithActivities} leads with activities, ${totalActivitiesChecked} total activities checked, ${leadsFallback} fallback leads`);
+
+    console.log('✅ Stage changes on this date:', stageChanges.length);
+    
+    // Debug: Check user IDs and names
+    if (stageChanges.length > 0) {
+      console.log('🔍 Sample stage change:', stageChanges[0]);
+      console.log('👤 User ID from activity:', stageChanges[0].by);
+      console.log('👤 User name lookup:', this.getUserName(stageChanges[0].by || ''));
+      console.log('👥 Available users:', this.users().map(u => ({ id: u.id, name: u.name })));
+    }
+
+    // Sort stage changes by timestamp
+    stageChanges.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+
+    this.selectedDailyDetail.set({
+      date,
+      assigned: assignedLeads,
+      stageChanges
+    });
+
+    this.showDailyDetailModal.set(true);
+  }
+
+  closeDailyDetailModal(): void {
+    this.showDailyDetailModal.set(false);
+    this.selectedDailyDetail.set(null);
+  }
+
   getStageColor(stage: string): string {
     const colors: Record<string, string> = {
       new: '#10b981',
@@ -898,6 +1242,57 @@ export class CrmReportsComponent implements OnInit {
       won: '#22c55e'
     };
     return colors[stage] || '#6b7280';
+  }
+
+  // Navigate to leads page with stage filter
+  navigateToLeadsByStage(label: string | number): void {
+    if (!label) return;
+    
+    // Convert label to lowercase stage value
+    // Handle different label formats (capitalized, with spaces, etc.)
+    const labelStr = String(label).toLowerCase().trim();
+    
+    // Map common label variations to actual stage values
+    const stageMap: Record<string, string> = {
+      'prospect': 'prospect',
+      'qualified': 'qualified',
+      'follow-up': 'follow-up',
+      'follow up': 'follow-up',
+      'meeting booked': 'meeting-booked',
+      'meeting-booked': 'meeting-booked',
+      'meeting conducted': 'meeting-conducted',
+      'meeting-conducted': 'meeting-conducted',
+      'interested to buy': 'interested-to-buy',
+      'interested-to-buy': 'interested-to-buy',
+      'on negotiation': 'on-negotiation',
+      'on-negotiation': 'on-negotiation',
+      'training scheduled': 'training-scheduled',
+      'training-scheduled': 'training-scheduled',
+      'dnp-callback': 'dnp-callback',
+      'dnp callback': 'dnp-callback',
+      'not-interested': 'not-interested',
+      'not interested': 'not-interested',
+      'may-buy-later': 'may-buy-later',
+      'may buy later': 'may-buy-later',
+      'disqualified': 'disqualified',
+      'new': 'prospect', // 'new' stage maps to 'prospect'
+      'contacted': 'dnp-callback', // 'contacted' might map to dnp-callback or follow-up
+      'consideration': 'interested-to-buy',
+      'negotiation': 'on-negotiation',
+      'won': 'training-scheduled',
+      'deal closed': 'training-scheduled'
+    };
+    
+    // Get the actual stage value
+    const stageValue = stageMap[labelStr] || labelStr;
+    
+    // Navigate to leads page with stage query parameter
+    this.router.navigate(['/admin/crm/leads'], {
+      queryParams: { stage: stageValue }
+    });
+    
+    // Show toast notification
+    this.toastService.show(`Showing leads in "${String(label)}" stage`, 'info');
   }
 }
 

@@ -14,6 +14,7 @@ import { CrmOverviewComponent } from './crm/crm-overview/crm-overview.component'
 import { CrmLeadsComponent } from './crm/crm-leads/crm-leads.component';
 import { CrmLeadViewComponent } from './crm/crm-lead-view/crm-lead-view.component';
 import { CrmReportsComponent } from './crm/crm-reports/crm-reports.component';
+import { NotificationsComponent } from './notifications/notifications.component';
 import { PlanAssignmentComponent } from './plan-assignment/plan-assignment.component';
 import { RoleGuard } from '../core/role.guard';
 
@@ -232,6 +233,16 @@ export const adminRoutes: Routes = [
             breadcrumb: [
               { label: 'CRM', link: '/admin/crm' },
               { label: 'Reports' }
+            ]
+          }
+        },
+        {
+          path: 'notifications',
+          component: NotificationsComponent,
+          data: {
+            title: 'Notifications',
+            breadcrumb: [
+              { label: 'Notifications' }
             ]
           }
         }

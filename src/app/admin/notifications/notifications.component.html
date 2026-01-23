@@ -1,0 +1,93 @@
+<div class="notifications-page">
+  <div class="page-header">
+    <h1>Notifications</h1>
+    <div class="header-actions">
+      @if (unreadCount() > 0) {
+        <button class="btn btn-primary" (click)="markAllAsRead()">
+          Mark All as Read
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Filter Tabs -->
+  <div class="filter-tabs">
+    <button 
+      class="filter-tab" 
+      [class.active]="filterType() === 'all'"
+      (click)="setFilter('all')">
+      All ({{ allNotifications().length }})
+    </button>
+    <button 
+      class="filter-tab" 
+      [class.active]="filterType() === 'unread'"
+      (click)="setFilter('unread')">
+      Unread ({{ unreadCount() }})
+    </button>
+    <button 
+      class="filter-tab" 
+      [class.active]="filterType() === 'read'"
+      (click)="setFilter('read')">
+      Read ({{ readCount() }})
+    </button>
+  </div>
+
+  <!-- Notifications List -->
+  @if (loading()) {
+    <div class="loading-state">
+      <div class="spinner"></div>
+      <p>Loading notifications...</p>
+    </div>
+  } @else {
+    <div class="notifications-list">
+      @if (filteredNotifications().length === 0) {
+        <div class="empty-state">
+          <div class="empty-icon">🔔</div>
+          <h3>No notifications</h3>
+          <p>
+            @if (filterType() === 'unread') {
+              You have no unread notifications.
+            } @else if (filterType() === 'read') {
+              You have no read notifications.
+            } @else {
+              You have no notifications yet.
+            }
+          </p>
+        </div>
+      } @else {
+        @for (notif of filteredNotifications(); track notif.id) {
+          <div 
+            class="notification-item"
+            [class.unread]="!notif.isRead"
+            [class.read]="notif.isRead"
+            (click)="onNotificationClick(notif)">
+            <div class="notification-icon" [style.background-color]="getNotificationColor(notif.type)">
+              {{ getNotificationIcon(notif.type) }}
+            </div>
+            <div class="notification-content">
+              <div class="notification-header">
+                <h3 class="notification-title">{{ notif.title }}</h3>
+                @if (!notif.isRead) {
+                  <button 
+                    class="mark-read-btn"
+                    (click)="markAsRead(notif.id, $event)"
+                    title="Mark as read">
+                    <i class="bi bi-check-circle"></i>
+                  </button>
+                }
+              </div>
+              <p class="notification-message">{{ notif.message }}</p>
+              <div class="notification-meta">
+                <span class="notification-lead">Lead: {{ notif.leadName }}</span>
+                <span class="notification-time">{{ formatDate(notif.date, notif.time) }}</span>
+              </div>
+            </div>
+            @if (!notif.isRead) {
+              <div class="unread-indicator"></div>
+            }
+          </div>
+        }
+      }
+    </div>
+  }
+</div>

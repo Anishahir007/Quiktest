@@ -138,7 +138,12 @@
     <div [class]="reportType() === 'individual-performance' ? 'col-md-8' : 'col-md-12'">
       <div class="card border-0 shadow-sm h-100">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-          <h5 class="card-title mb-0">Visual Analytics</h5>
+          <div>
+            <h5 class="card-title mb-0">Visual Analytics</h5>
+            <small class="text-muted" *ngIf="reportType() === 'conversion-funnel' || reportType() === 'leads-by-stage'">
+              <i class="bi bi-cursor-fill me-1"></i>Click on any stage to view leads
+            </small>
+          </div>
           <span class="badge bg-light text-dark">{{ labelForType(reportType()) }}</span>
         </div>
         <div class="card-body">
@@ -206,22 +211,29 @@
             </p>
           </div>
 
-          <div class="mt-4 pt-3 border-top" *ngIf="userMetrics().monthlyTrend">
-            <h6 class="small fw-bold text-uppercase text-muted mb-3">Growth History</h6>
-            <div class="table-responsive">
-              <table class="table table-sm table-borderless mb-0">
-                <thead>
+          <div class="mt-4 pt-3 border-top" *ngIf="userMetrics().dailyActivity">
+            <h6 class="small fw-bold text-uppercase text-muted mb-3">Daily Activity Log</h6>
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light sticky-top">
                   <tr class="text-muted small">
-                    <th>Month</th>
-                    <th class="text-center">Leads</th>
-                    <th class="text-center">Wins</th>
+                    <th>Date</th>
+                    <th class="text-center">Assigned</th>
+                    <th class="text-center">Stage Changes</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let item of userMetrics().monthlyTrend | keyvalue">
+                  <tr *ngFor="let item of userMetrics().dailyActivity | keyvalue | slice:0:30">
                     <td class="small">{{ item.key }}</td>
-                    <td class="text-center small">{{ $any(item.value).leads }}</td>
-                    <td class="text-center small fw-bold text-success">{{ $any(item.value).wins }}</td>
+                    <td class="text-center small">
+                      <span class="badge bg-soft-primary text-primary">{{ $any(item.value).assigned }}</span>
+                    </td>
+                    <td class="text-center small">
+                      <span class="badge bg-soft-success text-success">{{ $any(item.value).stageChanges }}</span>
+                    </td>
+                  </tr>
+                  <tr *ngIf="(userMetrics().dailyActivity | keyvalue).length === 0">
+                    <td colspan="3" class="text-center text-muted small py-3">No activity in this period</td>
                   </tr>
                 </tbody>
               </table>
@@ -272,6 +284,26 @@
           </div>
         </div>
       </div>
+      
+      <!-- New Activity Metrics -->
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-danger hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Leads Assigned</h6>
+            <h2 class="mb-0 fw-bold text-danger">{{ userMetrics().totalAssigned }}</h2>
+            <div class="mt-2 small text-danger"><i class="bi bi-inbox me-1"></i>In this period</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-purple hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Stage Changes</h6>
+            <h2 class="mb-0 fw-bold" style="color: #8b5cf6;">{{ userMetrics().totalStageChanges }}</h2>
+            <div class="mt-2 small" style="color: #8b5cf6;"><i class="bi bi-arrow-left-right me-1"></i>Activities done</div>
+          </div>
+        </div>
+      </div>
     </ng-container>
 
     <!-- General Summary Metrics -->
@@ -315,6 +347,81 @@
         </div>
       </div>
     </ng-container>
+  </div>
+
+  <!-- Individual Performance Daily Activity Detail -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics()">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h6 class="card-title mb-0 fw-bold">
+            <i class="bi bi-calendar3 text-primary me-2"></i>Daily Performance Breakdown
+          </h6>
+          <span class="badge bg-soft-info text-info">
+            {{ (userMetrics().dailyActivity | keyvalue).length }} Active Days
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th class="fw-bold">Date</th>
+                  <th class="text-center fw-bold">
+                    <i class="bi bi-inbox me-1"></i>Leads Assigned
+                  </th>
+                  <th class="text-center fw-bold">
+                    <i class="bi bi-arrow-left-right me-1"></i>Stage Changes
+                  </th>
+                  <th class="text-center fw-bold">Activity Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of userMetrics().dailyActivity | keyvalue | slice:0:50">
+                  <td class="fw-bold">{{ item.key }}</td>
+                  <td class="text-center">
+                    <span class="badge rounded-pill" 
+                          [class.bg-success]="$any(item.value).assigned > 5"
+                          [class.bg-warning]="$any(item.value).assigned > 0 && $any(item.value).assigned <= 5"
+                          [class.bg-light]="$any(item.value).assigned === 0">
+                      {{ $any(item.value).assigned }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge rounded-pill" 
+                          [class.bg-primary]="$any(item.value).stageChanges > 10"
+                          [class.bg-info]="$any(item.value).stageChanges > 0 && $any(item.value).stageChanges <= 10"
+                          [class.bg-light]="$any(item.value).stageChanges === 0"
+                          [style.cursor]="$any(item.value).stageChanges > 0 ? 'pointer' : 'default'"
+                          (click)="$any(item.value).stageChanges > 0 && openDailyDetail($any(item.key))"
+                          [title]="$any(item.value).stageChanges > 0 ? 'Click to see details' : ''">
+                      {{ $any(item.value).stageChanges }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <div class="progress" style="height: 20px; min-width: 100px;">
+                      <div class="progress-bar bg-gradient" 
+                           [class.bg-success]="($any(item.value).assigned + $any(item.value).stageChanges) > 15"
+                           [class.bg-warning]="($any(item.value).assigned + $any(item.value).stageChanges) > 5 && ($any(item.value).assigned + $any(item.value).stageChanges) <= 15"
+                           [class.bg-danger]="($any(item.value).assigned + $any(item.value).stageChanges) <= 5"
+                           [style.width.%]="Math.min(($any(item.value).assigned + $any(item.value).stageChanges) * 5, 100)">
+                        {{ $any(item.value).assigned + $any(item.value).stageChanges }}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="(userMetrics().dailyActivity | keyvalue).length === 0">
+                  <td colspan="4" class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    No activity recorded in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- New Detailed Sections Grid (Only for general view) -->
@@ -493,6 +600,175 @@
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Detail Modal -->
+  <div *ngIf="showDailyDetailModal() && selectedDailyDetail()" class="modal-overlay" (click)="closeDailyDetailModal()">
+    <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title">
+            <i class="bi bi-calendar-check me-2"></i>
+            Daily Activity Details - {{ selectedDailyDetail()!.date }}
+          </h5>
+          <button type="button" class="btn-close btn-close-white" (click)="closeDailyDetailModal()"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Summary Cards -->
+          <div class="row mb-4">
+            <div class="col-md-6">
+              <div class="card border-0 shadow-sm bg-soft-success">
+                <div class="card-body">
+                  <h6 class="text-muted small fw-bold text-uppercase mb-2">
+                    <i class="bi bi-inbox me-1"></i>Leads Assigned
+                  </h6>
+                  <h3 class="mb-0 fw-bold text-success">{{ selectedDailyDetail()!.assigned.length }}</h3>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="card border-0 shadow-sm bg-soft-info">
+                <div class="card-body">
+                  <h6 class="text-muted small fw-bold text-uppercase mb-2">
+                    <i class="bi bi-arrow-left-right me-1"></i>Stage Changes
+                  </h6>
+                  <h3 class="mb-0 fw-bold text-info">{{ selectedDailyDetail()!.stageChanges.length }}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage Changes Section -->
+          <div *ngIf="selectedDailyDetail()!.stageChanges.length > 0">
+            <h6 class="fw-bold mb-3">
+              <i class="bi bi-arrow-left-right text-primary me-2"></i>
+              Stage Changes ({{ selectedDailyDetail()!.stageChanges.length }})
+            </h6>
+            <div class="table-responsive mb-4">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Time</th>
+                    <th>Lead Name</th>
+                    <th>From Stage</th>
+                    <th></th>
+                    <th>To Stage</th>
+                    <th>Changed By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let change of selectedDailyDetail()!.stageChanges">
+                    <td class="small text-muted">
+                      {{ change.timestamp | date:'shortTime' }}
+                      <span *ngIf="change.from === 'Previous Stage'" 
+                            class="badge bg-warning text-dark ms-1" 
+                            title="Estimated from old data">
+                        ~
+                      </span>
+                    </td>
+                    <td>
+                      <div class="fw-bold">{{ change.lead.name }}</div>
+                      <small class="text-muted">{{ change.lead.email }}</small>
+                    </td>
+                    <td>
+                      <span *ngIf="change.from && change.from !== 'Unknown Stage'" 
+                            class="badge bg-light text-dark border">
+                        {{ capitalize(change.from) }}
+                      </span>
+                      <span *ngIf="!change.from || change.from === 'Unknown Stage'" 
+                            class="badge bg-warning text-dark border" 
+                            title="Previous stage not available in activity history">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        {{ change.from || 'Unknown' }}
+                      </span>
+                    </td>
+                    <td class="text-center">
+                      <i class="bi bi-arrow-right text-primary"></i>
+                    </td>
+                    <td>
+                      <span class="badge" 
+                            [style.background-color]="getStageColor(change.to)"
+                            [style.color]="'white'">
+                        {{ capitalize(change.to) }}
+                      </span>
+                    </td>
+                    <td class="small">
+                      <span *ngIf="change.by && change.by !== 'system'" class="text-dark">
+                        <i class="bi bi-person-circle me-1"></i>{{ getUserName(change.by) }}
+                      </span>
+                      <span *ngIf="!change.by || change.by === 'system'" class="text-muted fst-italic">
+                        <i class="bi bi-cpu me-1"></i>System
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div *ngIf="selectedDailyDetail()!.stageChanges.length === 0" class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            <strong>No detailed activity data available</strong>
+            <p class="mb-0 mt-1 small">
+              This might be old data from before activity tracking was enabled. 
+              New stage changes will be tracked with full details.
+            </p>
+          </div>
+
+          <!-- Assigned Leads Section -->
+          <div *ngIf="selectedDailyDetail()!.assigned.length > 0">
+            <h6 class="fw-bold mb-3">
+              <i class="bi bi-inbox text-success me-2"></i>
+              Newly Assigned Leads ({{ selectedDailyDetail()!.assigned.length }})
+            </h6>
+            <div class="table-responsive">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Lead Name</th>
+                    <th>Email</th>
+                    <th>City</th>
+                    <th>Source</th>
+                    <th>Current Stage</th>
+                    <th>Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let lead of selectedDailyDetail()!.assigned">
+                    <td>
+                      <div class="fw-bold">{{ lead.name }}</div>
+                      <small class="text-muted">{{ lead.phone }}</small>
+                    </td>
+                    <td class="small">{{ lead.email }}</td>
+                    <td>{{ lead.city || '-' }}</td>
+                    <td>
+                      <span class="badge bg-light text-dark border small">{{ lead.source }}</span>
+                    </td>
+                    <td>
+                      <span class="badge" 
+                            [style.background-color]="getStageColor(lead.stage)"
+                            [style.color]="'white'">
+                        {{ capitalize(lead.stage) }}
+                      </span>
+                    </td>
+                    <td>
+                      <span class="badge bg-warning text-dark">{{ getLeadScore(lead) }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div *ngIf="selectedDailyDetail()!.assigned.length === 0" class="alert alert-secondary">
+            <i class="bi bi-info-circle me-2"></i>No new leads assigned on this date
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDailyDetailModal()">Close</button>
+        </div>
       </div>
     </div>
   </div>
