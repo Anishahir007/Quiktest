@@ -733,6 +733,22 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       type,
       createdAt: Timestamp.now()
     });
+    
+    // Add activity to track note addition for active leads calculation
+    const leadRef = doc(this.firestore, `leads/${this.leadId}`);
+    const leadSnap = await getDoc(leadRef);
+    const currentLead = leadSnap.data() as Lead;
+    const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+    activities.push({
+      type: 'note-added',
+      timestamp: Timestamp.now(),
+      note: text.substring(0, 50), // Store first 50 chars
+      by: this.currentUserId || 'system'
+    });
+    await updateDoc(leadRef, {
+      activities,
+      updatedAt: Timestamp.now()
+    });
   }
 
   async addReminder(): Promise<void> {
@@ -751,6 +767,23 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
         type: this.newReminderType(),
         dueDate: Timestamp.fromDate(new Date(dueDate)),
         createdAt: Timestamp.now()
+      });
+      
+      // Add activity to track reminder addition for active leads calculation
+      const leadRef = doc(this.firestore, `leads/${this.leadId}`);
+      const leadSnap = await getDoc(leadRef);
+      const currentLead = leadSnap.data() as Lead;
+      const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+      activities.push({
+        type: 'reminder-added',
+        timestamp: Timestamp.now(),
+        reminder: reminderText.substring(0, 50), // Store first 50 chars
+        dueDate: Timestamp.fromDate(new Date(dueDate)),
+        by: this.currentUserId || 'system'
+      });
+      await updateDoc(leadRef, {
+        activities,
+        updatedAt: Timestamp.now()
       });
       
       // Create notification for the reminder

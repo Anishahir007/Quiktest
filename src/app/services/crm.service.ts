@@ -77,6 +77,15 @@ export class CrmService {
     const userRole = await this.authService.getCurrentUserRole();
     const leadsRef = collection(this.firestore, this.leadsCollection);
     
+    // Helper function to convert activities timestamps
+    const convertActivities = (activities: any[]): any[] => {
+      if (!activities || !Array.isArray(activities)) return [];
+      return activities.map(activity => ({
+        ...activity,
+        timestamp: activity.timestamp?.toDate?.() || activity.timestamp
+      }));
+    };
+
     // If sales-associate, only show assigned leads
     if (userRole === 'sales-associate' && userId) {
       const q = query(leadsRef, where('assignedTo', '==', userId));
@@ -84,7 +93,8 @@ export class CrmService {
         map((leads: any[]) => leads.map(lead => ({
           ...lead,
           createdAt: lead.createdAt?.toDate?.() || lead.createdAt,
-          updatedAt: lead.updatedAt?.toDate?.() || lead.updatedAt
+          updatedAt: lead.updatedAt?.toDate?.() || lead.updatedAt,
+          activities: convertActivities(lead.activities)
         })))
       );
     }
@@ -94,7 +104,8 @@ export class CrmService {
       map((leads: any[]) => leads.map(lead => ({
         ...lead,
         createdAt: lead.createdAt?.toDate?.() || lead.createdAt,
-        updatedAt: lead.updatedAt?.toDate?.() || lead.updatedAt
+        updatedAt: lead.updatedAt?.toDate?.() || lead.updatedAt,
+        activities: convertActivities(lead.activities)
       })))
     );
   }
@@ -315,9 +326,39 @@ export class CrmService {
         const avgScore = scores.length > 0 
           ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
           : 0;
+        
+        // Active leads: leads with ANY activity in last 24 hours
+        // Check: stage changes, notes added, reminders added, meetings, follow-ups, or any other activity
         const active = leads.filter(l => {
-          const updated = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || new Date();
-          return updated >= dayAgo;
+          // Check activities array for any activity in last 24 hours
+          if (l.activities && Array.isArray(l.activities) && l.activities.length > 0) {
+            for (const activity of l.activities) {
+              if (activity.timestamp) {
+                let activityDate: Date;
+                if (activity.timestamp instanceof Date) {
+                  activityDate = activity.timestamp;
+                } else if ((activity.timestamp as any)?.toDate) {
+                  activityDate = (activity.timestamp as any).toDate();
+                } else if (typeof activity.timestamp === 'string' || typeof activity.timestamp === 'number') {
+                  activityDate = new Date(activity.timestamp);
+                } else {
+                  // Skip if we can't parse the timestamp (might be Timestamp object without toDate)
+                  continue;
+                }
+                if (activityDate >= dayAgo) {
+                  return true; // Found activity in last 24 hours
+                }
+              }
+            }
+          }
+          
+          // Check updatedAt as fallback (for leads without activities array)
+          const updated = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || null;
+          if (updated && updated >= dayAgo) {
+            return true;
+          }
+          
+          return false;
         }).length;
         const newThisWeek = leads.filter(l => {
           const created = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();

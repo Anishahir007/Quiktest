@@ -81,11 +81,22 @@ export class CrmReportsComponent implements OnInit {
   topSource = signal<string>('');
   topAgent = signal<string>('');
   
+  // Helper function to check if a lead is converted (includes multiple stages)
+  isConverted(lead: Lead): boolean {
+    const convertedStages: Lead['stage'][] = [
+      'meeting-conducted',
+      'interested-to-buy',
+      'on-negotiation',
+      'training-scheduled'
+    ];
+    return convertedStages.includes(lead.stage);
+  }
+
   conversionRate = computed(() => {
     const leads = this.leads();
     if (leads.length === 0) return '0.0';
-    const wonLeads = leads.filter(l => l.stage === 'training-scheduled').length;
-    return ((wonLeads / leads.length) * 100).toFixed(1);
+    const convertedLeads = leads.filter(l => this.isConverted(l)).length;
+    return ((convertedLeads / leads.length) * 100).toFixed(1);
   });
   
   // Chart Data
@@ -169,7 +180,21 @@ export class CrmReportsComponent implements OnInit {
 
   updateReport() {
     const type = this.reportType();
-    const leads = this.filterLeadsByDate(this.leads());
+    let leads = this.filterLeadsByDate(this.leads());
+    
+    // For comparison, use all leads assigned to users (not just created in date range)
+    // This gives a fair comparison of all leads currently assigned to these users
+    if (type === 'comparison') {
+      const uid1 = this.user1Id();
+      const uid2 = this.user2Id();
+      if (uid1 && uid2) {
+        // Get all leads (not date filtered) assigned to these users
+        const allLeads = this.leads();
+        leads = allLeads.filter(l => l.assignedTo === uid1 || l.assignedTo === uid2);
+        // Then filter by date range for fair comparison
+        leads = this.filterLeadsByDate(leads);
+      }
+    }
     
     this.calculateTopAgent(leads);
     this.calculateDashboardHighlights(leads);
@@ -323,7 +348,7 @@ export class CrmReportsComponent implements OnInit {
       const source = l.source || 'Unknown';
       if (!sourceStats[source]) sourceStats[source] = { total: 0, won: 0 };
       sourceStats[source].total++;
-      if (l.stage === 'training-scheduled') sourceStats[source].won++;
+      if (this.isConverted(l)) sourceStats[source].won++;
     });
 
     const labels = Object.keys(sourceStats);
@@ -369,10 +394,14 @@ export class CrmReportsComponent implements OnInit {
       return;
     }
 
+    // Filter leads by selected user AND date range (leads parameter is already date-filtered)
+    const userLeadsInDateRange = leads.filter(l => l.assignedTo === uid);
+    
     // Get ALL user's leads (regardless of date range) for activity tracking
     // This ensures we capture stage changes made recently on old leads
     const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
     
+    console.log('🎯 USER LEADS IN DATE RANGE:', userLeadsInDateRange.length);
     console.log('🎯 ALL USER LEADS (including old):', allUserLeads.length);
     console.log('🎯 Selected User:', uid);
     
@@ -383,20 +412,54 @@ export class CrmReportsComponent implements OnInit {
     
     console.log('📅 Filtering activities between:', startDate.toISOString(), 'and', endDate.toISOString());
     
-    // For current status (not date-filtered)
+    // Define all possible lead stages
+    const allStages: Lead['stage'][] = [
+      'prospect',
+      'dnp-callback',
+      'qualified',
+      'disqualified',
+      'follow-up',
+      'not-interested',
+      'may-buy-later',
+      'meeting-booked',
+      'meeting-conducted',
+      'interested-to-buy',
+      'on-negotiation',
+      'training-scheduled'
+    ];
+    
+    // Initialize all stages with 0 (so all stages show in graph even if count is 0)
     const stages: Record<string, number> = {};
+    allStages.forEach(stage => {
+      stages[stage] = 0;
+    });
+    
+    // Unique leads per stage IN THIS PERIOD (kitni unique leads kis stage par pahunchi)
+    const uniqueLeadsPerStage: Record<string, Set<string>> = {};
+    allStages.forEach(stage => {
+      uniqueLeadsPerStage[stage] = new Set();
+    });
+    
     const sources: Record<string, number> = {};
     const dailyData: Record<string, { assigned: number, stageChanges: number }> = {};
     
-    // Calculate current stage distribution from ALL user leads (not filtered by date)
-    allUserLeads.forEach(l => {
-      // Stages - current status
-      stages[l.stage] = (stages[l.stage] || 0) + 1;
-      
-      // Sources
-      const source = l.source || 'Unknown';
-      sources[source] = (sources[source] || 0) + 1;
-    });
+    // Normalize stage key (activity may use different format)
+    const normalizeStage = (s: string): string => {
+      if (!s) return '';
+      const map: Record<string, string> = {
+        'interested to buy': 'interested-to-buy', 'interested-to-buy': 'interested-to-buy',
+        'on negotiation': 'on-negotiation', 'on-negotiation': 'on-negotiation',
+        'training scheduled': 'training-scheduled', 'training-scheduled': 'training-scheduled',
+        'meeting booked': 'meeting-booked', 'meeting-booked': 'meeting-booked',
+        'meeting conducted': 'meeting-conducted', 'meeting-conducted': 'meeting-conducted',
+        'may buy later': 'may-buy-later', 'may-buy-later': 'may-buy-later',
+        'not interested': 'not-interested', 'not-interested': 'not-interested',
+        'dnp callback': 'dnp-callback', 'dnp-callback': 'dnp-callback',
+        'follow up': 'follow-up', 'follow-up': 'follow-up'
+      };
+      const key = String(s).toLowerCase().trim();
+      return map[key] || key;
+    };
 
     // Track daily activities (assignments and stage changes)
     console.log('📊 REPORT DEBUG - Processing', allUserLeads.length, 'leads for user:', uid);
@@ -435,6 +498,12 @@ export class CrmReportsComponent implements OnInit {
               if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
               dailyData[dateKey].stageChanges++;
               stageChangesForThisLead++;
+              // Unique leads per stage: is period me kitni unique leads kis stage par pahunchi
+              const toStage = activity.to || activity.toStage || activity.newStage || '';
+              const normalizedTo = normalizeStage(toStage);
+              if (normalizedTo && uniqueLeadsPerStage[normalizedTo] !== undefined && l.id) {
+                uniqueLeadsPerStage[normalizedTo].add(l.id);
+              }
             }
           }
         });
@@ -446,6 +515,10 @@ export class CrmReportsComponent implements OnInit {
           const dateKey = formatDate(updatedDate, 'yyyy-MM-dd', 'en-US');
           if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
           dailyData[dateKey].stageChanges++;
+          // Fallback: count lead as having reached current stage in period
+          if (l.stage && uniqueLeadsPerStage[l.stage] !== undefined && l.id) {
+            uniqueLeadsPerStage[l.stage].add(l.id);
+          }
           console.log('  ⚡ FALLBACK: Lead updated on', dateKey, '- counting as 1 stage change');
         } else {
           console.log('  ⚠️ NO ACTIVITIES - Old lead, no recent updates');
@@ -455,33 +528,35 @@ export class CrmReportsComponent implements OnInit {
     
     console.log('📊 Final Daily Data:', dailyData);
 
-    const wonCount = stages['training-scheduled'] || 0;
-    const conversionRate = allUserLeads.length > 0 ? ((wonCount / allUserLeads.length) * 100).toFixed(1) : '0.0';
-    const totalScore = allUserLeads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
-    const avgScore = allUserLeads.length > 0 ? Math.round(totalScore / allUserLeads.length) : 0;
+    // Use date-filtered leads for conversion rate and metrics
+    const convertedCount = userLeadsInDateRange.filter(l => this.isConverted(l)).length;
+    const conversionRate = userLeadsInDateRange.length > 0 ? ((convertedCount / userLeadsInDateRange.length) * 100).toFixed(1) : '0.0';
+    const totalScore = userLeadsInDateRange.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
+    const avgScore = userLeadsInDateRange.length > 0 ? Math.round(totalScore / userLeadsInDateRange.length) : 0;
 
     // Calculate total stage changes in period
     const totalStageChanges = Object.values(dailyData).reduce((sum, day) => sum + day.stageChanges, 0);
     const totalAssigned = Object.values(dailyData).reduce((sum, day) => sum + day.assigned, 0);
 
-    // Meeting Stats
+    // Meeting Stats (from date-filtered leads)
     const meetingStats = {
-      booked: allUserLeads.filter(l => l.stage === 'meeting-booked').length,
-      conducted: allUserLeads.filter(l => l.stage === 'meeting-conducted').length,
-      won: wonCount
+      booked: userLeadsInDateRange.filter(l => l.stage === 'meeting-booked').length,
+      conducted: userLeadsInDateRange.filter(l => l.stage === 'meeting-conducted').length,
+      won: convertedCount
     };
 
     console.log('📊 FINAL METRICS:');
-    console.log('  Total Leads:', allUserLeads.length);
+    console.log('  Total Leads (in date range):', userLeadsInDateRange.length);
     console.log('  Assigned in period:', totalAssigned);
     console.log('  Stage changes in period:', totalStageChanges);
     console.log('  Daily breakdown:', dailyData);
+    console.log('  Stages distribution:', stages);
 
     this.userMetrics.set({
-      totalLeads: allUserLeads.length,
+      totalLeads: userLeadsInDateRange.length,
       totalAssigned: totalAssigned,
       totalStageChanges: totalStageChanges,
-      wonLeads: wonCount,
+      wonLeads: convertedCount,
       conversionRate,
       avgScore,
       topSource: Object.entries(sources).sort((a, b) => b[1] - a[1])[0]?.[0] || 'N/A',
@@ -489,13 +564,29 @@ export class CrmReportsComponent implements OnInit {
       dailyActivity: dailyData
     });
 
-    // Default chart for individual is the stage breakdown
+    // Default chart: Is period me kitni unique leads kis stage par pahunchi
+    const stageLabels = allStages.map(s => this.capitalize(s));
+    const stageData = allStages.map(s => uniqueLeadsPerStage[s]?.size ?? 0);
+    
     this.mainChartData = {
-      labels: Object.keys(stages).map(s => this.capitalize(s)),
+      labels: stageLabels,
       datasets: [{
-        data: Object.values(stages),
-        backgroundColor: ['#10b981', '#8b5cf6', '#f97316', '#ec4899', '#fbcfe8', '#3b82f6'],
-        label: 'Leads at Each Stage'
+        data: stageData,
+        backgroundColor: [
+          '#10b981', // prospect - green
+          '#ef4444', // dnp-callback - red
+          '#3b82f6', // qualified - blue
+          '#6b7280', // disqualified - gray
+          '#fbbf24', // follow-up - amber
+          '#f87171', // not-interested - light red
+          '#fb923c', // may-buy-later - orange
+          '#8b5cf6', // meeting-booked - purple
+          '#06b6d4', // meeting-conducted - cyan
+          '#10b981', // interested-to-buy - green
+          '#ec4899', // on-negotiation - pink
+          '#14b8a6'  // training-scheduled - teal
+        ],
+        label: 'Unique leads reaching each stage (in period)'
       }]
     };
     (this.mainChartOptions as any).indexAxis = 'y';
@@ -503,7 +594,7 @@ export class CrmReportsComponent implements OnInit {
 
   private calculateTopAgent(leads: Lead[]) {
     const agentWins: Record<string, number> = {};
-    leads.filter(l => l.stage === 'training-scheduled' && l.assignedTo).forEach(l => {
+    leads.filter(l => this.isConverted(l) && l.assignedTo).forEach(l => {
       agentWins[l.assignedTo!] = (agentWins[l.assignedTo!] || 0) + 1;
     });
 
@@ -522,7 +613,7 @@ export class CrmReportsComponent implements OnInit {
       const s = l.source || 'Other';
       if (!sourceStats[s]) sourceStats[s] = { total: 0, won: 0 };
       sourceStats[s].total++;
-      if (l.stage === 'training-scheduled') sourceStats[s].won++;
+      if (this.isConverted(l)) sourceStats[s].won++;
     });
     this.sourcePerformance.set(Object.entries(sourceStats).map(([name, stats]) => ({
       name,
@@ -536,7 +627,7 @@ export class CrmReportsComponent implements OnInit {
       if (l.assignedTo) {
         if (!agentStats[l.assignedTo]) agentStats[l.assignedTo] = { won: 0, total: 0 };
         agentStats[l.assignedTo].total++;
-        if (l.stage === 'training-scheduled') agentStats[l.assignedTo].won++;
+        if (this.isConverted(l)) agentStats[l.assignedTo].won++;
       }
     });
     this.teamLeaderboard.set(Object.entries(agentStats).map(([id, stats]) => ({
@@ -631,54 +722,180 @@ export class CrmReportsComponent implements OnInit {
   private generateUserPerformanceReport(leads: Lead[]) {
     const userStats: Record<string, { total: number, won: number }> = {};
     
+    console.log('📊 Team Productivity Report Debug:');
+    console.log('  Total leads in date range:', leads.length);
+    
     leads.forEach(l => {
-      if (l.assignedTo) {
-        if (!userStats[l.assignedTo]) userStats[l.assignedTo] = { total: 0, won: 0 };
-        userStats[l.assignedTo].total++;
-        if (l.stage === 'training-scheduled') userStats[l.assignedTo].won++;
+      // Check if lead has assignedTo (handle both string and undefined)
+      const assignedTo = l.assignedTo;
+      if (assignedTo) {
+        const userId = String(assignedTo);
+        if (!userStats[userId]) {
+          userStats[userId] = { total: 0, won: 0 };
+        }
+        userStats[userId].total++;
+        if (this.isConverted(l)) {
+          userStats[userId].won++;
+        }
       }
     });
+
+    console.log('  Users with leads:', Object.keys(userStats).length);
+    console.log('  User stats:', userStats);
 
     const labels = Object.keys(userStats).map(uid => this.getUserName(uid));
     const totals = Object.values(userStats).map(s => s.total);
     const won = Object.values(userStats).map(s => s.won);
 
-    this.mainChartData = {
-      labels: labels,
-      datasets: [
-        { data: totals, label: 'Assigned Leads', backgroundColor: '#6366f1' },
-        { data: won, label: 'Converted Leads', backgroundColor: '#10b981' }
-      ]
-    };
+    console.log('  Labels:', labels);
+    console.log('  Totals:', totals);
+    console.log('  Won:', won);
+
+    // Handle empty data case
+    if (labels.length === 0) {
+      this.mainChartData = {
+        labels: ['No Data'],
+        datasets: [
+          { data: [0], label: 'Assigned Leads', backgroundColor: '#6366f1' },
+          { data: [0], label: 'Converted Leads', backgroundColor: '#10b981' }
+        ]
+      };
+    } else {
+      this.mainChartData = {
+        labels: labels,
+        datasets: [
+          { 
+            data: totals, 
+            label: 'Assigned Leads', 
+            backgroundColor: '#6366f1',
+            borderColor: '#6366f1',
+            borderWidth: 2
+          },
+          { 
+            data: won, 
+            label: 'Converted Leads', 
+            backgroundColor: '#10b981',
+            borderColor: '#10b981',
+            borderWidth: 2
+          }
+        ]
+      };
+    }
+    
+    // Use horizontal bar chart for team productivity
     (this.mainChartOptions as any).indexAxis = 'x';
+    (this.mainChartOptions as any).scales = {
+      x: {
+        beginAtZero: true,
+        ticks: {
+          stepSize: 1,
+          precision: 0
+        }
+      },
+      y: {
+        beginAtZero: true
+      }
+    };
+    (this.mainChartOptions as any).plugins = {
+      ...(this.mainChartOptions as any).plugins,
+      legend: {
+        display: true,
+        position: 'bottom'
+      },
+      tooltip: {
+        enabled: true
+      }
+    };
   }
 
   private generateComparisonReport(leads: Lead[]) {
     const uid1 = this.user1Id();
     const uid2 = this.user2Id();
     
-    if (!uid1 || !uid2) return;
+    if (!uid1 || !uid2) {
+      // Clear chart if users not selected
+      this.mainChartData = {
+        labels: [],
+        datasets: []
+      };
+      return;
+    }
 
-    const stats1 = this.getStatsForUser(leads, uid1);
-    const stats2 = this.getStatsForUser(leads, uid2);
+    // Filter leads assigned to either user (already date-filtered)
+    const comparisonLeads = leads.filter(l => l.assignedTo === uid1 || l.assignedTo === uid2);
+    
+    console.log('🔍 Comparison Report Debug:');
+    console.log('  User1 ID:', uid1, 'Name:', this.getUserName(uid1));
+    console.log('  User2 ID:', uid2, 'Name:', this.getUserName(uid2));
+    console.log('  Total leads in date range:', leads.length);
+    console.log('  Leads assigned to users:', comparisonLeads.length);
+    console.log('  User1 leads:', comparisonLeads.filter(l => l.assignedTo === uid1).length);
+    console.log('  User2 leads:', comparisonLeads.filter(l => l.assignedTo === uid2).length);
+
+    const stats1 = this.getStatsForUser(comparisonLeads, uid1);
+    const stats2 = this.getStatsForUser(comparisonLeads, uid2);
+
+    console.log('  User1 Stats:', stats1);
+    console.log('  User2 Stats:', stats2);
 
     this.mainChartData = {
       labels: ['Total Leads', 'Qualified', 'Meetings Conducted', 'Won'],
       datasets: [
-        { data: [stats1.total, stats1.qualified, stats1.conducted, stats1.won], label: this.getUserName(uid1), backgroundColor: '#3b82f6' },
-        { data: [stats2.total, stats2.qualified, stats2.conducted, stats2.won], label: this.getUserName(uid2), backgroundColor: '#ec4899' }
+        { 
+          data: [stats1.total, stats1.qualified, stats1.conducted, stats1.won], 
+          label: this.getUserName(uid1), 
+          backgroundColor: '#3b82f6',
+          borderColor: '#3b82f6',
+          borderWidth: 2
+        },
+        { 
+          data: [stats2.total, stats2.qualified, stats2.conducted, stats2.won], 
+          label: this.getUserName(uid2), 
+          backgroundColor: '#ec4899',
+          borderColor: '#ec4899',
+          borderWidth: 2
+        }
       ]
     };
-    (this.mainChartOptions as any).indexAxis = 'x';
+    // Use vertical bar chart (default) for comparison
+    (this.mainChartOptions as any).indexAxis = undefined;
+    (this.mainChartOptions as any).scales = {
+      y: {
+        beginAtZero: true,
+        ticks: {
+          stepSize: 1,
+          precision: 0
+        }
+      },
+      x: {
+        beginAtZero: true
+      }
+    };
+    (this.mainChartOptions as any).plugins = {
+      ...(this.mainChartOptions as any).plugins,
+      legend: {
+        display: true,
+        position: 'bottom'
+      },
+      tooltip: {
+        enabled: true
+      }
+    };
   }
 
   private getStatsForUser(leads: Lead[], uid: string) {
-    const userLeads = leads.filter(l => l.assignedTo === uid);
+    const userLeads = leads.filter(l => {
+      // Check if assignedTo matches (handle both string and undefined)
+      return l.assignedTo === uid || l.assignedTo === String(uid);
+    });
+    
+    console.log(`  📊 Stats for user ${uid}: ${userLeads.length} leads`);
+    
     return {
       total: userLeads.length,
-      qualified: userLeads.filter(l => ['qualified', 'consideration', 'negotiation', 'meeting-booked', 'meeting-conducted', 'won'].includes(l.stage)).length,
+      qualified: userLeads.filter(l => l.stage === 'qualified').length,
       conducted: userLeads.filter(l => l.stage === 'meeting-conducted' || l.stage === 'training-scheduled').length,
-      won: userLeads.filter(l => l.stage === 'training-scheduled').length
+      won: userLeads.filter(l => this.isConverted(l)).length
     };
   }
 
@@ -728,7 +945,7 @@ export class CrmReportsComponent implements OnInit {
           const name = this.getUserName(l.assignedTo);
           if (!agentStats[name]) agentStats[name] = { total: 0, won: 0, score: 0 };
           agentStats[name].total++;
-          if (l.stage === 'training-scheduled') agentStats[name].won++;
+          if (this.isConverted(l)) agentStats[name].won++;
           agentStats[name].score += this.getLeadScore(l);
         }
       });
@@ -907,6 +1124,97 @@ export class CrmReportsComponent implements OnInit {
     return 'bar';
   }
 
+  shouldShowComparisonChart(): boolean {
+    const type = this.reportType();
+    
+    // For comparison, check if users are selected and chart has data
+    if (type === 'comparison') {
+      if (!this.user1Id() || !this.user2Id()) {
+        return false;
+      }
+      
+      // Check if chart has data (not all zeros)
+      const datasets = this.mainChartData.datasets;
+      if (datasets.length === 0) {
+        return false;
+      }
+      
+      // Check if all values are zero
+      const allZero = datasets.every(dataset => {
+        if (!dataset.data || dataset.data.length === 0) return true;
+        return dataset.data.every((value: any) => value === 0 || value === null || value === undefined);
+      });
+      
+      return !allZero; // Show chart if not all zeros
+    }
+    
+    // For team productivity, check if there's data
+    if (type === 'user-performance') {
+      return !this.showTeamProductivityNoDataMessage();
+    }
+    
+    // Show chart for all other reports
+    return true;
+  }
+
+  showComparisonNoDataMessage(): boolean {
+    if (this.reportType() !== 'comparison') {
+      return false;
+    }
+    
+    if (!this.user1Id() || !this.user2Id()) {
+      return false;
+    }
+    
+    const datasets = this.mainChartData.datasets;
+    if (datasets.length === 0) {
+      return false;
+    }
+    
+    // Check if all values are zero
+    if (datasets.length >= 2) {
+      const dataset1 = datasets[0];
+      const dataset2 = datasets[1];
+      
+      const allZero1 = dataset1.data && dataset1.data.length > 0 
+        ? dataset1.data.every((value: any) => value === 0 || value === null || value === undefined)
+        : true;
+      
+      const allZero2 = dataset2.data && dataset2.data.length > 0
+        ? dataset2.data.every((value: any) => value === 0 || value === null || value === undefined)
+        : true;
+      
+      return allZero1 && allZero2;
+    }
+    
+    return false;
+  }
+
+  showTeamProductivityNoDataMessage(): boolean {
+    if (this.reportType() !== 'user-performance') {
+      return false;
+    }
+    
+    const datasets = this.mainChartData.datasets;
+    if (datasets.length === 0) {
+      return true; // No datasets means no data
+    }
+    
+    // Check if labels are empty or only "No Data"
+    const labels = this.mainChartData.labels || [];
+    if (labels.length === 0 || (labels.length === 1 && labels[0] === 'No Data')) {
+      return true;
+    }
+    
+    // Check if all values are zero
+    const allZero = datasets.every(dataset => {
+      if (!dataset.data || dataset.data.length === 0) return true;
+      return dataset.data.every((value: any) => value === 0 || value === null || value === undefined);
+    });
+    
+    return allZero;
+  }
+
   labelForType(type: string): string {
     const labels: Record<string, string> = {
       'leads-by-stage': 'Lead Distribution by Stage',
@@ -948,7 +1256,7 @@ export class CrmReportsComponent implements OnInit {
   }
 
   isWon(l: Lead): boolean {
-    return l.stage === 'training-scheduled';
+    return this.isConverted(l);
   }
 
   // Get score based on stage
