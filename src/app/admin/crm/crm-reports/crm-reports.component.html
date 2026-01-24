@@ -371,6 +371,20 @@
           </div>
         </div>
       </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-teal hover-card stage-changes-all-card"
+             (click)="openStageChangesAllPopup()"
+             role="button"
+             tabindex="0"
+             (keydown.enter)="openStageChangesAllPopup()"
+             (keydown.space)="openStageChangesAllPopup(); $event.preventDefault()">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">All Type Lead Converted</h6>
+            <h2 class="mb-0 fw-bold" style="color: #0d9488;">{{ userMetrics().totalStageChanges }}</h2>
+            <div class="mt-2 small" style="color: #0d9488;"><i class="bi bi-list-ul me-1"></i>Click to view all leads with stage changes</div>
+          </div>
+        </div>
+      </div>
     </ng-container>
 
     <!-- General Summary Metrics -->
@@ -481,6 +495,84 @@
                   <td colspan="4" class="text-center text-muted py-5">
                     <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                     No activity recorded in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Hourly Activity Report (24h breakdown, independent of filters) -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics() && selectedUserId()">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <h6 class="card-title mb-0 fw-bold">
+              <i class="bi bi-clock-history text-primary me-2"></i>Daily Hourly Activity Report
+            </h6>
+            <p class="small text-muted mb-0 mt-1">
+              {{ getUserName(selectedUserId()) }} — All leads worked on (stage changes, notes, reminders). Full 24-hour day; not affected by report filters above.
+            </p>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <label class="form-label small fw-bold mb-0">Select date</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              style="width: 180px;"
+              [ngModel]="hourlyReportDate()"
+              (ngModelChange)="hourlyReportDate.set($event)"
+            >
+            <span class="badge bg-soft-primary text-primary px-3 py-2">
+              {{ hourlyReportActivities().length }} activities
+            </span>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th class="fw-bold" style="width: 110px;">Hour</th>
+                  <th class="fw-bold" style="width: 95px;">Time</th>
+                  <th class="fw-bold">Lead</th>
+                  <th class="fw-bold" style="width: 140px;">Activity type</th>
+                  <th class="fw-bold">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of hourlyReportActivities()">
+                  <td class="small text-muted">{{ row.hourLabel }}</td>
+                  <td class="small">{{ row.timeStr }}</td>
+                  <td>
+                    <a *ngIf="row.lead.id" [routerLink]="['/admin/crm/leads', row.lead.id, 'view']" class="text-dark fw-medium text-decoration-none">
+                      {{ row.lead.name }}
+                    </a>
+                    <span *ngIf="!row.lead.id" class="text-dark fw-medium">{{ row.lead.name }}</span>
+                    <span class="d-block small text-muted">{{ (row.lead.companyName?.trim() || row.lead.email) }}</span>
+                  </td>
+                  <td>
+                    <span class="badge rounded-pill"
+                          [class.bg-primary]="row.activityType === 'stage-change'"
+                          [class.bg-info]="row.activityType === 'note-added'"
+                          [class.bg-warning]="row.activityType === 'reminder-added'">
+                      <ng-container [ngSwitch]="row.activityType">
+                        <span *ngSwitchCase="'stage-change'"><i class="bi bi-arrow-left-right me-1"></i>Stage change</span>
+                        <span *ngSwitchCase="'note-added'"><i class="bi bi-sticky me-1"></i>Note added</span>
+                        <span *ngSwitchCase="'reminder-added'"><i class="bi bi-bell me-1"></i>Reminder added</span>
+                      </ng-container>
+                    </span>
+                  </td>
+                  <td class="small">{{ row.details }}</td>
+                </tr>
+                <tr *ngIf="hourlyReportActivities().length === 0">
+                  <td colspan="5" class="text-center text-muted py-5">
+                    <i class="bi bi-clock-history fs-1 d-block mb-2"></i>
+                    No stage changes, notes, or reminders on this date for {{ getUserName(selectedUserId()) }}.
                   </td>
                 </tr>
               </tbody>
@@ -737,7 +829,7 @@
                     </td>
                     <td>
                       <div class="fw-bold">{{ change.lead.name }}</div>
-                      <small class="text-muted">{{ change.lead.email }}</small>
+                      <small class="text-muted">{{ (change.lead.companyName?.trim() || change.lead.email) }}</small>
                     </td>
                     <td>
                       <span *ngIf="change.from && change.from !== 'Unknown Stage'" 
@@ -795,7 +887,7 @@
                 <thead class="table-light">
                   <tr>
                     <th>Lead Name</th>
-                    <th>Email</th>
+                    <th>Company / Email</th>
                     <th>City</th>
                     <th>Source</th>
                     <th>Current Stage</th>
@@ -806,9 +898,9 @@
                   <tr *ngFor="let lead of selectedDailyDetail()!.assigned">
                     <td>
                       <div class="fw-bold">{{ lead.name }}</div>
-                      <small class="text-muted">{{ lead.phone }}</small>
+                      <small class="text-muted">{{ (lead.companyName?.trim() || lead.email) }}</small>
                     </td>
-                    <td class="small">{{ lead.email }}</td>
+                    <td class="small">{{ (lead.companyName?.trim() || lead.email) }}</td>
                     <td>{{ lead.city || '-' }}</td>
                     <td>
                       <span class="badge bg-light text-dark border small">{{ lead.source }}</span>
@@ -835,6 +927,83 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" (click)="closeDailyDetailModal()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Converts All Lead Name modal (all stage changes in period) -->
+  <div *ngIf="showStageChangesAllModal()" class="modal-overlay" (click)="closeStageChangesAllModal()">
+    <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);">
+          <h5 class="modal-title">
+            <i class="bi bi-list-ul me-2"></i>
+            Converts All Lead Name
+          </h5>
+          <button type="button" class="btn-close btn-close-white" (click)="closeStageChangesAllModal()"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small mb-3">
+            All leads with a stage change in this period ({{ startDate() }} to {{ endDate() }}). {{ getUserName(selectedUserId()) }}.
+          </p>
+          <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th class="fw-bold">Time</th>
+                  <th class="fw-bold">Lead Name</th>
+                  <th class="fw-bold">From Stage</th>
+                  <th></th>
+                  <th class="fw-bold">To Stage</th>
+                  <th class="fw-bold">Changed By</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let change of stageChangesAllList()">
+                  <td class="small text-muted">{{ change.timestamp | date:'shortTime' }}</td>
+                  <td>
+                    <a *ngIf="change.lead.id" [routerLink]="['/admin/crm/leads', change.lead.id, 'view']" class="fw-bold text-dark text-decoration-none">
+                      {{ change.lead.name }}
+                    </a>
+                    <span *ngIf="!change.lead.id" class="fw-bold">{{ change.lead.name }}</span>
+                    <small class="d-block text-muted">{{ (change.lead.companyName?.trim() || change.lead.email) }}</small>
+                  </td>
+                  <td>
+                    <span *ngIf="change.from && change.from !== 'Unknown Stage'" class="badge bg-light text-dark border">
+                      {{ capitalize(change.from) }}
+                    </span>
+                    <span *ngIf="!change.from || change.from === 'Unknown Stage'" class="badge bg-warning text-dark border">
+                      {{ change.from || 'Unknown' }}
+                    </span>
+                  </td>
+                  <td class="text-center"><i class="bi bi-arrow-right text-primary"></i></td>
+                  <td>
+                    <span class="badge" [style.background-color]="getStageColor(change.to)" [style.color]="'white'">
+                      {{ capitalize(change.to) }}
+                    </span>
+                  </td>
+                  <td class="small">
+                    <span *ngIf="change.by && change.by !== 'system'" class="text-dark">
+                      <i class="bi bi-person-circle me-1"></i>{{ getUserName(change.by) }}
+                    </span>
+                    <span *ngIf="!change.by || change.by === 'system'" class="text-muted fst-italic">
+                      <i class="bi bi-cpu me-1"></i>System
+                    </span>
+                  </td>
+                </tr>
+                <tr *ngIf="stageChangesAllList().length === 0">
+                  <td colspan="6" class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    No stage changes in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeStageChangesAllModal()">Close</button>
         </div>
       </div>
     </div>

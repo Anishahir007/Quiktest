@@ -68,6 +68,20 @@ export class CrmReportsComponent implements OnInit {
       by?: string;
     }>;
   } | null>(null);
+
+  // Daily Hourly Activity Report (independent of filters, 24h breakdown for selected date)
+  hourlyReportDate = signal<string>(formatDate(new Date(), 'yyyy-MM-dd', 'en-US'));
+  hourlyReportActivities = computed(() => this.buildHourlyActivities());
+
+  // Converts All Lead Name popup (all stage changes in period, clickable from Lead Convert Rate card)
+  showStageChangesAllModal = signal(false);
+  stageChangesAllList = signal<Array<{
+    lead: Lead;
+    from: string;
+    to: string;
+    timestamp: Date;
+    by?: string;
+  }>>([]);
   
   // AI Search state
   aiSearchQuery = signal<string>('');
@@ -1318,6 +1332,86 @@ export class CrmReportsComponent implements OnInit {
     return leads.slice(0, 50); // Limit for performance
   }
 
+  /** Build hourly activity rows for the selected user on hourlyReportDate. Independent of report filters. */
+  buildHourlyActivities(): Array<{
+    hour: number;
+    hourLabel: string;
+    timeStr: string;
+    lead: Lead;
+    activityType: 'stage-change' | 'note-added' | 'reminder-added';
+    details: string;
+    timestamp: Date;
+  }> {
+    const uid = this.selectedUserId();
+    const dateStr = this.hourlyReportDate();
+    if (!uid || !dateStr) return [];
+
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const startOfDay = new Date(y, m - 1, d, 0, 0, 0, 0);
+    const endOfDay = new Date(y, m - 1, d, 23, 59, 59, 999);
+
+    const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
+    const rows: Array<{
+      hour: number;
+      hourLabel: string;
+      timeStr: string;
+      lead: Lead;
+      activityType: 'stage-change' | 'note-added' | 'reminder-added';
+      details: string;
+      timestamp: Date;
+    }> = [];
+
+    const toDate = (ts: any): Date | null => {
+      if (!ts) return null;
+      if (ts instanceof Date) return ts;
+      if (typeof ts?.toDate === 'function') return ts.toDate();
+      if (typeof ts?.seconds === 'number') return new Date(ts.seconds * 1000);
+      return new Date(ts);
+    };
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    allUserLeads.forEach(lead => {
+      const activities = lead.activities ?? [];
+      activities.forEach((a: any) => {
+        const type = a.type;
+        if (type !== 'stage-change' && type !== 'note-added' && type !== 'reminder-added') return;
+
+        const activityDate = toDate(a.timestamp);
+        if (!activityDate || activityDate < startOfDay || activityDate > endOfDay) return;
+
+        const by = a.by ?? a.changedBy ?? a.userId;
+        if (by && by !== uid) return;
+        if (!by && lead.assignedTo !== uid) return;
+
+        const hour = activityDate.getHours();
+        const next = hour === 23 ? 24 : hour + 1;
+        const hourLabel = `${pad(hour)}:00–${pad(next)}:00`;
+        const timeStr = formatDate(activityDate, 'h:mm a', 'en-IN');
+
+        let details = '';
+        if (type === 'stage-change') {
+          const from = a.from ?? a.fromStage ?? a.oldStage ?? '—';
+          const to = a.to ?? a.toStage ?? a.newStage ?? lead.stage ?? '—';
+          details = `${String(from)} → ${String(to)}`;
+        } else if (type === 'note-added') {
+          details = (a.note ?? 'Note added').toString();
+        } else if (type === 'reminder-added') {
+          details = (a.reminder ?? 'Reminder added').toString();
+        }
+
+        rows.push({ hour, hourLabel, timeStr, lead, activityType: type, details, timestamp: activityDate });
+      });
+    });
+
+    rows.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+    return rows;
+  }
+
+  formatTime(d: Date): string {
+    return formatDate(d, 'h:mm a', 'en-IN');
+  }
+
   // Open Daily Detail Modal
   openDailyDetail(date: string): void {
     const uid = this.selectedUserId();
@@ -1536,6 +1630,82 @@ export class CrmReportsComponent implements OnInit {
   closeDailyDetailModal(): void {
     this.showDailyDetailModal.set(false);
     this.selectedDailyDetail.set(null);
+  }
+
+  /** Collect all stage changes in date range for selected user. Used by Converts All Lead Name popup. */
+  private collectStageChangesInDateRange(
+    allUserLeads: Lead[],
+    start: Date,
+    end: Date
+  ): Array<{ lead: Lead; from: string; to: string; timestamp: Date; by?: string }> {
+    const list: Array<{ lead: Lead; from: string; to: string; timestamp: Date; by?: string }> = [];
+    const toDate = (ts: any): Date | null => {
+      if (!ts) return null;
+      if (ts instanceof Date) return ts;
+      if (typeof ts?.toDate === 'function') return ts.toDate();
+      if (typeof ts?.seconds === 'number') return new Date(ts.seconds * 1000);
+      return new Date(ts);
+    };
+
+    allUserLeads.forEach((l) => {
+      if (l.activities && Array.isArray(l.activities)) {
+        l.activities.forEach((activity: any, index: number) => {
+          if (activity.type !== 'stage-change' || !activity.timestamp) return;
+          const activityDate = toDate(activity.timestamp);
+          if (!activityDate || activityDate < start || activityDate > end) return;
+
+          let fromStage =
+            activity.from ?? activity.fromStage ?? activity.oldStage ?? activity.previousStage ?? null;
+          if (!fromStage || fromStage === 'Unknown Stage' || fromStage === 'unknown' || fromStage === '') fromStage = null;
+          if (!fromStage) {
+            const allActivities = l.activities ?? [];
+            for (let i = index - 1; i >= 0; i--) {
+              const prev = allActivities[i];
+              if (prev?.type === 'stage-change' && prev.to) {
+                fromStage = prev.to;
+                break;
+              }
+            }
+            if (!fromStage) {
+              const before = allActivities.filter((a: any, i: number) => i < index && a?.type === 'stage-change');
+              fromStage = before.length === 0 ? 'Initial Stage' : 'Previous Stage';
+            }
+          }
+          if (!fromStage || fromStage === 'Unknown Stage' || fromStage === 'unknown' || String(fromStage).trim() === '')
+            fromStage = 'Previous Stage';
+
+          const toStage =
+            activity.to ?? activity.toStage ?? activity.newStage ?? l.stage ?? 'Unknown Stage';
+          const by = activity.by ?? activity.changedBy ?? activity.userId ?? 'system';
+
+          list.push({ lead: l, from: fromStage, to: toStage, timestamp: activityDate, by });
+        });
+      } else {
+        const updated = toDate(l.updatedAt);
+        if (updated && updated >= start && updated <= end)
+          list.push({ lead: l, from: 'Unknown Stage', to: l.stage ?? 'Unknown', timestamp: updated, by: 'system' });
+      }
+    });
+
+    list.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    return list;
+  }
+
+  openStageChangesAllPopup(): void {
+    const uid = this.selectedUserId();
+    if (!uid || !this.userMetrics()) return;
+    const allUserLeads = this.leads().filter((l) => l.assignedTo === uid);
+    const start = new Date(this.startDate());
+    const end = new Date(this.endDate());
+    end.setHours(23, 59, 59, 999);
+    const list = this.collectStageChangesInDateRange(allUserLeads, start, end);
+    this.stageChangesAllList.set(list);
+    this.showStageChangesAllModal.set(true);
+  }
+
+  closeStageChangesAllModal(): void {
+    this.showStageChangesAllModal.set(false);
+    this.stageChangesAllList.set([]);
   }
 
   getStageColor(stage: string): string {
