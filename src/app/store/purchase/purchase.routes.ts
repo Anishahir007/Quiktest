@@ -7,6 +7,7 @@ import { AgentComponent } from './agent/agent.component';
 import { AddAgentComponent } from './add-agent/add-agent.component';
 import { PurchaseReturnsComponent } from './purchase-returns/purchase-returns.component';
 import { AddPurchaseReturnComponent } from './add-purchase-return/add-purchase-return.component';
+import { ViewPurchaseReturnComponent } from './purchase-returns/view-purchase-return/view-purchase-return.component';
 
 
 export const purchaseRoutes: Routes = [
@@ -39,6 +40,18 @@ export const purchaseRoutes: Routes = [
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'returns/:id',
+    component: ViewPurchaseReturnComponent,
+    data: {
+      title: 'View Purchase Return',
+      breadcrumb: [
+        { label: 'Purchase', link: '/purchase' },
+        { label: 'Returns', link: '/purchase/returns' },
+        { label: 'View Return', link: '' }
       ]
     }
   },

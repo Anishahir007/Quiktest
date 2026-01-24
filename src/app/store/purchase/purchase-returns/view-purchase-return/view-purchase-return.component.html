@@ -1,0 +1,294 @@
+<div class="container-fluid py-4">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1"><i class="bi bi-arrow-return-left me-2"></i>Purchase Return Details</h2>
+      <p class="text-muted mb-0">View purchase return information and manage status</p>
+    </div>
+    <button class="btn btn-outline-secondary" (click)="goBack()">
+      <i class="bi bi-arrow-left me-2"></i>Back to Returns
+    </button>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-3 text-muted">Loading purchase return details...</p>
+  </div>
+
+  <!-- Main Content -->
+  <div *ngIf="!loading && returnData" class="row">
+    <!-- Left Column: Return Details -->
+    <div class="col-lg-8 mb-4">
+      <!-- Return Info Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+          <h5 class="mb-0"><i class="bi bi-file-text me-2"></i>Return Information</h5>
+          <span [ngClass]="getStatusBadgeClass(returnData.status)">
+            {{ returnData.status?.toUpperCase() || 'UNKNOWN' }}
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Return Number</strong>
+              <span class="fw-bold">{{ returnData.returnNumber }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Return Date</strong>
+              <span>{{ formatDate(returnData.returnDate) }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Vendor</strong>
+              <span>{{ returnData.vendorName }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="returnData.vendorGstin">
+              <strong class="text-muted d-block small">Vendor GSTIN</strong>
+              <span>{{ returnData.vendorGstin }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="returnData.agentName">
+              <strong class="text-muted d-block small">Agent</strong>
+              <span>{{ returnData.agentName }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="returnData.originalInvoiceNo">
+              <strong class="text-muted d-block small">Original Invoice</strong>
+              <span>{{ returnData.originalInvoiceNo }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="returnData.originalPurchaseDate">
+              <strong class="text-muted d-block small">Original Purchase Date</strong>
+              <span>{{ formatDate(returnData.originalPurchaseDate) }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Refund Method</strong>
+              <span>{{ getRefundMethodLabel(returnData.refundMethod || '') }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="returnData.debitNoteNumber">
+              <strong class="text-muted d-block small">Debit Note Number</strong>
+              <span class="fw-bold text-success">{{ returnData.debitNoteNumber }}</span>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="mt-4 pt-3 border-top">
+            <div class="d-flex gap-2 flex-wrap">
+              <button 
+                *ngIf="returnData.status === 'pending'"
+                class="btn btn-success"
+                (click)="approveReturn()">
+                <i class="bi bi-check-circle me-2"></i>Approve Return
+              </button>
+              <button 
+                *ngIf="returnData.status === 'pending'"
+                class="btn btn-danger"
+                (click)="rejectReturn()">
+                <i class="bi bi-x-circle me-2"></i>Reject Return
+              </button>
+              <button 
+                *ngIf="returnData.status === 'approved' && !returnData.debitNoteGenerated"
+                class="btn btn-primary"
+                (click)="generateDebitNote()">
+                <i class="bi bi-file-earmark-pdf me-2"></i>Generate Debit Note
+              </button>
+              <button 
+                *ngIf="returnData.purchaseId"
+                class="btn btn-outline-info"
+                (click)="viewOriginalPurchase()">
+                <i class="bi bi-eye me-2"></i>View Original Purchase
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Return Items Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-box-seam me-2"></i>Returned Items</h5>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-hover">
+              <thead class="table-light">
+                <tr>
+                  <th>Product</th>
+                  <th>Size</th>
+                  <th class="text-end">Quantity</th>
+                  <th class="text-end">Unit Cost</th>
+                  <th class="text-end">Line Total</th>
+                  <th>Reason</th>
+                  <th>Condition</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of returnData.items">
+                  <td>
+                    <div class="fw-medium">{{ item.productName }}</div>
+                    <small class="text-muted" *ngIf="item.sku">SKU: {{ item.sku }}</small>
+                  </td>
+                  <td>{{ item.size || '—' }}</td>
+                  <td class="text-end">{{ item.quantity }}</td>
+                  <td class="text-end">₹{{ item.unitCost.toFixed(2) }}</td>
+                  <td class="text-end fw-bold">₹{{ item.lineTotal.toFixed(2) }}</td>
+                  <td>
+                    <span class="badge bg-info" *ngIf="item.reason">{{ item.reason }}</span>
+                    <span *ngIf="!item.reason">—</span>
+                  </td>
+                  <td>
+                    <span class="badge bg-secondary" *ngIf="item.condition">{{ item.condition }}</span>
+                    <span *ngIf="!item.condition">—</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notes Card -->
+      <div class="card shadow-sm" *ngIf="returnData.notes || returnData.internalNotes">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-sticky me-2"></i>Notes</h5>
+        </div>
+        <div class="card-body">
+          <div *ngIf="returnData.notes" class="mb-3">
+            <strong class="text-muted d-block small mb-2">Customer Notes</strong>
+            <p class="mb-0">{{ returnData.notes }}</p>
+          </div>
+          <div *ngIf="returnData.internalNotes">
+            <strong class="text-muted d-block small mb-2">Internal Notes</strong>
+            <p class="mb-0">{{ returnData.internalNotes }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column: Summary & Actions -->
+    <div class="col-lg-4">
+      <!-- Amount Summary Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-calculator me-2"></i>Amount Summary</h5>
+        </div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Subtotal:</span>
+            <strong>₹{{ returnData.subtotal.toFixed(2) }}</strong>
+          </div>
+          <div *ngIf="returnData.tax" class="border-top pt-2 mb-2">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">CGST:</span>
+              <span class="small">₹{{ returnData.tax.cgst.toFixed(2) }}</span>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">SGST:</span>
+              <span class="small">₹{{ returnData.tax.sgst.toFixed(2) }}</span>
+            </div>
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">IGST:</span>
+              <span class="small">₹{{ returnData.tax.igst.toFixed(2) }}</span>
+            </div>
+            <div class="d-flex justify-content-between mt-2 pt-2 border-top">
+              <span class="text-muted">Total Tax:</span>
+              <strong>₹{{ returnData.tax.total.toFixed(2) }}</strong>
+            </div>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Total:</span>
+            <strong>₹{{ returnData.total.toFixed(2) }}</strong>
+          </div>
+          <div *ngIf="returnData.restockingFee" class="d-flex justify-content-between mb-2 text-danger">
+            <span class="text-muted">Restocking Fee:</span>
+            <strong>-₹{{ returnData.restockingFee.toFixed(2) }}</strong>
+          </div>
+          <div *ngIf="returnData.transportCharges" class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Transport Charges:</span>
+            <strong>+₹{{ returnData.transportCharges.toFixed(2) }}</strong>
+          </div>
+          <div class="border-top pt-3 mt-3">
+            <div class="d-flex justify-content-between">
+              <span class="fw-bold">Net Refund Amount:</span>
+              <span class="fw-bold text-success fs-5">₹{{ returnData.netRefundAmount.toFixed(2) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Timeline Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>Status Timeline</h5>
+        </div>
+        <div class="card-body">
+          <div class="timeline">
+            <div class="timeline-item">
+              <div class="timeline-marker bg-primary"></div>
+              <div class="timeline-content">
+                <strong>Created</strong>
+                <small class="d-block text-muted">{{ formatDate(returnData.createdAt) }}</small>
+              </div>
+            </div>
+            <div class="timeline-item" *ngIf="returnData.approvedAt">
+              <div class="timeline-marker bg-success"></div>
+              <div class="timeline-content">
+                <strong>Approved</strong>
+                <small class="d-block text-muted">{{ formatDate(returnData.approvedAt) }}</small>
+                <small class="d-block text-muted" *ngIf="returnData.approvedBy">By: {{ returnData.approvedBy }}</small>
+              </div>
+            </div>
+            <div class="timeline-item" *ngIf="returnData.debitNoteGeneratedAt">
+              <div class="timeline-marker bg-info"></div>
+              <div class="timeline-content">
+                <strong>Debit Note Generated</strong>
+                <small class="d-block text-muted">{{ formatDate(returnData.debitNoteGeneratedAt) }}</small>
+                <small class="d-block text-muted" *ngIf="returnData.debitNoteNumber">DN: {{ returnData.debitNoteNumber }}</small>
+              </div>
+            </div>
+            <div class="timeline-item" *ngIf="returnData.refundDate">
+              <div class="timeline-marker bg-success"></div>
+              <div class="timeline-content">
+                <strong>Refund Completed</strong>
+                <small class="d-block text-muted">{{ formatDate(returnData.refundDate) }}</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Original Purchase Info -->
+      <div class="card shadow-sm" *ngIf="originalPurchase">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-receipt me-2"></i>Original Purchase</h5>
+        </div>
+        <div class="card-body">
+          <div class="mb-2">
+            <strong class="text-muted d-block small">Invoice No</strong>
+            <span>{{ originalPurchase.invoiceNo || originalPurchase.id }}</span>
+          </div>
+          <div class="mb-2">
+            <strong class="text-muted d-block small">Purchase Date</strong>
+            <span>{{ formatDate(originalPurchase.invoiceDate || originalPurchase.createdAt) }}</span>
+          </div>
+          <div class="mb-2">
+            <strong class="text-muted d-block small">Total Amount</strong>
+            <span class="fw-bold">₹{{ (originalPurchase.total || 0).toFixed(2) }}</span>
+          </div>
+          <button class="btn btn-sm btn-outline-primary w-100 mt-2" (click)="viewOriginalPurchase()">
+            <i class="bi bi-eye me-2"></i>View Purchase Details
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Not Found State -->
+  <div *ngIf="!loading && !returnData" class="text-center py-5">
+    <i class="bi bi-exclamation-triangle fs-1 text-warning d-block mb-3"></i>
+    <h5 class="text-muted">Purchase Return Not Found</h5>
+    <p class="text-muted mb-3">The purchase return you're looking for doesn't exist or has been deleted.</p>
+    <button class="btn btn-primary" (click)="goBack()">
+      <i class="bi bi-arrow-left me-2"></i>Back to Returns
+    </button>
+  </div>
+</div>

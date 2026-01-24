@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, signal, computed, HostListener, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { RouterModule, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CrmService, Lead } from '../../../services/crm.service';
 import { ToastService } from '../../../services/toast.service';
@@ -263,12 +263,42 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     private toastService: ToastService,
     private authService: AuthService,
     private firestore: Firestore,
-    private crmNotifService: CrmNotificationService
+    private crmNotifService: CrmNotificationService,
+    private route: ActivatedRoute
   ) {}
 
   async ngOnInit(): Promise<void> {
     await this.loadUserContext();
     await this.loadSalesAssociates();
+    
+    // Check for stage query parameter from funnel click (read synchronously first)
+    const stageParam = this.route.snapshot.queryParams['stage'];
+    if (stageParam && this.stages.includes(stageParam as Lead['stage'])) {
+      this.selectedStage.set(stageParam);
+      // Show toast notification
+      const stageLabel = this.getStageLabel(stageParam);
+      this.toastService.show(`Showing leads in "${stageLabel}" stage`, 'info');
+    }
+    
+    // Also subscribe to query params for future changes
+    this.route.queryParams.subscribe(params => {
+      const newStageParam = params['stage'];
+      if (newStageParam && this.stages.includes(newStageParam as Lead['stage'])) {
+        // Only update if it's different from current selection
+        if (this.selectedStage() !== newStageParam) {
+          this.selectedStage.set(newStageParam);
+          const stageLabel = this.getStageLabel(newStageParam);
+          this.toastService.show(`Showing leads in "${stageLabel}" stage`, 'info');
+          // Apply filters when stage changes
+          this.applyFilters();
+        }
+      } else if (!newStageParam && this.selectedStage()) {
+        // If stage param is removed, clear the filter
+        this.selectedStage.set('');
+        this.applyFilters();
+      }
+    });
+    
     this.loadLeads();
   }
 
