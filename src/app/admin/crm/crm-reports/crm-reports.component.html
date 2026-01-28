@@ -1,4 +1,4 @@
-<div class="reports-container p-4">
+<div class="reports-container p-4" style="overflow-x: visible; width: 100%;">
   <!-- Header -->
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
@@ -67,6 +67,7 @@
         <optgroup label="Core Analytics">
           <option value="leads-by-stage">Leads by Stage</option>
           <option value="leads-by-source">Leads by Source</option>
+          <option value="stage-conversion">Stage Conversion Analysis</option>
           <option value="conversion-funnel">Conversion Funnel</option>
           <option value="lead-velocity">Lead Velocity Trend</option>
         </optgroup>
@@ -176,9 +177,9 @@
 
   <!-- Main Chart Card -->
   <div class="row g-4 mb-4">
-    <div [class]="reportType() === 'individual-performance' ? 'col-md-8' : 'col-md-12'">
-      <div class="card border-0 shadow-sm h-100">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <div [class]="reportType() === 'individual-performance' ? 'col-md-8' : 'col-md-12'" style="overflow: visible;">
+      <div class="card border-0 shadow-sm" [class.h-100]="reportType() !== 'stage-conversion'" style="overflow: visible;">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap">
           <div>
             <h5 class="card-title mb-0">Visual Analytics</h5>
             <small class="text-muted" *ngIf="reportType() === 'conversion-funnel' || reportType() === 'leads-by-stage'">
@@ -190,16 +191,77 @@
             <small class="text-muted d-block mt-1" *ngIf="reportType() === 'comparison' && user1Id() && user2Id()">
               <i class="bi bi-people-fill me-1"></i>Comparing {{ getUserName(user1Id()) }} vs {{ getUserName(user2Id()) }}
             </small>
+            <small class="text-muted d-block mt-1" *ngIf="reportType() === 'stage-conversion'">
+              <i class="bi bi-arrow-right-circle me-1"></i>Track conversion from any stage to any stage
+            </small>
           </div>
           <span class="badge bg-light text-dark">{{ labelForType(reportType()) }}</span>
         </div>
-        <div class="card-body">
+        <!-- Stage Selection for Stage Conversion Report -->
+        <div *ngIf="reportType() === 'stage-conversion'" class="card-body border-bottom bg-light">
+          <div class="row g-3 align-items-end">
+            <div class="col-12 col-sm-12 col-md-4 col-lg-4">
+              <label class="form-label small fw-bold mb-2">
+                <i class="bi bi-play-circle text-primary me-1"></i>Start Stage
+              </label>
+              <select 
+                class="form-select" 
+                [value]="conversionStartStage()" 
+                (change)="conversionStartStage.set($any($event.target).value); updateReport()"
+              >
+                <option value="prospect">Prospect</option>
+                <option value="qualified">Qualified</option>
+                <option value="disqualified">Disqualified</option>
+                <option value="follow-up">Follow-Up</option>
+                <option value="not-interested">Not Interested</option>
+                <option value="may-buy-later">May Buy Later</option>
+                <option value="meeting-booked">Meeting Booked</option>
+                <option value="meeting-conducted">Meeting Conducted</option>
+                <option value="interested-to-buy">Interested to Buy</option>
+                <option value="on-negotiation">On Negotiation</option>
+                <option value="training-scheduled">Training Scheduled</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-12 col-md-1 col-lg-1 text-center d-flex align-items-center justify-content-center">
+              <i class="bi bi-arrow-right fs-4 text-muted d-none d-md-block"></i>
+              <i class="bi bi-arrow-down fs-4 text-muted d-block d-md-none"></i>
+            </div>
+            <div class="col-12 col-sm-12 col-md-4 col-lg-4">
+              <label class="form-label small fw-bold mb-2">
+                <i class="bi bi-check-circle text-success me-1"></i>End Stage
+              </label>
+              <select 
+                class="form-select" 
+                [value]="conversionEndStage()" 
+                (change)="conversionEndStage.set($any($event.target).value); updateReport()"
+              >
+                <option value="prospect">Prospect</option>
+                <option value="qualified">Qualified</option>
+                <option value="disqualified">Disqualified</option>
+                <option value="follow-up">Follow-Up</option>
+                <option value="not-interested">Not Interested</option>
+                <option value="may-buy-later">May Buy Later</option>
+                <option value="meeting-booked">Meeting Booked</option>
+                <option value="meeting-conducted">Meeting Conducted</option>
+                <option value="interested-to-buy">Interested to Buy</option>
+                <option value="on-negotiation">On Negotiation</option>
+                <option value="training-scheduled">Training Scheduled</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-12 col-md-3 col-lg-3">
+              <button class="btn btn-primary w-100" (click)="updateReport()">
+                <i class="bi bi-calculator me-1"></i>Calculate
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="card-body" style="overflow: visible;">
           <div *ngIf="loading()" class="text-center py-5">
             <div class="spinner-border text-primary"></div>
             <p class="mt-2 text-muted">Generating report...</p>
           </div>
           
-          <div *ngIf="!loading()" style="height: 400px; position: relative;">
+          <div *ngIf="!loading()" [style.height]="reportType() === 'stage-conversion' ? 'auto' : '400px'" [style.min-height.px]="reportType() === 'stage-conversion' ? 400 : 400" style="position: relative; overflow: visible; width: 100%;">
             <div *ngIf="reportType() === 'comparison' && (!user1Id() || !user2Id())" class="d-flex align-items-center justify-content-center h-100">
               <div class="text-center text-muted">
                 <i class="bi bi-people fs-1 mb-3 d-block"></i>
@@ -220,11 +282,225 @@
                 <small class="text-muted">Try selecting a different time range or ensure leads are assigned to team members.</small>
               </div>
             </div>
-            <canvas *ngIf="shouldShowComparisonChart()" baseChart
+            <!-- Stage Conversion Report Content -->
+            <div *ngIf="reportType() === 'stage-conversion' && stageConversionData()" style="overflow: visible;">
+              <div class="row g-3 g-md-4 mb-4">
+                <!-- Conversion Metrics Cards -->
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-primary text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-people fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.totalLeadsInStartStage }}</div>
+                      <div class="small opacity-75">Leads in {{ getStageLabel(stageConversionData()!.startStage) }}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-success text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-check-circle fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.leadsReachedEndStage }}</div>
+                      <div class="small opacity-75">Reached {{ getStageLabel(stageConversionData()!.endStage) }}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-info text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-percent fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.conversionPercentage }}%</div>
+                      <div class="small opacity-75">Conversion Rate</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Conversion Chart -->
+              <div class="mb-4" style="height: 300px; width: 100%; overflow: visible;">
+                <canvas baseChart
+                  [data]="mainChartData"
+                  [options]="mainChartOptions"
+                  [type]="getChartType()">
+                </canvas>
+              </div>
+
+              <!-- Converted Leads Table -->
+              <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                  <h6 class="card-title mb-0">
+                    <i class="bi bi-list-ul text-primary me-2"></i>
+                    Converted Leads ({{ stageConversionData()!.leadsReachedEndStage }})
+                  </h6>
+                </div>
+                <div class="card-body">
+                  <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-hover mb-0">
+                      <thead class="table-light sticky-top">
+                        <tr>
+                          <th>Lead Name</th>
+                          <th>Company</th>
+                          <th>Phone</th>
+                          <th>Email</th>
+                          <th>Source</th>
+                          <th>Current Stage</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let lead of stageConversionData()!.leads">
+                          <td>
+                            <a [routerLink]="['/admin/crm/leads', lead.id, 'view']" class="text-primary text-decoration-none">
+                              {{ lead.name || 'No Name' }}
+                            </a>
+                          </td>
+                          <td>{{ lead.companyName || '-' }}</td>
+                          <td>{{ lead.phone || '-' }}</td>
+                          <td>{{ lead.email || '-' }}</td>
+                          <td>
+                            <span class="badge bg-soft-primary">{{ lead.source || 'Unknown' }}</span>
+                          </td>
+                          <td>
+                            <span class="badge" 
+                                  [style.background-color]="getStageColor(lead.stage)" 
+                                  [style.color]="'white'">
+                              {{ getStageLabel(lead.stage) }}
+                            </span>
+                          </td>
+                        </tr>
+                        <tr *ngIf="stageConversionData()!.leads.length === 0">
+                          <td colspan="6" class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                            No leads converted in this period
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Empty State for Stage Conversion -->
+            <div *ngIf="reportType() === 'stage-conversion' && !stageConversionData()" class="d-flex align-items-center justify-content-center h-100">
+              <div class="text-center text-muted">
+                <i class="bi bi-calculator fs-1 mb-3 d-block"></i>
+                <p class="mb-0">Select start and end stages above, then click "Calculate" to view conversion analysis.</p>
+              </div>
+            </div>
+
+            <canvas *ngIf="shouldShowComparisonChart() && reportType() !== 'stage-conversion'" baseChart
               [data]="mainChartData"
               [options]="mainChartOptions"
               [type]="getChartType()">
             </canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Source-wise Stage Breakdown Table -->
+    <div class="col-md-12 mt-4" *ngIf="reportType() === 'leads-by-source'">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">
+              <i class="bi bi-table me-2 text-primary"></i>Source-wise Stage Breakdown
+            </h5>
+            <div class="d-flex align-items-center gap-3">
+              <div>
+                <label class="form-label small fw-bold mb-1">Select Source</label>
+                <select 
+                  class="form-select form-select-sm" 
+                  style="min-width: 250px;"
+                  [value]="selectedSourceForTable()" 
+                  (change)="selectedSourceForTable.set($any($event.target).value)"
+                >
+                  <option value="">-- Select a Source --</option>
+                  <option *ngFor="let source of availableSources()" [value]="source">
+                    {{ source }}
+                  </option>
+                </select>
+              </div>
+              <div *ngIf="sourceStageBreakdown()" class="text-end">
+                <div class="small text-muted">Store Conversion Rate</div>
+                <div class="h5 mb-0 fw-bold text-success">
+                  {{ sourceStageBreakdown()!.conversionRate }}%
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div *ngIf="!selectedSourceForTable()" class="text-center py-5 text-muted">
+            <i class="bi bi-funnel fs-1 d-block mb-3"></i>
+            <p class="mb-0">Please select a source to view stage-wise breakdown</p>
+          </div>
+          
+          <div *ngIf="selectedSourceForTable() && !sourceStageBreakdown()" class="text-center py-5 text-muted">
+            <i class="bi bi-inbox fs-1 d-block mb-3"></i>
+            <p class="mb-0">No leads found for "{{ selectedSourceForTable() }}" in the selected time period</p>
+          </div>
+
+          <div *ngIf="sourceStageBreakdown()" class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="fw-bold">Stage</th>
+                  <th class="text-center fw-bold">Lead Count</th>
+                  <th class="text-center fw-bold">Percentage</th>
+                  <th class="text-center fw-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let stage of ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled']">
+                  <td>
+                    <span class="badge" 
+                          [style.background-color]="getStageColor(stage)" 
+                          [style.color]="'white'"
+                          style="padding: 6px 12px;">
+                      {{ getStageLabel(stage) }}
+                    </span>
+                  </td>
+                  <td class="text-center fw-bold">
+                    {{ sourceStageBreakdown()!.stageCounts[stage] || 0 }}
+                  </td>
+                  <td class="text-center">
+                    <span class="text-muted">
+                      {{ sourceStageBreakdown()!.totalLeads > 0 
+                        ? ((sourceStageBreakdown()!.stageCounts[stage] || 0) / sourceStageBreakdown()!.totalLeads * 100).toFixed(1) 
+                        : '0.0' }}%
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span *ngIf="isConvertedStage(stage)" 
+                          class="badge bg-success">
+                      <i class="bi bi-check-circle me-1"></i>Converted
+                    </span>
+                    <span *ngIf="!isConvertedStage(stage)" 
+                          class="badge bg-secondary">
+                      In Progress
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot class="table-light">
+                <tr>
+                  <th class="fw-bold">Total</th>
+                  <th class="text-center fw-bold">{{ sourceStageBreakdown()!.totalLeads }}</th>
+                  <th class="text-center fw-bold">100.0%</th>
+                  <th class="text-center">
+                    <span class="badge bg-success">
+                      {{ sourceStageBreakdown()!.convertedLeads }} Converted
+                    </span>
+                  </th>
+                </tr>
+              </tfoot>
+            </table>
           </div>
         </div>
       </div>
@@ -456,7 +732,7 @@
         <div class="card border-0 shadow-sm h-100 bg-white hover-card">
           <div class="card-body">
             <h6 class="text-muted small fw-bold text-uppercase mb-3">Total Leads</h6>
-            <h2 class="mb-0 fw-bold">{{ leads().length }}</h2>
+            <h2 class="mb-0 fw-bold">{{ getFilteredLeadsCount() }}</h2>
             <div class="mt-2 small text-success">
               <i class="bi bi-arrow-up-right me-1"></i> In selected period
             </div>
@@ -467,7 +743,7 @@
         <div class="card border-0 shadow-sm h-100 bg-white hover-card">
           <div class="card-body">
             <h6 class="text-muted small fw-bold text-uppercase mb-3">Converted</h6>
-            <h2 class="mb-0 fw-bold text-success">{{ leads().filter(isWon).length }}</h2>
+            <h2 class="mb-0 fw-bold text-success">{{ getConvertedCount() }}</h2>
             <div class="mt-2 small text-success"><i class="bi bi-check2-all me-1"></i>Interested/Negotiation/Won</div>
           </div>
         </div>
@@ -578,7 +854,7 @@
               <i class="bi bi-clock-history text-primary me-2"></i>Daily Hourly Activity Report
             </h6>
             <p class="small text-muted mb-0 mt-1">
-              {{ getUserName(selectedUserId()) }} — All leads worked on (stage changes, notes, reminders). Full 24-hour day; not affected by report filters above.
+              {{ getUserName(selectedUserId()) }} — All leads worked on (stage changes, notes, reminders, DNP activities). Full 24-hour day; not affected by report filters above.
             </p>
           </div>
           <div class="d-flex align-items-center gap-2">
@@ -622,11 +898,13 @@
                     <span class="badge rounded-pill"
                           [class.bg-primary]="row.activityType === 'stage-change'"
                           [class.bg-info]="row.activityType === 'note-added'"
-                          [class.bg-warning]="row.activityType === 'reminder-added'">
+                          [class.bg-warning]="row.activityType === 'reminder-added'"
+                          [class.bg-danger]="row.activityType === 'dnp-activity'">
                       <ng-container [ngSwitch]="row.activityType">
                         <span *ngSwitchCase="'stage-change'"><i class="bi bi-arrow-left-right me-1"></i>Stage change</span>
                         <span *ngSwitchCase="'note-added'"><i class="bi bi-sticky me-1"></i>Note added</span>
                         <span *ngSwitchCase="'reminder-added'"><i class="bi bi-bell me-1"></i>Reminder added</span>
+                        <span *ngSwitchCase="'dnp-activity'"><i class="bi bi-x-circle me-1"></i>DNP / Call Back</span>
                       </ng-container>
                     </span>
                   </td>
@@ -635,7 +913,7 @@
                 <tr *ngIf="hourlyReportActivities().length === 0">
                   <td colspan="5" class="text-center text-muted py-5">
                     <i class="bi bi-clock-history fs-1 d-block mb-2"></i>
-                    No stage changes, notes, or reminders on this date for {{ getUserName(selectedUserId()) }}.
+                    No stage changes, notes, reminders, or DNP activities on this date for {{ getUserName(selectedUserId()) }}.
                   </td>
                 </tr>
               </tbody>
@@ -655,7 +933,7 @@
           <h6 class="card-title mb-0 fw-bold"><i class="bi bi-funnel text-primary me-2"></i>Source Conversion Efficiency</h6>
         </div>
         <div class="card-body">
-          <div class="row g-3">
+          <div class="row g-3" *ngIf="sourcePerformance().length > 0">
             <div class="col-6" *ngFor="let s of sourcePerformance()">
               <div class="p-3 rounded bg-light border-start border-4 border-primary">
                 <div class="text-muted small fw-bold text-uppercase mb-1">{{ s.name }}</div>
@@ -665,6 +943,10 @@
                 </div>
               </div>
             </div>
+          </div>
+          <div *ngIf="sourcePerformance().length === 0" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No source data available</small>
           </div>
         </div>
       </div>
@@ -677,7 +959,7 @@
           <h6 class="card-title mb-0 fw-bold"><i class="bi bi-trophy text-warning me-2"></i>Top Closers</h6>
         </div>
         <div class="card-body p-0">
-          <ul class="list-group list-group-flush">
+          <ul class="list-group list-group-flush" *ngIf="teamLeaderboard().length > 0">
             <li class="list-group-item d-flex justify-content-between align-items-center py-3 border-0" *ngFor="let agent of teamLeaderboard(); let i = index">
               <div class="d-flex align-items-center">
                 <span class="me-3 fw-bold text-muted">#{{ i + 1 }}</span>
@@ -689,6 +971,10 @@
               <span class="badge bg-success rounded-pill">{{ agent.won }} Wins</span>
             </li>
           </ul>
+          <div *ngIf="teamLeaderboard().length === 0" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No team data available</small>
+          </div>
         </div>
       </div>
     </div>
@@ -700,32 +986,38 @@
           <h6 class="card-title mb-0 fw-bold"><i class="bi bi-hourglass-split text-danger me-2"></i>Pipeline Aging</h6>
         </div>
         <div class="card-body">
-          <div class="mb-3" *ngIf="agingSummary()">
-            <div class="d-flex justify-content-between small mb-1">
-              <span>New (0-3d)</span>
-              <span class="fw-bold">{{ agingSummary().new }}</span>
-            </div>
-            <div class="progress" style="height: 5px;">
-              <div class="progress-bar bg-success" [style.width.%]="(agingSummary().new / leads().length * 100) || 0"></div>
-            </div>
-          </div>
-          <div class="mb-3" *ngIf="agingSummary()">
-            <div class="d-flex justify-content-between small mb-1">
-              <span>Active (4-10d)</span>
-              <span class="fw-bold">{{ agingSummary().active }}</span>
-            </div>
-            <div class="progress" style="height: 5px;">
-              <div class="progress-bar bg-warning" [style.width.%]="(agingSummary().active / leads().length * 100) || 0"></div>
-            </div>
-          </div>
           <div *ngIf="agingSummary()">
-            <div class="d-flex justify-content-between small mb-1">
-              <span>Stagnant (10d+)</span>
-              <span class="fw-bold">{{ agingSummary().stale }}</span>
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span>New (0-3d)</span>
+                <span class="fw-bold">{{ agingSummary().new }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-success" [style.width.%]="(leads().length > 0 ? (agingSummary().new / leads().length * 100) : 0)"></div>
+              </div>
             </div>
-            <div class="progress" style="height: 5px;">
-              <div class="progress-bar bg-danger" [style.width.%]="(agingSummary().stale / leads().length * 100) || 0"></div>
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span>Active (4-10d)</span>
+                <span class="fw-bold">{{ agingSummary().active }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-warning" [style.width.%]="(leads().length > 0 ? (agingSummary().active / leads().length * 100) : 0)"></div>
+              </div>
             </div>
+            <div>
+              <div class="d-flex justify-content-between small mb-1">
+                <span>Stagnant (10d+)</span>
+                <span class="fw-bold">{{ agingSummary().stale }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-danger" [style.width.%]="(leads().length > 0 ? (agingSummary().stale / leads().length * 100) : 0)"></div>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="!agingSummary()" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No aging data available</small>
           </div>
         </div>
       </div>
@@ -740,7 +1032,7 @@
           <h6 class="card-title mb-0 fw-bold"><i class="bi bi-fire text-danger me-2"></i>High-Value Lead Opportunities (Top Targets)</h6>
         </div>
         <div class="card-body p-0">
-          <div class="row g-0">
+          <div class="row g-0" *ngIf="highValueLeads().length > 0">
             <div class="col-md-4 border-end" *ngFor="let target of highValueLeads()">
               <div class="p-4">
                 <div class="d-flex align-items-center mb-3">
@@ -749,7 +1041,7 @@
                   </div>
                   <div>
                     <h6 class="mb-0 fw-bold">{{ target.name }}</h6>
-                    <span class="small text-muted">{{ target.city }}</span>
+                    <span class="small text-muted">{{ target.city || 'N/A' }}</span>
                   </div>
                   <div class="ms-auto">
                     <span class="badge bg-danger rounded-pill">Score: {{ getLeadScore(target) }}</span>
@@ -757,10 +1049,14 @@
                 </div>
                 <div class="d-flex gap-2">
                   <span class="badge bg-light text-dark border small">{{ capitalize(target.stage) }}</span>
-                  <span class="badge bg-light text-dark border small">{{ target.source }}</span>
+                  <span class="badge bg-light text-dark border small">{{ target.source || 'N/A' }}</span>
                 </div>
               </div>
             </div>
+          </div>
+          <div *ngIf="highValueLeads().length === 0" class="text-center py-5 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No high-value leads found</small>
           </div>
         </div>
       </div>

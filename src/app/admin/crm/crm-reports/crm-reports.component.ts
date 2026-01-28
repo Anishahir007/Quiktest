@@ -13,7 +13,7 @@ import { environment } from '../../../../environments/environment';
 
 export type CrmReportPlan = {
   timeRange: { preset?: 'last_7d' | 'last_30d' | 'last_90d' | 'this_month' | 'last_month', start?: string, end?: string };
-  reportType: 'leads-by-source' | 'leads-by-stage' | 'conversion-funnel' | 'user-performance' | 'comparison' | 'lead-velocity' | 'individual-performance' | 'source-conversion' | 'lead-score-analysis' | 'lead-geography' | 'lead-aging' | 'source-quality' | 'activity-heatmap';
+  reportType: 'leads-by-source' | 'leads-by-stage' | 'conversion-funnel' | 'user-performance' | 'comparison' | 'lead-velocity' | 'individual-performance' | 'source-conversion' | 'lead-score-analysis' | 'lead-geography' | 'lead-aging' | 'source-quality' | 'activity-heatmap' | 'stage-conversion';
   filters?: { source?: string[]; stage?: string[]; assignedTo?: string[]; };
   compareUsers?: string[]; // IDs of users to compare
   selectedUser?: string; // For individual-performance
@@ -98,6 +98,81 @@ export class CrmReportsComponent implements OnInit {
   
   // Lead Activity Detail Modal
   showLeadActivityModal = signal(false);
+
+  // Source-wise Stage Breakdown Table
+  selectedSourceForTable = signal<string>('');
+
+  // Stage Conversion Report
+  conversionStartStage = signal<Lead['stage']>('prospect');
+  conversionEndStage = signal<Lead['stage']>('training-scheduled');
+  stageConversionData = signal<{
+    startStage: string;
+    endStage: string;
+    totalLeadsInStartStage: number;
+    leadsReachedEndStage: number;
+    conversionRate: number;
+    conversionPercentage: string;
+    leads: Lead[];
+    timeline: Array<{ date: string; count: number }>;
+  } | null>(null);
+  
+  // Get all available sources from leads
+  availableSources = computed(() => {
+    const sources = new Set<string>();
+    this.leads().forEach(lead => {
+      if (lead.source && lead.source.trim()) {
+        sources.add(lead.source);
+      }
+    });
+    return Array.from(sources).sort();
+  });
+
+  // Source-wise stage breakdown data
+  sourceStageBreakdown = computed(() => {
+    const selectedSource = this.selectedSourceForTable();
+    if (!selectedSource) return null;
+
+    const filteredLeads = this.filterLeadsByDate(this.leads()).filter(l => 
+      l.source === selectedSource
+    );
+
+    if (filteredLeads.length === 0) return null;
+
+    // Stage-wise counts
+    const stageCounts: Record<string, number> = {};
+    const allStages: Lead['stage'][] = [
+      'prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested',
+      'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy',
+      'on-negotiation', 'training-scheduled'
+    ];
+
+    allStages.forEach(stage => {
+      stageCounts[stage] = 0;
+    });
+
+    filteredLeads.forEach(lead => {
+      const raw = String(lead.stage || '').toLowerCase().trim();
+      // Skip dnp-callback
+      if (raw === 'dnp-callback' || raw === 'dnp callback') return;
+      if (lead.stage && stageCounts.hasOwnProperty(lead.stage)) {
+        stageCounts[lead.stage] = (stageCounts[lead.stage] || 0) + 1;
+      }
+    });
+
+    // Calculate conversion rate for this source
+    const convertedLeads = filteredLeads.filter(l => this.isConverted(l)).length;
+    const conversionRate = filteredLeads.length > 0 
+      ? ((convertedLeads / filteredLeads.length) * 100).toFixed(1)
+      : '0.0';
+
+    return {
+      source: selectedSource,
+      totalLeads: filteredLeads.length,
+      convertedLeads,
+      conversionRate,
+      stageCounts
+    };
+  });
   selectedLeadActivityDetail = signal<{
     date: string;
     activityType: 'all' | 'dnp';
@@ -233,6 +308,7 @@ export class CrmReportsComponent implements OnInit {
     
     this.calculateTopAgent(leads);
     this.calculateDashboardHighlights(leads);
+    this.calculateTopSource(leads);
     
     switch (type) {
       case 'leads-by-stage':
@@ -273,6 +349,9 @@ export class CrmReportsComponent implements OnInit {
         break;
       case 'activity-heatmap':
         this.generateActivityHeatmapReport(leads);
+        break;
+      case 'stage-conversion':
+        this.generateStageConversionReport(leads);
         break;
     }
   }
@@ -482,7 +561,10 @@ export class CrmReportsComponent implements OnInit {
         'meeting conducted': 'meeting-conducted', 'meeting-conducted': 'meeting-conducted',
         'may buy later': 'may-buy-later', 'may-buy-later': 'may-buy-later',
         'not interested': 'not-interested', 'not-interested': 'not-interested',
-        'follow up': 'follow-up', 'follow-up': 'follow-up'
+        'follow up': 'follow-up', 'follow-up': 'follow-up',
+        // DNP/Callback is no longer a stage; ignore in reports
+        'dnp-callback': '',
+        'dnp callback': ''
       };
       const key = String(s).toLowerCase().trim();
       return map[key] || key;
@@ -632,6 +714,16 @@ export class CrmReportsComponent implements OnInit {
     (this.mainChartOptions as any).indexAxis = 'y';
   }
 
+  private calculateTopSource(leads: Lead[]) {
+    const sources: Record<string, number> = {};
+    leads.forEach(l => {
+      const source = l.source || 'Unknown';
+      sources[source] = (sources[source] || 0) + 1;
+    });
+    const sortedSources = Object.entries(sources).sort((a, b) => b[1] - a[1]);
+    this.topSource.set(sortedSources.length > 0 ? sortedSources[0][0] : 'None');
+  }
+
   private calculateTopAgent(leads: Lead[]) {
     const agentWins: Record<string, number> = {};
     leads.filter(l => this.isConverted(l) && l.assignedTo).forEach(l => {
@@ -707,7 +799,12 @@ export class CrmReportsComponent implements OnInit {
   private generateLeadsByStageReport(leads: Lead[]) {
     const stages: Record<string, number> = {};
     leads.forEach(l => {
-      stages[l.stage] = (stages[l.stage] || 0) + 1;
+      const raw = String(l.stage || '').toLowerCase().trim();
+      // DNP/Callback is no longer a stage; ignore in this report (user will manually update later)
+      if (raw === 'dnp-callback' || raw === 'dnp callback') return;
+      const stageKey = raw;
+      if (!stageKey) return;
+      stages[stageKey] = (stages[stageKey] || 0) + 1;
     });
 
     this.mainChartData = {
@@ -913,6 +1010,159 @@ export class CrmReportsComponent implements OnInit {
       qualified: userLeads.filter(l => l.stage === 'qualified').length,
       conducted: userLeads.filter(l => l.stage === 'meeting-conducted' || l.stage === 'training-scheduled').length,
       won: userLeads.filter(l => this.isConverted(l)).length
+    };
+  }
+
+  private generateStageConversionReport(leads: Lead[]) {
+    const startStage = this.conversionStartStage();
+    const endStage = this.conversionEndStage();
+    
+    if (!startStage || !endStage) {
+      this.stageConversionData.set(null);
+      this.mainChartData = {
+        labels: ['No Data'],
+        datasets: [{
+          data: [0],
+          label: 'Conversion Rate'
+        }]
+      };
+      return;
+    }
+
+    // Get all leads that were in start stage at some point (check activities)
+    const leadsInStartStage: Lead[] = [];
+    const leadsReachedEndStage: Lead[] = [];
+    const timeline: Record<string, number> = {};
+
+    leads.forEach(lead => {
+      if (!lead.activities || !Array.isArray(lead.activities)) {
+        // For leads without activities, check current stage
+        if (lead.stage === startStage) {
+          leadsInStartStage.push(lead);
+          if (lead.stage === endStage) {
+            leadsReachedEndStage.push(lead);
+          }
+        }
+        return;
+      }
+
+      // Track stage progression: must be in start stage first, then reach end stage
+      let wasInStartStage = false;
+      let reachedEndStage = false;
+      let reachedEndDate: Date | null = null;
+      let enteredStartStageDate: Date | null = null;
+
+      // Check current stage first
+      if (lead.stage === startStage) {
+        wasInStartStage = true;
+        enteredStartStageDate = lead.createdAt instanceof Date 
+          ? lead.createdAt 
+          : (lead.createdAt as any)?.toDate?.() || new Date();
+      }
+
+      // Check activities for stage changes (in chronological order)
+      const stageChangeActivities = lead.activities
+        .filter((a: any) => a.type === 'stage-change')
+        .sort((a: any, b: any) => {
+          const dateA = a.timestamp instanceof Date ? a.timestamp : (a.timestamp as any)?.toDate?.() || new Date();
+          const dateB = b.timestamp instanceof Date ? b.timestamp : (b.timestamp as any)?.toDate?.() || new Date();
+          return dateA.getTime() - dateB.getTime();
+        });
+
+      for (const activity of stageChangeActivities) {
+        const activityDate = activity.timestamp instanceof Date
+          ? activity.timestamp
+          : (activity.timestamp as any)?.toDate?.() || new Date();
+
+        // Check if lead entered start stage
+        if (activity.to === startStage && !wasInStartStage) {
+          wasInStartStage = true;
+          enteredStartStageDate = activityDate;
+        }
+
+        // Check if lead reached end stage AFTER being in start stage
+        if (wasInStartStage && activity.to === endStage) {
+          reachedEndStage = true;
+          if (!reachedEndDate || activityDate < reachedEndDate) {
+            reachedEndDate = activityDate;
+          }
+        }
+      }
+
+      // Also check if current stage is end stage (for leads that reached end but have no activity)
+      if (wasInStartStage && lead.stage === endStage && !reachedEndStage) {
+        reachedEndStage = true;
+        reachedEndDate = lead.updatedAt instanceof Date 
+          ? lead.updatedAt 
+          : (lead.updatedAt as any)?.toDate?.() || new Date();
+      }
+
+      if (wasInStartStage) {
+        leadsInStartStage.push(lead);
+        
+        if (reachedEndStage && reachedEndDate) {
+          leadsReachedEndStage.push(lead);
+          
+          // Add to timeline
+          const dateKey = formatDate(reachedEndDate, 'yyyy-MM-dd', 'en-US');
+          timeline[dateKey] = (timeline[dateKey] || 0) + 1;
+        }
+      }
+    });
+
+    // Calculate conversion rate
+    const totalInStartStage = leadsInStartStage.length;
+    const reachedEnd = leadsReachedEndStage.length;
+    const conversionRate = totalInStartStage > 0 
+      ? (reachedEnd / totalInStartStage) * 100 
+      : 0;
+    const conversionPercentage = conversionRate.toFixed(2);
+
+    // Build timeline array (sorted by date)
+    const timelineArray = Object.entries(timeline)
+      .map(([date, count]) => ({ date, count }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    // Store data
+    this.stageConversionData.set({
+      startStage,
+      endStage,
+      totalLeadsInStartStage: totalInStartStage,
+      leadsReachedEndStage: reachedEnd,
+      conversionRate,
+      conversionPercentage,
+      leads: leadsReachedEndStage,
+      timeline: timelineArray
+    });
+
+    // Generate chart data - show both conversion pie chart and timeline
+    // Primary chart: Conversion status (donut chart)
+    this.mainChartData = {
+      labels: ['Converted', 'Not Converted'],
+      datasets: [{
+        data: [reachedEnd, Math.max(0, totalInStartStage - reachedEnd)],
+        backgroundColor: ['#10b981', '#e5e7eb'],
+        label: 'Conversion Status',
+        borderWidth: 2,
+        borderColor: '#ffffff'
+      }]
+    };
+    
+    // Set chart type to doughnut for better visualization
+    (this.mainChartOptions as any).plugins = {
+      ...(this.mainChartOptions as any).plugins,
+      legend: { display: true, position: 'bottom' },
+      tooltip: {
+        callbacks: {
+          label: (context: any) => {
+            const label = context.label || '';
+            const value = context.parsed || 0;
+            const total = context.dataset.data.reduce((a: number, b: number) => a + b, 0);
+            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0';
+            return `${label}: ${value} (${percentage}%)`;
+          }
+        }
+      }
     };
   }
 
@@ -1135,7 +1385,7 @@ export class CrmReportsComponent implements OnInit {
   getChartType(): string {
     const type = this.reportType();
     if (type === 'lead-velocity') return 'line';
-    if (type === 'leads-by-source' || type === 'lead-score-analysis' || type === 'lead-aging') return 'doughnut';
+    if (type === 'leads-by-source' || type === 'lead-score-analysis' || type === 'lead-aging' || type === 'stage-conversion') return 'doughnut';
     if (type === 'activity-heatmap') return 'radar';
     return 'bar';
   }
@@ -1245,7 +1495,8 @@ export class CrmReportsComponent implements OnInit {
       'lead-geography': 'Geographic Lead Distribution',
       'lead-aging': 'Lead Stagnation & Aging',
       'source-quality': 'Source Quality (Avg. Score)',
-      'activity-heatmap': 'Weekly Activity Heatmap'
+      'activity-heatmap': 'Weekly Activity Heatmap',
+      'stage-conversion': 'Stage Conversion Analysis'
     };
     return labels[type] || type;
   }
@@ -1275,6 +1526,17 @@ export class CrmReportsComponent implements OnInit {
     return this.isConverted(l);
   }
 
+  // Check if a stage is a converted stage
+  isConvertedStage(stage: string | Lead['stage']): boolean {
+    const convertedStages: string[] = [
+      'meeting-conducted',
+      'interested-to-buy',
+      'on-negotiation',
+      'training-scheduled'
+    ];
+    return convertedStages.includes(String(stage));
+  }
+
   // Get score based on stage
   getScoreByStage(stage: Lead['stage']): number {
     const stageScores: Record<Lead['stage'], number> = {
@@ -1302,10 +1564,19 @@ export class CrmReportsComponent implements OnInit {
   }
 
   getAvgScore(): number {
-    const leads = this.leads();
+    const leads = this.filterLeadsByDate(this.leads());
     if (leads.length === 0) return 0;
     const total = leads.reduce((acc, curr) => acc + this.getLeadScore(curr), 0);
     return Math.round(total / leads.length);
+  }
+
+  getConvertedCount(): number {
+    const leads = this.filterLeadsByDate(this.leads());
+    return leads.filter(l => this.isWon(l)).length;
+  }
+
+  getFilteredLeadsCount(): number {
+    return this.filterLeadsByDate(this.leads()).length;
   }
 
   getFilteredTableLeads(): Lead[] {
@@ -1339,7 +1610,7 @@ export class CrmReportsComponent implements OnInit {
     hourLabel: string;
     timeStr: string;
     lead: Lead;
-    activityType: 'stage-change' | 'note-added' | 'reminder-added';
+    activityType: 'stage-change' | 'note-added' | 'reminder-added' | 'dnp-activity';
     details: string;
     timestamp: Date;
   }> {
@@ -1357,7 +1628,7 @@ export class CrmReportsComponent implements OnInit {
       hourLabel: string;
       timeStr: string;
       lead: Lead;
-      activityType: 'stage-change' | 'note-added' | 'reminder-added';
+      activityType: 'stage-change' | 'note-added' | 'reminder-added' | 'dnp-activity';
       details: string;
       timestamp: Date;
     }> = [];
@@ -1376,7 +1647,7 @@ export class CrmReportsComponent implements OnInit {
       const activities = lead.activities ?? [];
       activities.forEach((a: any) => {
         const type = a.type;
-        if (type !== 'stage-change' && type !== 'note-added' && type !== 'reminder-added') return;
+        if (type !== 'stage-change' && type !== 'note-added' && type !== 'reminder-added' && type !== 'dnp-activity') return;
 
         const activityDate = toDate(a.timestamp);
         if (!activityDate || activityDate < startOfDay || activityDate > endOfDay) return;
@@ -1399,6 +1670,9 @@ export class CrmReportsComponent implements OnInit {
           details = (a.note ?? 'Note added').toString();
         } else if (type === 'reminder-added') {
           details = (a.reminder ?? 'Reminder added').toString();
+        } else if (type === 'dnp-activity') {
+          const stage = a.stage ?? lead.stage ?? 'Unknown';
+          details = `DNP / Call Back marked (Stage: ${this.getStageLabel(stage as Lead['stage'])})`;
         }
 
         rows.push({ hour, hourLabel, timeStr, lead, activityType: type, details, timestamp: activityDate });
@@ -1656,18 +1930,43 @@ export class CrmReportsComponent implements OnInit {
     this.stageChangesAllList.set([]);
   }
 
-  getStageColor(stage: string): string {
+  getStageColor(stage: string | Lead['stage']): string {
     const colors: Record<string, string> = {
+      'prospect': '#10b981',
+      'qualified': '#3b82f6',
+      'disqualified': '#6b7280',
+      'follow-up': '#fbbf24',
+      'not-interested': '#f87171',
+      'may-buy-later': '#fb923c',
+      'meeting-booked': '#8b5cf6',
+      'meeting-conducted': '#06b6d4',
+      'interested-to-buy': '#10b981',
+      'on-negotiation': '#ec4899',
+      'training-scheduled': '#14b8a6',
       new: '#10b981',
       contacted: '#8b5cf6',
-      qualified: '#f97316',
       consideration: '#ec4899',
       negotiation: '#fbcfe8',
-      'meeting-booked': '#3b82f6',
-      'meeting-conducted': '#6366f1',
       won: '#22c55e'
     };
     return colors[stage] || '#6b7280';
+  }
+
+  getStageLabel(stage: string | Lead['stage']): string {
+    const labels: Record<string, string> = {
+      'prospect': 'Prospect',
+      'qualified': 'Qualified',
+      'disqualified': 'Disqualified',
+      'follow-up': 'Follow-Up',
+      'not-interested': 'Not Interested',
+      'may-buy-later': 'May Buy Later',
+      'meeting-booked': 'Meeting Booked',
+      'meeting-conducted': 'Meeting Conducted',
+      'interested-to-buy': 'Interested to Buy',
+      'on-negotiation': 'On Negotiation',
+      'training-scheduled': 'Training Scheduled'
+    };
+    return labels[String(stage)] || String(stage);
   }
 
   // Navigate to leads page with stage filter
@@ -1694,8 +1993,6 @@ export class CrmReportsComponent implements OnInit {
       'on-negotiation': 'on-negotiation',
       'training scheduled': 'training-scheduled',
       'training-scheduled': 'training-scheduled',
-      'dnp-callback': 'dnp-callback',
-      'dnp callback': 'dnp-callback',
       'not-interested': 'not-interested',
       'not interested': 'not-interested',
       'may-buy-later': 'may-buy-later',
@@ -1710,7 +2007,11 @@ export class CrmReportsComponent implements OnInit {
     };
     
     // Get the actual stage value
-    const stageValue = stageMap[labelStr] || labelStr;
+    // DNP/Callback is no longer a stage; ignore navigation for it
+    const stageValue = (labelStr === 'dnp-callback' || labelStr === 'dnp callback')
+      ? ''
+      : (stageMap[labelStr] || labelStr);
+    if (!stageValue) return;
     
     // Navigate to leads page with stage query parameter
     this.router.navigate(['/admin/crm/leads'], {

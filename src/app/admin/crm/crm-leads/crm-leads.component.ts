@@ -1536,7 +1536,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     }
     
     if (header === 'stage' && value.trim()) {
-      const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+      const validStages = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
       return !validStages.includes(value.trim().toLowerCase());
     }
     

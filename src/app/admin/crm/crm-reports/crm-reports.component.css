@@ -13,6 +13,15 @@
   overflow: hidden;
 }
 
+/* Allow overflow for stage conversion report */
+.card[style*="overflow: visible"] {
+  overflow: visible !important;
+}
+
+.card-body[style*="overflow: visible"] {
+  overflow: visible !important;
+}
+
 .form-select, .form-control {
   border-radius: 8px;
   padding: 0.6rem 1rem;
