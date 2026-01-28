@@ -131,6 +131,30 @@
                 </select>
               </div>
               <div class="filter-group">
+                <label>Activity Type</label>
+                <select [value]="selectedActivityType()" (change)="onActivityTypeChange($event)">
+                  <option value="">All Activities</option>
+                  <option value="dnp-activity">DNP / Call Back</option>
+                  <option value="stage-change">Stage Change</option>
+                  <option value="note-added">Note Added</option>
+                  <option value="reminder-added">Reminder Added</option>
+                </select>
+              </div>
+              @if (selectedActivityType()) {
+                <div class="filter-group">
+                  <label>Activity Date</label>
+                  <input 
+                    type="date" 
+                    [value]="selectedActivityDate()" 
+                    (input)="selectedActivityDate.set($any($event.target).value); applyFilters()" 
+                    placeholder="Select activity date"
+                  />
+                  <small class="filter-hint" style="display: block; color: #6b7280; font-size: 11px; margin-top: 4px;">
+                    Filter by date when activity was marked
+                  </small>
+                </div>
+              }
+              <div class="filter-group">
                 <label>Created Date</label>
                 <input type="date" [value]="selectedDate()" (input)="selectedDate.set($any($event.target).value); applyFilters()" />
               </div>
@@ -286,22 +310,31 @@
               }
               @if (visibleColumns().stage) {
                 <td>
-                  <select 
-                    class="stage-select"
-                    [ngModel]="lead.stage"
-                    (ngModelChange)="updateLeadStage(lead.id!, $event)"
-                    [style.background-color]="getStageColor(lead.stage)"
-                    [style.color]="'white'"
-                    [style.border]="'none'"
-                    [style.padding]="'4px 8px'"
-                    [style.border-radius]="'4px'"
-                    [style.cursor]="'pointer'"
-                    [style.font-size]="'12px'"
-                  >
-                    @for (stage of stages; track stage) {
-                      <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                  <div class="d-flex align-items-center gap-2" style="flex-wrap: wrap;">
+                    <select 
+                      class="stage-select"
+                      [ngModel]="lead.stage"
+                      (ngModelChange)="updateLeadStage(lead.id!, $event)"
+                      [style.background-color]="getStageColor(lead.stage)"
+                      [style.color]="'white'"
+                      [style.border]="'none'"
+                      [style.padding]="'4px 8px'"
+                      [style.border-radius]="'4px'"
+                      [style.cursor]="'pointer'"
+                      [style.font-size]="'12px'"
+                    >
+                      @for (stage of stages; track stage) {
+                        <option [value]="stage">{{ getStageLabel(stage) }}</option>
+                      }
+                    </select>
+                    @if (selectedActivityType() === 'dnp-activity' && getDnpCountForCurrentStage(lead) > 0) {
+                      <span class="badge bg-danger text-white" 
+                            style="font-size: 11px; padding: 2px 6px;"
+                            [title]="'DNP count in ' + getStageLabel(lead.stage) + ' stage: ' + getDnpCountForCurrentStage(lead)">
+                        <i class="bi bi-x-circle me-1"></i>{{ getDnpCountForCurrentStage(lead) }}
+                      </span>
                     }
-                  </select>
+                  </div>
                 </td>
               }
               @if (visibleColumns().assignedTo) {

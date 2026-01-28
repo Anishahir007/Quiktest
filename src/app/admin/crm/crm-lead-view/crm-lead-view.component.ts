@@ -303,7 +303,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       // Auto-update score if missing or doesn't match stage
       const stageScores: Record<Lead['stage'], number> = {
         'prospect': 20,
-        'dnp-callback': 15,
         'qualified': 50,
         'disqualified': 10,
         'follow-up': 60,
@@ -423,7 +422,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     // Stage weight
     const stageWeights: Record<Lead['stage'], number> = {
       prospect: 20,
-      'dnp-callback': 15,
       qualified: 50,
       disqualified: 10,
       'follow-up': 60,
@@ -470,7 +468,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     // Estimate close days
     const stageDays: Record<Lead['stage'], number> = {
       prospect: 45,
-      'dnp-callback': 60,
       qualified: 20,
       disqualified: 90,
       'follow-up': 15,
@@ -509,7 +506,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
     const probs = { 
       prospect: 10, 
-      'dnp-callback': 5,
       qualified: 50, 
       disqualified: 0,
       'follow-up': 65,
@@ -521,9 +517,9 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       'on-negotiation': 85,
       'training-scheduled': 95
     };
-    const labels = ['Prospect', 'DNP / Call Back', 'Qualified', 'Disqualified', 'Follow-Up', 'Not Interested', 'May Buy Later', 'Meeting Booked', 'Meeting Conducted', 'Interested to Buy', 'On Negotiation', 'Training Scheduled'];
-    const values = [probs.prospect, probs['dnp-callback'], probs.qualified, probs.disqualified, probs['follow-up'], probs['not-interested'], probs['may-buy-later'], probs['meeting-booked'], probs['meeting-conducted'], probs['interested-to-buy'], probs['on-negotiation'], probs['training-scheduled']];
-    const stageOrder = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+    const labels = ['Prospect', 'Qualified', 'Disqualified', 'Follow-Up', 'Not Interested', 'May Buy Later', 'Meeting Booked', 'Meeting Conducted', 'Interested to Buy', 'On Negotiation', 'Training Scheduled'];
+    const values = [probs.prospect, probs.qualified, probs.disqualified, probs['follow-up'], probs['not-interested'], probs['may-buy-later'], probs['meeting-booked'], probs['meeting-conducted'], probs['interested-to-buy'], probs['on-negotiation'], probs['training-scheduled']];
+    const stageOrder = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
     const currentStage = stageOrder.indexOf(lead.stage);
 
     this.forecastBarData = {
@@ -547,7 +543,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
   getStageColor(stage: Lead['stage']): string {
     const colors: Record<Lead['stage'], string> = {
       prospect: '#10b981',           // Green
-      'dnp-callback': '#ef4444',     // Red
       qualified: '#3b82f6',           // Blue
       disqualified: '#6b7280',        // Gray
       'follow-up': '#fbbf24',         // Amber
@@ -565,7 +560,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
   getStageLabel(stage: Lead['stage']): string {
     const labels: Record<Lead['stage'], string> = {
       prospect: 'Prospect',
-      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
       disqualified: 'Disqualified',
       'follow-up': 'Follow-Up',
@@ -618,7 +612,6 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       // Auto-update score based on stage
       const stageScores: Record<Lead['stage'], number> = {
         'prospect': 20,
-        'dnp-callback': 15,
         'qualified': 50,
         'disqualified': 10,
         'follow-up': 60,
@@ -1512,6 +1505,80 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
       console.error('Error deleting lead:', error);
       this.toast.show('Failed to delete lead', 'error');
     }
+  }
+
+  // Mark DNP Activity
+  async markDnpActivity(): Promise<void> {
+    if (!this.leadId) return;
+
+    try {
+      await this.crmService.markDnpActivity(this.leadId, this.currentUserId || undefined);
+      this.toast.show('✅ DNP / Call Back activity marked', 'success');
+      await this.loadLeadData();
+    } catch (error) {
+      console.error('Error marking DNP activity:', error);
+      this.toast.show('Failed to mark DNP activity', 'error');
+    }
+  }
+
+  // Check if lead has DNP activity
+  hasDnpActivity(): boolean {
+    const lead = this.lead();
+    if (!lead || !lead.activities || !Array.isArray(lead.activities)) return false;
+    return lead.activities.some((activity: any) => activity.type === 'dnp-activity');
+  }
+
+  // Get DNP count for current stage only
+  getDnpCountForCurrentStage(): number {
+    const lead = this.lead();
+    if (!lead || !lead.activities || !Array.isArray(lead.activities)) return 0;
+    const currentStage = lead.stage;
+    return lead.activities.filter((activity: any) => 
+      activity.type === 'dnp-activity' && activity.stage === currentStage
+    ).length;
+  }
+
+  // Get DNP count breakdown by stage
+  getDnpCountByStage(): Record<string, number> {
+    const lead = this.lead();
+    if (!lead || !lead.activities || !Array.isArray(lead.activities)) return {};
+    const breakdown: Record<string, number> = {};
+    lead.activities.forEach((activity: any) => {
+      if (activity.type === 'dnp-activity' && activity.stage) {
+        breakdown[activity.stage] = (breakdown[activity.stage] || 0) + 1;
+      }
+    });
+    return breakdown;
+  }
+
+  // Get total DNP count (all stages)
+  getTotalDnpCount(): number {
+    const lead = this.lead();
+    if (!lead || !lead.activities || !Array.isArray(lead.activities)) return 0;
+    return lead.activities.filter((activity: any) => activity.type === 'dnp-activity').length;
+  }
+
+  // Get DNP count by stage as array for template
+  getDnpCountByStageEntries(): Array<{ stage: string; count: number }> {
+    const breakdown = this.getDnpCountByStage();
+    return Object.entries(breakdown)
+      .map(([stage, count]) => ({ stage, count }))
+      .sort((a, b) => {
+        // Sort: current stage first, then by count (descending)
+        const currentStage = this.lead()?.stage;
+        if (a.stage === currentStage) return -1;
+        if (b.stage === currentStage) return 1;
+        return b.count - a.count;
+      });
+  }
+
+  // Helper methods for template to handle string stage type
+  getStageColorForString(stage: string): string {
+    return this.getStageColor(stage as Lead['stage']);
+  }
+
+  getStageLabelForString(stage: string): string {
+    return this.getStageLabel(stage as Lead['stage']);
   }
 }
 

@@ -29,6 +29,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   selectedAgentId = signal<string>('');
   selectedAssignedStatus = signal<string>('');
   selectedDate = signal<string>('');
+  selectedActivityType = signal<string>(''); // Filter by activity type (e.g., 'dnp-activity')
+  selectedActivityDate = signal<string>(''); // Filter by activity date (when activity was marked)
   
   // CSV bulk upload
   csvPreview = signal<Record<string, string>[]>([]);
@@ -84,7 +86,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   updatingLead = signal(false);
   
   // Available filters
-  stages: Lead['stage'][] = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+  stages: Lead['stage'][] = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
   sources = signal<string[]>([]);
   sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
@@ -92,7 +94,6 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   getScoreByStage(stage: Lead['stage']): number {
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -112,6 +113,33 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       return lead.score;
     }
     return this.getScoreByStage(lead.stage);
+  }
+
+  // Get DNP count for current stage only
+  getDnpCountForCurrentStage(lead: Lead): number {
+    if (!lead.activities || !Array.isArray(lead.activities)) return 0;
+    const currentStage = lead.stage;
+    return lead.activities.filter((activity: any) => 
+      activity.type === 'dnp-activity' && activity.stage === currentStage
+    ).length;
+  }
+
+  // Get DNP count breakdown by stage
+  getDnpCountByStage(lead: Lead): Record<string, number> {
+    if (!lead.activities || !Array.isArray(lead.activities)) return {};
+    const breakdown: Record<string, number> = {};
+    lead.activities.forEach((activity: any) => {
+      if (activity.type === 'dnp-activity' && activity.stage) {
+        breakdown[activity.stage] = (breakdown[activity.stage] || 0) + 1;
+      }
+    });
+    return breakdown;
+  }
+
+  // Get total DNP count (all stages)
+  getTotalDnpCount(lead: Lead): number {
+    if (!lead.activities || !Array.isArray(lead.activities)) return 0;
+    return lead.activities.filter((activity: any) => activity.type === 'dnp-activity').length;
   }
 
   async updateLeadStage(leadId: string, newStage: string): Promise<void> {
@@ -396,6 +424,18 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.sources.set(Array.from(uniqueSources));
   }
 
+  onActivityTypeChange(event: Event): void {
+    const value = (event?.target as HTMLSelectElement | null)?.value || '';
+    this.selectedActivityType.set(value);
+
+    // If activity type cleared, also clear activity date
+    if (!value) {
+      this.selectedActivityDate.set('');
+    }
+
+    this.applyFilters();
+  }
+
   applyFilters(): void {
     let filtered = [...this.leads()];
     
@@ -437,7 +477,41 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       filtered = filtered.filter(lead => !lead.assignedTo || lead.assignedTo.trim() === '');
     }
 
-    // Date filter
+    // Activity Type filter
+    const activityType = this.selectedActivityType();
+    const activityDate = this.selectedActivityDate();
+    
+    if (activityType) {
+      filtered = filtered.filter(lead => {
+        if (!lead.activities || !Array.isArray(lead.activities)) return false;
+        
+        // If activity date is also selected, filter by both type and date
+        if (activityDate) {
+          return lead.activities.some((activity: any) => {
+            if (activity.type !== activityType) return false;
+            
+            // Check if activity timestamp matches the selected date
+            if (!activity.timestamp) return false;
+            
+            const activityTimestamp = activity.timestamp instanceof Date 
+              ? activity.timestamp 
+              : (activity.timestamp as any)?.toDate?.() || new Date(activity.timestamp);
+            
+            const year = activityTimestamp.getFullYear();
+            const month = String(activityTimestamp.getMonth() + 1).padStart(2, '0');
+            const day = String(activityTimestamp.getDate()).padStart(2, '0');
+            const activityDateStr = `${year}-${month}-${day}`;
+            
+            return activityDateStr === activityDate;
+          });
+        } else {
+          // Only filter by activity type (no date specified)
+          return lead.activities.some((activity: any) => activity.type === activityType);
+        }
+      });
+    }
+
+    // Date filter (for lead creation date)
     const date = this.selectedDate();
     if (date) {
       filtered = filtered.filter(lead => {
@@ -473,6 +547,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.selectedAgentId.set('');
     this.selectedAssignedStatus.set('');
     this.selectedDate.set('');
+    this.selectedActivityType.set('');
+    this.selectedActivityDate.set('');
     this.applyFilters();
   }
 
@@ -649,7 +725,6 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   getStageColor(stage: Lead['stage']): string {
     const colors: Record<Lead['stage'], string> = {
       prospect: '#10b981',           // Green
-      'dnp-callback': '#ef4444',     // Red
       qualified: '#3b82f6',           // Blue
       disqualified: '#6b7280',        // Gray
       'follow-up': '#fbbf24',         // Amber
@@ -667,7 +742,6 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   getStageLabel(stage: Lead['stage']): string {
     const labels: Record<Lead['stage'], string> = {
       prospect: 'Prospect',
-      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
       disqualified: 'Disqualified',
       'follow-up': 'Follow-Up',
@@ -1420,7 +1494,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       
       // Stage validation (if provided, should be valid)
       if (row['stage'] && row['stage'].trim()) {
-        const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+        const validStages = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
         if (!validStages.includes(row['stage'].trim().toLowerCase())) return true;
       }
       
@@ -1596,9 +1670,6 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     
     // Handle common variations
     const stageMap: Record<string, string> = {
-      'dnp': 'dnp-callback',
-      'callback': 'dnp-callback',
-      'dnp callback': 'dnp-callback',
       'followup': 'follow-up',
       'follow up': 'follow-up',
       'notinterested': 'not-interested',
@@ -1621,7 +1692,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       stage = stageMap[stage];
     }
     
-    const validStages = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+    const validStages = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
     const normalizedStage = validStages.includes(stage) ? stage : 'prospect';
     
     // Get phone and handle scientific notation

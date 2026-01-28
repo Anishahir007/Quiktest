@@ -311,6 +311,69 @@
     </div>
   </div>
 
+  <!-- Lead Activity Table (Below Daily Performance Breakdown) -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics() && leadActivityData().length > 0">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h6 class="card-title mb-0 fw-bold">
+            <i class="bi bi-activity text-primary me-2"></i>Lead Activity
+          </h6>
+          <span class="badge bg-soft-info text-info">
+            {{ leadActivityData().length }} Days with Activity
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>Date</th>
+                  <th class="text-center">Total Leads with Activity</th>
+                  <th class="text-center">DNP / Call Back Activities</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of leadActivityData()">
+                  <td>
+                    <div class="d-flex align-items-center">
+                      <i class="bi bi-calendar3 text-muted me-2"></i>
+                      <span class="fw-medium">{{ item.date }}</span>
+                    </div>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-soft-primary text-primary px-3 py-2"
+                          [style.cursor]="item.totalLeads > 0 ? 'pointer' : 'default'"
+                          (click)="item.totalLeads > 0 && openLeadActivityPopup(item.date, 'all')"
+                          [title]="item.totalLeads > 0 ? 'Click to view all leads with activity' : ''">
+                      <i class="bi bi-people me-1"></i>{{ item.totalLeads }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-soft-danger text-danger px-3 py-2" 
+                          *ngIf="item.dnpCount > 0"
+                          [style.cursor]="'pointer'"
+                          (click)="openLeadActivityPopup(item.date, 'dnp')"
+                          title="Click to view leads with DNP / Call Back activity">
+                      <i class="bi bi-x-circle me-1"></i>{{ item.dnpCount }}
+                    </span>
+                    <span class="text-muted small" *ngIf="item.dnpCount === 0">—</span>
+                  </td>
+                </tr>
+                <tr *ngIf="leadActivityData().length === 0">
+                  <td colspan="3" class="text-center text-muted small py-3">
+                    <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                    No lead activity in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Data Summary -->
   <div class="row g-4" *ngIf="!loading()">
     <!-- Individual Performance Metrics -->
@@ -1005,6 +1068,107 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" (click)="closeStageChangesAllModal()">Close</button>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lead Activity Detail Modal -->
+<div *ngIf="showLeadActivityModal() && selectedLeadActivityDetail()" class="modal-overlay" (click)="closeLeadActivityModal()">
+  <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-content">
+      <div class="modal-header text-white" [style.background]="selectedLeadActivityDetail()?.activityType === 'dnp' ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'">
+        <h5 class="modal-title">
+          <i class="bi bi-activity me-2"></i>
+          {{ getActivityTypeLabel(selectedLeadActivityDetail()!.activityType) }} - {{ selectedLeadActivityDetail()!.date }}
+        </h5>
+        <button type="button" class="btn-close btn-close-white" (click)="closeLeadActivityModal()"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-3">
+          <i class="bi bi-info-circle me-1"></i>
+          Showing {{ selectedLeadActivityDetail()!.leads.length }} lead(s) with {{ selectedLeadActivityDetail()!.activityType === 'dnp' ? 'DNP / Call Back' : 'activity' }} on {{ selectedLeadActivityDetail()!.date }}.
+          @if (selectedUserId()) {
+            <span class="ms-2">User: <strong>{{ getUserName(selectedUserId()) }}</strong></span>
+          }
+        </p>
+        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th class="fw-bold">Lead Name</th>
+                <th class="fw-bold">Company</th>
+                <th class="fw-bold">Phone</th>
+                <th class="fw-bold">Email</th>
+                <th class="fw-bold">Stage</th>
+                <th class="fw-bold">Source</th>
+                <th class="fw-bold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let lead of selectedLeadActivityDetail()!.leads">
+                <td>
+                  <div class="d-flex align-items-center">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-2" 
+                         [style.background-color]="getStageColor(lead.stage)"
+                         style="width: 40px; height: 40px; font-size: 14px;">
+                      {{ getInitials(lead.name) }}
+                    </div>
+                    <div>
+                      <div class="fw-bold">{{ lead.name }}</div>
+                      <small class="text-muted d-block">{{ lead.city }}, {{ lead.state }}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span *ngIf="lead.companyName" class="text-dark">{{ lead.companyName }}</span>
+                  <span *ngIf="!lead.companyName" class="text-muted fst-italic">—</span>
+                </td>
+                <td>
+                  <a [href]="'tel:' + lead.phone" class="text-decoration-none text-dark">
+                    <i class="bi bi-telephone me-1"></i>{{ lead.phone }}
+                  </a>
+                </td>
+                <td>
+                  <a [href]="'mailto:' + lead.email" class="text-decoration-none text-dark">
+                    <i class="bi bi-envelope me-1"></i>{{ lead.email }}
+                  </a>
+                </td>
+                <td>
+                  <span class="badge px-3 py-2" [style.background-color]="getStageColor(lead.stage)" [style.color]="'white'">
+                    {{ capitalize(lead.stage) }}
+                  </span>
+                </td>
+                <td>
+                  <span *ngIf="lead.source" class="badge bg-light text-dark border">
+                    {{ lead.source }}
+                  </span>
+                  <span *ngIf="!lead.source" class="text-muted fst-italic">—</span>
+                </td>
+                <td>
+                  <a *ngIf="lead.id" [routerLink]="['/admin/crm/leads', lead.id, 'view']" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye me-1"></i>View
+                  </a>
+                </td>
+              </tr>
+              <tr *ngIf="selectedLeadActivityDetail()!.leads.length === 0">
+                <td colspan="7" class="text-center text-muted py-5">
+                  <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                  No leads found with {{ selectedLeadActivityDetail()!.activityType === 'dnp' ? 'DNP / Call Back' : 'activity' }} on this date
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeLeadActivityModal()">Close</button>
+        <button *ngIf="selectedLeadActivityDetail()!.leads.length > 0" 
+                type="button" 
+                class="btn btn-primary"
+                (click)="exportLeadsToCSV(selectedLeadActivityDetail()!.leads, selectedLeadActivityDetail()!.date, selectedLeadActivityDetail()!.activityType)">
+          <i class="bi bi-download me-1"></i>Export CSV
+        </button>
       </div>
     </div>
   </div>

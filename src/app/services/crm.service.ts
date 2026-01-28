@@ -39,7 +39,7 @@ export interface Lead {
   city: string;
   state: string;
   source?: string;
-  stage: 'prospect' | 'dnp-callback' | 'qualified' | 'disqualified' | 'follow-up' | 'not-interested' | 'may-buy-later' | 'meeting-booked' | 'meeting-conducted' | 'interested-to-buy' | 'on-negotiation' | 'training-scheduled';
+  stage: 'prospect' | 'qualified' | 'disqualified' | 'follow-up' | 'not-interested' | 'may-buy-later' | 'meeting-booked' | 'meeting-conducted' | 'interested-to-buy' | 'on-negotiation' | 'training-scheduled';
   score?: number;
   storeId?: string;
   notes?: string;
@@ -55,6 +55,7 @@ export interface Lead {
     to?: string;
     by?: string;
     note?: string;
+    stage?: string; // Stage when activity occurred (for DNP tracking)
   }>; // Activity history for tracking
   createdAt?: Date | Timestamp;
   updatedAt?: Date | Timestamp;
@@ -309,7 +310,6 @@ export class CrmService {
         // Calculate scores for all leads (use stage-based score if score is missing)
         const stageScores: Record<Lead['stage'], number> = {
           'prospect': 20,
-          'dnp-callback': 15,
           'qualified': 50,
           'disqualified': 10,
           'follow-up': 60,
@@ -367,7 +367,6 @@ export class CrmService {
 
         const stageCounts: Record<Lead['stage'], number> = {
           prospect: 0,
-          'dnp-callback': 0,
           qualified: 0,
           disqualified: 0,
           'follow-up': 0,
@@ -507,7 +506,6 @@ export class CrmService {
     // Auto-update score based on stage
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -565,7 +563,6 @@ export class CrmService {
     // Auto-update score based on stage
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -656,7 +653,6 @@ export class CrmService {
     // Auto-update score based on stage
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -687,6 +683,26 @@ export class CrmService {
         createdAt: followUp.createdAt?.toDate?.() || followUp.createdAt
       })))
     );
+  }
+
+  // Mark DNP / Call Back activity
+  async markDnpActivity(leadId: string, userId?: string): Promise<void> {
+    const leadRef = doc(this.firestore, this.leadsCollection, leadId);
+    const leadDoc = await getDoc(leadRef);
+    const currentLead = leadDoc.data() as Lead;
+    
+    const activities: any[] = currentLead?.activities ? [...currentLead.activities] : [];
+    activities.push({
+      type: 'dnp-activity',
+      timestamp: Timestamp.now(),
+      by: userId || 'system',
+      stage: currentLead?.stage || 'prospect' // Store the stage when DNP was marked
+    });
+    
+    await updateDoc(leadRef, {
+      activities,
+      updatedAt: Timestamp.now()
+    });
   }
 }
 

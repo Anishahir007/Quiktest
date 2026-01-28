@@ -24,7 +24,6 @@ export class CrmOverviewComponent implements OnInit {
     activeLeads: 0,
     stageCounts: {
       prospect: 0,
-      'dnp-callback': 0,
       qualified: 0,
       disqualified: 0,
       'follow-up': 0,
@@ -56,7 +55,7 @@ export class CrmOverviewComponent implements OnInit {
     notes: ''
   };
   savingLead = signal(false);
-  stages: Lead['stage'][] = ['prospect', 'dnp-callback', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
+  stages: Lead['stage'][] = ['prospect', 'qualified', 'disqualified', 'follow-up', 'not-interested', 'may-buy-later', 'meeting-booked', 'meeting-conducted', 'interested-to-buy', 'on-negotiation', 'training-scheduled'];
   sourceOptions: string[] = ['Website', 'Social Media', 'WhatsApp', 'Referral', 'Offline'];
 
   // Funnel Chart Data
@@ -281,7 +280,6 @@ export class CrmOverviewComponent implements OnInit {
       // Update scores for leads that don't have scores or have wrong scores (silently)
       const stageScores: Record<Lead['stage'], number> = {
         'prospect': 20,
-        'dnp-callback': 15,
         'qualified': 50,
         'disqualified': 10,
         'follow-up': 60,
@@ -353,7 +351,6 @@ export class CrmOverviewComponent implements OnInit {
   getStageColor(stage: string): string {
     const colors: Record<string, string> = {
       prospect: '#10b981',           // Green
-      'dnp-callback': '#ef4444',     // Red
       qualified: '#3b82f6',           // Blue
       disqualified: '#6b7280',        // Gray
       'follow-up': '#fbbf24',         // Amber
@@ -372,7 +369,6 @@ export class CrmOverviewComponent implements OnInit {
     // Badge colors matching first image
     const badgeColors: Record<string, string> = {
       prospect: '#10b981',           // Green
-      'dnp-callback': '#ef4444',     // Red
       qualified: '#3b82f6',           // Blue
       disqualified: '#6b7280',        // Gray
       'follow-up': '#fbbf24',         // Amber
@@ -427,7 +423,6 @@ export class CrmOverviewComponent implements OnInit {
   getScoreByStage(stage: Lead['stage']): number {
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -482,7 +477,6 @@ export class CrmOverviewComponent implements OnInit {
   getStageLabel(stage: string): string {
     const labels: Record<string, string> = {
       prospect: 'Prospect',
-      'dnp-callback': 'DNP / Call Back Later',
       qualified: 'Qualified',
       disqualified: 'Disqualified',
       'follow-up': 'Follow-Up',

@@ -42,6 +42,19 @@ export class CrmReportsComponent implements OnInit {
   selectedUserId = signal<string>('');
   userMetrics = signal<any>(null);
   
+  // Lead Activity data (for table)
+  leadActivityData = computed(() => {
+    if (!this.userMetrics() || !this.userMetrics().leadActivity) return [];
+    const activity = this.userMetrics().leadActivity;
+    return Object.entries(activity)
+      .map(([date, data]: [string, any]) => ({
+        date,
+        totalLeads: data.totalLeads || 0,
+        dnpCount: data.dnpCount || 0
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date)); // Newest first
+  });
+  
   // Comparison state
   user1Id = signal<string>('');
   user2Id = signal<string>('');
@@ -82,6 +95,14 @@ export class CrmReportsComponent implements OnInit {
     timestamp: Date;
     by?: string;
   }>>([]);
+  
+  // Lead Activity Detail Modal
+  showLeadActivityModal = signal(false);
+  selectedLeadActivityDetail = signal<{
+    date: string;
+    activityType: 'all' | 'dnp';
+    leads: Lead[];
+  } | null>(null);
   
   // AI Search state
   aiSearchQuery = signal<string>('');
@@ -415,21 +436,14 @@ export class CrmReportsComponent implements OnInit {
     // This ensures we capture stage changes made recently on old leads
     const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
     
-    console.log('🎯 USER LEADS IN DATE RANGE:', userLeadsInDateRange.length);
-    console.log('🎯 ALL USER LEADS (including old):', allUserLeads.length);
-    console.log('🎯 Selected User:', uid);
-    
     // Date range for tracking activities
     const startDate = new Date(this.startDate());
     const endDate = new Date(this.endDate());
     endDate.setHours(23, 59, 59, 999);
     
-    console.log('📅 Filtering activities between:', startDate.toISOString(), 'and', endDate.toISOString());
-    
     // Define all possible lead stages
     const allStages: Lead['stage'][] = [
       'prospect',
-      'dnp-callback',
       'qualified',
       'disqualified',
       'follow-up',
@@ -468,7 +482,6 @@ export class CrmReportsComponent implements OnInit {
         'meeting conducted': 'meeting-conducted', 'meeting-conducted': 'meeting-conducted',
         'may buy later': 'may-buy-later', 'may-buy-later': 'may-buy-later',
         'not interested': 'not-interested', 'not-interested': 'not-interested',
-        'dnp callback': 'dnp-callback', 'dnp-callback': 'dnp-callback',
         'follow up': 'follow-up', 'follow-up': 'follow-up'
       };
       const key = String(s).toLowerCase().trim();
@@ -476,27 +489,19 @@ export class CrmReportsComponent implements OnInit {
     };
 
     // Track daily activities (assignments and stage changes)
-    console.log('📊 REPORT DEBUG - Processing', allUserLeads.length, 'leads for user:', uid);
-    console.log('📊 Date Range:', startDate, 'to', endDate);
-    
     allUserLeads.forEach(l => {
       const createdDate = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
       const leadCreatedDateStr = formatDate(createdDate, 'yyyy-MM-dd', 'en-US');
       const isNewlyAssigned = createdDate >= startDate && createdDate <= endDate;
-      
-      console.log('🔍 Processing Lead:', l.name);
-      console.log('  Created:', leadCreatedDateStr, isNewlyAssigned ? '✅ IN RANGE' : '❌ OLD LEAD');
       
       // Count NEWLY assigned leads (only those assigned in date range)
       if (isNewlyAssigned) {
         const dateKey = leadCreatedDateStr;
         if (!dailyData[dateKey]) dailyData[dateKey] = { assigned: 0, stageChanges: 0 };
         dailyData[dateKey].assigned++;
-        console.log('  ✅ Counted as ASSIGNED on', dateKey);
       }
 
       // Count ALL stage changes that happened in date range (regardless of when lead was created)
-      console.log('  Activities array:', l.activities?.length || 0, 'activities');
       if (l.activities && Array.isArray(l.activities)) {
         let stageChangesForThisLead = 0;
         l.activities.forEach((activity: any) => {
@@ -504,8 +509,6 @@ export class CrmReportsComponent implements OnInit {
             const activityDate = activity.timestamp instanceof Date ? activity.timestamp : activity.timestamp?.toDate?.() || new Date();
             const activityDateStr = formatDate(activityDate, 'yyyy-MM-dd', 'en-US');
             const inRange = activityDate >= startDate && activityDate <= endDate;
-            
-            console.log('    Stage change:', activity.from, '→', activity.to, 'on', activityDateStr, inRange ? '✅ COUNTED' : '❌ IGNORED');
             
             if (inRange) {
               const dateKey = activityDateStr;
@@ -521,7 +524,6 @@ export class CrmReportsComponent implements OnInit {
             }
           }
         });
-        console.log('  📊 Total stage changes for this lead in period:', stageChangesForThisLead);
       } else {
         // For old leads without activities, count if updatedAt is in range as fallback
         const updatedDate = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || null;
@@ -533,14 +535,9 @@ export class CrmReportsComponent implements OnInit {
           if (l.stage && uniqueLeadsPerStage[l.stage] !== undefined && l.id) {
             uniqueLeadsPerStage[l.stage].add(l.id);
           }
-          console.log('  ⚡ FALLBACK: Lead updated on', dateKey, '- counting as 1 stage change');
-        } else {
-          console.log('  ⚠️ NO ACTIVITIES - Old lead, no recent updates');
         }
       }
     });
-    
-    console.log('📊 Final Daily Data:', dailyData);
 
     // Use date-filtered leads for conversion rate and metrics
     const convertedCount = userLeadsInDateRange.filter(l => this.isConverted(l)).length;
@@ -559,12 +556,41 @@ export class CrmReportsComponent implements OnInit {
       won: convertedCount
     };
 
-    console.log('📊 FINAL METRICS:');
-    console.log('  Total Leads (in date range):', userLeadsInDateRange.length);
-    console.log('  Assigned in period:', totalAssigned);
-    console.log('  Stage changes in period:', totalStageChanges);
-    console.log('  Daily breakdown:', dailyData);
-    console.log('  Stages distribution:', stages);
+    // Calculate lead activity data (DNP activities, notes, reminders, etc.)
+    const leadActivityData: Record<string, { totalLeads: Set<string>, dnpCount: number }> = {};
+    allUserLeads.forEach(l => {
+      if (!l.activities || !Array.isArray(l.activities)) return;
+      
+      l.activities.forEach((activity: any) => {
+        if (!activity.timestamp) return;
+        const activityDate = activity.timestamp instanceof Date ? activity.timestamp : activity.timestamp?.toDate?.() || new Date();
+        if (activityDate < startDate || activityDate > endDate) return;
+        
+        const dateKey = formatDate(activityDate, 'yyyy-MM-dd', 'en-US');
+        if (!leadActivityData[dateKey]) {
+          leadActivityData[dateKey] = { totalLeads: new Set(), dnpCount: 0 };
+        }
+        
+        // Track unique leads with activities on this date
+        if (l.id) {
+          leadActivityData[dateKey].totalLeads.add(l.id);
+        }
+        
+        // Count DNP activities
+        if (activity.type === 'dnp-activity') {
+          leadActivityData[dateKey].dnpCount++;
+        }
+      });
+    });
+    
+    // Convert Sets to numbers for final data
+    const finalLeadActivityData: Record<string, { totalLeads: number, dnpCount: number }> = {};
+    Object.entries(leadActivityData).forEach(([date, data]) => {
+      finalLeadActivityData[date] = {
+        totalLeads: data.totalLeads.size,
+        dnpCount: data.dnpCount
+      };
+    });
 
     this.userMetrics.set({
       totalLeads: userLeadsInDateRange.length,
@@ -575,7 +601,8 @@ export class CrmReportsComponent implements OnInit {
       avgScore,
       topSource: Object.entries(sources).sort((a, b) => b[1] - a[1])[0]?.[0] || 'N/A',
       meetingStats,
-      dailyActivity: dailyData
+      dailyActivity: dailyData,
+      leadActivity: finalLeadActivityData
     });
 
     // Default chart: Is period me kitni unique leads kis stage par pahunchi
@@ -588,7 +615,6 @@ export class CrmReportsComponent implements OnInit {
         data: stageData,
         backgroundColor: [
           '#10b981', // prospect - green
-          '#ef4444', // dnp-callback - red
           '#3b82f6', // qualified - blue
           '#6b7280', // disqualified - gray
           '#fbbf24', // follow-up - amber
@@ -736,9 +762,6 @@ export class CrmReportsComponent implements OnInit {
   private generateUserPerformanceReport(leads: Lead[]) {
     const userStats: Record<string, { total: number, won: number }> = {};
     
-    console.log('📊 Team Productivity Report Debug:');
-    console.log('  Total leads in date range:', leads.length);
-    
     leads.forEach(l => {
       // Check if lead has assignedTo (handle both string and undefined)
       const assignedTo = l.assignedTo;
@@ -754,16 +777,9 @@ export class CrmReportsComponent implements OnInit {
       }
     });
 
-    console.log('  Users with leads:', Object.keys(userStats).length);
-    console.log('  User stats:', userStats);
-
     const labels = Object.keys(userStats).map(uid => this.getUserName(uid));
     const totals = Object.values(userStats).map(s => s.total);
     const won = Object.values(userStats).map(s => s.won);
-
-    console.log('  Labels:', labels);
-    console.log('  Totals:', totals);
-    console.log('  Won:', won);
 
     // Handle empty data case
     if (labels.length === 0) {
@@ -837,20 +853,9 @@ export class CrmReportsComponent implements OnInit {
 
     // Filter leads assigned to either user (already date-filtered)
     const comparisonLeads = leads.filter(l => l.assignedTo === uid1 || l.assignedTo === uid2);
-    
-    console.log('🔍 Comparison Report Debug:');
-    console.log('  User1 ID:', uid1, 'Name:', this.getUserName(uid1));
-    console.log('  User2 ID:', uid2, 'Name:', this.getUserName(uid2));
-    console.log('  Total leads in date range:', leads.length);
-    console.log('  Leads assigned to users:', comparisonLeads.length);
-    console.log('  User1 leads:', comparisonLeads.filter(l => l.assignedTo === uid1).length);
-    console.log('  User2 leads:', comparisonLeads.filter(l => l.assignedTo === uid2).length);
 
     const stats1 = this.getStatsForUser(comparisonLeads, uid1);
     const stats2 = this.getStatsForUser(comparisonLeads, uid2);
-
-    console.log('  User1 Stats:', stats1);
-    console.log('  User2 Stats:', stats2);
 
     this.mainChartData = {
       labels: ['Total Leads', 'Qualified', 'Meetings Conducted', 'Won'],
@@ -902,8 +907,6 @@ export class CrmReportsComponent implements OnInit {
       // Check if assignedTo matches (handle both string and undefined)
       return l.assignedTo === uid || l.assignedTo === String(uid);
     });
-    
-    console.log(`  📊 Stats for user ${uid}: ${userLeads.length} leads`);
     
     return {
       total: userLeads.length,
@@ -1042,7 +1045,6 @@ export class CrmReportsComponent implements OnInit {
       this.toastService.show(`Generated ${this.capitalize(plan.reportType).replace(/-/g, ' ')} report`, 'success');
 
     } catch (error) {
-      console.error('AI Search Error:', error);
       this.toastService.show('Failed to process AI search', 'error');
     } finally {
       this.aiLoading.set(false);
@@ -1277,7 +1279,6 @@ export class CrmReportsComponent implements OnInit {
   getScoreByStage(stage: Lead['stage']): number {
     const stageScores: Record<Lead['stage'], number> = {
       'prospect': 20,
-      'dnp-callback': 15,
       'qualified': 50,
       'disqualified': 10,
       'follow-up': 60,
@@ -1423,29 +1424,11 @@ export class CrmReportsComponent implements OnInit {
     const startOfDay = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
     const endOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
 
-    console.log('📅 Opening daily detail for:', date);
-    console.log('🔍 Filtering between:', startOfDay.toISOString(), 'and', endOfDay.toISOString());
-    
-    // Debug: Check a sample lead's activities structure
-    const sampleLead = allUserLeads.find(l => l.activities && l.activities.length > 0);
-    if (sampleLead) {
-      console.log('🔬 Sample lead activities structure:', {
-        leadName: sampleLead.name,
-        activitiesCount: sampleLead.activities?.length,
-        firstActivity: sampleLead.activities?.[0],
-        allActivities: sampleLead.activities
-      });
-    } else {
-      console.log('⚠️ No leads found with activities array!');
-    }
-
     // Find leads assigned on this date
     const assignedLeads = allUserLeads.filter(l => {
       const createdDate = l.createdAt instanceof Date ? l.createdAt : (l.createdAt as any)?.toDate?.() || new Date();
       return createdDate >= startOfDay && createdDate <= endOfDay;
     });
-
-    console.log('✅ Leads assigned on this date:', assignedLeads.length);
 
     // Find all stage changes on this date
     const stageChanges: Array<{
@@ -1465,13 +1448,8 @@ export class CrmReportsComponent implements OnInit {
         leadsWithActivities++;
         totalActivitiesChecked += l.activities.length;
         
-        console.log(`🔍 Processing lead "${l.name}" with ${l.activities.length} activities`);
-        
         l.activities.forEach((activity: any, index: number) => {
           if (activity.type === 'stage-change' && activity.timestamp) {
-            // Debug: Log full activity object
-            console.log(`  📋 Full Activity ${index + 1}:`, JSON.stringify(activity, null, 2));
-            
             // Convert timestamp to Date if it's a Firestore Timestamp
             let activityDate: Date;
             if (activity.timestamp instanceof Date) {
@@ -1493,12 +1471,7 @@ export class CrmReportsComponent implements OnInit {
             ));
             const targetDateOnly = new Date(Date.UTC(year, month - 1, day));
             
-            console.log(`  Activity ${index + 1}: ${activity.from || 'MISSING FROM'} → ${activity.to || 'MISSING TO'} on ${activityDate.toISOString()}, by: ${activity.by || 'MISSING BY'}`);
-            console.log(`    Comparing: ${activityDateOnly.toISOString()} === ${targetDateOnly.toISOString()}`);
-            
             if (activityDateOnly.getTime() === targetDateOnly.getTime()) {
-              console.log(`    ✅ DATE MATCH! Adding to stageChanges`);
-              
               // Try multiple ways to get from stage
               let fromStage = activity.from || 
                              activity.fromStage || 
@@ -1510,12 +1483,8 @@ export class CrmReportsComponent implements OnInit {
                 fromStage = null; // Reset to null so we can infer
               }
               
-              console.log(`    🔍 Initial fromStage check: "${fromStage}" (raw: "${activity.from}")`);
-              
               // If still missing, try to infer from lead's activity history
               if (!fromStage) {
-                console.log(`    🔍 fromStage missing, trying to infer from activity history...`);
-                
                 // Strategy 1: Look at previous activities in the array (before current index)
                 // The activities array should be in chronological order
                 const allActivities = l.activities || [];
@@ -1525,7 +1494,6 @@ export class CrmReportsComponent implements OnInit {
                   const prevActivity = allActivities[i];
                   if (prevActivity && prevActivity.type === 'stage-change' && prevActivity.to) {
                     fromStage = prevActivity.to;
-                    console.log(`    ✅ Found previous stage-change at index ${i}: "${fromStage}"`);
                     break;
                   }
                 }
@@ -1539,21 +1507,18 @@ export class CrmReportsComponent implements OnInit {
                   
                   if (stageChangeActivitiesBefore.length === 0) {
                     fromStage = 'Initial Stage'; // First change ever
-                    console.log(`    📌 This is the first stage change, marking as "Initial Stage"`);
                   }
                 }
                 
                 // Strategy 3: Last resort - cannot determine, but don't use "Unknown Stage"
                 if (!fromStage) {
                   fromStage = 'Previous Stage';
-                  console.log(`    ⚠️ Cannot determine previous stage - marking as "Previous Stage"`);
                 }
               }
               
               // Final safety check: Never allow "Unknown Stage" or empty - replace with something meaningful
               if (!fromStage || fromStage === 'Unknown Stage' || fromStage === 'unknown' || fromStage.trim() === '') {
                 fromStage = 'Previous Stage';
-                console.log(`    🛡️ Safety check: Replaced invalid fromStage with "Previous Stage"`);
               }
               
               // Ensure we have proper to stage
@@ -1569,8 +1534,6 @@ export class CrmReportsComponent implements OnInit {
                               activity.userId ||
                               'system';
               
-              console.log(`    📝 Final values: from="${fromStage}", to="${toStage}", by="${changedBy}"`);
-              
               stageChanges.push({
                 lead: l,
                 from: fromStage,
@@ -1578,8 +1541,6 @@ export class CrmReportsComponent implements OnInit {
                 timestamp: activityDate,
                 by: changedBy
               });
-            } else {
-              console.log(`    ❌ DATE MISMATCH`);
             }
           }
         });
@@ -1588,7 +1549,6 @@ export class CrmReportsComponent implements OnInit {
         const updatedDate = l.updatedAt instanceof Date ? l.updatedAt : (l.updatedAt as any)?.toDate?.() || null;
         if (updatedDate && updatedDate >= startOfDay && updatedDate <= endOfDay) {
           leadsFallback++;
-          console.log(`⚡ FALLBACK: Lead "${l.name}" updated on ${updatedDate.toISOString()} but no activities array`);
           
           // Try to get previous stage from lead's stage history if available
           // For now, we'll show current stage as "to" and mark from as unknown
@@ -1602,18 +1562,6 @@ export class CrmReportsComponent implements OnInit {
         }
       }
     });
-    
-    console.log(`📊 Summary: ${leadsWithActivities} leads with activities, ${totalActivitiesChecked} total activities checked, ${leadsFallback} fallback leads`);
-
-    console.log('✅ Stage changes on this date:', stageChanges.length);
-    
-    // Debug: Check user IDs and names
-    if (stageChanges.length > 0) {
-      console.log('🔍 Sample stage change:', stageChanges[0]);
-      console.log('👤 User ID from activity:', stageChanges[0].by);
-      console.log('👤 User name lookup:', this.getUserName(stageChanges[0].by || ''));
-      console.log('👥 Available users:', this.users().map(u => ({ id: u.id, name: u.name })));
-    }
 
     // Sort stage changes by timestamp
     stageChanges.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
@@ -1754,7 +1702,7 @@ export class CrmReportsComponent implements OnInit {
       'may buy later': 'may-buy-later',
       'disqualified': 'disqualified',
       'new': 'prospect', // 'new' stage maps to 'prospect'
-      'contacted': 'dnp-callback', // 'contacted' might map to dnp-callback or follow-up
+      'contacted': 'follow-up', // 'contacted' maps to follow-up
       'consideration': 'interested-to-buy',
       'negotiation': 'on-negotiation',
       'won': 'training-scheduled',
@@ -1771,6 +1719,107 @@ export class CrmReportsComponent implements OnInit {
     
     // Show toast notification
     this.toastService.show(`Showing leads in "${String(label)}" stage`, 'info');
+  }
+
+  // Open Lead Activity Popup
+  openLeadActivityPopup(date: string, activityType: 'all' | 'dnp'): void {
+    const uid = this.selectedUserId();
+    if (!uid) return;
+
+    const allUserLeads = this.leads().filter(l => l.assignedTo === uid);
+    const [year, month, day] = date.split('-').map(Number);
+    const startOfDay = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+    const endOfDay = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+
+    const leadsWithActivity: Lead[] = [];
+
+    allUserLeads.forEach(lead => {
+      if (!lead.activities || !Array.isArray(lead.activities)) return;
+
+      let hasActivityOnDate = false;
+      let hasDnpActivity = false;
+
+      lead.activities.forEach((activity: any) => {
+        if (!activity.timestamp) return;
+
+        const activityDate = activity.timestamp instanceof Date 
+          ? activity.timestamp 
+          : activity.timestamp?.toDate?.() || new Date(activity.timestamp);
+
+        // Check if activity is on the selected date
+        if (activityDate >= startOfDay && activityDate <= endOfDay) {
+          hasActivityOnDate = true;
+          
+          // Check if it's a DNP activity
+          if (activity.type === 'dnp-activity') {
+            hasDnpActivity = true;
+          }
+        }
+      });
+
+      // Filter based on activity type
+      if (activityType === 'all' && hasActivityOnDate) {
+        leadsWithActivity.push(lead);
+      } else if (activityType === 'dnp' && hasDnpActivity) {
+        leadsWithActivity.push(lead);
+      }
+    });
+
+    this.selectedLeadActivityDetail.set({
+      date,
+      activityType,
+      leads: leadsWithActivity
+    });
+
+    this.showLeadActivityModal.set(true);
+  }
+
+  // Close Lead Activity Modal
+  closeLeadActivityModal(): void {
+    this.showLeadActivityModal.set(false);
+    this.selectedLeadActivityDetail.set(null);
+  }
+
+  // Get activity type label
+  getActivityTypeLabel(type: 'all' | 'dnp'): string {
+    return type === 'all' ? 'All Activities' : 'DNP / Call Back Activities';
+  }
+
+  // Export leads to CSV
+  exportLeadsToCSV(leads: Lead[], date: string, activityType: 'all' | 'dnp'): void {
+    if (!leads || leads.length === 0) {
+      this.toastService.show('No leads to export', 'info');
+      return;
+    }
+
+    const headers = ['Name', 'Company Name', 'Phone', 'Email', 'City', 'State', 'Source', 'Stage', 'Score'];
+    const rows = leads.map(lead => [
+      lead.name || '',
+      lead.companyName || '',
+      lead.phone || '',
+      lead.email || '',
+      lead.city || '',
+      lead.state || '',
+      lead.source || '',
+      lead.stage || '',
+      (lead.score || 0).toString()
+    ]);
+
+    const csvContent = [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const activityLabel = activityType === 'dnp' ? 'DNP-Activity' : 'All-Activity';
+    a.download = `lead-activity-${activityLabel}-${date}-${this.formatDate(new Date())}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+    
+    this.toastService.show(`Exported ${leads.length} lead(s) to CSV`, 'success');
   }
 }
 

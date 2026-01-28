@@ -151,7 +151,6 @@ export class GstReportComponent implements OnInit {
       '';
 
     if (!slug) {
-      console.error('Invalid store ID');
       return;
     }
 
@@ -345,7 +344,6 @@ export class GstReportComponent implements OnInit {
           break;
       }
     } catch (error) {
-      console.error('Error loading GST report:', error);
       alert('Failed to load GST report. Please try again.');
     } finally {
       this.loading = false;
@@ -540,12 +538,6 @@ export class GstReportComponent implements OnInit {
       totalTax: this.gstr2bData.itcNet.total,
       totalValue: this.gstr2bData.totalTaxableValue + this.gstr2bData.itcNet.total // FIX: Total Value = Taxable + Tax
     };
-    
-    console.log(`\n📊 GSTR-2B Summary Card Updated:`);
-    console.log(`   Total Invoices: ${this.summary.totalInvoices}`);
-    console.log(`   Taxable Value: ₹${this.summary.totalTaxableValue.toFixed(2)}`);
-    console.log(`   Total Tax (Net ITC): ₹${this.summary.totalTax.toFixed(2)}`);
-    console.log(`   Total Value: ₹${this.summary.totalValue.toFixed(2)}`);
   }
 
   private calculateGstr3bSummary(): void {
@@ -569,15 +561,6 @@ export class GstReportComponent implements OnInit {
       totalTax: this.gstr3bData.table3_1a.totalTax, // FIX: Use output tax, not net payable
       totalValue: this.gstr3bData.table3_1a.taxableValue + this.gstr3bData.table3_1a.totalTax // FIX: Taxable + Tax
     };
-    
-    console.log(`\n📊 GSTR-3B Summary Card Updated:`);
-    console.log(`   Total Invoices: ${this.summary.totalInvoices}`);
-    console.log(`   Taxable Value: ₹${this.summary.totalTaxableValue.toFixed(2)}`);
-    console.log(`   Output CGST: ₹${this.summary.totalCgst.toFixed(2)}`);
-    console.log(`   Output SGST: ₹${this.summary.totalSgst.toFixed(2)}`);
-    console.log(`   Output IGST: ₹${this.summary.totalIgst.toFixed(2)}`);
-    console.log(`   Total Tax: ₹${this.summary.totalTax.toFixed(2)}`);
-    console.log(`   Total Value: ₹${this.summary.totalValue.toFixed(2)}`);
   }
 
   private roundSummary(): void {
@@ -1277,39 +1260,25 @@ export class GstReportComponent implements OnInit {
   performFinalGstValidation(): void {
     if (!this.gstr1Data) return;
 
-    console.log(`\n🔐 ========== FINAL GST PORTAL VALIDATION ==========`);
     const TOLERANCE = 1.0; // ₹1 tolerance
     const errors: string[] = [];
     const warnings: string[] = [];
 
     // ========== RULE 1: NO MIXED TAX IN SAME BUCKET ==========
-    console.log(`\n✓ Rule 1: Validating No Mixed Tax Types...`);
     
     // Check B2B
     if (this.gstr1Data.b2b.cgst > TOLERANCE && this.gstr1Data.b2b.igst > TOLERANCE) {
       errors.push(`B2B: Mixed tax detected - CGST (₹${this.gstr1Data.b2b.cgst.toFixed(2)}) and IGST (₹${this.gstr1Data.b2b.igst.toFixed(2)}) in same bucket`);
-      console.log(`   ❌ B2B has mixed CGST + IGST`);
-    } else {
-      console.log(`   ✅ B2B: No mixed tax`);
     }
 
     // Check B2C Intra-State (should have CGST/SGST, no IGST)
     const b2cIntraCgst = (this.gstr1Data.b2cSmall.intraState.total.cgst + this.gstr1Data.b2cLarge.intraState.total.cgst);
     const b2cIntraSgst = (this.gstr1Data.b2cSmall.intraState.total.sgst + this.gstr1Data.b2cLarge.intraState.total.sgst);
-    
-    if (b2cIntraCgst > TOLERANCE || b2cIntraSgst > TOLERANCE) {
-      console.log(`   ✅ B2C Intra-State: Has CGST (₹${b2cIntraCgst.toFixed(2)}) + SGST (₹${b2cIntraSgst.toFixed(2)}), IGST = ₹0`);
-    }
 
     // Check B2C Inter-State (should have IGST, no CGST/SGST)
     const b2cInterIgst = (this.gstr1Data.b2cSmall.interState.total.igst + this.gstr1Data.b2cLarge.interState.total.igst);
-    
-    if (b2cInterIgst > TOLERANCE) {
-      console.log(`   ✅ B2C Inter-State: Has IGST (₹${b2cInterIgst.toFixed(2)}), CGST = SGST = ₹0`);
-    }
 
     // ========== RULE 2: SUMMARY TOTALS DERIVATION ==========
-    console.log(`\n✓ Rule 2: Validating Summary = B2B + B2C_Intra + B2C_Inter + Export - Credit Notes...`);
     
     // Calculate expected summary
     const b2cIntraTaxable = this.gstr1Data.b2cSmall.intraState.total.taxableValue + this.gstr1Data.b2cLarge.intraState.total.taxableValue;
@@ -1344,28 +1313,13 @@ export class GstReportComponent implements OnInit {
       b2cIntraTax +
       b2cInterTax;
 
-    console.log(`   Expected Breakdown:`);
-    console.log(`   - B2B: ₹${this.gstr1Data.b2b.taxableValue.toFixed(2)}`);
-    console.log(`   - B2C Intra: ₹${b2cIntraTaxable.toFixed(2)}`);
-    console.log(`   - B2C Inter: ₹${b2cInterTaxable.toFixed(2)}`);
-    console.log(`   - Export: ₹${this.gstr1Data.export.taxableValue.toFixed(2)}`);
-    console.log(`   - Total: ₹${expectedTaxable.toFixed(2)}`);
-    console.log(`   - CGST: ₹${expectedCgst.toFixed(2)} (Intra only)`);
-    console.log(`   - SGST: ₹${expectedSgst.toFixed(2)} (Intra only)`);
-    console.log(`   - IGST: ₹${expectedIgst.toFixed(2)} (Inter only)`);
-    console.log(`   - Total Tax: ₹${expectedTotalTax.toFixed(2)}`);
-
     // Validate CGST = SGST for intra-state
     const cgstSgstDiff = Math.abs(expectedCgst - expectedSgst);
     if (cgstSgstDiff > TOLERANCE) {
       errors.push(`Intra-State: CGST (₹${expectedCgst.toFixed(2)}) ≠ SGST (₹${expectedSgst.toFixed(2)}). Diff: ₹${cgstSgstDiff.toFixed(2)}`);
-      console.log(`   ❌ CGST ≠ SGST for intra-state supplies`);
-    } else {
-      console.log(`   ✅ CGST = SGST for intra-state supplies`);
     }
 
     // ========== RULE 3: HSN SUMMARY = LINE-ITEM AGGREGATION ==========
-    console.log(`\n✓ Rule 3: Validating HSN Summary = Line-Item Aggregation...`);
     
     if (this.gstr1Data.hsn && this.gstr1Data.hsn.length > 0) {
       const hsnTotalTaxable = this.gstr1Data.hsn.reduce((sum, h) => sum + h.taxableValue, 0);
@@ -1374,98 +1328,39 @@ export class GstReportComponent implements OnInit {
       const hsnTotalIgst = this.gstr1Data.hsn.reduce((sum, h) => sum + h.igstAmount, 0);
       const hsnTotalTax = hsnTotalCgst + hsnTotalSgst + hsnTotalIgst;
 
-      console.log(`   HSN Summary Totals:`);
-      console.log(`   - Taxable: ₹${hsnTotalTaxable.toFixed(2)}`);
-      console.log(`   - CGST: ₹${hsnTotalCgst.toFixed(2)}`);
-      console.log(`   - SGST: ₹${hsnTotalSgst.toFixed(2)}`);
-      console.log(`   - IGST: ₹${hsnTotalIgst.toFixed(2)}`);
-      console.log(`   - Total Tax: ₹${hsnTotalTax.toFixed(2)}`);
-
-      console.log(`   Line-Item Totals (from invoices):`);
-      console.log(`   - Taxable: ₹${expectedTaxable.toFixed(2)}`);
-      console.log(`   - CGST: ₹${expectedCgst.toFixed(2)}`);
-      console.log(`   - SGST: ₹${expectedSgst.toFixed(2)}`);
-      console.log(`   - IGST: ₹${expectedIgst.toFixed(2)}`);
-      console.log(`   - Total Tax: ₹${expectedTotalTax.toFixed(2)}`);
-
       // Check taxable value match
       const taxableDiff = Math.abs(hsnTotalTaxable - expectedTaxable);
       if (taxableDiff > TOLERANCE) {
         warnings.push(`HSN taxable (₹${hsnTotalTaxable.toFixed(2)}) vs Invoice taxable (₹${expectedTaxable.toFixed(2)}). Diff: ₹${taxableDiff.toFixed(2)}`);
-        console.log(`   ⚠️ HSN taxable mismatch: ₹${taxableDiff.toFixed(2)}`);
-      } else {
-        console.log(`   ✅ HSN taxable matches invoice taxable`);
       }
 
       // Check tax match
       const taxDiff = Math.abs(hsnTotalTax - expectedTotalTax);
       if (taxDiff > TOLERANCE) {
         warnings.push(`HSN tax (₹${hsnTotalTax.toFixed(2)}) vs Invoice tax (₹${expectedTotalTax.toFixed(2)}). Diff: ₹${taxDiff.toFixed(2)}`);
-        console.log(`   ⚠️ HSN tax mismatch: ₹${taxDiff.toFixed(2)}`);
-      } else {
-        console.log(`   ✅ HSN tax matches invoice tax`);
       }
 
       // Check CGST match
       const cgstDiff = Math.abs(hsnTotalCgst - expectedCgst);
       if (cgstDiff > TOLERANCE) {
         warnings.push(`HSN CGST (₹${hsnTotalCgst.toFixed(2)}) vs Expected CGST (₹${expectedCgst.toFixed(2)}). Diff: ₹${cgstDiff.toFixed(2)}`);
-        console.log(`   ⚠️ CGST mismatch: ₹${cgstDiff.toFixed(2)}`);
-      } else {
-        console.log(`   ✅ CGST matches`);
       }
 
       // Check SGST match
       const sgstDiff = Math.abs(hsnTotalSgst - expectedSgst);
       if (sgstDiff > TOLERANCE) {
         warnings.push(`HSN SGST (₹${hsnTotalSgst.toFixed(2)}) vs Expected SGST (₹${expectedSgst.toFixed(2)}). Diff: ₹${sgstDiff.toFixed(2)}`);
-        console.log(`   ⚠️ SGST mismatch: ₹${sgstDiff.toFixed(2)}`);
-      } else {
-        console.log(`   ✅ SGST matches`);
       }
 
       // Check IGST match
       const igstDiff = Math.abs(hsnTotalIgst - expectedIgst);
       if (igstDiff > TOLERANCE) {
         warnings.push(`HSN IGST (₹${hsnTotalIgst.toFixed(2)}) vs Expected IGST (₹${expectedIgst.toFixed(2)}). Diff: ₹${igstDiff.toFixed(2)}`);
-        console.log(`   ⚠️ IGST mismatch: ₹${igstDiff.toFixed(2)}`);
-      } else {
-        console.log(`   ✅ IGST matches`);
       }
-    } else {
-      console.log(`   ⚠️ No HSN data to validate`);
     }
 
     // ========== FINAL STATUS ==========
     const isGstPortalReady = errors.length === 0;
-    
-    console.log(`\n╔════════════════════════════════════════╗`);
-    if (isGstPortalReady) {
-      console.log(`║  ✅ GST PORTAL READY - COMPLIANT      ║`);
-    } else {
-      console.log(`║  ❌ NOT GST PORTAL READY - FIX ERRORS ║`);
-    }
-    console.log(`╚════════════════════════════════════════╝`);
-    
-    if (errors.length > 0) {
-      console.log(`\n🚫 ERRORS (${errors.length}):`);
-      errors.forEach((err, idx) => console.log(`   ${idx + 1}. ${err}`));
-    }
-    
-    if (warnings.length > 0) {
-      console.log(`\n⚠️ WARNINGS (${warnings.length}):`);
-      warnings.forEach((warn, idx) => console.log(`   ${idx + 1}. ${warn}`));
-    }
-    
-    if (isGstPortalReady && warnings.length === 0) {
-      console.log(`\n🎉 PERFECT! Report is ready for GST Portal filing.`);
-    } else if (isGstPortalReady) {
-      console.log(`\n✓ Report is compliant but has warnings. Review before filing.`);
-    } else {
-      console.log(`\n❌ Report has errors. Fix them before filing to GST Portal.`);
-    }
-    
-    console.log(`\n🔐 ========== VALIDATION COMPLETE ==========\n`);
 
     // Store validation result in component
     if (!this.complianceResult) {
