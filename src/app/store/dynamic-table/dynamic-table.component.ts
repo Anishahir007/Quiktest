@@ -18,7 +18,7 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() filters: {
     field: string;
     label: string;
-    type: 'text' | 'select' | 'dateRange' | 'multiselect';
+    type: 'text' | 'select' | 'dateRange' | 'multiselect' | 'stockRange';
     options?: string[];
   }[] = [];
   @Input() pageSize: number = 10;
@@ -38,6 +38,7 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() enableBulkStatusToggle: boolean = false;
   @Input() actionViewUrlBuilder?: (row: any) => string;
   @Input() showAddButton: boolean = true; // 👈 Add button toggle
+  @Input() customBulkButton?: { label: string; icon?: string; class?: string; click: () => void; visible?: () => boolean }; // 👈 Custom bulk action button
   @Input() customActions?: Array<{ 
     label: string; 
     icon?: string; 
@@ -67,6 +68,8 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   columnFilters: { [key: string]: any } = {};
   fromDate: string = '';
   toDate: string = '';
+  stockFilterValue: number | null = null;
+  stockSortOrder: 'asc' | 'desc' | null = null;
 
   currentPage: number = 0;
   sortField: string = '';
@@ -101,6 +104,8 @@ export class DynamicTableComponent implements OnInit, OnChanges {
         this.fromDate       = s.fromDate       ?? '';
         this.toDate         = s.toDate         ?? '';
         this.pageSize       = s.pageSize       ?? this.pageSize;
+        this.stockFilterValue = s.stockFilterValue ?? null;
+        this.stockSortOrder = s.stockSortOrder ?? null;
       }
     }
 
@@ -242,12 +247,64 @@ export class DynamicTableComponent implements OnInit, OnChanges {
         }
       }
 
+      // Stock filter - Apply based on sort order
+      const stockFilter = this.filters.find(f => f.type === 'stockRange');
+      if (stockFilter && this.stockFilterValue !== null && this.stockFilterValue !== undefined) {
+        const stockValue = Number(row[stockFilter.field] || row['totalInventory'] || 0);
+        // Ascending: Show products with stock >= threshold (30 se upar)
+        // Descending: Show products with stock <= threshold (30 se neeche)
+        if (this.stockSortOrder === 'asc') {
+          if (stockValue < this.stockFilterValue) return false; // Hide products below threshold
+        } else if (this.stockSortOrder === 'desc') {
+          if (stockValue > this.stockFilterValue) return false; // Hide products above threshold
+        } else {
+          // If no sort order selected, don't filter by stock
+        }
+      }
+
       return globalMatch && columnMatch;
     });
 
-    this.sortData();
+    // Apply stock sorting if enabled
+    if (this.stockSortOrder) {
+      this.applyStockSorting();
+    } else {
+      this.sortData();
+    }
+    
     this.currentPage = 0;
     this.persistState();
+  }
+
+  applyStockSort(order: 'asc' | 'desc'): void {
+    this.stockSortOrder = order;
+    // Re-apply filter with new sort order
+    this.applyFilter();
+    this.currentPage = 0;
+  }
+
+  applyStockSorting(): void {
+    if (!this.stockSortOrder) return;
+    
+    const stockFilter = this.filters.find(f => f.type === 'stockRange');
+    if (!stockFilter) return;
+
+    const dir = this.stockSortOrder === 'asc' ? 1 : -1;
+    
+    this.filteredData.sort((a, b) => {
+      const stockA = Number(a[stockFilter.field] || a['totalInventory'] || 0);
+      const stockB = Number(b[stockFilter.field] || b['totalInventory'] || 0);
+      
+      if (stockA < stockB) return -1 * dir;
+      if (stockA > stockB) return 1 * dir;
+      return 0;
+    });
+  }
+
+  clearStockFilter(): void {
+    this.stockFilterValue = null;
+    this.stockSortOrder = null;
+    this.onQueryChange();
   }
 
   // ---------- Sorting ----------
@@ -458,7 +515,9 @@ export class DynamicTableComponent implements OnInit, OnChanges {
       columnFilters: this.columnFilters,
       fromDate: this.fromDate,
       toDate: this.toDate,
-      pageSize: this.pageSize
+      pageSize: this.pageSize,
+      stockFilterValue: this.stockFilterValue,
+      stockSortOrder: this.stockSortOrder
     }));
   }
 

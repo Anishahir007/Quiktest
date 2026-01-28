@@ -57,6 +57,63 @@
                         </div>
                       }
                     </div>
+                  } @else if (filter.type === 'stockRange') {
+                    <div class="stock-filter-container">
+                      <label class="form-label d-block mb-1 fw-semibold">Stock Threshold</label>
+                      <input
+                        type="number"
+                        class="form-control form-control-sm mb-2"
+                        [(ngModel)]="stockFilterValue"
+                        (input)="onQueryChange()"
+                        placeholder="Enter stock value (e.g., 30)"
+                        min="0"
+                        step="1"
+                      />
+                      <small class="text-muted d-block mb-3" style="font-size: 11px;">
+                        Select filter direction below to apply threshold
+                      </small>
+                      <div class="d-flex gap-2 mb-2">
+                        <button
+                          type="button"
+                          class="btn btn-sm w-100"
+                          [class.btn-primary]="stockSortOrder === 'asc'"
+                          [class.btn-outline-primary]="stockSortOrder !== 'asc'"
+                          (click)="applyStockSort('asc'); $event.stopPropagation()"
+                          title="Show products with stock >= threshold (30 se upar)"
+                        >
+                          <i class="bi bi-arrow-up"></i> Ascending
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-sm w-100"
+                          [class.btn-primary]="stockSortOrder === 'desc'"
+                          [class.btn-outline-primary]="stockSortOrder !== 'desc'"
+                          (click)="applyStockSort('desc'); $event.stopPropagation()"
+                          title="Show products with stock <= threshold (30 se neeche)"
+                        >
+                          <i class="bi bi-arrow-down"></i> Descending
+                        </button>
+                      </div>
+                      @if (stockFilterValue !== null && stockFilterValue !== undefined && stockSortOrder) {
+                        <div class="alert alert-info py-2 px-2 mb-2" style="font-size: 11px;">
+                          <small>
+                            <i class="bi bi-info-circle me-1"></i>
+                            @if (stockSortOrder === 'asc') {
+                              Showing products with stock &ge; {{ stockFilterValue }} ({{ filteredData.length }} found)
+                            } @else {
+                              Showing products with stock &le; {{ stockFilterValue }} ({{ filteredData.length }} found)
+                            }
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-danger w-100"
+                          (click)="clearStockFilter(); $event.stopPropagation()"
+                        >
+                          <i class="bi bi-x-circle"></i> Clear Stock Filter
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
               }
@@ -108,6 +165,24 @@
           </button>
         </div>
         <small class="text-muted ms-1" *ngIf="selectedRows.length">({{ selectedRows.length }})</small>
+      }
+
+      @if (customBulkButton && (!customBulkButton.visible || customBulkButton.visible())) {
+        <button 
+          class="btn btn-sm ms-2"
+          [class]="customBulkButton.class || 'btn-warning'"
+          [disabled]="selectedRows.length === 0" 
+          (click)="customBulkButton.click()"
+          style="font-size: 12px !important;"
+        >
+          @if (customBulkButton.icon) {
+            <i [class]="customBulkButton.icon"></i>
+          }
+          {{ customBulkButton.label }}
+          @if (selectedRows.length > 0) {
+            <span class="ms-1">({{ selectedRows.length }})</span>
+          }
+        </button>
       }
     </div>
 

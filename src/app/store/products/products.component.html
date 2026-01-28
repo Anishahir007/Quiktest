@@ -112,7 +112,9 @@
   [enableBulkStatusToggle]="true"
   [actionViewUrlBuilder]="viewUrlBuilder"
   [showAddButton]="['store-admin','inventory-manager'].includes(userRole || '')"
+  [customBulkButton]="getPriceMarkdownButton()"
   (bulkSetActive)="onBulkSetActive($event)"
+  (selectionChange)="onSelectionChange($event)"
 >
 </app-dynamic-table>
 </div>
@@ -287,6 +289,169 @@
         >
           Import
         </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Price Update Modal -->
+@if (showPriceUpdateModal) {
+  <div class="modal-overlay" (click)="closePriceUpdateModal()">
+    <div class="modal-dialog modal-md" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header bg-warning text-dark">
+          <h5 class="modal-title">
+            <i class="bi bi-tag me-2"></i>Bulk Price Update
+          </h5>
+          <button type="button" class="btn-close" (click)="closePriceUpdateModal()"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-info">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong>{{ selectedProducts.length }}</strong> product(s) selected for price update
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">Update Type</label>
+            <div class="btn-group w-100" role="group">
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceIncrease" 
+                name="priceUpdateType" 
+                [checked]="priceUpdateType === 'increase'"
+                (change)="priceUpdateType = 'increase'"
+              >
+              <label class="btn btn-outline-success" for="priceIncrease">
+                <i class="bi bi-arrow-up"></i> Increase
+              </label>
+
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceDecrease" 
+                name="priceUpdateType" 
+                [checked]="priceUpdateType === 'decrease'"
+                (change)="priceUpdateType = 'decrease'"
+              >
+              <label class="btn btn-outline-danger" for="priceDecrease">
+                <i class="bi bi-arrow-down"></i> Decrease
+              </label>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">Update Mode</label>
+            <div class="btn-group w-100" role="group">
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceAbsolute" 
+                name="priceUpdateMode" 
+                [checked]="priceUpdateMode === 'absolute'"
+                (change)="priceUpdateMode = 'absolute'"
+              >
+              <label class="btn btn-outline-primary" for="priceAbsolute">
+                <i class="bi bi-currency-rupee"></i> Absolute (₹)
+              </label>
+
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="pricePercentage" 
+                name="priceUpdateMode" 
+                [checked]="priceUpdateMode === 'percentage'"
+                (change)="priceUpdateMode = 'percentage'"
+              >
+              <label class="btn btn-outline-primary" for="pricePercentage">
+                <i class="bi bi-percent"></i> Percentage (%)
+              </label>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">
+              @if (priceUpdateMode === 'absolute') {
+                Amount (₹)
+              } @else {
+                Percentage (%)
+              }
+            </label>
+            <input 
+              type="number" 
+              class="form-control form-control-lg" 
+              [(ngModel)]="priceUpdateValue"
+              [min]="0"
+              [step]="priceUpdateMode === 'absolute' ? '0.01' : '0.1'"
+              placeholder="@if (priceUpdateMode === 'absolute') { Enter amount } @else { Enter percentage }"
+            >
+            <small class="text-muted">
+              @if (priceUpdateMode === 'absolute') {
+                Enter the amount to {{ priceUpdateType === 'increase' ? 'add' : 'subtract' }} from current price
+              } @else {
+                Enter the percentage to {{ priceUpdateType === 'increase' ? 'increase' : 'decrease' }} (e.g., 10 for 10%)
+              }
+            </small>
+          </div>
+
+          <div class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            <strong>Important:</strong> Selling price will never exceed compare price. If the update would cause this, those products will be skipped with an error message.
+          </div>
+
+          <!-- Preview for first product -->
+          @if (selectedProducts.length > 0) {
+            <div class="card bg-light">
+              <div class="card-body">
+                <h6 class="card-title">Preview (First Product: {{ selectedProducts[0].name || 'N/A' }})</h6>
+                @if (priceUpdateValue > 0) {
+                  @let firstProduct = selectedProducts[0];
+                  @let currentPrice = toNumber(firstProduct.price);
+                  @let newPrice = calculateNewPrice(currentPrice, priceUpdateValue, priceUpdateType, priceUpdateMode);
+                  <div class="d-flex justify-content-between align-items-center">
+                    <span>Current Price:</span>
+                    <strong>₹{{ currentPrice | number:'1.2-2' }}</strong>
+                  </div>
+                  <div class="d-flex justify-content-between align-items-center mt-2">
+                    <span>New Price:</span>
+                    <strong class="text-primary">₹{{ newPrice | number:'1.2-2' }}</strong>
+                  </div>
+                  @if (newPrice < 0) {
+                    <div class="alert alert-danger mt-2 mb-0 py-2">
+                      <i class="bi bi-exclamation-triangle me-1"></i>Price cannot be negative
+                    </div>
+                  }
+                } @else {
+                  <p class="text-muted mb-0">Enter a value to see preview</p>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <div class="modal-footer">
+          <button 
+            type="button" 
+            class="btn btn-secondary" 
+            (click)="closePriceUpdateModal()"
+            [disabled]="updatingPrices"
+          >
+            Cancel
+          </button>
+          <button 
+            type="button" 
+            class="btn btn-warning" 
+            (click)="confirmPriceUpdate()"
+            [disabled]="updatingPrices || !priceUpdateValue || priceUpdateValue <= 0"
+          >
+            @if (updatingPrices) {
+              <span class="spinner-border spinner-border-sm me-2"></span>
+              Updating...
+            } @else {
+              <i class="bi bi-check-circle me-2"></i>
+              Update Prices
+            }
+          </button>
+        </div>
       </div>
     </div>
   </div>

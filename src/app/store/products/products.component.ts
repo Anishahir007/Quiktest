@@ -97,6 +97,14 @@ export class ProductsComponent implements OnInit {
   userRole: string | null = null;
   db: Firestore;
 
+  // Bulk price update state
+  selectedProducts: ProductRow[] = [];
+  showPriceUpdateModal = false;
+  priceUpdateType: 'increase' | 'decrease' = 'increase';
+  priceUpdateMode: 'absolute' | 'percentage' = 'absolute';
+  priceUpdateValue: number = 0;
+  updatingPrices = false;
+
   inventorySummary: Record<'total' | 'active' | 'inactive' | 'lowStock', InventorySummaryEntry> = {
     total: { count: 0, delta: 0 },
     active: { count: 0, delta: 0 },
@@ -129,7 +137,7 @@ export class ProductsComponent implements OnInit {
   productFilters: {
     field: string;
     label: string;
-    type: 'select' | 'text' | 'dateRange' | 'multiselect';
+    type: 'select' | 'text' | 'dateRange' | 'multiselect' | 'stockRange';
     options?: string[];
   }[] = [];
 
@@ -307,6 +315,11 @@ export class ProductsComponent implements OnInit {
         options: [
           ...new Set(this.products.flatMap((p) => p.tags || []))
         ]
+      },
+      {
+        field: 'totalInventory',
+        label: 'Stock',
+        type: 'stockRange'
       }
     ];
   }
@@ -1176,5 +1189,185 @@ export class ProductsComponent implements OnInit {
     this.imagePreviews = {};
     this.uploadingImages = {};
     this.showCsvModal = false;
+  }
+
+  // ===== Bulk Price Update Functions =====
+  
+  onSelectionChange(selectedRows: any[]) {
+    this.selectedProducts = selectedRows as ProductRow[];
+  }
+
+  getPriceMarkdownButton() {
+    if (!['store-admin', 'inventory-manager', 'sales-person'].includes(this.userRole || '')) {
+      return undefined;
+    }
+    return {
+      label: 'Price Markdown',
+      icon: 'bi bi-tag',
+      class: 'btn-warning',
+      click: () => this.openPriceUpdateModal(),
+      visible: () => true
+    };
+  }
+
+  // Helper methods for template
+  toNumber(value: any): number {
+    return Number(value) || 0;
+  }
+
+  roundPrice(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
+
+  calculateNewPrice(currentPrice: number, updateValue: number, updateType: 'increase' | 'decrease', updateMode: 'absolute' | 'percentage'): number {
+    let newPrice: number;
+    if (updateMode === 'percentage') {
+      const percentageChange = updateValue / 100;
+      if (updateType === 'increase') {
+        newPrice = currentPrice * (1 + percentageChange);
+      } else {
+        newPrice = currentPrice * (1 - percentageChange);
+      }
+    } else {
+      // Absolute change
+      if (updateType === 'increase') {
+        newPrice = currentPrice + updateValue;
+      } else {
+        newPrice = currentPrice - updateValue;
+      }
+    }
+    return this.roundPrice(newPrice);
+  }
+
+  openPriceUpdateModal() {
+    if (this.selectedProducts.length === 0) {
+      alert('Please select at least one product');
+      return;
+    }
+    this.priceUpdateType = 'increase';
+    this.priceUpdateMode = 'absolute';
+    this.priceUpdateValue = 0;
+    this.showPriceUpdateModal = true;
+  }
+
+  closePriceUpdateModal() {
+    this.showPriceUpdateModal = false;
+    this.priceUpdateValue = 0;
+  }
+
+  async confirmPriceUpdate() {
+    if (this.selectedProducts.length === 0) {
+      alert('No products selected');
+      return;
+    }
+
+    if (!this.priceUpdateValue || this.priceUpdateValue <= 0) {
+      alert('Please enter a valid price value');
+      return;
+    }
+
+    this.updatingPrices = true;
+    let success = 0;
+    let failed = 0;
+    const errors: string[] = [];
+
+    try {
+      for (const product of this.selectedProducts) {
+        try {
+          // Get current product data to check compare price
+          const productRef = doc(this.db, `stores/${this.storeId}/products/${product.id}`);
+          const productSnap = await getDoc(productRef);
+          
+          if (!productSnap.exists()) {
+            failed++;
+            errors.push(`${product.name || product.id}: Product not found`);
+            continue;
+          }
+
+          const productData = productSnap.data() as any;
+          const currentPrice = Number(productData.price || 0);
+          const comparePrice = Number(productData.discount || 0); // Compare price is stored in 'discount' field
+
+          // Calculate new price
+          let newPrice: number;
+          if (this.priceUpdateMode === 'percentage') {
+            const percentageChange = this.priceUpdateValue / 100;
+            if (this.priceUpdateType === 'increase') {
+              newPrice = currentPrice * (1 + percentageChange);
+            } else {
+              newPrice = currentPrice * (1 - percentageChange);
+            }
+          } else {
+            // Absolute change
+            if (this.priceUpdateType === 'increase') {
+              newPrice = currentPrice + this.priceUpdateValue;
+            } else {
+              newPrice = currentPrice - this.priceUpdateValue;
+            }
+          }
+
+          // Round to 2 decimal places
+          newPrice = Math.round(newPrice * 100) / 100;
+
+          // Validation: Selling price should NEVER exceed compare price
+          if (comparePrice > 0 && newPrice > comparePrice) {
+            failed++;
+            errors.push(`${product.name || product.id}: New price (₹${newPrice}) exceeds compare price (₹${comparePrice})`);
+            continue;
+          }
+
+          // Validation: Price should not be negative
+          if (newPrice < 0) {
+            failed++;
+            errors.push(`${product.name || product.id}: Price cannot be negative`);
+            continue;
+          }
+
+          // Update the product
+          await updateDoc(productRef, { price: newPrice });
+          success++;
+
+          // Update local data
+          const found = this.products.find(p => p.id === product.id);
+          if (found) {
+            (found as any).price = newPrice;
+          }
+
+        } catch (err: any) {
+          console.error(`Failed to update price for product ${product.id}:`, err);
+          failed++;
+          errors.push(`${product.name || product.id}: ${err.message || 'Update failed'}`);
+        }
+      }
+
+      // Show results
+      let message = `✅ Updated ${success} product(s)`;
+      if (failed > 0) {
+        message += `\n❌ Failed: ${failed} product(s)`;
+        if (errors.length > 0) {
+          message += '\n\nErrors:\n' + errors.slice(0, 5).join('\n');
+          if (errors.length > 5) {
+            message += `\n... and ${errors.length - 5} more`;
+          }
+        }
+      }
+      alert(message);
+
+      // Reload products to reflect changes
+      if (success > 0) {
+        await this.loadProducts();
+      }
+
+      // Close modal if all succeeded
+      if (failed === 0) {
+        this.closePriceUpdateModal();
+      }
+
+    } catch (err) {
+      console.error('Bulk price update failed:', err);
+      alert('Failed to update prices. Please check console for details.');
+    } finally {
+      this.updatingPrices = false;
+    }
   }
 }
