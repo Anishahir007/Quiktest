@@ -61,7 +61,7 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     fromDate: string;
     toDate: string;
   }>();
-  @Output() bulkSetActive = new EventEmitter<{ rows: any[]; active: boolean }>();
+  @Output() bulkSetActive = new EventEmitter<{ rows: any[]; active: boolean }>(); 
   @Output() selectionChange = new EventEmitter<any[]>();
 
   searchText: string = '';
