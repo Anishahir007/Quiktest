@@ -8,6 +8,7 @@ import { CrmComponent } from './crm/crm.component';
 import { SettingsComponent } from './settings/settings.component';
 import { ReportComponent } from './report/report.component';
 import { ManufacturerGuard } from './guards/manufacturer.guard';
+import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/retailer-wholesaler.guard';
 
 
 
@@ -54,14 +55,16 @@ export const dashboardRoutes: Routes = [
       {
         path: 'karigar-khata',
         loadChildren: () =>
-          import('./manufacture-karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
-        canActivate: [ManufacturerGuard]
+          import('./karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
+        canMatch: [retailerWholesalerCanMatch],
+        canActivate: [RetailerWholesalerGuard]
       },
       {
         path: 'job-slips',
         loadChildren: () =>
-          import('./manufacture-job-slip/job-slips.routes').then((m) => m.jobSlipsRoutes),
-        canActivate: [ManufacturerGuard]
+          import('./job-slip/job-slips.routes').then((m) => m.jobSlipsRoutes),
+        canMatch: [retailerWholesalerCanMatch],
+        canActivate: [RetailerWholesalerGuard]
       },
       {
         path: 'crm',

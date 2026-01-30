@@ -30,6 +30,7 @@ import {
 } from '@angular/fire/firestore';
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { AuthService } from '../../services/auth.service';
+import { PlanService } from '../../services/plan.service';
 import { FormsModule } from '@angular/forms';
 
 interface NavItem {
@@ -40,6 +41,7 @@ interface NavItem {
   isOpen?: boolean;
   allowedRoles?: string[];
   manufacturerOnly?: boolean;
+  retailerWholesalerOnly?: boolean;
 }
 
 interface ProductRow {
@@ -109,6 +111,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   userRole: string | null = null;   // normalized e.g. 'store-admin'
   userSlug: string | null = null;
   isManufacturer = false;
+  /** Store type from store doc: retailer, wholesaler, manufacturer */
+  storeType: string = '';
+  /** Current plan from stores/{slug}/settings/plan (starter, classic, pro, free-trial). Used for retailerWholesalerOnly visibility. */
+  currentPlan: string | null = null;
 
   /** ===== Nav items ===== */
   navItems: NavItem[] = [
@@ -142,8 +148,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Agents', route: '/manufacture-purchase/agent', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
       ]
     },
-    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
@@ -183,7 +189,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     private authSvc: AuthService,
     private auth: Auth,
     private hostEl: ElementRef<HTMLElement>,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private planService: PlanService
   ) {}
 
   ngOnInit(): void {
@@ -455,6 +462,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (this.isManufacturer && it.label === 'Purchases') {
         return false;
       }
+      // Karigar Khata & Job Slips: wholesaler = all plans; retailer = only Pro plan (hide for manufacturer and for retailer on starter/classic)
+      if (it.retailerWholesalerOnly) {
+        if (this.isManufacturer) return false;
+        const isWholesaler = this.storeType.includes('wholesal');
+        const isRetailer = !this.isManufacturer && !isWholesaler;
+        if (isRetailer && this.currentPlan !== 'pro') return false;
+      }
       // Check if manufacturer-only and store is not manufacturer
       if (it.manufacturerOnly && !this.isManufacturer) {
         return false;
@@ -618,8 +632,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
       const storeDoc = await getDoc(doc(this.firestore, `stores/${slug}`));
       if (storeDoc.exists()) {
         const data = storeDoc.data() as any;
-        const storeType = (data?.type || '').toLowerCase();
-        this.isManufacturer = storeType.includes('manufactur');
+        const typeRaw = (data?.type || '').toLowerCase();
+        this.storeType = typeRaw;
+        this.isManufacturer = typeRaw.includes('manufactur');
+
+        if (!this.isManufacturer) {
+          const planData = await this.planService.getStorePlan(slug);
+          this.currentPlan = (planData?.plan || '').toLowerCase() || null;
+        } else {
+          this.currentPlan = null;
+        }
         
         // Update dashboard route for manufacturer
         if (this.isManufacturer) {
@@ -631,7 +653,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           });
         }
         
-        // Apply navigation filter after checking store type
+        // Apply navigation filter after checking store type and plan
         this.applyRoleToNav();
       }
     } catch (e) {
