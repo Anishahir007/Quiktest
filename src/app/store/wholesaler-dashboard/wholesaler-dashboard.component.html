@@ -1,0 +1,556 @@
+<div class="dashboard-wrapper">
+  <div class="header-bar">
+    <div class="left">
+      <div class="filter-group">
+        <label>Range Hello</label>
+        <button class="filter-button" (click)="toggleDatePicker()" aria-label="Open date range picker">
+          <span class="icon">📅</span>
+          <span>{{ startDate() | date:'MMM d, y' }} → {{ endDate() | date:'MMM d, y' }}</span>
+        </button>
+      </div>
+
+      <div class="compare-group">
+        <label>Compare to:</label>
+        <select [(ngModel)]="compareMode" (change)="recompute()" aria-label="Comparison window">
+          <option value="prevPeriod">Previous period</option>
+          <option value="prevYear">Previous year</option>
+        </select>
+      </div>
+
+      <div class="groupby-group">
+        <label>Group by:</label>
+        <select [(ngModel)]="intervalStr" (change)="setInterval(intervalStr)" aria-label="Group by interval">
+          <option value="day">Day</option>
+          <option value="week">Week</option>
+          <option value="month">Month</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="currency-group">
+        <select [(ngModel)]="currency" (change)="onCurrencyChange()" aria-label="Currency selector">
+          <option value="INR">₹ INR</option>
+          <option value="USD">$ USD</option>
+        </select>
+      </div>
+
+      @if (dateRangeOpen) {
+        <div class="daterange-popover" (click)="$event.stopPropagation()">
+          <div class="drp-left">
+            <ul class="preset-list">
+              <li (click)="applyPresetAndPreview('today')"     [class.active]="previewPreset==='today'">Today</li>
+              <li (click)="applyPresetAndPreview('yesterday')" [class.active]="previewPreset==='yesterday'">Yesterday</li>
+              <li (click)="applyPresetAndPreview('7d')"        [class.active]="previewPreset==='7d'">Last 7 days</li>
+              <li (click)="applyPresetAndPreview('30d')"       [class.active]="previewPreset==='30d'">Last 30 days</li>
+              <li (click)="applyPresetAndPreview('90d')"       [class.active]="previewPreset==='90d'">Last 90 days</li>
+              <li (click)="applyPresetAndPreview('365d')"      [class.active]="previewPreset==='365d'">Last 365 days</li>
+              <div class="sep"></div>
+              <li (click)="applyPresetAndPreview('lastWeek')"  [class.active]="previewPreset==='lastWeek'">Last week</li>
+              <li (click)="applyPresetAndPreview('lastMonth')" [class.active]="previewPreset==='lastMonth'">Last month</li>
+            </ul>
+          </div>
+
+          <div class="drp-right">
+            <div class="drp-inputs">
+              <input type="date" [(ngModel)]="tempStartStr" aria-label="Start date">
+              <span>→</span>
+              <input type="date" [(ngModel)]="tempEndStr" aria-label="End date">
+            </div>
+
+            <div class="drp-cal">
+              <div class="cal">
+                <div class="cal-head">
+                  <button class="nav" (click)="shiftPanelMonth(-1)" aria-label="Previous month">←</button>
+                  <div class="label">{{ panelMonth | date:'MMMM y' }}</div>
+                </div>
+                <div class="cal-grid">
+                  @for (d of DOW; track d) { <div class="dow">{{ d }}</div> }
+                  @for (cell of leftMonthCells; track $index) {
+                    <button class="day"
+                            [class.muted]="!cell.inMonth"
+                            [class.sel]="isSelected(cell.date)"
+                            [class.inrange]="inTempRange(cell.date)"
+                            [disabled]="!cell.date"
+                            (click)="pickTempDate(cell.date!)">
+                      {{ cell.date ? cell.date.getDate() : '' }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="cal">
+                <div class="cal-head">
+                  <div class="label">{{ nextPanelMonth | date:'MMMM y' }}</div>
+                  <button class="nav" (click)="shiftPanelMonth(1)" aria-label="Next month">→</button>
+                </div>
+                <div class="cal-grid">
+                  @for (d of DOW; track d) { <div class="dow">{{ d }}</div> }
+                  @for (cell of rightMonthCells; track $index) {
+                    <button class="day"
+                            [class.muted]="!cell.inMonth"
+                            [class.sel]="isSelected(cell.date)"
+                            [class.inrange]="inTempRange(cell.date)"
+                            [disabled]="!cell.date"
+                            (click)="pickTempDate(cell.date!)">
+                      {{ cell.date ? cell.date.getDate() : '' }}
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="drp-actions">
+              <button class="btn ghost" (click)="cancelDatePicker()">Cancel</button>
+              <button class="btn primary" [disabled]="!tempStartStr || !tempEndStr" (click)="applyDatePicker()">Apply</button>
+            </div>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-title">Gross sales</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(totalRevenue) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: revenueChange >= 0, down: revenueChange < 0 }">
+        {{ revenueChange >= 0 ? '▲' : '▼' }} {{ (revenueChange | number:'1.0-1') }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['revenue']" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Returning customer rate</div>
+      <div class="kpi-value">{{ repeatCustomerRate | number:'1.0-1' }}%</div>
+      <div class="kpi-change" [ngClass]="{ up: repeatRateChange >= 0, down: repeatRateChange < 0 }">
+        {{ repeatRateChange >= 0 ? '▲' : '▼' }} {{ repeatRateChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['returns']" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Orders</div>
+      <div class="kpi-value">{{ totalOrders }}</div>
+      <div class="kpi-change" [ngClass]="{ up: ordersChange >= 0, down: ordersChange < 0 }">
+        {{ ordersChange >= 0 ? '▲' : '▼' }} {{ ordersChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['orders']" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-title">Average order value</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(avgOrderValue) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: avgOrderChange >= 0, down: avgOrderChange < 0 }">
+        {{ avgOrderChange >= 0 ? '▲' : '▼' }} {{ avgOrderChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="aovLineData" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Second Row of KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card clickable" (click)="openProfitModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Profit</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(totalProfit) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: profitChange >= 0, down: profitChange < 0 }">
+        {{ profitChange >= 0 ? '▲' : '▼' }} {{ profitChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['profit'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openInvoicesModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Invoices</div>
+      <div class="kpi-value">{{ totalInvoices }}</div>
+      <div class="kpi-change" [ngClass]="{ up: invoicesChange >= 0, down: invoicesChange < 0 }">
+        {{ invoicesChange >= 0 ? '▲' : '▼' }} {{ invoicesChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['invoices'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openPaymentsModal()" style="cursor: pointer;">
+      <div class="kpi-title">Total Payments</div>
+      <div class="kpi-value">{{ totalPayments }}</div>
+      <div class="kpi-change" [ngClass]="{ up: paymentsChange >= 0, down: paymentsChange < 0 }">
+        {{ paymentsChange >= 0 ? '▲' : '▼' }} {{ paymentsChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['payments'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="kpi-card clickable" (click)="openDuesModal()" style="cursor: pointer;">
+      <div class="kpi-title">Invoice Due / Payment Due</div>
+      <div class="kpi-value">{{ curSymbol }}{{ fx(totalInvoiceDue) | number:'1.2-2' }}</div>
+      <div class="kpi-change" [ngClass]="{ up: invoiceDueChange >= 0, down: invoiceDueChange < 0 }">
+        {{ invoiceDueChange >= 0 ? '▲' : '▼' }} {{ invoiceDueChange | number:'1.0-1' }}%
+      </div>
+      <div class="kpi-sparkline">
+        <canvas baseChart [type]="'line'" [data]="kpiSparklines['dues'] || { labels: [], datasets: [] }" [options]="sparklineOptions"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Total sales over time</h5>
+      </div>
+      <div class="chart-wrap">
+        <canvas baseChart [type]="'line'" [data]="overviewLineData" [options]="overviewLineOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Total sales breakdown</h5>
+      </div>
+      <div class="table-wrap">
+        <table class="sales-breakdown-table">
+          <tbody>
+            <tr>
+              <td>Gross sales</td>
+              <td>{{ curSymbol }}{{ fx(totalRevenue) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': revenueChange>=0, 'change-down': revenueChange<0 }">{{ revenueChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td>Discounts</td>
+              <td>{{ curSymbol }}{{ fx(totalDiscounts) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': discountsChange>=0, 'change-down': discountsChange<0 }">{{ discountsChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td>Returns</td>
+              <td>{{ curSymbol }}{{ fx(totalReturns) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': returnsChange>=0, 'change-down': returnsChange<0 }">{{ returnsChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td>Net sales</td>
+              <td>{{ curSymbol }}{{ fx(netSales) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': netSalesChange>=0, 'change-down': netSalesChange<0 }">{{ netSalesChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td>Shipping charges</td>
+              <td>{{ curSymbol }}{{ fx(totalShipping) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': shippingChange>=0, 'change-down': shippingChange<0 }">{{ shippingChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td>Return fees</td>
+              <td>{{ curSymbol }}{{ fx(totalReturnFees) | number:'1.2-2' }}</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td>Taxes</td>
+              <td>{{ curSymbol }}{{ fx(totalTaxes) | number:'1.2-2' }}</td>
+              <td><span [ngClass]="{ 'change-up': taxChange>=0, 'change-down': taxChange<0 }">{{ taxChange | number:'1.0-1' }}%</span></td>
+            </tr>
+            <tr>
+              <td><strong>Total sales</strong></td>
+              <td><strong>{{ curSymbol }}{{ fx(totalSales) | number:'1.2-2' }}</strong></td>
+              <td><span [ngClass]="{ 'change-up': totalSalesChange>=0, 'change-down': totalSalesChange<0 }">{{ totalSalesChange | number:'1.0-1' }}%</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Total sales by channel</h5>
+      </div>
+      <div class="chart-wrap">
+        <canvas baseChart [type]="'doughnut'" [data]="salesChannelDoughnutData" [options]="doughnutOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Average order value over time</h5>
+        <div class="value-delta-pill">
+          <span>{{ curSymbol }}{{ fx(avgOrderValue) | number:'1.2-2' }}</span>
+          <span [ngClass]="{ up: avgOrderChange >= 0, down: avgOrderChange < 0 }">
+            {{ avgOrderChange >= 0 ? '▲' : '▼' }} {{ avgOrderChange | number:'1.0-1' }}%
+          </span>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas baseChart [type]="'line'" [data]="aovLineData" [options]="aovLineOptions"></canvas>
+      </div>
+    </div>
+<div class="main-card large-chart-card">
+  <div class="card-head">
+    <h5 class="section-title">Top Products (by Revenue)</h5>
+  </div>
+
+  <div class="product-list">
+    @if (topProducts.length) {
+      @for (p of topProducts; track p.id) {
+        <div class="product-item">
+          <div class="product-left">
+            <img [src]="p.photo" alt="{{ p.name }}" class="product-thumb" />
+            <div class="product-meta">
+              <div class="product-name" title="{{ p.name }}">{{ p.name }}</div>
+              <div class="product-qty">{{ p.qty }} sold</div>
+            </div>
+          </div>
+
+          <div class="product-bar" [style.width.%]="p.percent">
+            {{ curSymbol }}{{ fx(p.revenue) | number:'1.0-0' }}
+          </div>
+        </div>
+      }
+    } @else {
+      <div class="empty-state">
+        <p>No top products in this range.</p>
+      </div>
+    }
+  </div>
+</div>
+
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Cohort analysis (monthly)</h5>
+      </div>
+      @if (!cohortRows.length) {
+        <div class="muted">Not enough data to build cohorts.</div>
+      } @else {
+        <div class="cohort-table-wrap">
+          <table class="cohort-table">
+            <thead>
+              <tr>
+                <th>Cohort</th>
+                <th>Size</th>
+                @for (m of cohortMonths; track m) { <th>{{ m }}</th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of cohortRows; track row.cohort) {
+                <tr>
+                  <td>{{ row.cohort }}</td>
+                  <td>{{ row.size }}</td>
+                  @for (pct of row.retention; let j = $index; track j) {
+                    <td>
+                      <div class="cohort-cell" [style.--pct]="pct">{{ pct }}%</div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Average LTV by cohort</h5>
+      </div>
+      <div class="chart-wrap">
+        <canvas baseChart [type]="'bar'" [data]="cohortLtvData" [options]="cohortLtvOptions"></canvas>
+      </div>
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">RFM segments</h5>
+        <div class="value-delta-pill">
+          <span>{{ rfmTotals.customers }} customers</span><span>•</span>
+          <span>{{ curSymbol }}{{ fx(rfmTotals.revenue) | number:'1.0-0' }}</span>
+        </div>
+      </div>
+      @if (!rfmSegments.length) {
+        <div class="muted">No segments available yet.</div>
+      } @else {
+        <div class="rfm-grid">
+          @for (seg of rfmSegments; track seg.key) {
+            <div class="rfm-tile">
+              <div class="rfm-name">{{ seg.name }}</div>
+              <div class="rfm-metrics">
+                <div><strong>{{ seg.count }}</strong> customers</div>
+                <div><strong>{{ curSymbol }}{{ fx(seg.revenue) | number:'1.0-0' }}</strong> revenue</div>
+              </div>
+              <div class="rfm-bar">
+                <div class="rfm-bar-fill" [style.width.%]="(seg.revenue / (rfmTotals.revenue || 1)) * 100"></div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Orders heatmap (weekday × hour)</h5>
+        <div class="value-delta-pill">
+          <span>Total orders: <strong>{{ heatmap.total }}</strong></span>
+        </div>
+      </div>
+      @if (!heatmap.total) {
+        <div class="muted">No orders in this range.</div>
+      } @else {
+        <div class="heatmap-grid" role="table" aria-label="Orders heatmap">
+          <div class="heatmap-cell heatmap-corner"></div>
+          @for (h of heatmap.cols; track h) {
+            <div class="heatmap-cell heatmap-header">{{ h }}</div>
+          }
+          @for (row of heatmap.rows; let r = $index; track row) {
+            <div class="heatmap-cell heatmap-header">{{ row }}</div>
+            @for (h of heatmap.cols; let c = $index; track c) {
+              <div class="heatmap-cell"
+                   [attr.title]="row + ' ' + h + ': ' + heatmap.matrix[r][c] + ' orders'"
+                   [style.--intensity]="heatmap.max ? (heatmap.matrix[r][c] / heatmap.max) : 0">
+                {{ heatmap.matrix[r][c] || '' }}
+              </div>
+            }
+          }
+        </div>
+      }
+    </div>
+
+    <div class="main-card large-chart-card">
+      <div class="card-head">
+        <h5 class="section-title">Hour-of-day AOV</h5>
+      </div>
+      <div class="chart-wrap">
+        <canvas baseChart [type]="'line'" [data]="hourAovLineData" [options]="hourAovOptions"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modals for Detailed Views -->
+@if (showProfitModal || showInvoicesModal || showPaymentsModal || showDuesModal) {
+  <div class="modal-overlay" (click)="closeModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3>{{ modalTitle }}</h3>
+        <button class="modal-close" (click)="closeModal()">×</button>
+      </div>
+      <div class="modal-body">
+        @if (showProfitModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Revenue</th>
+                <th>Cost</th>
+                <th>Profit</th>
+                <th>Profit Margin</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.revenue)) | number:'1.2-2' }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.cost)) | number:'1.2-2' }}</td>
+                  <td><strong>{{ curSymbol }}{{ fx(toNumber(item.profit)) | number:'1.2-2' }}</strong></td>
+                  <td>{{ item.profitMargin }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showInvoicesModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Payment Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.amount)) | number:'1.2-2' }}</td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.status">{{ item.status }}</span></td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.paymentStatus">{{ item.paymentStatus }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showPaymentsModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Payment Mode</th>
+                <th>Transaction ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track $index) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.amount)) | number:'1.2-2' }}</td>
+                  <td><span class="payment-mode">{{ item.mode }}</span></td>
+                  <td>{{ item.transactionId }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+
+        @if (showDuesModal) {
+          <table class="modal-table">
+            <thead>
+              <tr>
+                <th>Invoice Number</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Total Amount</th>
+                <th>Paid Amount</th>
+                <th>Due Amount</th>
+                <th>Payment Status</th>
+                <th>Days Overdue</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of modalData; track item.invoiceNumber) {
+                <tr>
+                  <td>{{ item.invoiceNumber }}</td>
+                  <td>{{ item.date }}</td>
+                  <td>{{ item.customer }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.totalAmount)) | number:'1.2-2' }}</td>
+                  <td>{{ curSymbol }}{{ fx(toNumber(item.paidAmount)) | number:'1.2-2' }}</td>
+                  <td><strong class="due-amount">{{ curSymbol }}{{ fx(toNumber(item.dueAmount)) | number:'1.2-2' }}</strong></td>
+                  <td><span class="status-badge" [ngClass]="'status-' + item.paymentStatus">{{ item.paymentStatus }}</span></td>
+                  <td>{{ item.daysOverdue }} days</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    </div>
+  </div>
+}

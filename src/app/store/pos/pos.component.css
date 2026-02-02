@@ -544,12 +544,14 @@
 
 .filter-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
 
 .filter-buttons .btn {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 0.75rem;
   font-weight: 600;
 }
@@ -562,7 +564,10 @@
 
 .categories-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  /* Row min must match card min-height so cards don't overflow into next row */
+  grid-auto-rows: minmax(220px, auto);
+  align-items: start;
   gap: 1rem;
   padding: 1rem;
   overflow-y: auto;
@@ -579,6 +584,9 @@
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   display: flex;
   flex-direction: column;
+  height: 100%;
+  min-height: 220px;
+  box-sizing: border-box;
 }
 
 .category-card:hover {
@@ -590,18 +598,24 @@
 .category-image {
   width: 100%;
   height: 150px;
+  min-height: 150px;
   object-fit: cover;
   background: #f8f9fa;
+  flex-shrink: 0;
+  display: block;
 }
 
 .category-name {
-  padding: 1rem;
+  padding: 0.75rem 0.5rem;
   font-weight: 600;
   font-size: 0.95rem;
   text-align: center;
   color: #333;
   background: white;
   margin: 0;
+  word-break: break-word;
+  line-height: 1.3;
+  flex-shrink: 0;
 }
 
 .products-grid {
@@ -954,6 +968,62 @@
   
   .products-grid {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+
+  /* Filter bar: wrap and readable button size */
+  .filter-buttons {
+    gap: 0.5rem;
+  }
+  .filter-buttons .btn {
+    min-width: 100px;
+    padding: 0.6rem 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  /* Categories / Collections grid: row min must match card min-height */
+  .categories-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-auto-rows: minmax(175px, auto);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    max-height: calc(100vh - 220px);
+  }
+  .category-card {
+    min-width: 0;
+    min-height: 175px;
+  }
+  .category-image {
+    height: 120px;
+    min-height: 120px;
+  }
+  .category-name {
+    padding: 0.5rem 0.4rem;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .filter-buttons .btn {
+    min-width: 85px;
+    font-size: 0.8rem;
+    padding: 0.5rem 0.4rem;
+  }
+  .categories-grid {
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: minmax(140px, auto);
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+  .category-card {
+    min-height: 140px;
+  }
+  .category-image {
+    height: 100px;
+    min-height: 100px;
+  }
+  .category-name {
+    font-size: 0.8rem;
+    padding: 0.4rem 0.25rem;
   }
 }
 

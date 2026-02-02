@@ -343,11 +343,11 @@
               <div class="category-card" (click)="selectCategory(category.id)">
                 <img 
                   [src]="getCategoryImage(category)" 
-                  [alt]="category.name || category.id"
+                  [alt]="getCategoryDisplayName(category)"
                   class="category-image"
                   onerror="this.src='/assets/placeholder.png'"
                 />
-                <div class="category-name">{{ category.name || category.id }}</div>
+                <div class="category-name">{{ getCategoryDisplayName(category) }}</div>
               </div>
             }
           }
@@ -366,11 +366,11 @@
               <div class="category-card" (click)="selectCollection(collection.id)">
                 <img 
                   [src]="getCollectionImage(collection)" 
-                  [alt]="collection.name || collection.id"
+                  [alt]="getCollectionDisplayName(collection)"
                   class="category-image"
                   onerror="this.src='/assets/placeholder.png'"
                 />
-                <div class="category-name">{{ collection.name || collection.id }}</div>
+                <div class="category-name">{{ getCollectionDisplayName(collection) }}</div>
               </div>
             }
           }

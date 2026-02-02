@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { LayoutComponent } from './layout/layout.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
+import { WholesalerDashboardComponent } from './wholesaler-dashboard/wholesaler-dashboard.component';
 import { ManufacturerDashboardComponent } from './menufacture-dashboard/manufacturer-dashboard.component';
 import { ProductsComponent } from './products/products.component';
 import { OrdersComponent } from './orders/orders.component';
@@ -8,6 +9,9 @@ import { CrmComponent } from './crm/crm.component';
 import { SettingsComponent } from './settings/settings.component';
 import { ReportComponent } from './report/report.component';
 import { ManufacturerGuard } from './guards/manufacturer.guard';
+import { RetailerGuard } from './guards/retailer.guard';
+import { WholesalerGuard } from './guards/wholesaler.guard';
+import { DashboardRedirectGuard } from './guards/dashboard-redirect.guard';
 import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/retailer-wholesaler.guard';
 
 
@@ -19,13 +23,18 @@ export const dashboardRoutes: Routes = [
     children: [
       {
         path: '',
-        redirectTo: 'dashboard',
-        pathMatch: 'full'
+        component: DashboardComponent,
+        canActivate: [DashboardRedirectGuard]
       },
       {
         path: 'dashboard',
         component: DashboardComponent,
-        canActivate: [ManufacturerGuard]
+        canActivate: [ManufacturerGuard, RetailerGuard]
+      },
+      {
+        path: 'wholesaler-dashboard',
+        component: WholesalerDashboardComponent,
+        canActivate: [WholesalerGuard]
       },
       {
         path: 'manufacturer-dashboard',

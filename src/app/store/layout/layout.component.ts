@@ -643,15 +643,20 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.currentPlan = null;
         }
         
-        // Update dashboard route for manufacturer
-        if (this.isManufacturer) {
-          this.navItems = this.navItems.map(item => {
-            if (item.label === 'Dashboard') {
+        // Update dashboard route by store type: retailer → dashboard, wholesaler → wholesaler-dashboard, manufacturer → manufacturer-dashboard
+        const isWholesaler = typeRaw.includes('wholesal');
+        this.navItems = this.navItems.map(item => {
+          if (item.label === 'Dashboard') {
+            if (this.isManufacturer) {
               return { ...item, route: `/stores/${slug}/manufacturer-dashboard` };
             }
-            return item;
-          });
-        }
+            if (isWholesaler) {
+              return { ...item, route: `/stores/${slug}/wholesaler-dashboard` };
+            }
+            return { ...item, route: `/stores/${slug}/dashboard` };
+          }
+          return item;
+        });
         
         // Apply navigation filter after checking store type and plan
         this.applyRoleToNav();

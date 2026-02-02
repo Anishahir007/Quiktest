@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocs,
   updateDoc,
+  setDoc,
   collection,
   addDoc,
   Timestamp,
@@ -142,6 +143,13 @@ export class ViewStoreComponent implements OnInit {
   // editable settings model for the form
   editableSettings: Record<string, any> = {};
 
+  /** Theme options for storefront (same as store theme settings). */
+  themeOptions: { id: 'classic' | 'modern' | 'minimal'; name: string }[] = [
+    { id: 'classic', name: 'Classic' },
+    { id: 'modern', name: 'Modern' },
+    { id: 'minimal', name: 'Minimal' },
+  ];
+
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
@@ -193,6 +201,7 @@ export class ViewStoreComponent implements OnInit {
       this.computeTopProducts();
 
       // prepare editable settings for the form
+      const themeValue = await this.loadStoreTheme();
       this.editableSettings = {
         name: this.storeData?.name || '',
         email: this.storeData?.email || '',
@@ -202,7 +211,8 @@ export class ViewStoreComponent implements OnInit {
         gstNo: this.storeData?.gstNo || '',
         address: this.storeData?.address || '',
         currency: this.storeData?.currency || 'INR',
-        validUpto: this.storeData?.validUpto ? this.normalizeTimestamp(this.storeData.validUpto)?.toISOString().slice(0,10) : ''
+        validUpto: this.storeData?.validUpto ? this.normalizeTimestamp(this.storeData.validUpto)?.toISOString().slice(0,10) : '',
+        theme: themeValue,
       };
 
     } catch (err) {
@@ -390,6 +400,24 @@ export class ViewStoreComponent implements OnInit {
     this.topProducts = top.map(t => ({ ...t, percent: Math.max(6, Math.min(100, Math.round((t.revenue/max)*100))) }));
   }
 
+  /** Load current storefront theme from stores/{storeId}/settings/theme. */
+  private async loadStoreTheme(): Promise<'classic' | 'modern' | 'minimal'> {
+    try {
+      const themeRef = doc(this.firestore, 'stores', this.storeId, 'settings', 'theme');
+      const themeSnap = await getDoc(themeRef);
+      if (themeSnap.exists()) {
+        const data = themeSnap.data() as any;
+        const t = data['theme'];
+        if (t === 'classic' || t === 'modern' || t === 'minimal') return t;
+      }
+      const storeData = this.storeData as any;
+      if (storeData?.theme === 'classic' || storeData?.theme === 'modern' || storeData?.theme === 'minimal') {
+        return storeData.theme;
+      }
+    } catch (_) {}
+    return 'classic';
+  }
+
   /* ------------------ settings / updates ------------------ */
   async saveSettings() {
     if (!this.storeData) return;
@@ -410,6 +438,17 @@ export class ViewStoreComponent implements OnInit {
         payload.validUpto = Timestamp.fromDate(new Date(this.editableSettings['validUpto']));
       }
       await updateDoc(ref, payload);
+
+      // Save theme to stores/{storeId}/settings/theme
+      const themeValue = this.editableSettings['theme'];
+      if (themeValue === 'classic' || themeValue === 'modern' || themeValue === 'minimal') {
+        const themeRef = doc(this.firestore, 'stores', this.storeId, 'settings', 'theme');
+        await setDoc(themeRef, {
+          theme: themeValue,
+          themeUpdatedAt: Timestamp.now(),
+        }, { merge: true });
+      }
+
       this.toast.show('Settings saved', 'success');
 
       // write activity entry

@@ -568,9 +568,10 @@ export class PosComponent implements OnInit {
       return Number(match?.price ?? basePrice);
     };
 
-    // For RETAILER: Show both sets AND individual sizes (even if they're in sets)
-    // For MANUFACTURER/WHOLESALER: Show only sets OR only free sizes (existing behavior)
-    const isRetailer = this.storeType === 'retailer';
+    // MANUFACTURER only: Show either sets OR free sizes (mark set sizes as used so they don't show individually).
+    // RETAILER and WHOLESALER (and any other type): Show both sets AND all free/individual sizes, same as retailer.
+    const isManufacturer = this.storeType === 'manufacturer';
+    const showSetsWithFreeSizes = !isManufacturer;
 
     // First, add all sets
     sets.forEach((labels, idx) => {
@@ -589,16 +590,16 @@ export class PosComponent implements OnInit {
         price
       });
 
-      // For manufacturer/wholesaler: Mark set sizes as used (don't show them individually)
-      // For retailer: Don't mark as used, so individual sizes will also show
-      if (!isRetailer) {
+      // Only for manufacturer: Mark set sizes as used so they don't show as individual options
+      // For retailer/wholesaler: Don't mark as used — show sets + all free sizes
+      if (isManufacturer) {
         labels.forEach(lbl => used.add(lbl));
       }
     });
 
-    // Then add free sizes (individual sizes)
-    // For retailer: Show all sizes, even if they're in sets
-    // For manufacturer/wholesaler: Show only sizes not in sets
+    // Then add free/individual sizes
+    // For retailer/wholesaler: Show all sizes (even those in sets)
+    // For manufacturer: Show only sizes not in any set
     sorted.forEach((size: any, idx: number) => {
       const label = size.label;
       if (!label || used.has(label)) return;
@@ -972,6 +973,18 @@ export class PosComponent implements OnInit {
       return collection.image;
     }
     return '/assets/placeholder.png';
+  }
+
+  /** Display name for collection: backend uses `title`, fallback to `name` then `id`. */
+  getCollectionDisplayName(collection: any): string {
+    if (!collection) return '';
+    return (collection.title || collection.name || collection.id || '').toString().trim() || 'Untitled';
+  }
+
+  /** Display name for category: prefer name/title, fallback to id. */
+  getCategoryDisplayName(category: any): string {
+    if (!category) return '';
+    return (category.name || category.title || category.id || '').toString().trim() || 'Untitled';
   }
 
   // ==================== Totals Calculation ====================
