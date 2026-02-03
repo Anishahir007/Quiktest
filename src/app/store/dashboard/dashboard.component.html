@@ -203,74 +203,413 @@
     </div>
   </div>
 
+  <!-- Job Slips / Karigar Khata KPIs (Active Jobs, WIP Qty, Completed Qty) -->
+  <div class="job-kpi-row">
+    <a [routerLink]="['/stores', slug, 'job-slips']" class="job-kpi-card job-kpi-card--active">
+      <div class="job-kpi-header">
+        <div class="job-kpi-icon job-kpi-icon--blue">
+          <span class="bi bi-briefcase-fill" aria-hidden="true"></span>
+        </div>
+        <div class="job-kpi-badge" [class.up]="activeJobsCount >= 0">▲ 0%</div>
+      </div>
+      <div class="job-kpi-title">Active Jobs</div>
+      <div class="job-kpi-value">{{ jobSlipsLoading ? '—' : activeJobsCount }}</div>
+      <div class="job-kpi-bar">
+        <div class="job-kpi-bar-fill job-kpi-bar-fill--blue" [style.width.%]="activeJobsPercent"></div>
+      </div>
+    </a>
+    <a [routerLink]="['/stores', slug, 'job-slips']" class="job-kpi-card job-kpi-card--wip">
+      <div class="job-kpi-header">
+        <div class="job-kpi-icon job-kpi-icon--green">
+          <span class="bi bi-lightning-charge-fill" aria-hidden="true"></span>
+        </div>
+        <div class="job-kpi-badge" [class.up]="true">▲ 0%</div>
+      </div>
+      <div class="job-kpi-title">Total WIP Qty</div>
+      <div class="job-kpi-value">{{ jobSlipsLoading ? '—' : totalWipQty }}</div>
+      <div class="job-kpi-sublabel">Pcs in flow</div>
+      <div class="job-kpi-bar">
+        <div class="job-kpi-bar-fill job-kpi-bar-fill--green" [style.width.%]="wipQtyPercent"></div>
+      </div>
+    </a>
+    <a [routerLink]="['/stores', slug, 'job-slips']" class="job-kpi-card job-kpi-card--completed">
+      <div class="job-kpi-header">
+        <div class="job-kpi-icon job-kpi-icon--purple">
+          <span class="bi bi-shield-check" aria-hidden="true"></span>
+        </div>
+        <div class="job-kpi-badge" [class.up]="true">▲ 0%</div>
+      </div>
+      <div class="job-kpi-title">Completed Qty</div>
+      <div class="job-kpi-value">{{ jobSlipsLoading ? '—' : completedQty }}</div>
+      <div class="job-kpi-bar">
+        <div class="job-kpi-bar-fill job-kpi-bar-fill--purple" [style.width.%]="completedQtyPercent"></div>
+      </div>
+    </a>
+  </div>
+
   <div class="main-grid">
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Total sales over time</h5>
-      </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'line'" [data]="overviewLineData" [options]="overviewLineOptions"></canvas>
+    <div class="main-card large-chart-card sales-performance-and-breakdown">
+      <div class="sales-performance-row" role="grid">
+        <section class="sales-performance-col sales-chart-col sales-section" aria-label="Sales Performance">
+          <div class="section-inner">
+            <div class="card-head">
+              <h5 class="section-title">Sales Performance</h5>
+              <p class="section-subtitle">Daily revenue performance analysis</p>
+            </div>
+            <div class="chart-wrap">
+              <canvas baseChart [type]="'line'" [data]="overviewLineData" [options]="overviewLineOptions"></canvas>
+            </div>
+          </div>
+        </section>
+        <section class="sales-performance-col sales-breakdown-col sales-section" aria-label="Volume Breakdown">
+          <div class="section-inner">
+            <div class="card-head">
+              <h5 class="section-title">Volume Breakdown</h5>
+              <p class="section-subtitle">Allocation of gross turnover</p>
+            </div>
+            <div class="table-wrap">
+            <table class="sales-breakdown-table volume-breakdown-table">
+              <tbody>
+                <tr>
+                  <td>Gross Sales</td>
+                  <td>{{ curSymbol }}{{ fx(totalRevenue) | number:'1.2-2' }}</td>
+                  <td><span class="pct-up">100%</span></td>
+                </tr>
+                <tr>
+                  <td>Discounts</td>
+                  <td>{{ curSymbol }}{{ fx(totalDiscounts) | number:'1.2-2' }}</td>
+                  <td><span [ngClass]="{ 'pct-down': discountsChange < 0, 'pct-up': discountsChange >= 0 }">{{ (totalRevenue ? (totalDiscounts / totalRevenue * 100) : 0) | number:'1.1-1' }}%</span></td>
+                </tr>
+                <tr>
+                  <td>Returns</td>
+                  <td>{{ curSymbol }}{{ fx(totalReturns) | number:'1.2-2' }}</td>
+                  <td><span [ngClass]="{ 'pct-down': returnsChange < 0, 'pct-up': returnsChange >= 0 }">{{ (totalRevenue ? (totalReturns / totalRevenue * 100) : 0) | number:'1.1-1' }}%</span></td>
+                </tr>
+                <tr>
+                  <td>Net Sales</td>
+                  <td>{{ curSymbol }}{{ fx(netSales) | number:'1.2-2' }}</td>
+                  <td><span class="pct-up">{{ (totalRevenue ? (netSales / totalRevenue * 100) : 0) | number:'1.0-0' }}%</span></td>
+                </tr>
+                <tr>
+                  <td>Shipping Charges</td>
+                  <td>{{ curSymbol }}{{ fx(totalShipping) | number:'1.2-2' }}</td>
+                  <td><span class="pct-up">{{ (totalRevenue ? (totalShipping / totalRevenue * 100) : 0) | number:'1.1-1' }}%</span></td>
+                </tr>
+                <tr>
+                  <td>Return Fees</td>
+                  <td>{{ curSymbol }}{{ fx(totalReturnFees) | number:'1.2-2' }}</td>
+                  <td><span class="pct-up">{{ (totalRevenue ? (totalReturnFees / totalRevenue * 100) : 0) | number:'1.1-1' }}%</span></td>
+                </tr>
+                <tr>
+                  <td>Taxes</td>
+                  <td>{{ curSymbol }}{{ fx(totalTaxes) | number:'1.2-2' }}</td>
+                  <td><span class="pct-up">{{ (totalRevenue ? (totalTaxes / totalRevenue * 100) : 0) | number:'1.1-1' }}%</span></td>
+                </tr>
+                <tr class="total-row">
+                  <td><strong>Total sales</strong></td>
+                  <td><strong>{{ curSymbol }}{{ fx(totalSales) | number:'1.2-2' }}</strong></td>
+                  <td><span class="pct-up">{{ (totalRevenue ? (totalSales / totalRevenue * 100) : 0) | number:'1.0-0' }}%</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          </div>
+        </section>
       </div>
     </div>
 
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Total sales breakdown</h5>
+    <!-- WIP Status, Process Pipeline, Karigar Load, Due/Delayed Jobs (below Total sales over time) -->
+    <div class="manufacturing-sections">
+      <div class="wip-pipeline-grid">
+        <div class="main-card wip-status-card">
+          <div class="card-head">
+            <h5 class="section-title">WIP Status</h5>
+          </div>
+          <div class="wip-status-chart-container">
+            <canvas baseChart [type]="'pie'" [data]="wipStatusPieData" [options]="wipStatusPieOptions"></canvas>
+          </div>
+        </div>
+        <div class="main-card process-pipeline-card">
+          <div class="card-head">
+            <h5 class="section-title">Process Pipeline Load</h5>
+          </div>
+          <div class="process-pipeline-chart">
+            @for (process of ['Cutting', 'Stitching', 'Embroidery', 'Handwork', 'Finishing', 'Packing']; track process) {
+              <div class="process-item">
+                <div class="process-label">{{ process }}</div>
+                <div class="process-bar-container">
+                  <div class="process-bar" [style.width.%]="getProcessLoadPercentage(process)" [title]="process + ': ' + processPipelineLoad[process] + ' pcs'"></div>
+                </div>
+                <div class="process-value">{{ processPipelineLoad[process] }}</div>
+              </div>
+            }
+          </div>
+        </div>
       </div>
-      <div class="table-wrap">
-        <table class="sales-breakdown-table">
-          <tbody>
-            <tr>
-              <td>Gross sales</td>
-              <td>{{ curSymbol }}{{ fx(totalRevenue) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': revenueChange>=0, 'change-down': revenueChange<0 }">{{ revenueChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Discounts</td>
-              <td>{{ curSymbol }}{{ fx(totalDiscounts) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': discountsChange>=0, 'change-down': discountsChange<0 }">{{ discountsChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Returns</td>
-              <td>{{ curSymbol }}{{ fx(totalReturns) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': returnsChange>=0, 'change-down': returnsChange<0 }">{{ returnsChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Net sales</td>
-              <td>{{ curSymbol }}{{ fx(netSales) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': netSalesChange>=0, 'change-down': netSalesChange<0 }">{{ netSalesChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Shipping charges</td>
-              <td>{{ curSymbol }}{{ fx(totalShipping) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': shippingChange>=0, 'change-down': shippingChange<0 }">{{ shippingChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Return fees</td>
-              <td>{{ curSymbol }}{{ fx(totalReturnFees) | number:'1.2-2' }}</td>
-              <td></td>
-            </tr>
-            <tr>
-              <td>Taxes</td>
-              <td>{{ curSymbol }}{{ fx(totalTaxes) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': taxChange>=0, 'change-down': taxChange<0 }">{{ taxChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td><strong>Total sales</strong></td>
-              <td><strong>{{ curSymbol }}{{ fx(totalSales) | number:'1.2-2' }}</strong></td>
-              <td><span [ngClass]="{ 'change-up': totalSalesChange>=0, 'change-down': totalSalesChange<0 }">{{ totalSalesChange | number:'1.0-1' }}%</span></td>
-            </tr>
-          </tbody>
-        </table>
+
+      <div class="karigar-load-container">
+        <div class="karigar-load-table-card">
+          <div class="card-head">
+            <h5 class="section-title">Karigar Load &amp; Performance</h5>
+          </div>
+          <div class="table-responsive">
+            <table class="karigar-load-table">
+              <thead>
+                <tr>
+                  <th>KARIGAR</th>
+                  <th>PROCESS</th>
+                  <th>ACTIVE JOBS</th>
+                  <th>WIP QTY</th>
+                  <th>DELAYED</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (karigar of karigarLoadData; track karigar.karigarId) {
+                  <tr [class.selected]="selectedKarigar?.karigarId === karigar.karigarId" (click)="selectKarigar(karigar)">
+                    <td>{{ karigar.karigarName }}</td>
+                    <td>{{ karigar.process }}</td>
+                    <td>{{ karigar.activeJobs }}</td>
+                    <td>
+                      <span [ngClass]="getKarigarWipQtyClass(karigar.wipQty, karigar.capacity)">{{ karigar.wipQty }}</span>
+                      <small class="text-muted">Cap: {{ karigar.capacity }}</small>
+                    </td>
+                    <td>
+                      @if (karigar.delayed > 0) { <span class="text-danger">{{ karigar.delayed }}</span> }
+                      @if (karigar.delayed === 0) { <span class="text-muted">—</span> }
+                    </td>
+                    <td><i class="bi bi-chevron-right"></i></td>
+                  </tr>
+                }
+                @if (karigarLoadData.length === 0) {
+                  <tr>
+                    <td colspan="6" class="text-center text-muted">No active karigars found</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+        @if (selectedKarigar) {
+          <div class="karigar-detail-panel">
+            <div class="detail-panel-header">
+              <div>
+                <h4>{{ selectedKarigar.karigarName }}</h4>
+                @if (selectedKarigar.phone) { <p class="text-muted">{{ selectedKarigar.phone }}</p> }
+              </div>
+              <button class="btn-close-panel" (click)="closeKarigarDetail()">×</button>
+            </div>
+            <div class="detail-summary-cards">
+              <div class="detail-summary-card">
+                <div class="detail-summary-label">TOTAL WIP</div>
+                <div class="detail-summary-value blue">{{ selectedKarigar.wipQty }} pcs</div>
+              </div>
+              <div class="detail-summary-card">
+                <div class="detail-summary-label">DELAYED</div>
+                <div class="detail-summary-value orange">{{ selectedKarigar.delayed }} pcs</div>
+              </div>
+            </div>
+            <div class="detail-section">
+              <h6>ACTIVE JOBSLIPS</h6>
+              <div class="jobslip-list">
+                @for (jobSlip of selectedKarigar.activeJobSlips; track jobSlip.id) {
+                  <div class="jobslip-item">
+                    <div class="jobslip-header">
+                      <strong>{{ jobSlip.jobSlipNo }}</strong>
+                      <span class="text-muted">{{ jobSlip.process }}</span>
+                    </div>
+                    <div class="jobslip-date">{{ getFormattedDate(jobSlip.jobSlipDate) }}</div>
+                    <div class="jobslip-status">
+                      <span>Issued: {{ jobSlip.issuedQty || 0 }}</span>
+                      <span class="text-warning">Pending: {{ jobSlip.pendingQty || 0 }}</span>
+                    </div>
+                  </div>
+                }
+                @if (!selectedKarigar.activeJobSlips || selectedKarigar.activeJobSlips.length === 0) {
+                  <div class="text-muted text-center p-3">No active job slips</div>
+                }
+              </div>
+            </div>
+            <div class="detail-panel-footer">
+              <button class="btn btn-primary btn-full-width" (click)="openFullKhataLedger(selectedKarigar.karigarId)">Open Full Khata Ledger</button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="main-card jobs-alert-card">
+        <div class="jobs-alert-tabs">
+          <button class="jobs-tab" [class.active]="jobsTab === 'dueNext3Days'" (click)="jobsTab = 'dueNext3Days'">
+            Due Next 3 Days
+            @if (dueNext3DaysJobs.length > 0) { <span class="tab-badge yellow">{{ dueNext3DaysJobs.length }}</span> }
+          </button>
+          <button class="jobs-tab" [class.active]="jobsTab === 'delayed'" (click)="jobsTab = 'delayed'">
+            Delayed Jobs
+            @if (delayedJobs.length > 0) { <span class="tab-badge red">{{ delayedJobs.length }}</span> }
+          </button>
+        </div>
+        <div class="jobs-table-container">
+          <table class="jobs-table">
+            <thead>
+              <tr>
+                <th>JOB NO / STYLE</th>
+                <th>PROCESS / KARIGAR</th>
+                <th>PROGRESS</th>
+                <th>DUE DATE</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (jobsTab === 'dueNext3Days') {
+                @for (job of dueNext3DaysJobs; track job.id) {
+                  <tr>
+                    <td>
+                      <div class="job-number">{{ job.jobSlipNo }}</div>
+                      <div class="job-style">{{ job.garmentStyle || job.style || '—' }}</div>
+                    </td>
+                    <td>
+                      <div>{{ job.process || '—' }}</div>
+                      <div class="text-muted">{{ job.karigarName || '—' }}</div>
+                    </td>
+                    <td>
+                      <div class="progress-container">
+                        <div class="progress-bar-wrapper">
+                          <div class="progress-bar-fill" [style.width.%]="getProgressPercentage(job.issuedQty || 0, job.receivedQty || 0)"></div>
+                        </div>
+                        <div class="progress-text">{{ job.receivedQty || 0 }} / {{ job.issuedQty || 0 }}</div>
+                        <div class="progress-label">Received: {{ job.receivedQty || 0 }}</div>
+                      </div>
+                    </td>
+                    <td>
+                      <div [ngClass]="{'text-danger': getDaysUntilDue(job.targetDueDate) < 0}">{{ getFormattedDate(job.targetDueDate) }}</div>
+                      @if (job.priority === 'High' || job.priority === 'Urgent') {
+                        <div class="priority-badge">
+                          <i class="bi bi-exclamation-triangle"></i>
+                          <span class="text-danger">{{ job.priority }} PRIORITY</span>
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      <div class="action-buttons">
+                        <button class="btn-icon" title="Call" (click)="callKarigar(job.karigarPhone || '')">
+                          <i class="bi bi-telephone"></i>
+                        </button>
+                        <button class="btn-view" (click)="navigateToJobSlipView(job.id)">View →</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+                @if (dueNext3DaysJobs.length === 0) {
+                  <tr>
+                    <td colspan="5" class="text-center text-muted">No jobs due in next 3 days</td>
+                  </tr>
+                }
+              }
+              @if (jobsTab === 'delayed') {
+                @for (job of delayedJobs; track job.id) {
+                  <tr>
+                    <td>
+                      <div class="job-number">{{ job.jobSlipNo }}</div>
+                      <div class="job-style">{{ job.garmentStyle || job.style || '—' }}</div>
+                      <div class="delayed-badge text-danger">Delayed by {{ job.daysDelayed }} day{{ job.daysDelayed > 1 ? 's' : '' }}</div>
+                    </td>
+                    <td>
+                      <div>{{ job.process || '—' }}</div>
+                      <div class="text-muted">{{ job.karigarName || '—' }}</div>
+                    </td>
+                    <td>
+                      <div class="progress-container">
+                        <div class="progress-bar-wrapper">
+                          <div class="progress-bar-fill delayed" [style.width.%]="getProgressPercentage(job.issuedQty || 0, job.receivedQty || 0)"></div>
+                        </div>
+                        <div class="progress-text">{{ job.receivedQty || 0 }} / {{ job.issuedQty || 0 }}</div>
+                        <div class="progress-label">Received: {{ job.receivedQty || 0 }}</div>
+                      </div>
+                    </td>
+                    <td>
+                      <div class="text-danger">{{ getFormattedDate(job.targetDueDate) }}</div>
+                      @if (job.priority === 'High' || job.priority === 'Urgent') {
+                        <div class="priority-badge">
+                          <i class="bi bi-exclamation-triangle"></i>
+                          <span class="text-danger">{{ job.priority }} PRIORITY</span>
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      <div class="action-buttons">
+                        <button class="btn-icon" title="Call" (click)="callKarigar(job.karigarPhone || '')">
+                          <i class="bi bi-telephone"></i>
+                        </button>
+                        <button class="btn-view" (click)="navigateToJobSlipView(job.id)">View →</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+                @if (delayedJobs.length === 0) {
+                  <tr>
+                    <td colspan="5" class="text-center text-muted">No delayed jobs</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Total sales by channel</h5>
-      </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'doughnut'" [data]="salesChannelDoughnutData" [options]="doughnutOptions"></canvas>
+    <div class="main-card large-chart-card channel-and-products">
+      <div class="channel-products-row" role="grid">
+        <section class="channel-products-col channel-analytics-section" aria-label="Channel Analytics">
+          <div class="section-inner">
+            <div class="card-head">
+              <h5 class="section-title"><span class="title-icon">🌐</span> Channel Analytics</h5>
+              <p class="section-subtitle">Market reach across platforms</p>
+            </div>
+            <div class="doughnut-chart-wrap">
+              <canvas baseChart [type]="'doughnut'" [data]="salesChannelDoughnutData" [options]="channelDoughnutOptions"></canvas>
+            </div>
+            @if (salesChannelDoughnutData?.labels?.length) {
+              <div class="channel-legend-inline">
+                @for (label of salesChannelDoughnutData.labels; track label; let i = $index) {
+                  @if (i < 3) {
+                    <div class="channel-legend-item">
+                      <span class="channel-dot" [style.background]="getChannelColor(i)"></span>
+                      <span class="channel-name">{{ label }}</span>
+                      <span class="channel-pct">{{ getChannelPercent(i) }}%</span>
+                    </div>
+                  }
+                }
+              </div>
+            }
+          </div>
+        </section>
+        <section class="channel-products-col premier-products-section" aria-label="Premier Products">
+          <div class="section-inner">
+            <div class="card-head">
+              <h5 class="section-title"><span class="title-icon title-icon-trend">📈</span> Premier Products</h5>
+              <p class="section-subtitle">Revenue leaders this month</p>
+            </div>
+            <div class="premier-products-list">
+              @if (topProducts.length) {
+                @for (p of topProducts.slice(0, 4); track p.id; let i = $index) {
+                  <div class="premier-product-item">
+                    <span class="rank-badge" [class.rank-1]="i === 0">#{{ i + 1 }}</span>
+                    <img [src]="p.photo" alt="{{ p.name }}" class="premier-product-thumb" />
+                    <div class="premier-product-meta">
+                      <div class="premier-product-name" title="{{ p.name }}">{{ p.name }}</div>
+                      <div class="premier-product-units">{{ p.qty }} UNITS MOVED</div>
+                    </div>
+                    <div class="premier-product-revenue">{{ curSymbol }}{{ fx(p.revenue) | number:'1.0-0' }}</div>
+                  </div>
+                }
+              } @else {
+                <div class="empty-state">
+                  <p>No products in this range.</p>
+                </div>
+              }
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -288,37 +627,6 @@
         <canvas baseChart [type]="'line'" [data]="aovLineData" [options]="aovLineOptions"></canvas>
       </div>
     </div>
-<div class="main-card large-chart-card">
-  <div class="card-head">
-    <h5 class="section-title">Top Products (by Revenue)</h5>
-  </div>
-
-  <div class="product-list">
-    @if (topProducts.length) {
-      @for (p of topProducts; track p.id) {
-        <div class="product-item">
-          <div class="product-left">
-            <img [src]="p.photo" alt="{{ p.name }}" class="product-thumb" />
-            <div class="product-meta">
-              <div class="product-name" title="{{ p.name }}">{{ p.name }}</div>
-              <div class="product-qty">{{ p.qty }} sold</div>
-            </div>
-          </div>
-
-          <div class="product-bar" [style.width.%]="p.percent">
-            {{ curSymbol }}{{ fx(p.revenue) | number:'1.0-0' }}
-          </div>
-        </div>
-      }
-    } @else {
-      <div class="empty-state">
-        <p>No top products in this range.</p>
-      </div>
-    }
-  </div>
-</div>
-
-
     <div class="main-card large-chart-card">
       <div class="card-head">
         <h5 class="section-title">Cohort analysis (monthly)</h5>

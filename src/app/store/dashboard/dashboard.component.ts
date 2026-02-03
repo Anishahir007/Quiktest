@@ -1,11 +1,11 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
-import { Firestore, collection, getDocs, doc, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, query, orderBy, Timestamp } from '@angular/fire/firestore';
 import { CommonModule, DatePipe, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
 import { BaseChartDirective } from 'ng2-charts';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
 
 /* ---------------------------- Firestore Types ---------------------------- */
@@ -42,6 +42,15 @@ type TopProduct = {
   revenue: number;
   qty: number;
   percent: number;
+};
+
+/** Job slip summary for dashboard KPIs (from job-slips / karigar-khata). */
+type JobSlipSummary = {
+  id: string;
+  status?: string;
+  issuedQty: number;
+  receivedQty: number;
+  pendingQty: number;
 };
 
 
@@ -115,6 +124,55 @@ export class DashboardComponent implements OnInit {
   modalData: any[] = [];
   modalTitle = '';
 
+  /** Job Slips / Karigar KPIs (from stores/{storeId}/jobslips). */
+  jobSlipsLoading = false;
+  activeJobsCount = 0;
+  totalWipQty = 0;
+  completedQty = 0;
+  totalJobSlipsCount = 0;
+  totalIssuedQty = 0;
+  /** Progress 0–100 for cards: active/total jobs, wip/total issued, completed/total issued. */
+  activeJobsPercent = 0;
+  wipQtyPercent = 0;
+  completedQtyPercent = 0;
+
+  /** Full job slips list for WIP Status, Process Pipeline, Karigar Load, Due/Delayed (same as manufacture-dashboard). */
+  allJobSlips: any[] = [];
+  karigars: any[] = [];
+  wipStatusCounts: Record<string, number> = {
+    'Draft': 0, 'Issued': 0, 'In Progress': 0, 'Partially Received': 0, 'Delayed': 0, 'Completed': 0
+  };
+  processPipelineLoad: Record<string, number> = {
+    'Cutting': 0, 'Stitching': 0, 'Embroidery': 0, 'Handwork': 0, 'Finishing': 0, 'Packing': 0
+  };
+  maxProcessLoad = 0;
+  wipStatusPieData: ChartData<'pie'> = { labels: [], datasets: [] };
+  wipStatusPieOptions: ChartOptions = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right' as const, labels: { boxWidth: 12, font: { size: 12 }, padding: 12 } },
+      tooltip: {
+        callbacks: {
+          label: (context: any) => {
+            const label = context.label || '';
+            const value = context.parsed || 0;
+            const total = (context.dataset?.data as number[])?.reduce((a, b) => a + b, 0) || 1;
+            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+            return `${label}: ${value} (${percentage}%)`;
+          }
+        }
+      }
+    }
+  };
+  karigarLoadData: Array<{
+    karigarId: string; karigarName: string; process: string; activeJobs: number;
+    wipQty: number; capacity: number; delayed: number; phone?: string; activeJobSlips?: any[];
+  }> = [];
+  selectedKarigar: any | null = null;
+  jobsTab: 'dueNext3Days' | 'delayed' = 'dueNext3Days';
+  delayedJobs: any[] = [];
+  dueNext3DaysJobs: any[] = [];
+
   /* -------------------------------- Charts -------------------------------- */
   public overviewLineData: ChartData<'line'> = { labels: [], datasets: [] };
   public kpiSparklines: Record<string, ChartData<'line'>> = {};
@@ -172,6 +230,42 @@ export class DashboardComponent implements OnInit {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { position: 'right' as const, labels: { boxWidth: 10, font: { size: 11 } } } }
   };
+
+  /** Options for Channel Analytics doughnut: center cutout, no legend (we use custom inline legend). */
+  public get channelDoughnutOptions(): ChartOptions {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (context: any) => {
+              const total = (context.dataset?.data as number[])?.reduce((a: number, b: number) => a + b, 0) || 1;
+              const value = context.parsed || 0;
+              const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+              return `${context.label}: ${this.curSymbol}${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })} (${pct}%)`;
+            }
+          }
+        } as any
+      }
+    } as ChartOptions;
+  }
+
+  getChannelColor(index: number): string {
+    const colors = this.salesChannelDoughnutData?.datasets?.[0]?.backgroundColor;
+    if (Array.isArray(colors)) return (colors[index] as string) || '#008060';
+    return '#008060';
+  }
+
+  getChannelPercent(index: number): number {
+    const data = this.salesChannelDoughnutData?.datasets?.[0]?.data as number[] | undefined;
+    if (!data?.length) return 0;
+    const total = data.reduce((a, b) => a + b, 0);
+    const value = data[index] ?? 0;
+    return total > 0 ? Math.round((value / total) * 100) : 0;
+  }
   public get aovLineOptions(): ChartOptions {
     const symbol = this.curSymbol;
     return {
@@ -308,7 +402,8 @@ topProducts: TopProduct[] = [];
   constructor(
     private firestore: Firestore,
     private route: ActivatedRoute,
-    private toast: ToastService
+    private toast: ToastService,
+    private router: Router
   ) {}
 
   /* ============================== Lifecycle =============================== */
@@ -356,7 +451,206 @@ topProducts: TopProduct[] = [];
       }));
     } catch { this.allSessions = []; }
 
+    await this.loadJobSlipsKpis();
+
     this.hasData = !!(this.allOrders.length || this.allSessions.length || this.allCustomers.length);
+  }
+
+  /** Load job slips and karigars; compute KPIs and populate allJobSlips for WIP/Process/Karigar/Due sections (same as manufacture-dashboard). */
+  private async loadJobSlipsKpis(): Promise<void> {
+    try {
+      this.jobSlipsLoading = true;
+      const jobSlipsRef = collection(this.firestore, `stores/${this.storeId}/jobslips`);
+      const q = query(jobSlipsRef, orderBy('jobSlipDate', 'desc'));
+      const snap = await getDocs(q);
+      this.allJobSlips = snap.docs.map(d => this.normalizeJobSlip({ id: d.id, ...d.data() as any }));
+
+      try {
+        const karigarsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/karigars`));
+        this.karigars = karigarsSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      } catch { this.karigars = []; }
+
+      const slips = this.allJobSlips;
+      this.totalJobSlipsCount = slips.length;
+      this.totalIssuedQty = slips.reduce((s, j) => s + (j.issuedQty || 0), 0);
+      const completed = slips.filter(j => (j.status || '').toLowerCase() === 'completed');
+      const active = slips.filter(j => (j.status || '').toLowerCase() !== 'completed');
+      this.activeJobsCount = active.length;
+      this.totalWipQty = active.reduce((s, j) => s + (j.pendingQty || 0), 0);
+      this.completedQty = completed.reduce((s, j) => s + (j.receivedQty || 0), 0);
+      this.activeJobsPercent = this.totalJobSlipsCount > 0 ? Math.min(100, Math.round((this.activeJobsCount / this.totalJobSlipsCount) * 100)) : 0;
+      this.wipQtyPercent = this.totalIssuedQty > 0 ? Math.min(100, Math.round((this.totalWipQty / this.totalIssuedQty) * 100)) : 0;
+      this.completedQtyPercent = this.totalIssuedQty > 0 ? Math.min(100, Math.round((this.completedQty / this.totalIssuedQty) * 100)) : 0;
+    } catch {
+      this.allJobSlips = [];
+      this.karigars = [];
+      this.activeJobsCount = 0;
+      this.totalWipQty = 0;
+      this.completedQty = 0;
+      this.totalJobSlipsCount = 0;
+      this.totalIssuedQty = 0;
+      this.activeJobsPercent = 0;
+      this.wipQtyPercent = 0;
+      this.completedQtyPercent = 0;
+    } finally {
+      this.jobSlipsLoading = false;
+    }
+  }
+
+  private normalizeJobSlip(js: any): any {
+    const jobSlipDate = this.normalizeTimestamp(js.jobSlipDate);
+    const targetDueDate = this.normalizeTimestamp(js.targetDueDate || js.dueDate);
+    const issuedQty = this.num(js.issuedQty, 0);
+    const receivedQty = this.num(js.receivedQty, 0);
+    return {
+      ...js,
+      jobSlipDate: jobSlipDate || new Date(0),
+      targetDueDate: targetDueDate,
+      dueDate: targetDueDate,
+      issuedQty: issuedQty,
+      receivedQty: receivedQty,
+      pendingQty: issuedQty - receivedQty,
+      status: js.status || 'Issued'
+    };
+  }
+
+  private calculateWIPStatus(): void {
+    this.wipStatusCounts = { 'Draft': 0, 'Issued': 0, 'In Progress': 0, 'Partially Received': 0, 'Delayed': 0, 'Completed': 0 };
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const inRange = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end;
+    });
+    inRange.forEach(js => {
+      const s = js.status || 'Draft';
+      if (this.wipStatusCounts.hasOwnProperty(s)) this.wipStatusCounts[s]++;
+      else this.wipStatusCounts['Draft']++;
+    });
+  }
+
+  private calculateProcessPipelineLoad(): void {
+    this.processPipelineLoad = { 'Cutting': 0, 'Stitching': 0, 'Embroidery': 0, 'Handwork': 0, 'Finishing': 0, 'Packing': 0 };
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const active = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end && js.status !== 'Completed';
+    });
+    active.forEach(js => {
+      const process = js.process || 'Stitching';
+      const qty = js.pendingQty || 0;
+      if (this.processPipelineLoad.hasOwnProperty(process)) this.processPipelineLoad[process] += qty;
+      else this.processPipelineLoad['Stitching'] += qty;
+    });
+    this.maxProcessLoad = Math.max(...Object.values(this.processPipelineLoad), 1);
+  }
+
+  getProcessLoadPercentage(process: string): number {
+    const load = this.processPipelineLoad[process] || 0;
+    return this.maxProcessLoad > 0 ? (load / this.maxProcessLoad) * 100 : 0;
+  }
+
+  private updateWIPStatusPieChart(): void {
+    const labels = ['Draft', 'Issued', 'In Progress', 'Partially Received', 'Delayed', 'Completed'];
+    const colors = ['#94a3b8', '#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#22c55e'];
+    const data = labels.map(l => this.wipStatusCounts[l] || 0);
+    const hasData = data.some(v => v > 0);
+    if (hasData) {
+      this.wipStatusPieData = { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#fff', borderWidth: 2 }] };
+    } else {
+      this.wipStatusPieData = { labels: ['No Data'], datasets: [{ data: [1], backgroundColor: ['#e5e7eb'], borderColor: '#fff', borderWidth: 2 }] };
+    }
+  }
+
+  private calculateKarigarLoad(): void {
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const activeSlips = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end && js.status !== 'Completed' && js.status !== 'Draft' && js.karigarId;
+    });
+    const map = new Map<string, { karigarId: string; karigarName: string; process: string; activeJobs: number; wipQty: number; delayed: number; phone?: string }>();
+    this.karigars.forEach((k: any) => map.set(k.id, { karigarId: k.id, karigarName: k.fullName || k.name || 'Unknown', process: k.primaryProcess || 'Stitching', activeJobs: 0, wipQty: 0, delayed: 0, phone: k.mobileNumber || k.phone }));
+    activeSlips.forEach(js => {
+      const kid = js.karigarId;
+      let k = map.get(kid);
+      if (!k) { k = { karigarId: kid, karigarName: js.karigarName || 'Unknown', process: js.process || 'Stitching', activeJobs: 0, wipQty: 0, delayed: 0 }; map.set(kid, k); }
+      k.activeJobs++; k.wipQty += js.pendingQty || 0;
+      if (js.targetDueDate) {
+        const due = js.targetDueDate instanceof Date ? js.targetDueDate : new Date(js.targetDueDate?.seconds ? js.targetDueDate.seconds * 1000 : js.targetDueDate);
+        const today = new Date(); today.setHours(0, 0, 0, 0); due.setHours(0, 0, 0, 0);
+        if (due < today && (js.pendingQty || 0) > 0) k.delayed += js.pendingQty || 0;
+      }
+    });
+    this.karigarLoadData = Array.from(map.values()).map(k => ({
+      ...k,
+      capacity: this.karigars.find((kg: any) => kg.id === k.karigarId)?.capacity ?? 100
+    })).filter(k => k.activeJobs > 0).sort((a, b) => b.wipQty - a.wipQty);
+  }
+
+  selectKarigar(karigarData: any): void {
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    this.selectedKarigar = {
+      ...karigarData,
+      activeJobSlips: this.allJobSlips.filter(js => {
+        const d = js.jobSlipDate; const inRange = d && d >= start && d <= end;
+        return js.karigarId === karigarData.karigarId && inRange && js.status !== 'Completed' && js.status !== 'Draft';
+      })
+    };
+  }
+
+  closeKarigarDetail(): void { this.selectedKarigar = null; }
+
+  openFullKhataLedger(karigarId: string): void {
+    this.router.navigate([`/stores/${this.storeId}/karigar-khata`], { queryParams: { karigarId } });
+  }
+
+  getKarigarWipQtyClass(wipQty: number, capacity: number): string {
+    if (wipQty > capacity) return 'text-danger';
+    if (wipQty > capacity * 0.8) return 'text-warning';
+    return '';
+  }
+
+  private calculateDelayedAndDueJobs(): void {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const threeDaysLater = new Date(today); threeDaysLater.setDate(today.getDate() + 3); threeDaysLater.setHours(23, 59, 59, 999);
+    const active = this.allJobSlips.filter(js => js.status !== 'Completed' && js.status !== 'Draft' && js.targetDueDate && (js.pendingQty || 0) > 0);
+    this.delayedJobs = []; this.dueNext3DaysJobs = [];
+    active.forEach(js => {
+      const due = js.targetDueDate instanceof Date ? js.targetDueDate : (js.targetDueDate?.toDate ? js.targetDueDate.toDate() : new Date(js.targetDueDate?.seconds ? js.targetDueDate.seconds * 1000 : js.targetDueDate));
+      due.setHours(0, 0, 0, 0);
+      const daysDiff = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      const phone = this.karigarLoadData.find(k => k.karigarId === js.karigarId)?.phone || this.karigars.find((k: any) => k.id === js.karigarId)?.mobileNumber || '';
+      if (due < today) this.delayedJobs.push({ ...js, daysDelayed: Math.abs(daysDiff), karigarPhone: phone });
+      else if (due >= today && due <= threeDaysLater) this.dueNext3DaysJobs.push({ ...js, daysUntilDue: daysDiff, karigarPhone: phone });
+    });
+    this.delayedJobs.sort((a, b) => b.daysDelayed - a.daysDelayed);
+    this.dueNext3DaysJobs.sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+  }
+
+  getProgressPercentage(issued: number, received: number): number {
+    return !issued ? 0 : (received / issued) * 100;
+  }
+
+  getDaysUntilDue(dueDate: any): number {
+    if (!dueDate) return 0;
+    const d = dueDate instanceof Date ? dueDate : (dueDate?.toDate ? dueDate.toDate() : new Date(dueDate?.seconds ? dueDate.seconds * 1000 : dueDate));
+    const today = new Date(); today.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  }
+
+  navigateToJobSlipView(id: string): void {
+    this.router.navigate([`/stores/${this.storeId}/job-slips/view/${id}`]);
+  }
+
+  callKarigar(phone: string): void {
+    if (phone?.trim()) window.location.href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+    else this.toast.show('Phone number not available', 'error');
+  }
+
+  getFormattedDate(date: any): string {
+    if (!date) return '—';
+    try {
+      if (date.toDate && typeof date.toDate === 'function') return new Date(date.toDate()).toISOString().slice(0, 10);
+      if (date instanceof Date) return date.toISOString().slice(0, 10);
+      if (date.seconds) return new Date(date.seconds * 1000).toISOString().slice(0, 10);
+    } catch (_) {}
+    return '—';
   }
 
   private async loadDashboardMetrics() {
@@ -768,6 +1062,13 @@ topProducts: TopProduct[] = [];
     this.computeWeekdayPerformance(inRangeOrders.all);
     this.computeHourAov(inRangeOrders.all);
     this.computeCohortLtv();
+
+    // WIP Status, Process Pipeline, Karigar Load, Due/Delayed Jobs (from job-slips / karigar-khata)
+    this.calculateWIPStatus();
+    this.calculateProcessPipelineLoad();
+    this.updateWIPStatusPieChart();
+    this.calculateKarigarLoad();
+    this.calculateDelayedAndDueJobs();
   }
 
   private sliceOrdersByBuckets(buckets: {start:Date; end:Date; key:string}[]) {
@@ -945,12 +1246,14 @@ private computeTopProducts(inRange: OrderDoc[]) {
           label: 'Sales (current)', 
           data: nowRev, 
           borderWidth: 2, 
+          fill: true,
           pointRadius: 0,
           pointHoverRadius: 6,
           pointHoverBorderWidth: 2,
-          pointHoverBackgroundColor: '#007ace',
+          pointHoverBackgroundColor: '#008060',
           pointHoverBorderColor: '#ffffff',
-          borderColor: '#007ace' 
+          borderColor: '#008060',
+          backgroundColor: 'rgba(0, 128, 96, 0.15)'
         },
         { 
           label: this.compareMode==='prevYear' ? 'Sales (prev year)' : 'Sales (prev period)',
@@ -976,7 +1279,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
     this.aovLineData = {
       labels: curBuckets.map(b => b.label),
       datasets: [
-        { label: 'AOV (current)', data: aovNow, borderColor: '#007ace', borderWidth: 2, pointRadius: 0 },
+        { label: 'AOV (current)', data: aovNow, borderColor: '#008060', borderWidth: 2, pointRadius: 0 },
         { label: this.compareMode==='prevYear' ? 'AOV (prev year)' : 'AOV (prev period)',
           data: this.alignLength(aovPrev, aovNow.length), borderColor: '#9ca3af', borderWidth: 2, borderDash: [6,6], pointRadius: 0 }
       ]
@@ -989,7 +1292,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
     };
     this.kpiSparklines['orders'] = {
       labels: curBuckets.map(b=>b.label),
-      datasets: [{ data: nowOrders.bucketOrders, borderColor: '#3B82F6', pointRadius: 0, borderWidth: 2 }]
+      datasets: [{ data: nowOrders.bucketOrders, borderColor: '#008060', pointRadius: 0, borderWidth: 2 }]
     };
     // A simple momentum sparkline: % change vs previous bucket
     const pct = nowOrders.bucketOrders.map((v, i, arr) => {
@@ -1078,7 +1381,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
     const data = labels.map(l => map[l] ?? 0);
     this.salesChannelDoughnutData = {
       labels,
-      datasets: [{ data, backgroundColor: ['#007ace','#10B981','#F59E0B','#EF4444','#6366F1','#06B6D4'].slice(0,labels.length) }]
+      datasets: [{ data, backgroundColor: ['#008060','#10B981','#F59E0B','#EF4444','#6366F1','#06B6D4'].slice(0,labels.length) }]
     };
   }
 
@@ -1232,7 +1535,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
         cnt[h] += 1; 
     });
     const aov = hours.map(h => cnt[h] ? rev[h]/cnt[h] : 0);
-    this.hourAovLineData = { labels: hours.map(h => `${h}:00`), datasets: [{ data: aov, borderColor: '#007ace', borderWidth: 2, pointRadius: 0, label: 'AOV by hour' }] };
+    this.hourAovLineData = { labels: hours.map(h => `${h}:00`), datasets: [{ data: aov, borderColor: '#008060', borderWidth: 2, pointRadius: 0, label: 'AOV by hour' }] };
   }
 
   /* ============================== Cohort LTV ============================== */
@@ -1248,7 +1551,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
       }));
       labels.push(cohortYM); ltv.push(revenue / size);
     });
-    this.cohortLtvData = { labels, datasets: [{ data: ltv, label: 'Avg LTV', backgroundColor: '#3371ff' }] };
+    this.cohortLtvData = { labels, datasets: [{ data: ltv, label: 'Avg LTV', backgroundColor: '#008060' }] };
   }
 
   /* ==================== Date Picker (existing UX retained) ==================== */
