@@ -11,6 +11,7 @@ import { ThemeComponent } from './theme/theme.component';
 import { InstagramPostsComponent } from './instagram-posts/instagram-posts.component';
 import { BlogComponent } from './blog/blog.component';
 import { EmailBroadcastComponent } from './email-broadcast/email-broadcast.component';
+import { BoutiqueInvoiceComponent } from './boutique-invoice/boutique-invoice.component';
 
 export const settingsRoutes: Routes = [
   {
@@ -98,6 +99,17 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/invoices' },
         { label: 'Invoices', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'boutique-invoice',
+    component: BoutiqueInvoiceComponent,
+    data: {
+      title: 'Boutique Invoice',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/boutique-invoice' },
+        { label: 'Boutique Invoice', link: '' }
       ]
     }
   },

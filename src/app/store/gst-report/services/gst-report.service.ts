@@ -983,9 +983,11 @@ export class GstReportService {
     const endTs = Timestamp.fromDate(
       new Date(filters.endDate.setHours(23, 59, 59, 999))
     );
+    const startMs = startTs.toDate().getTime();
+    const endMs = endTs.toDate().getTime();
 
     const ordersCol = collection(this.firestore, `stores/${storeId}/orders`);
-    let ordersQuery = query(
+    const ordersQuery = query(
       ordersCol,
       where('createdAt', '>=', startTs),
       where('createdAt', '<=', endTs),
@@ -996,6 +998,78 @@ export class GstReportService {
     const orders: any[] = [];
     snap.forEach((doc) => {
       orders.push({ id: doc.id, ...doc.data() });
+    });
+
+    // Fetch boutique orders (load all, filter by date in memory to avoid composite index)
+    try {
+      const boutiqueCol = collection(this.firestore, `stores/${storeId}/boutiqueOrders`);
+      const boutiqueSnap = await getDocs(boutiqueCol);
+      const boutiqueDocs = boutiqueSnap?.docs ?? [];
+      for (const doc of boutiqueDocs) {
+        const d = doc.data();
+        const createdAt = d['createdAt'];
+        const createdDate = this.toDate(createdAt);
+        const ms = createdDate.getTime();
+        if (ms < startMs || ms > endMs) continue;
+
+        const items = Array.isArray(d['items']) ? d['items'] : [];
+        const lineTaxes = items.map((it: any) => ({
+          net: Number(it.baseAmount ?? it.total ?? 0),
+          tax: Number(it.gstAmount ?? 0),
+          cgst: Number(it.cgst ?? 0),
+          sgst: Number(it.sgst ?? 0),
+          igst: Number(it.igst ?? 0)
+        }));
+
+        const normalized: any = {
+          id: doc.id,
+          orderNumber: d['orderNumber'] || `BO-${doc.id}`,
+          createdAt: d['createdAt'],
+          firstName: d['firstName'] || '',
+          lastName: d['lastName'] || '',
+          customerName: `${d['firstName'] || ''} ${d['lastName'] || ''}`.trim() || 'Boutique Customer',
+          state: d['state'] || '',
+          city: d['city'] || '',
+          channel: 'Boutique POS',
+          invoiceFormat: 'format1',
+          pricingMode: d['pricingMode'] || 'exclusive',
+          subtotal: Number(d['subtotal'] ?? 0),
+          total: Number(d['total'] ?? 0),
+          tax: {
+            total: Number(d['totalGst'] ?? 0),
+            cgst: Number(d['cgst'] ?? 0),
+            sgst: Number(d['sgst'] ?? 0),
+            igst: Number(d['igst'] ?? 0)
+          },
+          lineTaxes,
+          items: items.map((it: any) => ({
+            productId: `boutique-${doc.id}`,
+            id: `boutique-${doc.id}`,
+            name: it.productName || 'Boutique Item',
+            productName: it.productName || 'Boutique Item',
+            quantity: Number(it.quantity ?? 1),
+            qty: Number(it.quantity ?? 1),
+            price: Number(it.price ?? it.unitPrice ?? 0),
+            unitPrice: Number(it.price ?? it.unitPrice ?? 0),
+            total: Number(it.totalWithGst ?? it.total ?? 0),
+            baseAmount: Number(it.baseAmount ?? it.total ?? 0),
+            gstAmount: Number(it.gstAmount ?? 0),
+            cgst: Number(it.cgst ?? 0),
+            sgst: Number(it.sgst ?? 0),
+            igst: Number(it.igst ?? 0)
+          }))
+        };
+        orders.push(normalized);
+      }
+    } catch (e) {
+      // Ignore if boutiqueOrders collection missing or any error
+    }
+
+    // Sort merged list by createdAt ascending
+    orders.sort((a, b) => {
+      const ta = this.toDate(a.createdAt).getTime();
+      const tb = this.toDate(b.createdAt).getTime();
+      return ta - tb;
     });
 
     return orders;

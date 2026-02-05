@@ -1,0 +1,206 @@
+<div class="boutique-pos-wrap">
+  <div class="boutique-header">
+    <div class="boutique-title">
+      <i class="bi bi-scissors"></i>
+      <h1>Boutique POS</h1>
+      <span class="badge-tag">Custom Orders</span>
+    </div>
+    <p class="boutique-subtitle">Create orders with custom product name, price & measurements. No catalog selection.</p>
+  </div>
+
+  <div class="boutique-grid">
+    <!-- Left: Customer & Items -->
+    <div class="boutique-left">
+      <!-- Customer -->
+      <div class="card-boutique customer-card">
+        <div class="card-head">
+          <i class="bi bi-person-circle"></i>
+          <span>Customer</span>
+        </div>
+        <div class="boutique-customer-dropdown">
+          <input
+            type="text"
+            class="form-control boutique-input"
+            [(ngModel)]="customerSearch"
+            (input)="filterCustomers()"
+            (focus)="filterCustomers()"
+            placeholder="Search by name, phone or email"
+          />
+          @if (selectedCustomer) {
+            <div class="selected-customer-chip">
+              <span>{{ selectedCustomer.fullName }}</span>
+              <button type="button" class="chip-remove" (click)="clearCustomer()">&times;</button>
+            </div>
+          }
+          @if (showCustomerDropdown && filteredCustomers.length) {
+            <div class="dropdown-list">
+              @for (c of filteredCustomers; track c.id) {
+                <div class="dropdown-item" (click)="selectCustomer(c)">{{ c.fullName }} <small>{{ c.phone }}</small></div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <!-- Line Items -->
+      <div class="card-boutique items-card">
+        <div class="card-head">
+          <i class="bi bi-list-ul"></i>
+          <span>Order Items</span>
+          <button type="button" class="btn-add-item" (click)="addLineItem()">
+            <i class="bi bi-plus-lg"></i> Add Item
+          </button>
+        </div>
+
+        @if (lineItems.length === 0) {
+          <div class="empty-items">
+            <i class="bi bi-bag-plus"></i>
+            <p>No items yet. Add custom product name, price and measurements.</p>
+            <button type="button" class="btn-primary-boutique" (click)="addLineItem()">
+              <i class="bi bi-plus"></i> Add first item
+            </button>
+          </div>
+        } @else {
+          <div class="line-items-list">
+            @for (item of lineItems; track $index; let i = $index) {
+              <div class="line-item-block">
+                <div class="line-item-header">
+                  <span class="item-num">Item {{ i + 1 }}</span>
+                  <button type="button" class="btn-remove-item" (click)="removeLineItem(i)" title="Remove">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+                <div class="line-item-fields">
+                  <div class="field-row">
+                    <label>Product name</label>
+                    <input type="text" class="boutique-input" [(ngModel)]="item.productName" (ngModelChange)="onItemChange(item)" placeholder="e.g. Silk Saree Blouse" />
+                  </div>
+                  <div class="field-row double">
+                    <div>
+                      <label>Price (₹)</label>
+                      <input type="number" min="0" step="0.01" class="boutique-input" [(ngModel)]="item.price" (ngModelChange)="onItemChange(item)" />
+                    </div>
+                    <div>
+                      <label>Qty</label>
+                      <input type="number" min="1" class="boutique-input" [(ngModel)]="item.quantity" (ngModelChange)="onItemChange(item)" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <label>Details (optional)</label>
+                    <input type="text" class="boutique-input" [(ngModel)]="item.details" placeholder="Fabric, color, notes..." />
+                  </div>
+                  <!-- Measurements -->
+                  <div class="measurements-section">
+                    <div class="measurements-head">
+                      <label>Measurements</label>
+                      <button type="button" class="btn-sm-measure" (click)="addMeasurement(item)">
+                        <i class="bi bi-plus"></i> Add
+                      </button>
+                    </div>
+                    @for (m of item.measurements; track $index; let mi = $index) {
+                      <div class="measurement-row">
+                        <select class="boutique-input measure-select" [(ngModel)]="m.name">
+                          <option value="">Select measurement</option>
+                          @for (opt of measurementOptions; track opt) {
+                            <option [value]="opt">{{ opt }}</option>
+                          }
+                        </select>
+                        <input type="text" class="boutique-input measure-value" [(ngModel)]="m.value" placeholder="Value (e.g. 38 inch)" />
+                        <button type="button" class="btn-remove-measure" (click)="removeMeasurement(item, mi)" title="Remove"><i class="bi bi-x"></i></button>
+                      </div>
+                    }
+                  </div>
+                </div>
+                <div class="line-item-total">Total: ₹{{ item.total | number:'1.2-2' }}</div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Right: Summary & Submit -->
+    <div class="boutique-right">
+      <div class="card-boutique summary-card">
+        <div class="card-head">
+          <i class="bi bi-receipt"></i>
+          <span>Summary</span>
+        </div>
+        <div class="summary-body">
+          <div class="field-row">
+            <label>Pricing mode</label>
+            <select class="boutique-input" [(ngModel)]="pricingMode" (change)="recalcTotals()">
+              <option value="exclusive">Exclusive (Price + GST)</option>
+              <option value="inclusive">Inclusive (Price includes GST)</option>
+            </select>
+          </div>
+          <div class="summary-row">
+            <span>Items</span>
+            <span>{{ lineItems.length }}</span>
+          </div>
+          <div class="summary-row">
+            <span>Subtotal</span>
+            <span>₹{{ subtotal | number:'1.2-2' }}</span>
+          </div>
+          @if (totalCgst > 0 || totalSgst > 0) {
+            <div class="summary-row tax-row">
+              <span>CGST</span>
+              <span>₹{{ totalCgst | number:'1.2-2' }}</span>
+            </div>
+            <div class="summary-row tax-row">
+              <span>SGST</span>
+              <span>₹{{ totalSgst | number:'1.2-2' }}</span>
+            </div>
+          }
+          @if (totalIgst > 0) {
+            <div class="summary-row tax-row">
+              <span>IGST</span>
+              <span>₹{{ totalIgst | number:'1.2-2' }}</span>
+            </div>
+          }
+          <div class="summary-row total-row">
+            <span>Total</span>
+            <span class="grand-total">₹{{ grandTotal | number:'1.2-2' }}</span>
+          </div>
+          <div class="payment-breakdown-head">Payment breakdown</div>
+          <div class="field-row">
+            <label>Advance already paid (₹)</label>
+            <input type="number" min="0" step="0.01" class="boutique-input" [(ngModel)]="advancePaid" placeholder="0" />
+          </div>
+          <div class="field-row">
+            <label>Amount paying now (₹)</label>
+            <input type="number" min="0" step="0.01" class="boutique-input" [(ngModel)]="amountPayingNow" placeholder="0" />
+          </div>
+          <div class="summary-row summary-pending">
+            <span>Balance due (pending)</span>
+            <span class="pending-amount">₹{{ pendingAmount | number:'1.2-2' }}</span>
+          </div>
+          <p class="summary-invoice-note">Advance, paid now and balance due will appear on the downloaded invoice.</p>
+          <div class="field-row">
+            <label>Payment method</label>
+            <select class="boutique-input" [(ngModel)]="paymentMethod">
+              <option value="cash">Cash</option>
+              <option value="card">Card</option>
+              <option value="upi">UPI</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            class="btn-submit-boutique"
+            [disabled]="loading || !selectedCustomer || lineItems.length === 0"
+            (click)="submitOrder()"
+          >
+            @if (loading) {
+              <span class="spinner-border spinner-border-sm me-2"></span>
+            }
+            @if (!loading) {
+              <i class="bi bi-check2-circle"></i>
+            }
+            {{ loading ? 'Saving...' : 'Submit Order & Download Invoice' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

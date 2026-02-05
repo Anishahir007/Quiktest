@@ -191,7 +191,7 @@ export class ReportComponent implements OnInit {
       const startTs = Timestamp.fromDate(new Date(sDate.setHours(0, 0, 0, 0)));
       const endTs   = Timestamp.fromDate(new Date(eDate.setHours(23, 59, 59, 999)));
 
-      // orders in selected period
+      // orders in selected period (regular + boutique)
       const ordersCol = collection(this.fs, `stores/${this.storeId}/orders`);
       const ordersQuery = query(
         ordersCol,
@@ -199,11 +199,26 @@ export class ReportComponent implements OnInit {
         where('createdAt', '>=', startTs),
         where('createdAt', '<=', endTs),
       );
+      
+      // Boutique orders: load all and filter by date in memory (no index required)
+      const boutiqueOrdersCol = collection(this.fs, `stores/${this.storeId}/boutiqueOrders`);
 
       // products (needed for categories, price, inventory)
       const productsCol = collection(this.fs, `stores/${this.storeId}/products`);
 
-      const [ordersSnap, productsSnap] = await Promise.all([getDocs(ordersQuery), getDocs(productsCol)]);
+      const [ordersSnap, boutiqueOrdersSnap, productsSnap] = await Promise.all([
+        getDocs(ordersQuery), 
+        getDocs(boutiqueOrdersCol).catch(() => ({ docs: [] as any[] })),
+        getDocs(productsCol)
+      ]);
+      
+      const startMs = startTs.toDate().getTime();
+      const endMs = endTs.toDate().getTime();
+      const isInRange = (ts: any) => {
+        const t = ts?.toDate?.() ?? ts;
+        const ms = t instanceof Date ? t.getTime() : new Date(t).getTime();
+        return !isNaN(ms) && ms >= startMs && ms <= endMs;
+      };
 
       const products: ProductDoc[] = [];
       productsSnap.forEach(doc => {
@@ -221,6 +236,8 @@ export class ReportComponent implements OnInit {
       this.productsById = new Map(products.map(p => [p.id!, p]));
 
       const ordersArr: OrderDoc[] = [];
+      
+      // Process regular orders
       ordersSnap.forEach(doc => {
         const v = doc.data() as DocumentData;
         const itemsRaw: any[] = Array.isArray(v['items']) ? v['items'] : [];
@@ -264,6 +281,49 @@ export class ReportComponent implements OnInit {
         };
         ordersArr.push(o);
       });
+      
+      // Process boutique orders (iterate safely; filter by date in memory)
+      const boutiqueDocs = boutiqueOrdersSnap?.docs ?? [];
+      for (const doc of boutiqueDocs) {
+        const v = doc.data() as DocumentData;
+        const createdAt = v['createdAt'];
+        if (!isInRange(createdAt)) continue; // skip if outside report date range
+
+        const itemsRaw: any[] = Array.isArray(v['items']) ? v['items'] : [];
+
+        const items: OrderItem[] = itemsRaw.map(it => {
+          const qty = Number(it.quantity ?? 1);
+          const unitPrice = Number(it.price ?? it.unitPrice ?? 0);
+          const total = Number(it.totalWithGst ?? it.total ?? (qty * unitPrice));
+          return {
+            id: `boutique-${doc.id}`,
+            name: it.productName || 'Boutique Item',
+            quantity: qty,
+            unitPrice,
+            total,
+            category: 'Boutique',
+            productPrice: undefined
+          };
+        });
+
+        const o: OrderDoc = {
+          id: doc.id,
+          orderNumber: v['orderNumber'] || `BO-${doc.id}`,
+          customerId: v['customerId'],
+          customerName: v['firstName'] && v['lastName'] ? `${v['firstName']} ${v['lastName']}`.trim() || 'Unknown' : 'Unknown',
+          channel: 'Boutique POS',
+          status: v['status'],
+          total: typeof v['total'] === 'number' ? v['total'] : (items.reduce((a,i)=>a+(i.total||0),0)),
+          subtotal: typeof v['subtotal'] === 'number' ? v['subtotal'] : undefined,
+          discounts: 0,
+          taxes: typeof v['totalGst'] === 'number' ? v['totalGst'] : 0,
+          shipping: 0,
+          cost: 0,
+          createdAt: v['createdAt'] as Timestamp,
+          items
+        };
+        ordersArr.push(o);
+      }
 
       // client-side filters (if any, including from AI)
       this.orders = ordersArr.filter(o => {

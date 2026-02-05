@@ -1,0 +1,56 @@
+<div class="container-fluid">
+  <div class="row">
+    <div class="col-12">
+      <h4 class="mb-2">Boutique Invoice</h4>
+      <p class="text-muted mb-4">Customize how your boutique/tailoring order invoices look. These settings apply to invoices downloaded from Boutique POS and Boutique Orders. Advance paid, amount paid now and balance due are always shown on the invoice when you enter them at POS.</p>
+    </div>
+  </div>
+
+  <form (ngSubmit)="save()">
+    <div class="shopify-card mb-4">
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Invoice header title</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="settings.headerTitle"
+              name="headerTitle"
+              placeholder="e.g. BOUTIQUE ORDER, TAILORING ORDER"
+              maxlength="80"
+            />
+            <small class="text-muted">Shown as the badge/title on the top-right of the invoice.</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Footer text (optional)</label>
+            <textarea
+              class="form-control"
+              rows="4"
+              [(ngModel)]="settings.customFooter"
+              name="customFooter"
+              placeholder="e.g. Thank you! Visit again. Terms and conditions..."
+            ></textarea>
+            <small class="text-muted">Custom text at the bottom of the invoice (terms, thank you note, etc.).</small>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="preview-box">
+            <div class="preview-label">Preview</div>
+            <div class="preview-badge">{{ settings.headerTitle || 'BOUTIQUE ORDER' }}</div>
+            <div class="preview-note mt-2">Grand Total, Advance paid, Paid now and Balance due appear on the invoice when you fill them at POS.</div>
+            @if (settings.customFooter) {
+              <div class="preview-footer">{{ settings.customFooter }}</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shopify-card text-end">
+      <button type="submit" class="btn btn-primary" [disabled]="loading">
+        {{ loading ? 'Saving...' : 'Save Boutique Invoice Settings' }}
+      </button>
+    </div>
+  </form>
+</div>

@@ -430,14 +430,17 @@ topProducts: TopProduct[] = [];
   private async bootstrap() {
     const safeDocs = <T>(snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) as T }));
 
-    const [ordersSnap, productsSnap, customersSnap, purchasesSnap] = await Promise.all([
+    const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap, purchasesSnap] = await Promise.all([
       getDocs(collection(this.firestore, `stores/${this.storeId}/orders`)),
+      getDocs(collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`)).catch(() => ({ docs: [] })),
       getDocs(collection(this.firestore, `stores/${this.storeId}/products`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/customers`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/purchases`)).catch(() => ({ docs: [] })),
     ]);
 
-    this.allOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
+    const regularOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
+    const boutiqueOrders = safeDocs<OrderDoc>(boutiqueOrdersSnap).map(this.normalizeBoutiqueOrder);
+    this.allOrders = [...regularOrders, ...boutiqueOrders];
     this.allProducts = safeDocs<ProductDoc>(productsSnap);
     this.allCustomers = safeDocs<CustomerDoc>(customersSnap).map(this.normalizeCustomer);
     this.allPurchases = safeDocs<any>(purchasesSnap);
@@ -706,6 +709,42 @@ topProducts: TopProduct[] = [];
       items: Array.isArray(o.items) ? o.items : []
     };
   };
+  
+  private normalizeBoutiqueOrder = (o: any): OrderDoc => {
+    const created = this.normalizeTimestamp(o.createdAt);
+    
+    // Boutique orders have totalGst instead of tax object
+    const taxValue = this.num(o.totalGst ?? o.tax?.total ?? 0);
+    
+    // Boutique orders don't have productId in items, so we need to create pseudo-items for revenue tracking
+    const items = (o.items || []).map((item: any) => ({
+      productId: `boutique-${o.id || 'unknown'}`, // Unique identifier for boutique items
+      qty: this.num(item.quantity, 1),
+      price: this.num(item.price || item.unitPrice),
+      total: this.num(item.totalWithGst || item.total)
+    }));
+    
+    return {
+      ...o,
+      id: o.id,
+      orderNumber: o.orderNumber || `BO-${o.id}`,
+      customerName: `${o.firstName || ''} ${o.lastName || ''}`.trim() || 'Unknown',
+      customerId: o.customerId,
+      createdAt: created || new Date(0),
+      subtotal: this.num(o.subtotal),
+      total: this.num(o.total),
+      discounts: 0, // Boutique orders don't have discounts
+      returns: 0, // No returns yet for boutique
+      shipping: 0, // No shipping for boutique
+      taxes: taxValue,
+      returnFees: 0,
+      cost: 0, // No COGS tracking for custom boutique items
+      channel: 'Boutique POS',
+      status: o.status || 'Pending',
+      items: items
+    };
+  };
+  
   private normalizeCustomer = (c: CustomerDoc): CustomerDoc => ({
     ...c,
     orderCount: this.num(c.orderCount),

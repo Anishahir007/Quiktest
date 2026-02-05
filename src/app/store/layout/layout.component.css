@@ -362,6 +362,31 @@ body {
   transform: translateY(1px);
 }
 
+.btn-boutique-header {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  background: linear-gradient(135deg, #6B21A8, #7C3AED);
+  color: white;
+  border: none;
+  margin-right: 8px;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+
+.btn-boutique-header:hover {
+  color: white;
+  box-shadow: 0 4px 14px rgba(107, 33, 168, 0.4);
+  transform: translateY(-1px);
+}
+
+.btn-boutique-header:active {
+  transform: translateY(1px);
+}
+
 .btn-copy,
 .btn-alt {
   display: inline-flex;

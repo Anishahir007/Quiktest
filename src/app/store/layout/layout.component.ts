@@ -134,6 +134,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
+      label: 'Boutique', icon: 'bi-scissors', isOpen: false, allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], children: [
+        { label: 'Boutique POS', route: '/boutique/pos', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
+        { label: 'Boutique Orders', route: '/boutique/orders', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] }
+      ]
+    },
+    {
       label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Purchases', route: '/purchase', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Purchase Returns', route: '/purchase/returns', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
@@ -172,6 +178,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         // { label: 'Taxation', route: '/settings/taxation', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Shipping', route: '/settings/shipping', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Invoices', route: '/settings/invoices', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Boutique Invoice', route: '/settings/boutique-invoice', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Locations', route: '/settings/locations', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Instagram Posts', route: '/settings/instagram-posts', allowedRoles: ['store-admin','store-owner'] },
         { label: 'Email Broadcast', route: '/settings/email-broadcast', allowedRoles: ['store-admin','store-owner'] },

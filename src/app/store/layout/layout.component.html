@@ -58,6 +58,14 @@
           <span class="hide-sm">POS</span>
         </a>
         <a
+          [routerLink]="'/stores/' + slug + '/boutique/pos'"
+          class="btn btn-boutique-header"
+          title="Boutique POS - Custom orders"
+        >
+          <i class="bi bi-scissors me-1"></i>
+          <span class="hide-sm">Boutique</span>
+        </a>
+        <a
           class="btn-view-store"
           [href]="storeLinkBySlug"
           target="_blank"

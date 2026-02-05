@@ -1,0 +1,70 @@
+@if (storeId) {
+  <div class="boutique-orders-wrap">
+    <div class="boutique-orders-header">
+      <div class="boutique-orders-title">
+        <i class="bi bi-bag-heart"></i>
+        <h1>Boutique Orders</h1>
+      </div>
+      <p class="boutique-orders-subtitle">Custom tailoring & boutique orders. Separate from regular page orders.</p>
+    </div>
+
+    <div class="boutique-summary-grid">
+      <div class="boutique-summary-card total">
+        <div class="summary-icon"><i class="bi bi-receipt"></i></div>
+        <div>
+          <p class="summary-label">Total Orders</p>
+          <h3 class="summary-value">{{ orderSummary.total }}</h3>
+        </div>
+      </div>
+      <div class="boutique-summary-card pending">
+        <div class="summary-icon"><i class="bi bi-clock"></i></div>
+        <div>
+          <p class="summary-label">Pending Work</p>
+          <h3 class="summary-value">{{ orderSummary.pending }}</h3>
+        </div>
+      </div>
+      <div class="boutique-summary-card completed">
+        <div class="summary-icon"><i class="bi bi-check-circle"></i></div>
+        <div>
+          <p class="summary-label">Completed</p>
+          <h3 class="summary-value">{{ orderSummary.completed }}</h3>
+        </div>
+      </div>
+      <div class="boutique-summary-card revenue">
+        <div class="summary-icon"><i class="bi bi-currency-rupee"></i></div>
+        <div>
+          <p class="summary-label">Total Revenue</p>
+          <h3 class="summary-value">₹{{ orderSummary.totalRevenue | number:'1.0-0' }}</h3>
+        </div>
+      </div>
+    </div>
+
+    <div class="boutique-table-card">
+      <app-dynamic-table
+        [data]="orders"
+        [filters]="orderFilters"
+        [columns]="tableColumns"
+        [pageSize]="itemsPerPage"
+        [rememberState]="false"
+        [rowRouteBase]="rowRouteBase"
+        [rowIdField]="'id'"
+        [hasActions]="true"
+        [customActions]="[
+          {
+            label: 'View / Set item stages',
+            icon: 'bi bi-pencil-square me-1',
+            click: viewAction,
+            class: 'text-success'
+          },
+          {
+            label: 'Download Invoice',
+            icon: 'bi bi-download me-1',
+            click: downloadAction,
+            class: 'text-primary'
+          }
+        ]"
+        [showAddButton]="false">
+      </app-dynamic-table>
+    </div>
+  </div>
+}

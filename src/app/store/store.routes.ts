@@ -105,6 +105,11 @@ export const dashboardRoutes: Routes = [
         loadChildren: () =>
           import('./pos/pos.routes').then((m) => m.posRoutes)
       },
+      {
+        path: 'boutique',
+        loadChildren: () =>
+          import('./boutique').then((m) => m.boutiqueRoutes)
+      },
     ]
   }
 ];

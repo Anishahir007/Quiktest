@@ -1,0 +1,125 @@
+.boutique-orders-wrap {
+  padding: 0 0 1.5rem;
+}
+
+.boutique-orders-header {
+  margin-bottom: 1.5rem;
+  padding: 1.25rem 1.5rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.boutique-orders-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.boutique-orders-title i {
+  font-size: 1.75rem;
+  color: #64748b;
+}
+
+.boutique-orders-title h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.boutique-orders-subtitle {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.boutique-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+  .boutique-summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .boutique-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.boutique-summary-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 1px solid #e2e8f0;
+}
+
+.boutique-summary-card .summary-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+}
+
+.boutique-summary-card.total .summary-icon {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.boutique-summary-card.pending .summary-icon {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.boutique-summary-card.completed .summary-icon {
+  background: #f0fdf4;
+  color: #0d9488;
+}
+
+.boutique-summary-card.revenue .summary-icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.boutique-summary-card .summary-label {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.boutique-summary-card .summary-value {
+  margin: 0.25rem 0 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.boutique-table-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 4px 20px rgba(21, 128, 61, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+/* Make order number / row look clickable */
+.boutique-table-card :host-context(.table tbody tr) {
+  cursor: pointer;
+}

@@ -1,0 +1,217 @@
+<div class="view-boutique-wrap">
+  @if (loading) {
+    <div class="view-loading">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p>Loading order...</p>
+    </div>
+  } @else if (order) {
+    <!-- KPIs -->
+    <div class="kpis-row">
+      <div class="kpi-card">
+        <div class="kpi-icon"><i class="bi bi-check-circle"></i></div>
+        <div class="kpi-content">
+          <div class="kpi-value">{{ completedItemsCount }}/{{ order.items?.length || 0 }}</div>
+          <div class="kpi-label">Items Completed</div>
+          <div class="kpi-progress">
+            <div class="progress-bar" [style.width.%]="progressPercentage"></div>
+          </div>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-icon payment-icon" [class]="'status-' + paymentStatus.toLowerCase()">
+          <i class="bi" [ngClass]="paymentStatus === 'Paid' ? 'bi-check-circle-fill' : paymentStatus === 'Partial' ? 'bi-clock' : 'bi-exclamation-circle'"></i>
+        </div>
+        <div class="kpi-content">
+          <div class="kpi-value">₹{{ totalPaid | number:'1.2-2' }}</div>
+          <div class="kpi-label">{{ paymentStatus }} (₹{{ remainingBalance | number:'1.2-2' }} pending)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view-boutique-header">
+      <div class="view-header-top">
+        <button type="button" class="btn-back" (click)="backToList()">
+          <i class="bi bi-arrow-left"></i> Back to Orders
+        </button>
+        <div class="header-actions">
+          <button type="button" class="btn-record-payment" (click)="openRecordPaymentModal()" [disabled]="paymentStatus === 'Paid'">
+            <i class="bi bi-credit-card"></i> Record Payment
+          </button>
+          <button type="button" class="btn-download-inv" (click)="downloadInvoice()">
+            <i class="bi bi-download"></i> Download Invoice
+          </button>
+        </div>
+      </div>
+      <div class="view-header-info">
+        <div class="view-header-left">
+          <div class="order-badge"><i class="bi bi-receipt"></i> {{ order.orderNumber }}</div>
+          <p class="view-meta">{{ order.createdAt | date:'medium' }} · {{ order.customerName }}</p>
+        </div>
+        <p class="view-total">₹{{ order.total | number:'1.2-2' }}</p>
+      </div>
+    </div>
+    <!-- Main content grid -->
+    <div class="content-grid">
+      <!-- Left column -->
+      <div class="content-left">
+        <div class="view-boutique-card">
+          <div class="card-head">
+            <i class="bi bi-list-check"></i>
+            <span>Items &amp; Stage</span>
+          </div>
+          <p class="card-desc">Update the stage for each item: Pending, In Progress, Ready, Delivered or Cancelled.</p>
+          <div class="items-table-wrap">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Product</th>
+                  <th>Details / Measurements</th>
+                  <th>Qty</th>
+                  <th>Price (₹)</th>
+                  <th>Total (₹)</th>
+                  <th>Stage</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of order.items; track $index; let i = $index) {
+                  <tr>
+                    <td class="col-num">{{ i + 1 }}</td>
+                    <td class="col-product"><strong>{{ item.productName }}</strong></td>
+                    <td class="col-details">
+                      @if (item.details) { <span class="item-details">{{ item.details }}</span> }
+                      @if (item.measurements?.length) {
+                        <ul class="item-measurements">
+                          @for (m of item.measurements; track m.name) { <li>{{ m.name }}: {{ m.value }}</li> }
+                        </ul>
+                      }
+                    </td>
+                    <td class="col-qty">{{ item.quantity }}</td>
+                    <td class="col-price">{{ item.price | number:'1.2-2' }}</td>
+                    <td class="col-total">{{ item.total | number:'1.2-2' }}</td>
+                    <td class="col-stage">
+                      <select class="stage-select" [class]="getStageClass(item.stage)" [(ngModel)]="item.stage" [disabled]="savingStage === i" (ngModelChange)="onItemStageChange(i, item.stage)">
+                        @for (opt of stageOptions; track opt) { <option [value]="opt">{{ opt }}</option> }
+                      </select>
+                      @if (savingStage === i) { <span class="saving-dot">Saving...</span> }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right column -->
+      <div class="content-right">
+        <!-- Payment Summary -->
+        <div class="view-boutique-card">
+          <div class="card-head">
+            <i class="bi bi-credit-card"></i>
+            <span>Payment Summary</span>
+          </div>
+          <div class="payment-summary">
+            <div class="payment-row">
+              <span>Order Total</span>
+              <span class="amount">₹{{ order.total | number:'1.2-2' }}</span>
+            </div>
+            @if (order.advancePaid > 0) {
+              <div class="payment-row">
+                <span>Advance Paid</span>
+                <span class="amount paid">₹{{ order.advancePaid | number:'1.2-2' }}</span>
+              </div>
+            }
+            @if (order.amountPaidNow > 0) {
+              <div class="payment-row">
+                <span>Paid at Order</span>
+                <span class="amount paid">₹{{ order.amountPaidNow | number:'1.2-2' }}</span>
+              </div>
+            }
+            @if (order.additionalPayments?.length) {
+              @for (payment of order.additionalPayments; track $index) {
+                <div class="payment-row">
+                  <span>{{ payment.recordedAt?.toDate() | date:'MMM d' }} ({{ payment.method }})</span>
+                  <span class="amount paid">₹{{ payment.amount | number:'1.2-2' }}</span>
+                </div>
+              }
+            }
+            <div class="payment-row total-paid">
+              <span>Total Paid</span>
+              <span class="amount">₹{{ totalPaid | number:'1.2-2' }}</span>
+            </div>
+            <div class="payment-row balance" [class.zero]="remainingBalance === 0">
+              <span>Balance Due</span>
+              <span class="amount">₹{{ remainingBalance | number:'1.2-2' }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timeline -->
+        <div class="view-boutique-card">
+          <div class="card-head">
+            <i class="bi bi-clock-history"></i>
+            <span>Timeline</span>
+          </div>
+          <div class="timeline-list">
+            @if (timeline.length === 0) {
+              <p class="timeline-empty">No activity yet.</p>
+            } @else {
+              @for (entry of timeline; track entry.id || $index) {
+                <div class="timeline-item" [class]="'timeline-' + entry.type">
+                  <div class="timeline-icon">
+                    <i class="bi" [ngClass]="entry.type === 'payment' ? 'bi-credit-card' : entry.type === 'stage' ? 'bi-arrow-right' : 'bi-plus-circle'"></i>
+                  </div>
+                  <div class="timeline-content">
+                    <p class="timeline-desc">{{ entry.description }}</p>
+                    <small class="timeline-time">{{ entry.timestamp | date:'MMM d, h:mm a' }}</small>
+                  </div>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Record Payment Modal -->
+    @if (showRecordPaymentModal) {
+      <div class="modal-backdrop" (click)="closeRecordPaymentModal()">
+        <div class="payment-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Record Payment</h3>
+            <button type="button" class="btn-close" (click)="closeRecordPaymentModal()">&times;</button>
+          </div>
+          <div class="modal-body">
+            <div class="field-group">
+              <label>Amount (₹)</label>
+              <input type="number" min="0" step="0.01" class="form-input" [(ngModel)]="newPaymentAmount" placeholder="Enter amount" />
+            </div>
+            <div class="field-group">
+              <label>Payment Method</label>
+              <select class="form-input" [(ngModel)]="newPaymentMethod">
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="upi">UPI</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label>Notes (optional)</label>
+              <textarea class="form-input" rows="2" [(ngModel)]="newPaymentNotes" placeholder="Payment notes..."></textarea>
+            </div>
+            <div class="balance-info">
+              <span>Remaining balance: ₹{{ remainingBalance | number:'1.2-2' }}</span>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn-secondary" (click)="closeRecordPaymentModal()">Cancel</button>
+            <button type="button" class="btn-primary" [disabled]="recordingPayment || newPaymentAmount <= 0" (click)="recordPayment()">
+              {{ recordingPayment ? 'Recording...' : 'Record Payment' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  }
+</div>

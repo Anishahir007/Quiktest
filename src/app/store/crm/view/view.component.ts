@@ -268,10 +268,27 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.pipelineStage = (this.customer?.pipelineStage as any) || this.pipelineStage;
 
+      // Load regular orders
       const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
       const qy = query(orderRef, where('email', '==', this.customer?.email || ''));
       const orderSnap = await getDocs(qy);
-      this.orders = orderSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const regularOrders = orderSnap.docs.map(d => ({ id: d.id, ...d.data(), channel: d.data()['channel'] || 'Online' }));
+      
+      // Load boutique orders
+      let boutiqueOrders: any[] = [];
+      try {
+        const boutiqueOrderRef = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`);
+        const boutiqueQy = query(boutiqueOrderRef, where('email', '==', this.customer?.email || ''));
+        const boutiqueOrderSnap = await getDocs(boutiqueQy);
+        boutiqueOrders = boutiqueOrderSnap.docs.map(d => ({ id: d.id, ...d.data(), channel: 'Boutique POS' }));
+      } catch {}
+      
+      // Merge and sort by date (newest first)
+      this.orders = [...regularOrders, ...boutiqueOrders].sort((a, b) => {
+        const aDate = a.createdAt?.toDate?.() || new Date(a.createdAt || 0);
+        const bDate = b.createdAt?.toDate?.() || new Date(b.createdAt || 0);
+        return bDate.getTime() - aDate.getTime();
+      });
 
       const notesRef = collection(this.firestore, `stores/${this.storeId}/customers/${this.customerId}/notes`);
       const notesSnap = await getDocs(notesRef);
