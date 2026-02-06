@@ -42,6 +42,18 @@
   background-color: #2563eb;
 }
 
+.btn-danger {
+  background-color: #ef4444;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-danger:hover {
+  background-color: #dc2626;
+}
+
 .filter-tabs {
   display: flex;
   gap: 8px;
@@ -182,17 +194,31 @@
 }
 
 .mark-read-btn {
-  background: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #10b981;
   border: none;
-  color: #3b82f6;
+  color: white;
   cursor: pointer;
-  padding: 4px;
-  font-size: 18px;
-  transition: color 0.2s;
+  padding: 6px 12px;
+  font-size: 14px;
+  border-radius: 6px;
+  transition: all 0.2s;
+  font-weight: 500;
 }
 
 .mark-read-btn:hover {
-  color: #2563eb;
+  background: #059669;
+  transform: scale(1.05);
+}
+
+.mark-read-btn i {
+  font-size: 16px;
+}
+
+.mark-read-btn .btn-text {
+  font-size: 13px;
 }
 
 .notification-message {

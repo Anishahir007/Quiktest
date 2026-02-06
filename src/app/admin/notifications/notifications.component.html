@@ -3,32 +3,18 @@
     <h1>Notifications</h1>
     <div class="header-actions">
       @if (unreadCount() > 0) {
-        <button class="btn btn-primary" (click)="markAllAsRead()">
-          Mark All as Read
+        <button class="btn btn-danger" (click)="markAllAsRead()">
+          <i class="bi bi-trash"></i> Clear All
         </button>
       }
     </div>
   </div>
 
-  <!-- Filter Tabs -->
+  <!-- Filter Tabs - Only show unread since read ones are deleted -->
   <div class="filter-tabs">
     <button 
-      class="filter-tab" 
-      [class.active]="filterType() === 'all'"
-      (click)="setFilter('all')">
-      All ({{ allNotifications().length }})
-    </button>
-    <button 
-      class="filter-tab" 
-      [class.active]="filterType() === 'unread'"
-      (click)="setFilter('unread')">
-      Unread ({{ unreadCount() }})
-    </button>
-    <button 
-      class="filter-tab" 
-      [class.active]="filterType() === 'read'"
-      (click)="setFilter('read')">
-      Read ({{ readCount() }})
+      class="filter-tab active">
+      All Notifications ({{ allNotifications().length }})
     </button>
   </div>
 
@@ -71,8 +57,9 @@
                   <button 
                     class="mark-read-btn"
                     (click)="markAsRead(notif.id, $event)"
-                    title="Mark as read">
-                    <i class="bi bi-check-circle"></i>
+                    title="Mark as done">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span class="btn-text">Done</span>
                   </button>
                 }
               </div>

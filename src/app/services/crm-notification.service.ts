@@ -47,12 +47,11 @@ export class CrmNotificationService {
 
       const notificationsRef = collection(this.firestore, 'crm-notifications');
       
-      // Query for all unread notifications (we'll filter by user role in the callback)
+      // Query for all unread notifications (we'll filter by user role and date in the callback)
       const notifQuery = query(
         notificationsRef,
         where('isRead', '==', false),
-        orderBy('createdAt', 'desc'),
-        limit(50)
+        orderBy('createdAt', 'desc')
       );
 
       // Get user role for filtering
@@ -62,6 +61,8 @@ export class CrmNotificationService {
       onSnapshot(notifQuery, async (snapshot) => {
         const currentUserRole = await this.authService.getCurrentUserRole();
         const currentUserId = await this.authService.getCurrentUserId();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
         
         const notifications: CrmNotification[] = [];
         snapshot.forEach(doc => {
@@ -77,8 +78,22 @@ export class CrmNotificationService {
             return; // Skip this notification
           }
           
-          notifications.push(notif);
+          // Filter by scheduled date - only show notifications for today or past dates
+          const notifDate = new Date(notif.date);
+          notifDate.setHours(0, 0, 0, 0);
+          
+          if (notifDate <= today) {
+            notifications.push(notif);
+          }
         });
+        
+        // Sort by scheduled date (most recent first), then by time
+        notifications.sort((a, b) => {
+          const dateCompare = new Date(b.date).getTime() - new Date(a.date).getTime();
+          if (dateCompare !== 0) return dateCompare;
+          return (b.time || '').localeCompare(a.time || '');
+        });
+        
         this.notificationsSubject.next(notifications);
         this.unreadCountSubject.next(notifications.length);
       });
@@ -105,21 +120,22 @@ export class CrmNotificationService {
   async markAsRead(notificationId: string): Promise<void> {
     try {
       const notificationRef = doc(this.firestore, 'crm-notifications', notificationId);
-      await updateDoc(notificationRef, {
-        isRead: true
-      });
+      // Delete the notification instead of marking as read
+      await deleteDoc(notificationRef);
+      console.log('Notification deleted:', notificationId);
     } catch (error) {
-      console.error('Error marking notification as read:', error);
+      console.error('Error deleting notification:', error);
     }
   }
 
   async markAllAsRead(): Promise<void> {
     try {
       const notifications = this.notificationsSubject.value;
-      const updatePromises = notifications.map(n => this.markAsRead(n.id));
-      await Promise.all(updatePromises);
+      // Delete all notifications instead of marking as read
+      const deletePromises = notifications.map(n => this.markAsRead(n.id));
+      await Promise.all(deletePromises);
     } catch (error) {
-      console.error('Error marking all as read:', error);
+      console.error('Error deleting all notifications:', error);
     }
   }
 
@@ -259,7 +275,7 @@ export class CrmNotificationService {
     }
   }
 
-  // Get all notifications (read and unread) for View All page
+  // Get all unread notifications for View All page (read ones are deleted)
   async getAllNotifications(): Promise<CrmNotification[]> {
     try {
       const userId = await this.authService.getCurrentUserId();
@@ -268,14 +284,17 @@ export class CrmNotificationService {
       const userRole = await this.authService.getCurrentUserRole();
       const notificationsRef = collection(this.firestore, 'crm-notifications');
       
+      // Fetch only unread notifications (read ones are deleted automatically)
       const notifQuery = query(
         notificationsRef,
-        orderBy('createdAt', 'desc'),
-        limit(100)
+        where('isRead', '==', false),
+        orderBy('createdAt', 'desc')
       );
 
       const snapshot = await getDocs(notifQuery);
       const notifications: CrmNotification[] = [];
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
       
       snapshot.forEach(doc => {
         const data = doc.data();
@@ -290,7 +309,20 @@ export class CrmNotificationService {
           return; // Skip this notification
         }
         
-        notifications.push(notif);
+        // Filter by scheduled date - only show notifications for today or past dates
+        const notifDate = new Date(notif.date);
+        notifDate.setHours(0, 0, 0, 0);
+        
+        if (notifDate <= today) {
+          notifications.push(notif);
+        }
+      });
+      
+      // Sort by scheduled date (most recent first), then by time
+      notifications.sort((a, b) => {
+        const dateCompare = new Date(b.date).getTime() - new Date(a.date).getTime();
+        if (dateCompare !== 0) return dateCompare;
+        return (b.time || '').localeCompare(a.time || '');
       });
       
       return notifications;

@@ -28,14 +28,6 @@ export class NotificationsComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     await this.loadNotifications();
-    
-    // Cleanup old read notifications on load
-    await this.crmNotifService.cleanupOldReadNotifications();
-    
-    // Set up interval to cleanup old notifications every hour
-    setInterval(() => {
-      this.crmNotifService.cleanupOldReadNotifications();
-    }, 60 * 60 * 1000);
   }
 
   ngOnDestroy(): void {
@@ -56,16 +48,8 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   }
 
   applyFilter(): void {
-    const filter = this.filterType();
-    const all = this.allNotifications();
-    
-    if (filter === 'unread') {
-      this.filteredNotifications.set(all.filter(n => !n.isRead));
-    } else if (filter === 'read') {
-      this.filteredNotifications.set(all.filter(n => n.isRead));
-    } else {
-      this.filteredNotifications.set(all);
-    }
+    // Since read notifications are deleted, just show all notifications
+    this.filteredNotifications.set(this.allNotifications());
   }
 
   setFilter(type: 'all' | 'unread' | 'read'): void {
