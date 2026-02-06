@@ -60,9 +60,8 @@ export class BoutiquePosComponent implements OnInit {
   lineItems: BoutiqueLineItem[] = [];
   paymentMethod: 'cash' | 'card' | 'upi' | 'other' = 'cash';
 
-  /** Advance already given (₹), amount customer is paying now (₹). Pending = total - advance - payingNow */
+  /** Advance already given (₹). Pending = total - advance */
   advancePaid = 0;
-  amountPayingNow = 0;
 
   /** GST Settings */
   pricingMode: 'inclusive' | 'exclusive' = 'exclusive'; // Default: exclusive (price + GST)
@@ -249,8 +248,7 @@ export class BoutiquePosComponent implements OnInit {
 
   get pendingAmount(): number {
     const adv = Number(this.advancePaid) || 0;
-    const now = Number(this.amountPayingNow) || 0;
-    return Math.max(0, Math.round((this.grandTotal - adv - now) * 100) / 100);
+    return Math.max(0, Math.round((this.grandTotal - adv) * 100) / 100);
   }
 
   generateOrderNumber(): string {
@@ -309,7 +307,7 @@ export class BoutiquePosComponent implements OnInit {
         igst: this.totalIgst,
         total: this.grandTotal,
         advancePaid: Math.round((Number(this.advancePaid) || 0) * 100) / 100,
-        amountPaidNow: Math.round((Number(this.amountPayingNow) || 0) * 100) / 100,
+        amountPaidNow: 0,
         pendingAmount: this.pendingAmount,
       };
 
@@ -354,7 +352,7 @@ export class BoutiquePosComponent implements OnInit {
         status: 'Pending',
         pricingMode: this.pricingMode,
         advancePaid: Math.round((Number(this.advancePaid) || 0) * 100) / 100,
-        amountPaidNow: Math.round((Number(this.amountPayingNow) || 0) * 100) / 100,
+        amountPaidNow: 0,
         pendingAmount: this.pendingAmount,
       };
       await this.boutiqueInvoice.downloadInvoice(invoiceData, this.storeId);
@@ -363,7 +361,6 @@ export class BoutiquePosComponent implements OnInit {
       this.selectedCustomer = null;
       this.customerSearch = '';
       this.advancePaid = 0;
-      this.amountPayingNow = 0;
     } catch (err: any) {
       console.error('Boutique order submit error', err);
       this.toast.show(err?.message || 'Failed to save order', 'error');

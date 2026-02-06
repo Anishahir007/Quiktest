@@ -92,7 +92,7 @@
 
 .btn-add-item {
   margin-left: auto;
-  background: #0f172a;
+  background: #009245;
   color: #fff;
   border: none;
   padding: 0.4rem 0.85rem;
@@ -217,7 +217,7 @@
 }
 
 .btn-primary-boutique {
-  background: #0f172a;
+  background: #009245;
   color: #fff;
   border: none;
   padding: 0.4rem 0.75rem;
@@ -398,6 +398,24 @@
   top: 1rem;
 }
 
+/* Small, scoped change: make ONLY the Summary header green (professional look) */
+.summary-card .card-head {
+  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  /* extend header to the card's left/right edges and keep spacing consistent */
+  margin: -1.25rem -1.25rem 1rem -1.25rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: 12px 12px 0 0;
+  border-bottom: none;
+}
+.summary-card .card-head i {
+  color: rgba(255,255,255,0.95);
+}
+/* Keep the summary body readable (dark text on white background) */
+.summary-card .summary-body {
+  color: #0f172a;
+}
+
 .summary-body {
   display: flex;
   flex-direction: column;
@@ -449,7 +467,7 @@
   margin-top: 1rem;
   width: 100%;
   padding: 0.75rem 1.25rem;
-  background: #0f172a;
+  background: #0a7d3d;
   color: #fff;
   border: none;
   border-radius: 8px;

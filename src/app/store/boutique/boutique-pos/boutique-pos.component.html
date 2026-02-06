@@ -167,15 +167,11 @@
             <label>Advance already paid (₹)</label>
             <input type="number" min="0" step="0.01" class="boutique-input" [(ngModel)]="advancePaid" placeholder="0" />
           </div>
-          <div class="field-row">
-            <label>Amount paying now (₹)</label>
-            <input type="number" min="0" step="0.01" class="boutique-input" [(ngModel)]="amountPayingNow" placeholder="0" />
-          </div>
           <div class="summary-row summary-pending">
             <span>Balance due (pending)</span>
             <span class="pending-amount">₹{{ pendingAmount | number:'1.2-2' }}</span>
           </div>
-          <p class="summary-invoice-note">Advance, paid now and balance due will appear on the downloaded invoice.</p>
+          <p class="summary-invoice-note">Advance and balance due will appear on the downloaded invoice.</p>
           <div class="field-row">
             <label>Payment method</label>
             <select class="boutique-input" [(ngModel)]="paymentMethod">
