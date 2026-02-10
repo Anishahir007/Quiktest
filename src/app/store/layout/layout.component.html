@@ -1,6 +1,11 @@
 <div class="layout-wrapper">
   <header class="header">
     <div class="header-left">
+      <!-- Mobile Menu Toggle -->
+      <button class="mobile-menu-toggle" (click)="toggleMobileSidebar()" aria-label="Toggle Menu">
+        <i class="bi bi-list"></i>
+      </button>
+      
       <div style="cursor: pointer;" [routerLink]="'/stores/' + slug" class="logo-area">
         <span  class="store-title cursive">{{ storeName }}</span>
       </div>
@@ -159,7 +164,12 @@
   </header>
 
   <div class="layout-body">
-    <aside class="sidebar" [class.collapsed]="isSidebarCollapsed">
+    <!-- Mobile Overlay -->
+    @if (isMobileSidebarOpen) {
+      <div class="mobile-overlay" (click)="closeMobileSidebar()"></div>
+    }
+    
+    <aside class="sidebar" [class.collapsed]="isSidebarCollapsed" [class.mobile-open]="isMobileSidebarOpen">
       <ul class="nav-menu">
         @for (item of visibleNavItems; track item.label) {
           <li class="nav-item" [class.active]="!item.children && isRouteActive(item)">
@@ -168,6 +178,7 @@
                 [routerLink]="item.route"
                 routerLinkActive="router-link-active"
                 [routerLinkActiveOptions]="{ exact: true }"
+                (click)="closeMobileSidebar()"
               >
                 <i class="bi" [ngClass]="item.icon"></i>
                 <span class="nav-label">{{ item.label }}</span>
@@ -186,6 +197,7 @@
                         [routerLink]="child.route"
                         routerLinkActive="router-link-active"
                         [routerLinkActiveOptions]="{ exact: true }"
+                        (click)="closeMobileSidebar()"
                       >
                         {{ child.label }}
                       </a>

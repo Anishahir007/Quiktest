@@ -73,6 +73,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   pageTitle = '';
   breadcrumbs: { label: string; link?: string }[] = [];
   isSidebarCollapsed = false;
+  isMobileSidebarOpen = false;
 
   storeName: string = 'Loading...';
   avatarText: string = 'ST';
@@ -609,6 +610,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   toggleSidebar() {
     this.isSidebarCollapsed = !this.isSidebarCollapsed;
+  }
+
+  toggleMobileSidebar() {
+    this.isMobileSidebarOpen = !this.isMobileSidebarOpen;
+  }
+
+  closeMobileSidebar() {
+    this.isMobileSidebarOpen = false;
   }
 
   toggleSubmenu(item: NavItem): void {
