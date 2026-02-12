@@ -2,7 +2,7 @@ import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, doc, getDoc, setDoc } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, setDoc, writeBatch, serverTimestamp } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 
 @Component({
@@ -27,9 +27,6 @@ export class DomainComponent implements OnInit {
     verified: false,
   };
 
-  // ✅ Full Cloud Function endpoint
-  private functionUrl = 'https://asia-south1-quicklog-f7374.cloudfunctions.net/mapCustomDomain';
-
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
@@ -37,6 +34,7 @@ export class DomainComponent implements OnInit {
   ) {}
 
   async ngOnInit() {
+    // Navigate up to get the store slug/id from your specific route structure
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) return;
     this.storeId = slug;
@@ -44,7 +42,7 @@ export class DomainComponent implements OnInit {
     await this.loadDomainSettings();
   }
 
-  /** 🔹 Load saved domain info */
+  /** Load existing settings */
   async loadDomainSettings() {
     try {
       const docRef = doc(this.firestore, `stores/${this.storeId}/settings/domain`);
@@ -58,103 +56,88 @@ export class DomainComponent implements OnInit {
     }
   }
 
-  /** 🔹 Save domain info to Firestore */
-  async saveDomainSettings() {
-    this.loading = true;
-    try {
-      const docRef = doc(this.firestore, `stores/${this.storeId}/settings/domain`);
-      await setDoc(docRef, this.domainSettings, { merge: true });
-      this.toast.show('✅ Domain settings saved successfully.', 'success');
-    } catch (e) {
-      console.error('Firestore save error:', e);
-      this.toast.show('❌ Failed to save settings.', 'error');
-    }
-    this.loading = false;
-  }
-
-  /** 🌐 Connect custom domain via Cloud Function */
+  /** THE KEY FUNCTION: Maps domain to StoreID in two places */
   async connectDomain() {
     let domain = this.domainSettings.customDomain?.trim().toLowerCase();
 
     if (!domain) {
-     alert('error')
+      this.toast.show('Please enter a valid domain.', 'error');
       return;
     }
 
-    // Remove http/https and trailing slashes
+    // Clean domain: remove http, https, and trailing slashes
     domain = domain.replace(/^https?:\/\//, '').replace(/\/$/, '');
     this.domainSettings.customDomain = domain;
 
     this.loading = true;
-    this.status = 'verifying';
-    this.message = '🚀 Connecting your domain... please wait.';
-    this.dnsRecords = [];
+    this.message = '💾 Registering domain mapping...';
 
     try {
-      const response = await fetch(this.functionUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ domain }),
+      const batch = writeBatch(this.firestore);
+
+      // 1. Reference inside the specific store's settings
+      const storeRef = doc(this.firestore, `stores/${this.storeId}/settings/domain`);
+      
+      // 2. Reference in the global domain_mappings collection (Doc ID = domain name)
+      const mappingRef = doc(this.firestore, `domain_mappings/${domain}`);
+
+      // Save to store settings
+      batch.set(storeRef, {
+        customDomain: domain,
+        verified: false,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      // Save to global mapping (The Storefront will use this to find the storeId)
+      batch.set(mappingRef, {
+        storeId: this.storeId,
+        createdAt: serverTimestamp()
       });
 
-      const result = await response.json();
-      console.log('🌍 Cloud Function Response:', result);
+      await batch.commit();
 
-      if (result.success) {
-        this.status = 'connected';
-        this.message = result.message || `✅ Domain ${domain} connected successfully.`;
-        this.dnsRecords = result.dnsRecords || [];
-        this.domainSettings.verified = true;
-        await this.saveDomainSettings();
-        this.toast.show('✅ Domain connected successfully!', 'success');
-      } else {
-        this.status = 'error';
-        this.message = result.message || '❌ Domain mapping failed.';
-        this.toast.show(this.message, 'error');
-      }
-    } catch (err: any) {
-      console.error('❌ Domain connect error:', err);
+      this.status = 'verifying';
+      this.message = '✅ Domain mapped! Now configure your DNS settings.';
+      
+      // Typical Firebase Hosting A Records
+      this.dnsRecords = [
+        { type: 'A', name: '@', rrdata: '199.36.158.100' },
+        { type: 'A', name: '@', rrdata: '151.101.1.195' }
+      ];
+
+      this.toast.show('Mapping created successfully!', 'success');
+    } catch (err) {
+      console.error('Mapping error:', err);
       this.status = 'error';
-      this.message =
-        err.message || '❌ Failed to connect domain. Please check your DNS and retry.';
-      this.toast.show(this.message, 'error');
+      this.message = '❌ Error saving mapping. You might not have permission.';
     } finally {
       this.loading = false;
     }
   }
 
-  /** 🔎 Check if domain is active */
   async checkConnection() {
-    if (!this.domainSettings.customDomain) {
-      alert('error')
-      return;
-    }
-
+    if (!this.domainSettings.customDomain) return;
     this.checking = true;
-    this.status = 'verifying';
-    this.message = '🔍 Checking domain connectivity...';
-
-    const domainUrl = `https://${this.domainSettings.customDomain}`;
-
     try {
-      // Use no-cors to bypass SSL/cross-origin issues
-      const res = await fetch(domainUrl, { method: 'HEAD', mode: 'no-cors' });
-      console.log('Domain check response:', res);
-
-      // If fetch resolves, domain is reachable
+      // Basic check: See if domain resolves
+      const res = await fetch(`https://${this.domainSettings.customDomain}`, { mode: 'no-cors' });
       this.status = 'connected';
       this.domainSettings.verified = true;
-      this.message = '✅ Domain is live and SSL active!';
-      await this.saveDomainSettings();
-      this.toast.show(this.message, 'success');
-    } catch (err) {
-      console.error('❌ Domain not reachable:', err);
+      this.toast.show('Domain is live!', 'success');
+    } catch (e) {
       this.status = 'error';
-      this.message =
-        '❌ Domain not reachable yet. DNS propagation may take up to 15 minutes.';
-      this.toast.show(this.message, 'error');
+      this.message = 'Domain not reachable yet. DNS takes time.';
     } finally {
       this.checking = false;
     }
+  }
+
+  async saveDomainSettings() {
+    this.loading = true;
+    try {
+      const docRef = doc(this.firestore, `stores/${this.storeId}/settings/domain`);
+      await setDoc(docRef, this.domainSettings, { merge: true });
+      this.toast.show('Settings saved.', 'success');
+    } finally { this.loading = false; }
   }
 }
