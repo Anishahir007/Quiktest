@@ -12,9 +12,12 @@
             class="form-control"
             [(ngModel)]="productSearch"
             (input)="searchProducts()"
+            (keydown.enter)="onSearchEnter($event)"
             placeholder="Search product name / SKU / scan bar code"
           />
-          <i class="bi bi-upc-scan barcode-icon"></i>
+          <button type="button" class="barcode-icon-btn" (click)="openBarcodeScanner()" title="Open barcode scanner">
+            <i class="bi bi-upc-scan"></i>
+          </button>
         </div>
         
         <!-- Search Results Dropdown -->
@@ -33,6 +36,35 @@
           </div>
         }
       </div>
+
+      <!-- Barcode Scanner Modal -->
+      @if (showBarcodeScanner) {
+        <div class="barcode-scanner-overlay">
+          <div class="barcode-scanner-modal">
+            <div class="barcode-scanner-header">
+              <h6>Scan Barcode</h6>
+              <button type="button" class="btn-close-scanner" (click)="closeBarcodeScanner()" aria-label="Close">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+            @if (barcodeScanError) {
+              <div class="barcode-scan-error">{{ barcodeScanError }}</div>
+            }
+            @if (barcodeScannerUnsupported) {
+              <div class="barcode-scan-fallback">
+                <p><i class="bi bi-upc-scan"></i> Camera scanner not supported in this browser.</p>
+                <p><strong>Laptop:</strong> Connect a USB barcode scanner, click in the search box above, and scan. Product will be added automatically.</p>
+                <p><strong>Phone:</strong> Type or paste the barcode in the search box and press Enter.</p>
+              </div>
+            } @else {
+              <div class="barcode-scanner-video-wrap">
+                <video #barcodeVideo playsinline muted autoplay class="barcode-video"></video>
+                <div class="barcode-scan-hint">Point camera at barcode</div>
+              </div>
+            }
+          </div>
+        </div>
+      }
 
       <!-- Customer, Status, Invoice Format -->
       <div class="form-row">
@@ -391,7 +423,7 @@
                 <div class="product-code">{{ product.sku }}</div>
                 <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
                 @if (product._sizeOptions?.length) {
-                  <div class="size-chip-row">
+                  <div class="size-chip-row size-chip-row-desktop">
                     @for (option of product._sizeOptions; track option.id) {
                       <button
                         class="size-chip"
@@ -402,6 +434,11 @@
                       </button>
                     }
                   </div>
+                  <div class="size-select-mobile">
+                    <button type="button" class="btn-select-size" (click)="openSizePicker($event, product)">
+                      Select Size
+                    </button>
+                  </div>
                 }
               </div>
             }
@@ -410,6 +447,29 @@
       }
     </div>
   </div>
+
+  <!-- Mobile size picker overlay -->
+  @if (sizePickerProduct) {
+    <div class="size-picker-overlay" (click)="closeSizePicker()">
+      <div class="size-picker-sheet" (click)="$event.stopPropagation()">
+        <div class="size-picker-header">
+          <h6>Select size</h6>
+          <button type="button" class="size-picker-close" (click)="closeSizePicker()" aria-label="Close">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div class="size-picker-title">{{ getTruncatedTitle(sizePickerProduct.name) }}</div>
+        <div class="size-picker-options">
+          @for (option of sizePickerProduct._sizeOptions; track option.id) {
+            <button type="button" class="size-picker-option" (click)="selectSizeAndAdd(option)">
+              <span class="size-picker-option-label">{{ option.label }}</span>
+              <span class="size-picker-option-price">₹{{ option.price }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  }
 </div>
 
 <!-- Add Customer Modal -->

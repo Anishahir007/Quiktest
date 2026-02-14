@@ -65,9 +65,21 @@ interface Totals {
 })
 export class PosComponent implements OnInit {
   @ViewChild('productSearchInput') productSearchInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('barcodeVideo') barcodeVideo!: ElementRef<HTMLVideoElement>;
 
   storeId = '';
   loading = false;
+
+  // Barcode Scanner
+  showBarcodeScanner = false;
+  barcodeScanError = '';
+  barcodeScannerUnsupported = false;
+  private barcodeStream: MediaStream | null = null;
+  private barcodeDetector: any = null;
+  private barcodeScanRaf: number | null = null;
+
+  // Mobile size picker (product for which size selection is open)
+  sizePickerProduct: any = null;
 
   // Product Search
   productSearch = '';
@@ -173,6 +185,7 @@ export class PosComponent implements OnInit {
       '4X': '4XL',
       'XXXXXL': '5XL',
       '5X': '5XL',
+      'FS': 'FREE',
       'ONESIZE': 'FREE',
       'ONESIZEFITSALL': 'FREE',
       'FREE SIZE': 'FREE',
@@ -514,11 +527,153 @@ export class PosComponent implements OnInit {
     }
   }
 
-  addProductFromSearch(product: any): void {
-    this.addProductToOrder(product);
+  addProductFromSearch(product: any, preferredSizeLabel?: string): void {
+    let option: SizeOption | undefined;
+    if (preferredSizeLabel && product._sizeOptions?.length) {
+      const preferredNorm = this.normalizeSizeLabel(preferredSizeLabel);
+      const match = (opt: SizeOption) =>
+        this.normalizeSizeLabel(opt.label) === preferredNorm ||
+        (opt.sizes?.some((s: string) => this.normalizeSizeLabel(s) === preferredNorm));
+      // Prefer single-size option so scanned size (e.g. 3XL) adds that size, not a set
+      option = product._sizeOptions.find((opt: SizeOption) => opt.type === 'single' && match(opt))
+        || product._sizeOptions.find((opt: SizeOption) => opt.type === 'set' && match(opt))
+        || product._sizeOptions.find((opt: SizeOption) => match(opt));
+    }
+    this.addProductToOrder(product, option);
     this.productSearch = '';
     this.showSearchResults = false;
     this.productSearchInput?.nativeElement?.focus();
+  }
+
+  /** Called when user presses Enter in search (e.g. after hardware barcode scan). */
+  async onSearchEnter(event: Event): Promise<void> {
+    const e = event as KeyboardEvent;
+    if (e.key !== 'Enter') return;
+    const code = this.productSearch.trim();
+    if (!code) return;
+    e.preventDefault();
+    const result = await this.findProductByBarcodeOrSku(code);
+    if (result?.product) {
+      this.addProductFromSearch(result.product, result.preferredSizeLabel);
+      this.toast.show('Product added from scan', 'success');
+    } else {
+      this.searchProducts();
+    }
+  }
+
+  /** Find product by barcode/SKU. Returns product + preferredSizeLabel when barcode is "baseSKU-Size" (e.g. TESKUR-0014-3XL). */
+  async findProductByBarcodeOrSku(code: string): Promise<{ product: any; preferredSizeLabel?: string } | null> {
+    const raw = (code || '').replace(/[\r\n\t]+/g, '').trim();
+    if (!this.storeId || !raw) return null;
+    const normalized = raw.toUpperCase();
+    // Try "baseSKU" + size first so we get preferredSizeLabel; then try full barcode as SKU
+    const candidates: { sku: string; sizeLabel?: string }[] = [];
+    if (normalized.includes('-')) {
+      const baseSku = normalized.substring(0, normalized.lastIndexOf('-')).trim();
+      const sizePart = normalized.substring(normalized.lastIndexOf('-') + 1).trim();
+      if (baseSku) candidates.push({ sku: baseSku, sizeLabel: sizePart || undefined });
+    }
+    candidates.push({ sku: normalized });
+    try {
+      const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+      for (const { sku, sizeLabel } of candidates) {
+        const skuQuery = query(productsRef, where('sku', '==', sku), limit(1));
+        const skuSnap = await getDocs(skuQuery);
+        if (!skuSnap.empty) {
+          const d = skuSnap.docs[0];
+          const product = this.attachSizeOptions({ id: d.id, ...d.data() });
+          return { product, preferredSizeLabel: sizeLabel };
+        }
+      }
+      const barcodeQuery = query(productsRef, where('barcode', '==', raw), limit(1));
+      const barcodeSnap = await getDocs(barcodeQuery);
+      if (!barcodeSnap.empty) {
+        const d = barcodeSnap.docs[0];
+        const product = this.attachSizeOptions({ id: d.id, ...d.data() });
+        return { product };
+      }
+    } catch (e) {
+      console.error('findProductByBarcodeOrSku error', e);
+    }
+    return null;
+  }
+
+  openBarcodeScanner(): void {
+    this.showBarcodeScanner = true;
+    this.barcodeScanError = '';
+    this.barcodeScannerUnsupported = false;
+    setTimeout(() => this.startBarcodeCamera(), 300);
+  }
+
+  closeBarcodeScanner(): void {
+    this.stopBarcodeCamera();
+    this.showBarcodeScanner = false;
+    this.barcodeScanError = '';
+    this.productSearchInput?.nativeElement?.focus();
+  }
+
+  private async startBarcodeCamera(): Promise<void> {
+    const video = this.barcodeVideo?.nativeElement;
+    if (!video) return;
+    const win = window as any;
+    if (!win.BarcodeDetector) {
+      this.barcodeScannerUnsupported = true;
+      return;
+    }
+    try {
+      this.barcodeDetector = new win.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'codabar'] });
+      this.barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = this.barcodeStream;
+      await video.play();
+      this.detectBarcodeLoop(video);
+    } catch (e: any) {
+      console.error('Barcode camera error', e);
+      this.barcodeScanError = e?.message || 'Camera access failed. Use the search box with a connected scanner.';
+      this.barcodeScannerUnsupported = true;
+    }
+  }
+
+  private detectBarcodeLoop(video: HTMLVideoElement): void {
+    if (!this.showBarcodeScanner || !this.barcodeDetector || !video.srcObject) return;
+    this.barcodeDetector.detect(video).then((codes: any[]) => {
+      if (codes && codes.length > 0 && codes[0].rawValue) {
+        this.onBarcodeScanned(codes[0].rawValue);
+        return;
+      }
+      this.barcodeScanRaf = requestAnimationFrame(() => this.detectBarcodeLoop(video));
+    }).catch(() => {
+      this.barcodeScanRaf = requestAnimationFrame(() => this.detectBarcodeLoop(video));
+    });
+  }
+
+  private async onBarcodeScanned(code: string): Promise<void> {
+    if (!code?.trim()) return;
+    this.stopBarcodeCamera();
+    const result = await this.findProductByBarcodeOrSku(code);
+    if (result?.product) {
+      this.addProductFromSearch(result.product, result.preferredSizeLabel);
+      this.toast.show('Product added from scan', 'success');
+    } else {
+      this.toast.show('Product not found for barcode: ' + code, 'error');
+      this.showBarcodeScanner = false;
+      return;
+    }
+    this.closeBarcodeScanner();
+  }
+
+  private stopBarcodeCamera(): void {
+    if (this.barcodeScanRaf != null) {
+      cancelAnimationFrame(this.barcodeScanRaf);
+      this.barcodeScanRaf = null;
+    }
+    if (this.barcodeStream) {
+      this.barcodeStream.getTracks().forEach(t => t.stop());
+      this.barcodeStream = null;
+    }
+    const video = this.barcodeVideo?.nativeElement;
+    if (video && video.srcObject) {
+      video.srcObject = null;
+    }
   }
 
   private buildSizeOptions(product: any): SizeOption[] {
@@ -659,6 +814,22 @@ export class PosComponent implements OnInit {
   addProductWithOption(event: MouseEvent, product: any, option: SizeOption): void {
     event.stopPropagation();
     this.addProductToOrder(product, option);
+  }
+
+  openSizePicker(event: Event, product: any): void {
+    event.stopPropagation();
+    this.sizePickerProduct = product;
+  }
+
+  closeSizePicker(): void {
+    this.sizePickerProduct = null;
+  }
+
+  selectSizeAndAdd(option: SizeOption): void {
+    if (!this.sizePickerProduct) return;
+    this.addProductToOrder(this.sizePickerProduct, option);
+    this.toast.show('Added to order', 'success');
+    this.closeSizePicker();
   }
 
   addProductToOrder(product: any, selectedOption?: SizeOption): void {
