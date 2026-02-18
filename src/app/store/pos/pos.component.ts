@@ -527,10 +527,19 @@ export class PosComponent implements OnInit {
     }
   }
 
+  /** Parse size from barcode-style search (e.g. TESKUR-0014-3XL -> 3XL). Use when adding from search result click. */
+  getPreferredSizeFromSearch(): string | undefined {
+    const raw = (this.productSearch || '').replace(/[\r\n\t]+/g, '').trim().toUpperCase();
+    if (!raw || !raw.includes('-')) return undefined;
+    const sizePart = raw.substring(raw.lastIndexOf('-') + 1).trim();
+    return sizePart || undefined;
+  }
+
   addProductFromSearch(product: any, preferredSizeLabel?: string): void {
+    const sizeLabel = preferredSizeLabel ?? this.getPreferredSizeFromSearch();
     let option: SizeOption | undefined;
-    if (preferredSizeLabel && product._sizeOptions?.length) {
-      const preferredNorm = this.normalizeSizeLabel(preferredSizeLabel);
+    if (sizeLabel && product._sizeOptions?.length) {
+      const preferredNorm = this.normalizeSizeLabel(sizeLabel);
       const match = (opt: SizeOption) =>
         this.normalizeSizeLabel(opt.label) === preferredNorm ||
         (opt.sizes?.some((s: string) => this.normalizeSizeLabel(s) === preferredNorm));
@@ -554,6 +563,7 @@ export class PosComponent implements OnInit {
     e.preventDefault();
     const result = await this.findProductByBarcodeOrSku(code);
     if (result?.product) {
+      this.playScanBeep();
       this.addProductFromSearch(result.product, result.preferredSizeLabel);
       this.toast.show('Product added from scan', 'success');
     } else {
@@ -646,8 +656,29 @@ export class PosComponent implements OnInit {
     });
   }
 
+  /** Play a short beep on scan (like physical barcode scanner). */
+  private playScanBeep(): void {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 2400;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.1);
+    } catch (_) {}
+  }
+
   private async onBarcodeScanned(code: string): Promise<void> {
     if (!code?.trim()) return;
+    this.playScanBeep();
     this.stopBarcodeCamera();
     const result = await this.findProductByBarcodeOrSku(code);
     if (result?.product) {
@@ -787,6 +818,12 @@ export class PosComponent implements OnInit {
 
   private getSelectedOption(item: OrderItem): SizeOption | undefined {
     return item.sizeOptions.find(option => option.id === item.selectedOptionId);
+  }
+
+  /** Display label for the selected size in order (no dropdown – size is fixed from barcode/card). */
+  getSelectedSizeLabel(item: OrderItem): string {
+    const option = this.getSelectedOption(item);
+    return option?.label ?? '—';
   }
 
   onSizeOptionChange(item: OrderItem): void {

@@ -416,6 +416,12 @@
   overflow: hidden;
 }
 
+.order-size-label {
+  font-weight: 500;
+  color: #333;
+  font-size: 0.9rem;
+}
+
 .product-thumb {
   width: 40px;
   height: 40px;

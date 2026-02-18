@@ -159,15 +159,7 @@
                     </div>
                   </td>
                   <td>
-                    <select
-                      class="form-control form-control-sm"
-                      [(ngModel)]="item.selectedOptionId"
-                      (change)="onSizeOptionChange(item)"
-                    >
-                      @for (option of item.sizeOptions; track option.id) {
-                        <option [value]="option.id">{{ option.label }}</option>
-                      }
-                    </select>
+                    <span class="order-size-label">{{ getSelectedSizeLabel(item) }}</span>
                   </td>
                   <td>
                     <div class="quantity-wrapper">
@@ -175,7 +167,7 @@
                         <button 
                           type="button"
                           class="quantity-btn" 
-                          (click)="updateQuantity(item, -1)"
+                          (click)="updateQuantity(item, -1)"s
                           [disabled]="item.qty <= 1"
                         >-</button>
                         <input 
