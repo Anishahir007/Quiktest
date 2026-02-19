@@ -1,82 +1,195 @@
-<div class="locations-container">
-  <div class="header">
-    <h2>Store Locations</h2>
-    <button class="btn-primary" (click)="openModal()">+ Add Location</button>
-  </div>
-
-  <div class="locations-list" *ngIf="!loading">
-    <div class="location-card" *ngFor="let loc of locations">
-      <div class="loc-info">
-        <h3>{{ loc.name }} <span class="badge" *ngIf="loc.isDefault">Default</span></h3>
-        <p><i class="bi bi-geo-alt"></i> {{ loc.address }}, {{ loc.city }}, {{ loc.state }}</p>
-        <p><i class="bi bi-telephone"></i> {{ loc.phone }}</p>
-        <p><i class="bi bi-envelope"></i> {{ loc.email }}</p>
-        <p *ngIf="loc.gstin"><i class="bi bi-hash"></i> GST: {{ loc.gstin }}</p>
-      </div>
-      <div class="loc-actions">
-        <button class="btn-edit" (click)="openModal(loc)">Edit</button>
-        <button class="btn-delete" (click)="deleteLocation(loc.id!)">Delete</button>
-      </div>
+<div class="locations-page">
+  <!-- Page header -->
+  <header class="page-header">
+    <div class="page-header-top">
+      <h1 class="page-title">Store Locations</h1>
+      <button type="button" class="btn btn-add-location" (click)="openModal()">
+        <i class="bi bi-plus-lg"></i> Add Location
+      </button>
     </div>
-    
+    <p class="page-subtitle">Manage your store addresses and inventory structure (floors, rooms, racks & rows).</p>
+  </header>
+
+  <!-- Location cards -->
+  <div class="locations-grid" *ngIf="!loading">
+    <article class="location-card" *ngFor="let loc of locations">
+      <div class="location-card-body">
+        <div class="location-card-header">
+          <h2 class="location-name">{{ loc.name }}</h2>
+          <span class="badge badge-default" *ngIf="loc.isDefault">Default</span>
+        </div>
+        <ul class="location-details">
+          <li class="detail-item">
+            <i class="bi bi-geo-alt-fill detail-icon" aria-hidden="true"></i>
+            <span>{{ loc.address }}, {{ loc.city }}, {{ loc.state }}</span>
+          </li>
+          <li class="detail-item">
+            <i class="bi bi-telephone-fill detail-icon" aria-hidden="true"></i>
+            <span>{{ loc.phone }}</span>
+          </li>
+          <li class="detail-item">
+            <i class="bi bi-envelope-fill detail-icon" aria-hidden="true"></i>
+            <span>{{ loc.email }}</span>
+          </li>
+          <li class="detail-item" *ngIf="loc.gstin">
+            <i class="bi bi-upc-scan detail-icon" aria-hidden="true"></i>
+            <span>GSTIN: {{ loc.gstin }}</span>
+          </li>
+        </ul>
+        <div class="location-card-actions">
+          <button type="button" class="btn btn-edit" (click)="openModal(loc)" aria-label="Edit location">
+            <i class="bi bi-pencil"></i> Edit
+          </button>
+          <button type="button" class="btn btn-delete" (click)="deleteLocation(loc.id!)" aria-label="Delete location">
+            <i class="bi bi-trash"></i> Delete
+          </button>
+        </div>
+      </div>
+    </article>
+
     <div class="empty-state" *ngIf="locations.length === 0">
-      <p>No store locations added yet.</p>
+      <div class="empty-state-icon"><i class="bi bi-geo-alt"></i></div>
+      <h3 class="empty-state-title">No store locations yet</h3>
+      <p class="empty-state-text">Add your first location to manage addresses and define floors, rooms, racks and rows for inventory.</p>
+      <button type="button" class="btn btn-add-location btn-empty" (click)="openModal()">
+        <i class="bi bi-plus-lg"></i> Add Location
+      </button>
     </div>
   </div>
 
-  <div class="loading-spinner" *ngIf="loading">
-    <div class="spinner"></div>
+  <div class="loading-wrap" *ngIf="loading">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="loading-text">Loading locations...</p>
   </div>
 
-  <!-- Modal -->
-  <div class="modal-overlay" *ngIf="showModal">
-    <div class="modal-content">
-      <h3>{{ editingLocation ? 'Edit' : 'Add' }} Location</h3>
-      <form (submit)="saveLocation()">
-        <div class="form-group">
-          <label>Location Name</label>
-          <input type="text" [(ngModel)]="locationForm.name" name="name" placeholder="e.g. Main Branch" required>
+  <!-- Add / Edit Location drawer -->
+  <div class="drawer-backdrop" *ngIf="showModal" (click)="closeModal()" role="presentation"></div>
+  <aside class="drawer" [class.is-open]="showModal" role="dialog" aria-labelledby="drawer-title" aria-modal="true">
+    <div class="drawer-inner">
+      <div class="drawer-header">
+        <h2 id="drawer-title" class="drawer-title">{{ editingLocation ? 'Edit Location' : 'Add Location' }}</h2>
+        <button type="button" class="drawer-close" (click)="closeModal()" aria-label="Close">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <form class="drawer-form" (submit)="saveLocation()">
+        <div class="drawer-body">
+          <!-- Basic details -->
+          <section class="form-section">
+            <h3 class="form-section-title">Basic details</h3>
+            <div class="field">
+              <label class="field-label" for="loc-name">Location name</label>
+              <input id="loc-name" type="text" class="field-input" [(ngModel)]="locationForm.name" name="name" placeholder="e.g. Main Branch" required>
+            </div>
+            <div class="field">
+              <label class="field-label" for="loc-address">Full address</label>
+              <textarea id="loc-address" class="field-input field-textarea" [(ngModel)]="locationForm.address" name="address" rows="3" placeholder="Street, area, landmark" required></textarea>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="loc-city">City</label>
+                <input id="loc-city" type="text" class="field-input" [(ngModel)]="locationForm.city" name="city" placeholder="e.g. Jaipur">
+              </div>
+              <div class="field">
+                <label class="field-label" for="loc-state">State</label>
+                <input id="loc-state" type="text" class="field-input" [(ngModel)]="locationForm.state" name="state" placeholder="e.g. Rajasthan">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label class="field-label" for="loc-phone">Phone</label>
+                <input id="loc-phone" type="tel" class="field-input" [(ngModel)]="locationForm.phone" name="phone" placeholder="10-digit number">
+              </div>
+              <div class="field">
+                <label class="field-label" for="loc-email">Email</label>
+                <input id="loc-email" type="email" class="field-input" [(ngModel)]="locationForm.email" name="email" placeholder="email@example.com">
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="loc-gstin">GSTIN <span class="label-optional">(optional)</span></label>
+              <input id="loc-gstin" type="text" class="field-input" [(ngModel)]="locationForm.gstin" name="gstin" placeholder="e.g. 12ABCDE1234F1Z5">
+            </div>
+            <div class="field field-checkbox">
+              <label class="checkbox-label">
+                <input type="checkbox" [(ngModel)]="locationForm.isDefault" name="isDefault" class="checkbox-input">
+                <span class="checkbox-text">Set as default location</span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Floors, Rooms, Racks & Rows -->
+          <section class="form-section structure-section">
+            <h3 class="form-section-title">Floors, Rooms, Racks & Rows</h3>
+            <p class="form-section-desc">Define floors, rooms per floor, and racks/rows per room. These options will appear when adding or editing products for this location.</p>
+
+            <div class="structure-list">
+              <div class="structure-item floor-item" *ngFor="let floor of locationForm.structure?.floors || []; let fi = index">
+                <div class="floor-card">
+                  <div class="floor-head">
+                    <input type="text" [(ngModel)]="floor.name" [name]="'floorName_' + fi" placeholder="Floor name (e.g. 1st, Ground)" class="floor-name-input">
+                    <button type="button" class="btn-icon btn-remove" (click)="removeFloor(fi)" title="Remove floor" aria-label="Remove floor">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+
+                  <div class="rooms-list">
+                    <div class="room-card" *ngFor="let room of floor.rooms; let ri = index">
+                      <div class="room-head">
+                        <input type="text" [(ngModel)]="room.name" [name]="'roomName_' + fi + '_' + ri" placeholder="Room name (e.g. room1)" class="room-name-input">
+                        <button type="button" class="btn-icon btn-remove-sm" (click)="removeRoom(fi, ri)" title="Remove room" aria-label="Remove room">
+                          <i class="bi bi-x"></i>
+                        </button>
+                      </div>
+                      <div class="racks-rows-row">
+                        <div class="racks-rows-block">
+                          <label class="block-label">Racks</label>
+                          <div class="inline-add">
+                            <input type="text" [name]="'newRack_' + fi + '_' + ri" class="inline-input" placeholder="e.g. R1" (keydown.enter)="addRackFromEvent(fi, ri, $event); $event.preventDefault()">
+                            <button type="button" class="btn-inline-add" (click)="addRackFromEvent(fi, ri, $event)">Add</button>
+                          </div>
+                          <ul class="tag-list" *ngIf="room.racks.length">
+                            <li class="tag-item" *ngFor="let r of room.racks">
+                              <span class="tag-text">{{ r }}</span>
+                              <button type="button" class="tag-remove" (click)="removeRackFromRoom(fi, ri, r)" [attr.aria-label]="'Remove rack ' + r"><i class="bi bi-x"></i></button>
+                            </li>
+                          </ul>
+                        </div>
+                        <div class="racks-rows-block">
+                          <label class="block-label">Rows</label>
+                          <div class="inline-add">
+                            <input type="text" [name]="'newRow_' + fi + '_' + ri" class="inline-input" placeholder="e.g. 1, 2" (keydown.enter)="addRowFromEvent(fi, ri, $event); $event.preventDefault()">
+                            <button type="button" class="btn-inline-add" (click)="addRowFromEvent(fi, ri, $event)">Add</button>
+                          </div>
+                          <ul class="tag-list" *ngIf="room.rows.length">
+                            <li class="tag-item" *ngFor="let r of room.rows">
+                              <span class="tag-text">{{ r }}</span>
+                              <button type="button" class="tag-remove" (click)="removeRowFromRoom(fi, ri, r)" [attr.aria-label]="'Remove row ' + r"><i class="bi bi-x"></i></button>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" class="btn-add-room" (click)="addRoom(fi)">
+                      <i class="bi bi-plus"></i> Add Room
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn-add-floor" (click)="addFloor()">
+                <i class="bi bi-plus-lg"></i> Add Floor
+              </button>
+            </div>
+          </section>
         </div>
-        <div class="form-group">
-          <label>Full Address</label>
-          <textarea [(ngModel)]="locationForm.address" name="address" rows="3" required></textarea>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>City</label>
-            <input type="text" [(ngModel)]="locationForm.city" name="city">
-          </div>
-          <div class="form-group">
-            <label>State</label>
-            <input type="text" [(ngModel)]="locationForm.state" name="state">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Phone</label>
-            <input type="text" [(ngModel)]="locationForm.phone" name="phone">
-          </div>
-          <div class="form-group">
-            <label>Email</label>
-            <input type="email" [(ngModel)]="locationForm.email" name="email">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>GSTIN (Optional)</label>
-          <input type="text" [(ngModel)]="locationForm.gstin" name="gstin">
-        </div>
-        <div class="form-group checkbox">
-          <label>
-            <input type="checkbox" [(ngModel)]="locationForm.isDefault" name="isDefault">
-            Set as Default Location
-          </label>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-secondary" (click)="closeModal()">Cancel</button>
-          <button type="submit" class="btn-primary" [disabled]="loading">Save Location</button>
+
+        <div class="drawer-footer">
+          <button type="button" class="btn btn-cancel" (click)="closeModal()">Cancel</button>
+          <button type="submit" class="btn btn-save" [disabled]="loading">
+            {{ editingLocation ? 'Update Location' : 'Save Location' }}
+          </button>
         </div>
       </form>
     </div>
-  </div>
+  </aside>
 </div>
-

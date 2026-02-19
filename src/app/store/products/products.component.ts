@@ -47,6 +47,8 @@ type ProductRow = {
   slug?: string;
   nameKeywords?: string[];
   createdAt?: Date | null;
+  rack?: string;
+  row?: string;
   
   rowHighlightClass?: string; // Field to hold the conditional CSS class
   
@@ -119,6 +121,8 @@ export class ProductsComponent implements OnInit {
     { field: 'sku', label: 'SKU' },
     { field: 'category', label: 'Category' },
     { field: 'inventoryStatusText', label: 'Stock Status' }, // 👈 MODIFIED FIELD
+    { field: 'rack', label: 'Rack' },
+    { field: 'row', label: 'Row' },
     { field: 'description', label: 'Description' },
     { field: 'fabric', label: 'Fabric' },
     { field: 'color', label: 'Color' },
@@ -247,6 +251,8 @@ export class ProductsComponent implements OnInit {
   generateFilterOptions() {
     const getUnique = (field: keyof ProductRow) =>
       [...new Set(this.products.map((p) => (p[field] as any)).filter(Boolean))];
+    const getUniqueFromAll = (field: keyof ProductRow) =>
+      [...new Set(this.allProducts.map((p) => (p[field] as any)).filter(Boolean))].sort();
 
     this.productFilters = [
       {
@@ -299,6 +305,18 @@ export class ProductsComponent implements OnInit {
       },
       { field: 'sku', label: 'SKU', type: 'text' },
       { field: 'name', label: 'Product Name', type: 'text' },
+      {
+        field: 'rack',
+        label: 'Rack',
+        type: 'select',
+        options: getUniqueFromAll('rack') as string[]
+      },
+      {
+        field: 'row',
+        label: 'Row',
+        type: 'select',
+        options: getUniqueFromAll('row') as string[]
+      },
       { field: 'createdAt', label: 'Created Date', type: 'dateRange' },
       {
         field: 'selectedSizes',

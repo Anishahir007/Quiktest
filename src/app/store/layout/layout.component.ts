@@ -126,6 +126,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'All Collections', route: '/products/collections', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'All Categories', route: '/products/categories', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Size Charts', route: '/products/size-charts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Rack & Row Position', route: '/products/rack-row-position', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
     {

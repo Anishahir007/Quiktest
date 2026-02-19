@@ -607,6 +607,11 @@
                               | Completed: {{ formatDate(meeting.completedAt) }}
                             }
                           </div>
+                          @if (meeting.status === 'completed' && meeting.feedback) {
+                            <div class="meeting-notes" style="margin-top: 8px; padding: 8px 12px; background: #f0fdf4; border-radius: 6px; font-size: 13px; color: #166534;">
+                              <strong>Meeting notes:</strong> {{ meeting.feedback }}
+                            </div>
+                          }
                         </div>
                       </div>
                       @if (meeting.status === 'scheduled') {

@@ -35,6 +35,7 @@ interface Product {
   sku: string;
   price: number;
   photo?: string;
+  photos?: string[];
   selected?: boolean;
 }
 
@@ -376,11 +377,21 @@ export class EmailBroadcastComponent implements OnInit {
       
       console.log(`📦 Products snapshot size: ${snapshot.size}`);
       
-      this.products = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        selected: false
-      })) as Product[];
+      const dataList = snapshot.docs.map(doc => {
+        const data = doc.data() as any;
+        const photos = Array.isArray(data.photos) ? data.photos : [];
+        const photo = data.photo || (photos.length > 0 ? photos[0] : undefined);
+        return {
+          id: doc.id,
+          name: data.name,
+          sku: data.sku || '',
+          price: Number(data.price) || 0,
+          photo,
+          photos,
+          selected: false
+        } as Product;
+      });
+      this.products = dataList;
       
       this.filteredProducts = [...this.products];
       this.currentProductPage = 1;
@@ -459,6 +470,12 @@ export class EmailBroadcastComponent implements OnInit {
   toggleCustomer(customer: Customer): void {
     customer.selected = !customer.selected;
     this.selectAll = this.filteredCustomers.every(c => c.selected);
+    this.updateStats();
+  }
+
+  /** Call when any customer checkbox is toggled (ngModelChange) so stats and Next button update. */
+  onCustomerSelectionChange(): void {
+    this.selectAll = this.filteredCustomers.length > 0 && this.filteredCustomers.every(c => c.selected);
     this.updateStats();
   }
 

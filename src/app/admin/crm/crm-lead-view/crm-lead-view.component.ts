@@ -1076,6 +1076,14 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
         });
       }
 
+      // Add meeting notes/feedback as a note so it shows in the "Notes" section
+      if (conduction.feedback.trim()) {
+        await this.addNoteInternal(
+          `[Meeting ${meeting.date || ''} at ${meeting.time || ''}] ${conduction.feedback.trim()}`,
+          'Meeting'
+        );
+      }
+
       this.toast.show('✅ Meeting completed successfully!', 'success');
       this.closeConductionModal();
       await this.loadLeadData();

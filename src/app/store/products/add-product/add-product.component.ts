@@ -30,6 +30,12 @@ type SetConfig = {
   pricePerSet?: number|null;
 };
 
+/** Mirrors locations component structure for Location → Floor → Room → Rack/Row */
+type LocationRoom = { name: string; racks: string[]; rows: string[] };
+type LocationFloor = { name: string; rooms: LocationRoom[] };
+type LocationStructure = { floors: LocationFloor[] };
+type StoreLocationWithStructure = { id: string; name: string; structure?: LocationStructure };
+
 @Component({
   selector: 'app-add-product',
   standalone: true,
@@ -61,6 +67,9 @@ export class AddProductComponent implements OnInit {
   sizeCharts: any[] = [];
   selectedSizeChartId: string | null = null;
   selectedSizeChart: any = null;
+  
+  // ---------- location → floor → room → rack & row (from location structure) ----------
+  locationsList: StoreLocationWithStructure[] = [];
   
   // Flags to hide/show fields based on size chart
   hideNeckline = false;
@@ -136,7 +145,12 @@ export class AddProductComponent implements OnInit {
     nameKeywords: [],
     createdAt: null,
     costPerItem: 0,
-    setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true } as SetConfig
+    setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true } as SetConfig,
+    locationId: '',
+    floorName: '',
+    roomName: '',
+    rack: '',
+    row: ''
   };
 
   constructor(
@@ -274,11 +288,71 @@ export class AddProductComponent implements OnInit {
     // Load size charts FIRST before loading product, so size chart data is available
     await this.loadSizeCharts();
     await this.loadCategories();
+    await this.loadLocations();
     await this.loadCustomAttributes(); // Load custom attributes from Firestore
     this.loadAllTags();
     
     this.productId = this.route.snapshot.paramMap.get('id');
     if (this.productId) await this.loadProduct();
+  }
+
+  async loadLocations() {
+    try {
+      const snap = await getDocs(collection(this.firestore, `stores/${this.storeId}/locations`));
+      this.locationsList = snap.docs.map(d => {
+        const data = d.data() as { name?: string; structure?: LocationStructure };
+        return {
+          id: d.id,
+          name: (data.name || '').trim() || d.id,
+          structure: data.structure && Array.isArray(data.structure?.floors) ? data.structure : undefined
+        };
+      });
+    } catch (e) {
+      console.error('Failed to load locations', e);
+      this.locationsList = [];
+    }
+  }
+
+  get selectedLocation(): StoreLocationWithStructure | undefined {
+    return this.locationsList.find(l => l.id === this.product.locationId);
+  }
+
+  get locationFloors(): LocationFloor[] {
+    const s = this.selectedLocation?.structure;
+    return s && Array.isArray(s.floors) ? s.floors : [];
+  }
+
+  get locationRooms(): LocationRoom[] {
+    const floor = this.locationFloors.find(f => (f.name || '').trim() === (this.product.floorName || '').trim());
+    return floor && Array.isArray(floor.rooms) ? floor.rooms : [];
+  }
+
+  get locationRacks(): string[] {
+    const room = this.locationRooms.find(r => (r.name || '').trim() === (this.product.roomName || '').trim());
+    return room && Array.isArray(room.racks) ? [...room.racks] : [];
+  }
+
+  get locationRows(): string[] {
+    const room = this.locationRooms.find(r => (r.name || '').trim() === (this.product.roomName || '').trim());
+    return room && Array.isArray(room.rows) ? [...room.rows] : [];
+  }
+
+  onLocationChange() {
+    this.product.floorName = '';
+    this.product.roomName = '';
+    this.product.rack = '';
+    this.product.row = '';
+  }
+
+  onFloorChange() {
+    this.product.roomName = '';
+    this.product.rack = '';
+    this.product.row = '';
+  }
+
+  onRoomChange() {
+    this.product.rack = '';
+    this.product.row = '';
   }
 
   // ----------------- Loaders -----------------
@@ -434,7 +508,12 @@ export class AddProductComponent implements OnInit {
         showPrice: typeof data.showPrice === 'boolean' ? data.showPrice : true,
         photos: Array.isArray(data.photos) ? data.photos : [],
         sizes,
-        tags: Array.isArray(data.tags) ? data.tags : []
+        tags: Array.isArray(data.tags) ? data.tags : [],
+        locationId: data.locationId ?? '',
+        floorName: data.floorName ?? '',
+        roomName: data.roomName ?? '',
+        rack: data.rack ?? '',
+        row: data.row ?? ''
       };
       
       // Reset manual SKU flag when loading existing product

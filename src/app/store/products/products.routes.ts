@@ -7,6 +7,7 @@ import { AddCategoryComponent } from './add-category/add-category.component';
 import { ProductsComponent } from './products.component';
 import { SizeChartListComponent } from './size-chart-list/size-chart-list.component';
 import { AddSizeChartComponent } from './add-size-chart/add-size-chart.component';
+import { RackRowPositionComponent } from './rack-row-position/rack-row-position.component';
 
 export const productRoutes: Routes = [
   {
@@ -134,6 +135,16 @@ export const productRoutes: Routes = [
       breadcrumb: [
         { label: 'Size Charts', link: '/products/size-charts' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'rack-row-position',
+    component: RackRowPositionComponent,
+    data: {
+      title: 'Rack & Row Position',
+      breadcrumb: [
+        { label: 'Rack & Row Position', link: '' }
       ]
     }
   }

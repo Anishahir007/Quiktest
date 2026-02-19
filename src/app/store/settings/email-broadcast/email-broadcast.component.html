@@ -1,457 +1,345 @@
-<div class="email-broadcast-container">
-  <!-- Header -->
-  <div class="page-header">
-    <div>
-      <h1><i class="bi bi-envelope-paper"></i> Email Marketing & Broadcast</h1>
-      <p>Send targeted emails to your customers with discounts, new products, and announcements</p>
-    </div>
-    <div style="display: flex; gap: 12px;">
-      <button class="btn btn-outline-secondary" (click)="toggleHistory()">
-        <i class="bi bi-clock-history"></i> History
-      </button>
-      <button class="btn btn-success" (click)="openCreateCampaign()">
-        <i class="bi bi-plus-circle"></i> Create Campaign
-      </button>
-    </div>
-  </div>
-
-  <!-- HISTORY MODAL -->
-  <div *ngIf="showHistory" class="modal-overlay" (click)="showHistory = false">
-    <div class="modal-content" (click)="$event.stopPropagation()" style="max-width: 900px;">
-      <div class="modal-header">
-        <h3><i class="bi bi-clock-history"></i> Campaign History</h3>
-        <button class="btn-close" (click)="showHistory = false">&times;</button>
+<div class="eb">
+  <!-- Hero -->
+  <header class="eb-hero">
+    <div class="eb-hero-bg"></div>
+    <div class="eb-hero-inner">
+      <div class="eb-hero-text">
+        <span class="eb-hero-label">Email Marketing</span>
+        <h1 class="eb-hero-title">Broadcast campaigns</h1>
+        <p class="eb-hero-desc">Reach customers with offers, new products and announcements. Select audience, compose and send in a few steps.</p>
       </div>
-      <div class="modal-body">
-        <div class="history-list">
-          <div *ngFor="let campaign of campaignHistory" class="history-item clickable" (click)="viewCampaignDetail(campaign)">
-            <div class="history-icon">
-              <i class="bi bi-envelope-check"></i>
-            </div>
-            <div class="history-content">
-              <h4>{{ campaign.subject }}</h4>
-              <p>{{ campaign.type }} • {{ campaign.recipientCount || campaign.recipients?.length || 0 }} recipients</p>
-              <small>{{ campaign.sentAt | date:'medium' }}</small>
-            </div>
-            <div class="history-badge">
-              <span class="badge" [class.badge-success]="campaign.status === 'sent'">
-                {{ campaign.status }}
-              </span>
-              <i class="bi bi-chevron-right" style="margin-left: 12px; color: #95a5a6;"></i>
-            </div>
-          </div>
-        </div>
-        <div *ngIf="campaignHistory.length === 0" class="text-center" style="padding: 40px; color: #95a5a6;">
-          <i class="bi bi-inbox" style="font-size: 48px;"></i>
-          <p style="margin-top: 16px;">No campaigns sent yet</p>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- CAMPAIGN DETAIL MODAL -->
-  <div *ngIf="showCampaignDetail && selectedCampaign" class="modal-overlay" (click)="closeCampaignDetail()">
-    <div class="modal-content" (click)="$event.stopPropagation()" style="max-width: 800px;">
-      <div class="modal-header">
-        <h3><i class="bi bi-envelope-open"></i> Campaign Details</h3>
-        <button class="btn-close" (click)="closeCampaignDetail()">&times;</button>
-      </div>
-      <div class="modal-body">
-        <!-- Campaign Info -->
-        <div class="campaign-detail-section">
-          <h4><i class="bi bi-info-circle"></i> Campaign Information</h4>
-          <div class="detail-grid">
-            <div class="detail-item">
-              <label>Subject:</label>
-              <span>{{ selectedCampaign.subject }}</span>
-            </div>
-            <div class="detail-item">
-              <label>Type:</label>
-              <span class="badge badge-primary">{{ selectedCampaign.type }}</span>
-            </div>
-            <div class="detail-item">
-              <label>Status:</label>
-              <span class="badge" [class.badge-success]="selectedCampaign.status === 'sent'">
-                {{ selectedCampaign.status }}
-              </span>
-            </div>
-            <div class="detail-item">
-              <label>Sent At:</label>
-              <span>{{ selectedCampaign.sentAt | date:'full' }}</span>
-            </div>
-            <div class="detail-item" *ngIf="selectedCampaign.discountCode">
-              <label>Discount Code:</label>
-              <span style="font-family: monospace; background: #f0f0f0; padding: 4px 8px; border-radius: 4px;">
-                {{ selectedCampaign.discountCode }}
-              </span>
-            </div>
-            <div class="detail-item" *ngIf="selectedCampaign.discountValue">
-              <label>Discount Value:</label>
-              <span>{{ selectedCampaign.discountType === 'percentage' ? selectedCampaign.discountValue + '%' : '₹' + selectedCampaign.discountValue }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Message -->
-        <div class="campaign-detail-section">
-          <h4><i class="bi bi-envelope"></i> Message</h4>
-          <div class="message-preview">
-            {{ selectedCampaign.message }}
-          </div>
-        </div>
-
-        <!-- Recipients -->
-        <div class="campaign-detail-section">
-          <h4><i class="bi bi-people"></i> Recipients ({{ selectedCampaign.recipientCount || selectedCampaign.recipients?.length || 0 }})</h4>
-          <div class="recipients-list">
-            <div *ngFor="let email of selectedCampaign.recipients?.slice(0, 20)" class="recipient-item">
-              <i class="bi bi-envelope"></i>
-              <span>{{ email }}</span>
-            </div>
-            <div *ngIf="(selectedCampaign.recipients?.length || 0) > 20" class="recipient-item" style="color: #6b7280; font-style: italic;">
-              + {{ (selectedCampaign.recipients?.length || 0) - 20 }} more recipients
-            </div>
-          </div>
-        </div>
-
-        <div style="display: flex; justify-content: flex-end; margin-top: 24px;">
-          <button class="btn btn-primary" (click)="closeCampaignDetail()">
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Statistics Cards -->
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-icon customers">
-        <i class="bi bi-people-fill"></i>
-      </div>
-      <div class="stat-content">
-        <h3>{{ stats.totalCustomers }}</h3>
-        <p>Total Customers</p>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-icon selected">
-        <i class="bi bi-check2-square"></i>
-      </div>
-      <div class="stat-content">
-        <h3>{{ stats.selectedCustomers }}</h3>
-        <p>Selected Recipients</p>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-icon products">
-        <i class="bi bi-box-seam"></i>
-      </div>
-      <div class="stat-content">
-        <h3>{{ stats.selectedProducts }}</h3>
-        <p>Selected Products</p>
-      </div>
-    </div>
-
-    <div class="stat-card">
-      <div class="stat-icon reach">
-        <i class="bi bi-graph-up-arrow"></i>
-      </div>
-      <div class="stat-content">
-        <h3>{{ stats.estimatedReach }}</h3>
-        <p>Estimated Reach</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Tab Navigation -->
-  <div class="tab-navigation">
-    <button class="tab-btn" [class.active]="activeTab === 'customers'" (click)="setActiveTab('customers')">
-      <i class="bi bi-people"></i> Select Customers
-      <span class="badge" *ngIf="stats.selectedCustomers > 0">{{ stats.selectedCustomers }}</span>
-    </button>
-    <button class="tab-btn" [class.active]="activeTab === 'products'" (click)="setActiveTab('products')">
-      <i class="bi bi-box-seam"></i> Select Products
-      <span class="badge" *ngIf="stats.selectedProducts > 0">{{ stats.selectedProducts }}</span>
-    </button>
-    <button class="tab-btn" [class.active]="activeTab === 'message'" (click)="setActiveTab('message')">
-      <i class="bi bi-envelope"></i> Compose Message
-    </button>
-    <button class="tab-btn" [class.active]="activeTab === 'preview'" (click)="setActiveTab('preview')">
-      <i class="bi bi-eye"></i> Preview & Send
-    </button>
-  </div>
-
-  <!-- CUSTOMERS TAB -->
-  <div *ngIf="activeTab === 'customers'" class="section-card">
-    <h3><i class="bi bi-people"></i> Select Customers ({{ filteredCustomers.length }} found)</h3>
-    
-    <div *ngIf="loading" class="loading-state">
-      <div class="spinner"></div>
-      <p>Loading customers...</p>
-    </div>
-    
-    <div *ngIf="!loading">
-      <!-- Search -->
-      <div class="search-box">
-        <i class="bi bi-search"></i>
-        <input type="text" [(ngModel)]="searchTerm" (input)="searchCustomers()" 
-               placeholder="Search by name, email, phone, or city..." class="form-control">
-      </div>
-
-      <!-- Filters -->
-      <div class="filter-options">
-        <div class="filter-group">
-          <label>Min Orders:</label>
-          <input type="number" [(ngModel)]="filterOptions.minOrders" class="form-control" min="0">
-        </div>
-        <div class="filter-group">
-          <label>Min Spent (₹):</label>
-          <input type="number" [(ngModel)]="filterOptions.minSpent" class="form-control" min="0">
-        </div>
-        <div class="filter-group">
-          <label>City:</label>
-          <input type="text" [(ngModel)]="filterOptions.city" class="form-control" placeholder="e.g., Mumbai">
-        </div>
-        <div class="filter-group">
-          <label>State:</label>
-          <input type="text" [(ngModel)]="filterOptions.state" class="form-control" placeholder="e.g., Maharashtra">
-        </div>
-        <div class="filter-group">
-          <label>Source:</label>
-          <select [(ngModel)]="filterOptions.source" class="form-control">
-            <option value="">All Sources</option>
-            <option value="CRM">CRM Only</option>
-            <option value="Online Store">Online Store Only</option>
-          </select>
-        </div>
-        <div class="filter-actions">
-          <button class="btn btn-primary" (click)="applyFilters()">
-            <i class="bi bi-funnel"></i> Apply Filters
-          </button>
-          <button class="btn btn-outline-secondary" (click)="clearFilters()">
-            <i class="bi bi-x-circle"></i> Clear
-          </button>
-        </div>
-      </div>
-
-      <!-- Table -->
-      <div class="table-container">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th><input type="checkbox" [(ngModel)]="selectAll" (change)="toggleSelectAll()"></th>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Phone</th>
-              <th>City</th>
-              <th>Source</th>
-              <th>Orders</th>
-              <th>Total Spent</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let customer of displayedCustomers">
-              <td><input type="checkbox" [(ngModel)]="customer.selected" (change)="toggleCustomer(customer)"></td>
-              <td>{{ customer.name }}</td>
-              <td>{{ customer.email }}</td>
-              <td>{{ customer.phone || '-' }}</td>
-              <td>{{ customer.city || '-' }}</td>
-              <td>
-                <span class="source-badge" 
-                      [class.badge-crm]="customer.source?.includes('CRM')" 
-                      [class.badge-orders]="customer.source === 'Online Store'">
-                  {{ customer.source }}
-                </span>
-              </td>
-              <td>{{ customer.totalOrders || 0 }}</td>
-              <td>₹{{ (customer.totalSpent || 0).toFixed(2) }}</td>
-            </tr>
-            <tr *ngIf="filteredCustomers.length === 0">
-              <td colspan="8" class="text-center" style="padding: 40px;">
-                <i class="bi bi-inbox" style="font-size: 48px; color: #95a5a6;"></i>
-                <p style="margin-top: 16px;">No customers found</p>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Load More Button -->
-      <div *ngIf="hasMoreCustomers()" style="text-align: center; margin-top: 20px;">
-        <button class="btn btn-outline-primary" (click)="loadMoreCustomers()">
-          <i class="bi bi-arrow-down-circle"></i> Load More Customers 
-          ({{ displayedCustomers.length }} of {{ filteredCustomers.length }})
+      <div class="eb-hero-actions">
+        <button type="button" class="eb-btn eb-btn-ghost" (click)="toggleHistory()">
+          <i class="bi bi-clock-history"></i>
+          <span>History</span>
+        </button>
+        <button type="button" class="eb-btn eb-btn-cta" (click)="openCreateCampaign()">
+          <i class="bi bi-plus-lg"></i>
+          <span>New campaign</span>
         </button>
       </div>
     </div>
-  </div>
+  </header>
 
-  <!-- PRODUCTS TAB -->
-  <div *ngIf="activeTab === 'products'" class="section-card">
-    <h3><i class="bi bi-box-seam"></i> Select Products (Optional)</h3>
-    
-    <div class="search-box">
-      <i class="bi bi-search"></i>
-      <input type="text" [(ngModel)]="productSearchTerm" (input)="searchProducts()" 
-             placeholder="Search products..." class="form-control">
-    </div>
-
-    <div class="products-grid">
-      <div class="product-card" *ngFor="let product of displayedProducts" 
-           [class.selected]="product.selected" (click)="toggleProduct(product)">
-        <input type="checkbox" [(ngModel)]="product.selected" (click)="$event.stopPropagation()" class="product-checkbox">
-        <img [src]="product.photo || 'https://via.placeholder.com/200'" [alt]="product.name" class="product-image">
-        <div class="product-info">
-          <h4>{{ product.name }}</h4>
-          <p class="sku">SKU: {{ product.sku }}</p>
-          <p class="price">₹{{ product.price.toFixed(2) }}</p>
+  <!-- Modals (same logic, updated classes) -->
+  <div *ngIf="showHistory" class="eb-modal-backdrop" (click)="showHistory = false">
+    <div class="eb-modal eb-modal-lg" (click)="$event.stopPropagation()">
+      <div class="eb-modal-head">
+        <h2><i class="bi bi-clock-history"></i> Campaign history</h2>
+        <button type="button" class="eb-modal-close" (click)="showHistory = false" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="eb-modal-body">
+        <div class="eb-history-list" *ngIf="campaignHistory.length > 0">
+          <div *ngFor="let campaign of campaignHistory" class="eb-history-row clickable" (click)="viewCampaignDetail(campaign)">
+            <div class="eb-history-icon"><i class="bi bi-envelope-check"></i></div>
+            <div class="eb-history-main">
+              <strong>{{ campaign.subject }}</strong>
+              <span>{{ campaign.type }} · {{ campaign.recipientCount || campaign.recipients?.length || 0 }} recipients</span>
+              <em>{{ campaign.sentAt | date:'medium' }}</em>
+            </div>
+            <div class="eb-history-meta">
+              <span class="eb-pill eb-pill-success" *ngIf="campaign.status === 'sent'">{{ campaign.status }}</span>
+              <i class="bi bi-chevron-right"></i>
+            </div>
+          </div>
+        </div>
+        <div *ngIf="campaignHistory.length === 0" class="eb-empty">
+          <i class="bi bi-inbox"></i>
+          <p>No campaigns sent yet</p>
         </div>
       </div>
-      <div *ngIf="filteredProducts.length === 0" class="no-products">
-        <i class="bi bi-inbox"></i>
-        <p>No products found</p>
-      </div>
-    </div>
-
-    <!-- Load More Button -->
-    <div *ngIf="hasMoreProducts()" style="text-align: center; margin-top: 20px;">
-      <button class="btn btn-outline-primary" (click)="loadMoreProducts()">
-        <i class="bi bi-arrow-down-circle"></i> Load More Products 
-        ({{ displayedProducts.length }} of {{ filteredProducts.length }})
-      </button>
     </div>
   </div>
 
-  <!-- MESSAGE TAB -->
-  <div *ngIf="activeTab === 'message'" class="section-card">
-    <h3><i class="bi bi-envelope"></i> Compose Your Message</h3>
-    
-    <div class="form-group">
-      <label>Campaign Type:</label>
-      <select [(ngModel)]="campaignType" (change)="onCampaignTypeChange()" class="form-control">
-        <option value="discount">🎉 Discount / Coupon</option>
-        <option value="new_product">✨ New Product Launch</option>
-        <option value="announcement">📢 Announcement</option>
-        <option value="custom">✏️ Custom Message</option>
-      </select>
+  <div *ngIf="showCampaignDetail && selectedCampaign" class="eb-modal-backdrop" (click)="closeCampaignDetail()">
+    <div class="eb-modal" (click)="$event.stopPropagation()">
+      <div class="eb-modal-head">
+        <h2><i class="bi bi-envelope-open"></i> Campaign details</h2>
+        <button type="button" class="eb-modal-close" (click)="closeCampaignDetail()" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="eb-modal-body">
+        <section class="eb-detail-block">
+          <h4><i class="bi bi-info-circle"></i> Information</h4>
+          <div class="eb-detail-grid">
+            <div class="eb-detail-item"><label>Subject</label><span>{{ selectedCampaign.subject }}</span></div>
+            <div class="eb-detail-item"><label>Type</label><span class="eb-pill">{{ selectedCampaign.type }}</span></div>
+            <div class="eb-detail-item"><label>Status</label><span class="eb-pill eb-pill-success">{{ selectedCampaign.status }}</span></div>
+            <div class="eb-detail-item"><label>Sent</label><span>{{ selectedCampaign.sentAt | date:'full' }}</span></div>
+            <div class="eb-detail-item" *ngIf="selectedCampaign.discountCode"><label>Discount code</label><code>{{ selectedCampaign.discountCode }}</code></div>
+            <div class="eb-detail-item" *ngIf="selectedCampaign.discountValue"><label>Discount</label><span>{{ selectedCampaign.discountType === 'percentage' ? selectedCampaign.discountValue + '%' : '₹' + selectedCampaign.discountValue }}</span></div>
+          </div>
+        </section>
+        <section class="eb-detail-block">
+          <h4><i class="bi bi-envelope"></i> Message</h4>
+          <div class="eb-message-preview">{{ selectedCampaign.message }}</div>
+        </section>
+        <section class="eb-detail-block">
+          <h4><i class="bi bi-people"></i> Recipients ({{ selectedCampaign.recipientCount || selectedCampaign.recipients?.length || 0 }})</h4>
+          <div class="eb-recipients">
+            <div *ngFor="let email of selectedCampaign.recipients?.slice(0, 20)" class="eb-recipient"><i class="bi bi-envelope"></i>{{ email }}</div>
+            <div *ngIf="(selectedCampaign.recipients?.length || 0) > 20" class="eb-recipient eb-recipient-more">+ {{ (selectedCampaign.recipients?.length || 0) - 20 }} more</div>
+          </div>
+        </section>
+        <div class="eb-modal-foot">
+          <button type="button" class="eb-btn eb-btn-primary" (click)="closeCampaignDetail()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Metrics strip -->
+  <div class="eb-metrics">
+    <div class="eb-metric eb-metric-1">
+      <div class="eb-metric-icon"><i class="bi bi-people-fill"></i></div>
+      <div class="eb-metric-body">
+        <span class="eb-metric-value">{{ stats.totalCustomers }}</span>
+        <span class="eb-metric-label">Total customers</span>
+      </div>
+    </div>
+    <div class="eb-metric eb-metric-2">
+      <div class="eb-metric-icon"><i class="bi bi-check2-square"></i></div>
+      <div class="eb-metric-body">
+        <span class="eb-metric-value">{{ stats.selectedCustomers }}</span>
+        <span class="eb-metric-label">Recipients</span>
+      </div>
+    </div>
+    <div class="eb-metric eb-metric-3">
+      <div class="eb-metric-icon"><i class="bi bi-box-seam"></i></div>
+      <div class="eb-metric-body">
+        <span class="eb-metric-value">{{ stats.selectedProducts }}</span>
+        <span class="eb-metric-label">Products</span>
+      </div>
+    </div>
+    <div class="eb-metric eb-metric-4">
+      <div class="eb-metric-icon"><i class="bi bi-broadcast"></i></div>
+      <div class="eb-metric-body">
+        <span class="eb-metric-value">{{ stats.estimatedReach }}</span>
+        <span class="eb-metric-label">Reach</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stepper -->
+  <nav class="eb-stepper">
+    <button type="button" class="eb-step" [class.is-active]="activeTab === 'customers'" (click)="setActiveTab('customers')">
+      <span class="eb-step-num">1</span>
+      <span class="eb-step-text">Customers</span>
+      <span class="eb-step-badge" *ngIf="stats.selectedCustomers > 0">{{ stats.selectedCustomers }}</span>
+    </button>
+    <span class="eb-step-line"></span>
+    <button type="button" class="eb-step" [class.is-active]="activeTab === 'products'" (click)="setActiveTab('products')">
+      <span class="eb-step-num">2</span>
+      <span class="eb-step-text">Products</span>
+      <span class="eb-step-badge" *ngIf="stats.selectedProducts > 0">{{ stats.selectedProducts }}</span>
+    </button>
+    <span class="eb-step-line"></span>
+    <button type="button" class="eb-step" [class.is-active]="activeTab === 'message'" (click)="setActiveTab('message')">
+      <span class="eb-step-num">3</span>
+      <span class="eb-step-text">Message</span>
+    </button>
+    <span class="eb-step-line"></span>
+    <button type="button" class="eb-step" [class.is-active]="activeTab === 'preview'" (click)="setActiveTab('preview')">
+      <span class="eb-step-num">4</span>
+      <span class="eb-step-text">Preview & send</span>
+    </button>
+  </nav>
+
+  <!-- Content -->
+  <main class="eb-main">
+    <!-- Customers -->
+    <div *ngIf="activeTab === 'customers'" class="eb-panel eb-panel-in">
+      <div class="eb-panel-head">
+        <h3>Select customers</h3>
+        <span class="eb-panel-count">{{ filteredCustomers.length }} found</span>
+      </div>
+
+      <div *ngIf="loading" class="eb-loading">
+        <div class="eb-spinner"></div>
+        <p>Loading customers…</p>
+      </div>
+
+      <div *ngIf="!loading">
+        <div class="eb-search">
+          <i class="bi bi-search"></i>
+          <input type="text" [(ngModel)]="searchTerm" (input)="searchCustomers()" placeholder="Search by name, email, phone or city…" class="eb-input">
+        </div>
+
+        <div class="eb-filters">
+          <div class="eb-filter"><label>Min orders</label><input type="number" [(ngModel)]="filterOptions.minOrders" class="eb-input" min="0"></div>
+          <div class="eb-filter"><label>Min spent (₹)</label><input type="number" [(ngModel)]="filterOptions.minSpent" class="eb-input" min="0"></div>
+          <div class="eb-filter"><label>City</label><input type="text" [(ngModel)]="filterOptions.city" class="eb-input" placeholder="e.g. Mumbai"></div>
+          <div class="eb-filter"><label>State</label><input type="text" [(ngModel)]="filterOptions.state" class="eb-input" placeholder="e.g. Maharashtra"></div>
+          <div class="eb-filter"><label>Source</label>
+            <select [(ngModel)]="filterOptions.source" class="eb-input">
+              <option value="">All</option>
+              <option value="CRM">CRM</option>
+              <option value="Online Store">Store</option>
+            </select>
+          </div>
+          <div class="eb-filter-actions">
+            <button type="button" class="eb-btn eb-btn-primary" (click)="applyFilters()"><i class="bi bi-funnel"></i> Apply</button>
+            <button type="button" class="eb-btn eb-btn-ghost" (click)="clearFilters()"><i class="bi bi-x-lg"></i> Clear</button>
+          </div>
+        </div>
+
+        <div class="eb-table-wrap">
+          <table class="eb-table">
+            <thead>
+              <tr>
+                <th><input type="checkbox" [(ngModel)]="selectAll" (change)="toggleSelectAll()" class="eb-checkbox"></th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>City</th>
+                <th>Source</th>
+                <th>Orders</th>
+                <th>Spent</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let customer of displayedCustomers">
+                <td><input type="checkbox" [(ngModel)]="customer.selected" (ngModelChange)="onCustomerSelectionChange()" class="eb-checkbox"></td>
+                <td>{{ customer.name }}</td>
+                <td>{{ customer.email }}</td>
+                <td>{{ customer.phone || '—' }}</td>
+                <td>{{ customer.city || '—' }}</td>
+                <td><span class="eb-tag" [class.eb-tag-crm]="customer.source?.includes('CRM')" [class.eb-tag-store]="customer.source === 'Online Store'">{{ customer.source }}</span></td>
+                <td>{{ customer.totalOrders || 0 }}</td>
+                <td>₹{{ (customer.totalSpent || 0).toFixed(2) }}</td>
+              </tr>
+              <tr *ngIf="filteredCustomers.length === 0">
+                <td colspan="8" class="eb-empty-cell">
+                  <i class="bi bi-inbox"></i>
+                  <p>No customers found</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div *ngIf="hasMoreCustomers()" class="eb-load-more">
+          <button type="button" class="eb-btn eb-btn-outline" (click)="loadMoreCustomers()">
+            <i class="bi bi-arrow-down-circle"></i> Load more ({{ displayedCustomers.length }} of {{ filteredCustomers.length }})
+          </button>
+        </div>
+      </div>
     </div>
 
-    <div class="discount-section" *ngIf="campaignType === 'discount'">
-      <h4>Discount Details</h4>
-      
-      <div class="form-group">
-        <label>Select Existing Coupon (Optional):</label>
-        <select class="form-control" (change)="selectCoupon(filteredCoupons[$any($event.target).value])">
-          <option value="">-- Create New or Select Existing --</option>
-          <option *ngFor="let coupon of filteredCoupons; let i = index" [value]="i">
-            {{ coupon.code }} - {{ coupon.discountType === 'percentage' ? coupon.discountValue + '%' : '₹' + coupon.discountValue }} OFF
-          </option>
+    <!-- Products -->
+    <div *ngIf="activeTab === 'products'" class="eb-panel eb-panel-in">
+      <div class="eb-panel-head">
+        <h3>Select products <span class="eb-panel-muted">(optional)</span></h3>
+      </div>
+      <div class="eb-search">
+        <i class="bi bi-search"></i>
+        <input type="text" [(ngModel)]="productSearchTerm" (input)="searchProducts()" placeholder="Search products…" class="eb-input">
+      </div>
+      <div class="eb-product-grid">
+        <div *ngFor="let product of displayedProducts" class="eb-product-card" [class.is-selected]="product.selected" (click)="toggleProduct(product)">
+          <input type="checkbox" [(ngModel)]="product.selected" (click)="$event.stopPropagation()" class="eb-product-check">
+          <div class="eb-product-img-wrap"><img [src]="product.photo || (product.photos && product.photos[0]) || 'https://via.placeholder.com/200'" [alt]="product.name" class="eb-product-img"></div>
+          <div class="eb-product-info">
+            <h4>{{ product.name }}</h4>
+            <span class="eb-product-sku">SKU {{ product.sku }}</span>
+            <span class="eb-product-price">₹{{ product.price.toFixed(2) }}</span>
+          </div>
+        </div>
+        <div *ngIf="filteredProducts.length === 0" class="eb-empty eb-empty-inline">
+          <i class="bi bi-inbox"></i>
+          <p>No products found</p>
+        </div>
+      </div>
+      <div *ngIf="hasMoreProducts()" class="eb-load-more">
+        <button type="button" class="eb-btn eb-btn-outline" (click)="loadMoreProducts()">
+          <i class="bi bi-arrow-down-circle"></i> Load more ({{ displayedProducts.length }} of {{ filteredProducts.length }})
+        </button>
+      </div>
+    </div>
+
+    <!-- Message -->
+    <div *ngIf="activeTab === 'message'" class="eb-panel eb-panel-in">
+      <div class="eb-panel-head"><h3>Compose message</h3></div>
+
+      <div class="eb-field">
+        <label>Campaign type</label>
+        <select [(ngModel)]="campaignType" (change)="onCampaignTypeChange()" class="eb-input">
+          <option value="discount">🎉 Discount / Coupon</option>
+          <option value="new_product">✨ New product</option>
+          <option value="announcement">📢 Announcement</option>
+          <option value="custom">✏️ Custom</option>
         </select>
       </div>
-      
-      <div class="form-row">
-        <div class="form-group">
-          <label>Discount Code:</label>
-          <input type="text" [(ngModel)]="discountCode" class="form-control" placeholder="e.g., SAVE20">
-        </div>
-        <div class="form-group">
-          <label>Discount Type:</label>
-          <select [(ngModel)]="discountType" class="form-control">
-            <option value="percentage">Percentage (%)</option>
-            <option value="fixed">Fixed Amount (₹)</option>
+
+      <div *ngIf="campaignType === 'discount'" class="eb-discount-block">
+        <h4>Discount details</h4>
+        <div class="eb-field">
+          <label>Existing coupon (optional)</label>
+          <select class="eb-input" (change)="selectCoupon(filteredCoupons[$any($event.target).value])">
+            <option value="">— New or select —</option>
+            <option *ngFor="let coupon of filteredCoupons; let i = index" [value]="i">{{ coupon.code }} — {{ coupon.discountType === 'percentage' ? coupon.discountValue + '%' : '₹' + coupon.discountValue }} OFF</option>
           </select>
         </div>
-        <div class="form-group">
-          <label>Discount Value:</label>
-          <input type="number" [(ngModel)]="discountValue" class="form-control" min="0" placeholder="e.g., 20">
+        <div class="eb-field-row">
+          <div class="eb-field"><label>Code</label><input type="text" [(ngModel)]="discountCode" class="eb-input" placeholder="e.g. SAVE20"></div>
+          <div class="eb-field"><label>Type</label><select [(ngModel)]="discountType" class="eb-input"><option value="percentage">%</option><option value="fixed">₹</option></select></div>
+          <div class="eb-field"><label>Value</label><input type="number" [(ngModel)]="discountValue" class="eb-input" min="0" placeholder="20"></div>
+          <div class="eb-field"><label>Valid until</label><input type="date" [(ngModel)]="validUntil" class="eb-input"></div>
         </div>
-        <div class="form-group">
-          <label>Valid Until:</label>
-          <input type="date" [(ngModel)]="validUntil" class="form-control">
+      </div>
+
+      <div class="eb-field">
+        <label>Email subject</label>
+        <input type="text" [(ngModel)]="emailSubject" class="eb-input" placeholder="Enter subject…">
+      </div>
+      <div class="eb-field">
+        <label>Message</label>
+        <div class="eb-toolbar">
+          <button type="button" class="eb-btn eb-btn-sm eb-btn-ghost" (click)="insertStoreName()"><i class="bi bi-shop"></i> Store name</button>
+          <button type="button" class="eb-btn eb-btn-sm eb-btn-ghost" (click)="insertCustomerName()"><i class="bi bi-person"></i> Customer name</button>
         </div>
+        <textarea [(ngModel)]="emailMessage" class="eb-textarea" rows="12" placeholder="Your message…"></textarea>
+        <small class="eb-hint">Variables: [STORE_NAME], [CUSTOMER_NAME], [DISCOUNT_CODE], [DISCOUNT_VALUE], [VALID_UNTIL], [PRODUCT_LIST]</small>
       </div>
     </div>
 
-    <div class="form-group">
-      <label>Email Subject:</label>
-      <input type="text" [(ngModel)]="emailSubject" class="form-control" placeholder="Enter email subject...">
-    </div>
+    <!-- Preview -->
+    <div *ngIf="activeTab === 'preview'" class="eb-panel eb-panel-in">
+      <div class="eb-panel-head"><h3>Preview & send</h3></div>
 
-    <div class="form-group">
-      <label>Email Message:</label>
-      <div class="message-toolbar">
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="insertStoreName()">
-          <i class="bi bi-shop"></i> Insert Store Name
+      <div class="eb-summary">
+        <h4>Summary</h4>
+        <div class="eb-summary-grid">
+          <div><label>Type</label><span class="eb-pill">{{ campaignType }}</span></div>
+          <div><label>Recipients</label><span>{{ stats.selectedCustomers }} customers</span></div>
+          <div *ngIf="stats.selectedProducts > 0"><label>Products</label><span>{{ stats.selectedProducts }}</span></div>
+          <div *ngIf="campaignType === 'discount'"><label>Discount</label><span>{{ discountCode }} — {{ discountType === 'percentage' ? discountValue + '%' : '₹' + discountValue }}</span></div>
+        </div>
+      </div>
+
+      <div class="eb-preview-box">
+        <h4>Email preview</h4>
+        <div class="eb-preview-inner">
+          <div class="eb-preview-subject"><strong>Subject:</strong> {{ emailSubject }}</div>
+          <div class="eb-preview-body"><pre>{{ getEmailPreview() }}</pre></div>
+        </div>
+      </div>
+
+      <div class="eb-send-wrap">
+        <button type="button" class="eb-btn eb-btn-send" (click)="sendCampaign()" [disabled]="sending || stats.selectedCustomers === 0">
+          <i class="bi" [ngClass]="sending ? 'bi-hourglass-split' : 'bi-send-fill'"></i>
+          {{ sending ? 'Sending…' : 'Send to ' + stats.selectedCustomers + ' customers' }}
         </button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="insertCustomerName()">
-          <i class="bi bi-person"></i> Insert Customer Name
-        </button>
-      </div>
-      <textarea [(ngModel)]="emailMessage" class="form-control message-textarea" rows="12" 
-                placeholder="Enter your message here..."></textarea>
-      <small class="text-muted">
-        Available variables: [STORE_NAME], [CUSTOMER_NAME], [DISCOUNT_CODE], [DISCOUNT_VALUE], [VALID_UNTIL], [PRODUCT_LIST]
-      </small>
-    </div>
-  </div>
-
-  <!-- PREVIEW TAB -->
-  <div *ngIf="activeTab === 'preview'" class="section-card">
-    <h3><i class="bi bi-eye"></i> Preview & Send</h3>
-    
-    <div class="campaign-summary">
-      <h4>Campaign Summary</h4>
-      <div class="summary-grid">
-        <div class="summary-item">
-          <label>Campaign Type:</label>
-          <span class="badge badge-primary">{{ campaignType }}</span>
-        </div>
-        <div class="summary-item">
-          <label>Recipients:</label>
-          <span>{{ stats.selectedCustomers }} customers</span>
-        </div>
-        <div class="summary-item" *ngIf="stats.selectedProducts > 0">
-          <label>Featured Products:</label>
-          <span>{{ stats.selectedProducts }} products</span>
-        </div>
-        <div class="summary-item" *ngIf="campaignType === 'discount'">
-          <label>Discount:</label>
-          <span>{{ discountCode }} - {{ discountType === 'percentage' ? discountValue + '%' : '₹' + discountValue }}</span>
-        </div>
       </div>
     </div>
+  </main>
 
-    <div class="email-preview">
-      <h4>Email Preview</h4>
-      <div class="preview-card">
-        <div class="preview-header">
-          <strong>Subject:</strong> {{ emailSubject }}
-        </div>
-        <div class="preview-body">
-          <pre>{{ getEmailPreview() }}</pre>
-        </div>
-      </div>
-    </div>
-
-    <div class="send-section">
-      <button class="btn btn-success btn-lg" (click)="sendCampaign()" 
-              [disabled]="sending || stats.selectedCustomers === 0">
-        <i class="bi" [ngClass]="sending ? 'bi-hourglass-split' : 'bi-send'"></i>
-        {{ sending ? 'Sending...' : 'Send Campaign to ' + stats.selectedCustomers + ' Customers' }}
-      </button>
-    </div>
-  </div>
-
-  <!-- Navigation Buttons -->
-  <div class="navigation-buttons">
-    <button class="btn btn-outline-secondary" (click)="previousTab()" [disabled]="activeTab === 'customers'">
+  <!-- Footer nav -->
+  <footer class="eb-footer">
+    <button type="button" class="eb-btn eb-btn-ghost" (click)="previousTab()" [disabled]="activeTab === 'customers'">
       <i class="bi bi-arrow-left"></i> Previous
     </button>
-    <button class="btn btn-primary" (click)="nextTab()" [disabled]="activeTab === 'preview' || !canProceedToNextTab()">
+    <button type="button" class="eb-btn eb-btn-primary" (click)="nextTab()" [disabled]="activeTab === 'preview' || !canProceedToNextTab()">
       Next <i class="bi bi-arrow-right"></i>
     </button>
-  </div>
+  </footer>
 </div>

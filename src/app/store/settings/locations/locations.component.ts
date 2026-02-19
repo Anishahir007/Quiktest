@@ -5,6 +5,21 @@ import { Firestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, quer
 import { ActivatedRoute } from '@angular/router';
 import { ToastService } from '../../../services/toast.service';
 
+export interface LocationRoom {
+  name: string;
+  racks: string[];
+  rows: string[];
+}
+
+export interface LocationFloor {
+  name: string;
+  rooms: LocationRoom[];
+}
+
+export interface LocationStructure {
+  floors: LocationFloor[];
+}
+
 interface StoreLocation {
   id?: string;
   name: string;
@@ -16,6 +31,7 @@ interface StoreLocation {
   gstin?: string;
   isDefault: boolean;
   createdAt: any;
+  structure?: LocationStructure;
 }
 
 @Component({
@@ -58,8 +74,76 @@ export class LocationsComponent implements OnInit {
       email: '',
       gstin: '',
       isDefault: false,
-      createdAt: new Date()
+      createdAt: new Date(),
+      structure: { floors: [] }
     };
+  }
+
+  ensureStructure(): void {
+    if (!this.locationForm.structure || !Array.isArray(this.locationForm.structure.floors)) {
+      this.locationForm.structure = { floors: [] };
+    }
+  }
+
+  addFloor(): void {
+    this.ensureStructure();
+    this.locationForm.structure!.floors.push({ name: '', rooms: [] });
+  }
+
+  removeFloor(index: number): void {
+    this.locationForm.structure!.floors.splice(index, 1);
+  }
+
+  addRoom(floorIndex: number): void {
+    this.locationForm.structure!.floors[floorIndex].rooms.push({ name: '', racks: [], rows: [] });
+  }
+
+  removeRoom(floorIndex: number, roomIndex: number): void {
+    this.locationForm.structure!.floors[floorIndex].rooms.splice(roomIndex, 1);
+  }
+
+  addRackToRoom(floorIndex: number, roomIndex: number, value: string): void {
+    const v = (value || '').trim();
+    if (!v) return;
+    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
+    if (!room.racks.includes(v)) {
+      room.racks.push(v);
+      room.racks.sort();
+    }
+  }
+
+  addRowToRoom(floorIndex: number, roomIndex: number, value: string): void {
+    const v = (value || '').trim();
+    if (!v) return;
+    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
+    if (!room.rows.includes(v)) {
+      room.rows.push(v);
+      room.rows.sort();
+    }
+  }
+
+  addRackFromEvent(floorIndex: number, roomIndex: number, event: Event): void {
+    const el = (event.target as HTMLElement).nodeName === 'INPUT' ? (event.target as HTMLInputElement) : (event.target as HTMLElement).previousElementSibling as HTMLInputElement;
+    const v = el?.value?.trim() || '';
+    if (v) this.addRackToRoom(floorIndex, roomIndex, v);
+    if (el) el.value = '';
+  }
+
+  addRowFromEvent(floorIndex: number, roomIndex: number, event: Event): void {
+    const el = (event.target as HTMLElement).nodeName === 'INPUT' ? (event.target as HTMLInputElement) : (event.target as HTMLElement).previousElementSibling as HTMLInputElement;
+    const v = el?.value?.trim() || '';
+    if (v) this.addRowToRoom(floorIndex, roomIndex, v);
+    if (el) el.value = '';
+  }
+
+  removeRackFromRoom(floorIndex: number, roomIndex: number, rack: string): void {
+    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
+    room.racks = room.racks.filter((r) => r !== rack);
+  }
+
+  removeRowFromRoom(floorIndex: number, roomIndex: number, row: string): void {
+    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
+    room.rows = room.rows.filter((r) => r !== row);
   }
 
   async loadLocations() {
@@ -80,11 +164,17 @@ export class LocationsComponent implements OnInit {
   openModal(location?: StoreLocation) {
     if (location) {
       this.editingLocation = location;
-      this.locationForm = { ...location };
+      this.locationForm = {
+        ...location,
+        structure: location.structure && Array.isArray(location.structure.floors)
+          ? { floors: JSON.parse(JSON.stringify(location.structure.floors)) }
+          : { floors: [] }
+      };
     } else {
       this.editingLocation = null;
       this.locationForm = this.resetForm();
     }
+    this.ensureStructure();
     this.showModal = true;
   }
 
@@ -111,11 +201,12 @@ export class LocationsComponent implements OnInit {
         }
       }
 
+      const payload = { ...this.locationForm };
       if (this.editingLocation) {
-        await updateDoc(doc(this.firestore, `stores/${this.storeId}/locations/${this.editingLocation.id}`), { ...this.locationForm });
+        await updateDoc(doc(this.firestore, `stores/${this.storeId}/locations/${this.editingLocation.id}`), payload);
         this.toast.show('Location updated successfully', 'success');
       } else {
-        await addDoc(colRef, { ...this.locationForm, createdAt: new Date() });
+        await addDoc(colRef, { ...payload, createdAt: new Date() });
         this.toast.show('Location added successfully', 'success');
       }
       this.closeModal();
