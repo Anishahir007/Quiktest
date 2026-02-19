@@ -84,7 +84,7 @@ export class AddProductComponent implements OnInit {
   isDragOver = false;
 
   // ---------- AI ----------
-  API_KEY = 'AIzaSyDtInYL2GUz2Ydwl0XYgGggFLaJrAOTFCc';
+  API_KEY = 'AIzaSyBOfMr3XvM71sy7XnGl7ecXrLeMouROm70';
   genAI = new GoogleGenerativeAI(this.API_KEY);
   isGenerating = false;
   attrSuggestions: Partial<Record<AttributeKey, AttrSuggestion[]>> = {};
