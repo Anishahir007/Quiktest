@@ -31,6 +31,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   selectedDate = signal<string>('');
   selectedActivityType = signal<string>(''); // Filter by activity type (e.g., 'dnp-activity')
   selectedActivityDate = signal<string>(''); // Filter by activity date (when activity was marked)
+  /** When true, show only leads that have no DNP mark (no dnp-activity). */
+  selectedExcludeDnp = signal<boolean>(false);
   
   // CSV bulk upload
   csvPreview = signal<Record<string, string>[]>([]);
@@ -298,35 +300,40 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     await this.loadUserContext();
     await this.loadSalesAssociates();
-    
-    // Check for stage query parameter from funnel click (read synchronously first)
+
     const stageParam = this.route.snapshot.queryParams['stage'];
     if (stageParam && this.stages.includes(stageParam as Lead['stage'])) {
       this.selectedStage.set(stageParam);
-      // Show toast notification
       const stageLabel = this.getStageLabel(stageParam);
       this.toastService.show(`Showing leads in "${stageLabel}" stage`, 'info');
+    } else {
+      // Restore saved filter state when returning from View Lead (or any navigation without stage param)
+      const saved = this.crmService.getLeadsFilterState();
+      if (saved) {
+        this.searchText.set(saved.searchText ?? '');
+        this.selectedStage.set(saved.selectedStage ?? '');
+        this.selectedSource.set(saved.selectedSource ?? '');
+        this.selectedAgentId.set(saved.selectedAgentId ?? '');
+        this.selectedAssignedStatus.set(saved.selectedAssignedStatus ?? '');
+        this.selectedDate.set(saved.selectedDate ?? '');
+        this.selectedActivityType.set(saved.selectedActivityType ?? '');
+        this.selectedActivityDate.set(saved.selectedActivityDate ?? '');
+        this.selectedExcludeDnp.set(saved.excludeDnp ?? false);
+      }
     }
-    
-    // Also subscribe to query params for future changes
+
     this.route.queryParams.subscribe(params => {
       const newStageParam = params['stage'];
       if (newStageParam && this.stages.includes(newStageParam as Lead['stage'])) {
-        // Only update if it's different from current selection
         if (this.selectedStage() !== newStageParam) {
           this.selectedStage.set(newStageParam);
           const stageLabel = this.getStageLabel(newStageParam);
           this.toastService.show(`Showing leads in "${stageLabel}" stage`, 'info');
-          // Apply filters when stage changes
           this.applyFilters();
         }
-      } else if (!newStageParam && this.selectedStage()) {
-        // If stage param is removed, clear the filter
-        this.selectedStage.set('');
-        this.applyFilters();
       }
     });
-    
+
     this.loadLeads();
   }
 
@@ -424,15 +431,9 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.sources.set(Array.from(uniqueSources));
   }
 
-  onActivityTypeChange(event: Event): void {
-    const value = (event?.target as HTMLSelectElement | null)?.value || '';
-    this.selectedActivityType.set(value);
-
-    // If activity type cleared, also clear activity date
-    if (!value) {
-      this.selectedActivityDate.set('');
-    }
-
+  onActivityTypeChange(value: string): void {
+    this.selectedActivityType.set(value || '');
+    if (!value) this.selectedActivityDate.set('');
     this.applyFilters();
   }
 
@@ -523,9 +524,27 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
         return createdDate === date;
       });
     }
-    
+
+    // Exclude DNP: show only leads with no DNP mark (no dnp-activity)
+    if (this.selectedExcludeDnp()) {
+      filtered = filtered.filter(lead => this.getTotalDnpCount(lead) === 0);
+    }
+
     this.filteredLeads.set(filtered);
     this.currentPage.set(0);
+
+    // Persist filter state so it survives navigation (e.g. View Lead → back to list)
+    this.crmService.setLeadsFilterState({
+      searchText: this.searchText(),
+      selectedStage: this.selectedStage(),
+      selectedSource: this.selectedSource(),
+      selectedAgentId: this.selectedAgentId(),
+      selectedAssignedStatus: this.selectedAssignedStatus(),
+      selectedDate: this.selectedDate(),
+      selectedActivityType: this.selectedActivityType(),
+      selectedActivityDate: this.selectedActivityDate(),
+      excludeDnp: this.selectedExcludeDnp()
+    });
   }
 
   onSearchChange(): void {
@@ -549,8 +568,25 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
     this.selectedDate.set('');
     this.selectedActivityType.set('');
     this.selectedActivityDate.set('');
+    this.selectedExcludeDnp.set(false);
+    this.crmService.setLeadsFilterState(null); // clear persisted state
     this.applyFilters();
   }
+
+  /** Count of currently applied filters (for badge). Filters persist until Reset or page refresh. */
+  activeFilterCount = computed(() => {
+    let n = 0;
+    if (this.searchText().trim()) n++;
+    if (this.selectedStage()) n++;
+    if (this.selectedSource()) n++;
+    if (this.selectedAgentId()) n++;
+    if (this.selectedAssignedStatus()) n++;
+    if (this.selectedActivityType()) n++;
+    if (this.selectedActivityDate()) n++;
+    if (this.selectedDate()) n++;
+    if (this.selectedExcludeDnp()) n++;
+    return n;
+  });
 
   toggleSelectAll(): void {
     if (this.allSelected()) {

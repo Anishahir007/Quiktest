@@ -92,12 +92,15 @@
           <button class="btn-filter" [class.active]="showFilters()" (click)="showFilters.set(!showFilters()); showColumns.set(false)">
             <i class="bi bi-funnel"></i>
             Filter
+            @if (activeFilterCount() > 0) {
+              <span class="filter-badge">{{ activeFilterCount() }}</span>
+            }
           </button>
           @if (showFilters()) {
             <div class="dropdown-panel filter-dropdown">
               <div class="filter-group">
                 <label>Stage</label>
-                <select [value]="selectedStage()" (change)="selectedStage.set($any($event.target).value); onStageChange()">
+                <select [ngModel]="selectedStage()" (ngModelChange)="selectedStage.set($event); onStageChange()" name="filterStage">
                   <option value="">All Stages</option>
                   @for (stage of stages; track stage) {
                     <option [value]="stage">{{ getStageLabel(stage) }}</option>
@@ -106,7 +109,7 @@
               </div>
               <div class="filter-group">
                 <label>Source</label>
-                <select [value]="selectedSource()" (change)="selectedSource.set($any($event.target).value); onSourceChange()">
+                <select [ngModel]="selectedSource()" (ngModelChange)="selectedSource.set($event); onSourceChange()" name="filterSource">
                   <option value="">All Sources</option>
                   @for (source of sources(); track source) {
                     <option [value]="source">{{ source }}</option>
@@ -115,7 +118,7 @@
               </div>
               <div class="filter-group">
                 <label>Assigned To</label>
-                <select [value]="selectedAgentId()" (change)="selectedAgentId.set($any($event.target).value); applyFilters()">
+                <select [ngModel]="selectedAgentId()" (ngModelChange)="selectedAgentId.set($event); applyFilters()" name="filterAgent">
                   <option value="">All Members</option>
                   @for (user of allUsers(); track user.id) {
                     <option [value]="user.id">{{ user.name }}</option>
@@ -124,7 +127,7 @@
               </div>
               <div class="filter-group">
                 <label>Assigned Status</label>
-                <select [value]="selectedAssignedStatus()" (change)="selectedAssignedStatus.set($any($event.target).value); applyFilters()">
+                <select [ngModel]="selectedAssignedStatus()" (ngModelChange)="selectedAssignedStatus.set($event); applyFilters()" name="filterAssignedStatus">
                   <option value="">All Leads</option>
                   <option value="assigned">Assigned Leads</option>
                   <option value="unassigned">Unassigned Leads</option>
@@ -132,7 +135,7 @@
               </div>
               <div class="filter-group">
                 <label>Activity Type</label>
-                <select [value]="selectedActivityType()" (change)="onActivityTypeChange($event)">
+                <select [ngModel]="selectedActivityType()" (ngModelChange)="onActivityTypeChange($event)" name="filterActivityType">
                   <option value="">All Activities</option>
                   <option value="dnp-activity">DNP / Call Back</option>
                   <option value="stage-change">Stage Change</option>
@@ -145,8 +148,9 @@
                   <label>Activity Date</label>
                   <input 
                     type="date" 
-                    [value]="selectedActivityDate()" 
-                    (input)="selectedActivityDate.set($any($event.target).value); applyFilters()" 
+                    [ngModel]="selectedActivityDate()" 
+                    (ngModelChange)="selectedActivityDate.set($event); applyFilters()" 
+                    name="filterActivityDate"
                     placeholder="Select activity date"
                   />
                   <small class="filter-hint" style="display: block; color: #6b7280; font-size: 11px; margin-top: 4px;">
@@ -156,7 +160,16 @@
               }
               <div class="filter-group">
                 <label>Created Date</label>
-                <input type="date" [value]="selectedDate()" (input)="selectedDate.set($any($event.target).value); applyFilters()" />
+                <input type="date" [ngModel]="selectedDate()" (ngModelChange)="selectedDate.set($event); applyFilters()" name="filterDate" />
+              </div>
+              <div class="filter-group">
+                <label class="checkbox-label">
+                  <input type="checkbox" [ngModel]="selectedExcludeDnp()" (ngModelChange)="selectedExcludeDnp.set($event); applyFilters()" name="filterExcludeDnp" />
+                  <span>Without DNP mark (exclude DNP marked leads)</span>
+                </label>
+                <small class="filter-hint" style="display: block; color: #6b7280; font-size: 11px; margin-top: 4px;">
+                  Show only leads that have no DNP / Do Not Pursue mark
+                </small>
               </div>
               <div class="dropdown-actions">
                 <button class="btn-apply" (click)="showFilters.set(false)">Apply</button>

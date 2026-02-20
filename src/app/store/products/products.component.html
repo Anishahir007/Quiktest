@@ -113,6 +113,7 @@
   [actionViewUrlBuilder]="viewUrlBuilder"
   [showAddButton]="['store-admin','inventory-manager'].includes(userRole || '')"
   [customBulkButton]="getPriceMarkdownButton()"
+  [customActions]="productCustomActions"
   (bulkSetActive)="onBulkSetActive($event)"
   (selectionChange)="onSelectionChange($event)"
 >

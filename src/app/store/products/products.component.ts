@@ -37,6 +37,7 @@ type ProductRow = {
   price?: number;
   discount?: number;
   selectedSizes?: string[]; // Kept for display/filtering purposes
+  sizes?: { label: string; inventory: number; price?: number }[];
   sizeInventory?: string;
   tags?: string[];
   trackInventory?: boolean;
@@ -61,6 +62,9 @@ interface InventorySummaryEntry {
   count: number;
   delta: number;
 }
+
+/** For product label PDF (same as purchase labels). */
+type ProductLabelItem = { sku: string; textTop?: string; textMid?: string; textBottom?: string; price?: number };
 
 @Component({
   selector: 'app-products',
@@ -196,7 +200,13 @@ export class ProductsComponent implements OnInit {
       const lowStockThreshold = this.LOW_STOCK_THRESHOLD;
       this.products = productSnap.docs.map((snap) => {
         const data: any = snap.data();
-        const totalInventory = Number(data.totalInventory) || 0; 
+        // Use sizes as source of truth so list matches Add/Edit product (inventory per size)
+        let totalInventory = 0;
+        if (Array.isArray(data.sizes)) {
+          totalInventory = data.sizes.reduce((sum: number, s: { inventory?: number }) => sum + (Number(s.inventory) || 0), 0);
+        } else {
+          totalInventory = Number(data.totalInventory) || 0;
+        } 
         
         // --- ROW HIGHLIGHT LOGIC (Kept but not used for inventory) ---
         let highlightClass = '';
@@ -1226,6 +1236,131 @@ export class ProductsComponent implements OnInit {
       click: () => this.openPriceUpdateModal(),
       visible: () => true
     };
+  }
+
+  /** Custom row action: Download Labels (per size, per unit — like purchase). */
+  get productCustomActions() {
+    return [
+      {
+        label: 'Download Labels',
+        icon: 'bi bi-tag-fill me-1',
+        class: 'text-success',
+        click: (row: ProductRow) => this.downloadLabelsForProduct(row),
+        visible: () => ['store-admin', 'inventory-manager', 'sales-person'].includes(this.userRole || '')
+      }
+    ];
+  }
+
+  private buildLabelItemsFromProduct(row: ProductRow): ProductLabelItem[] {
+    const items: ProductLabelItem[] = [];
+    const baseSku = (row.sku || row.id || '').toString().trim() || 'SKU';
+    const sizes = Array.isArray(row.sizes) ? row.sizes : [];
+    if (sizes.length === 0) {
+      const total = Number(row.totalInventory) || 0;
+      if (total > 0) {
+        const skuFull = baseSku;
+        for (let i = 0; i < total; i++) items.push({ sku: skuFull, textBottom: skuFull });
+      }
+      return items;
+    }
+    for (const s of sizes) {
+      const label = (s.label || 'FS').trim();
+      const inv = Math.max(0, Number(s.inventory) || 0);
+      const sizePart = (label === 'FS' || label === 'Free Size' || label === '') ? '' : label;
+      const skuFull = [baseSku, sizePart].filter(Boolean).join('-');
+      for (let i = 0; i < inv; i++) {
+        items.push({ sku: skuFull, textBottom: skuFull });
+      }
+    }
+    return items;
+  }
+
+  async downloadLabelsForProduct(row: ProductRow): Promise<void> {
+    const labelItems = this.buildLabelItemsFromProduct(row);
+    if (labelItems.length === 0) {
+      alert('No inventory/sizes for this product. Add sizes and inventory first.');
+      return;
+    }
+    try {
+      await this.downloadProductLabelsPDF(labelItems);
+    } catch (e) {
+      console.error(e);
+      alert('Failed to generate labels. Try again.');
+    }
+  }
+
+  private ensureLib(globalName: string, src: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if ((window as any)[globalName]) return resolve();
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error(`Failed to load ${src}`));
+      document.head.appendChild(s);
+    });
+  }
+
+  private async downloadProductLabelsPDF(labelItems: ProductLabelItem[]): Promise<void> {
+    await this.ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
+    await this.ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+    const { jsPDF } = (window as any).jspdf;
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    const label = { w: 38, h: 21, fBot: 7, barH: 12 };
+    const page = { w: 210, h: 297, margin: 6, gap: 3 };
+    const innerW = page.w - page.margin * 2;
+    const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
+    const xStart = page.margin;
+    let x = xStart, y = page.margin;
+    const canvas = document.createElement('canvas');
+    const skuRowY = label.h - 4;
+    const barcodeAreaHeight = skuRowY - 1;
+    const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
+    let col = 0;
+    for (let i = 0; i < labelItems.length; i++) {
+      if (y + label.h + page.margin > page.h) {
+        doc.addPage();
+        y = page.margin;
+        x = xStart;
+        col = 0;
+      }
+      const it = labelItems[i];
+      doc.setDrawColor(225);
+      doc.setLineWidth(0.2);
+      doc.roundedRect(x, y, label.w, label.h, 2, 2);
+      try {
+        const barcodeText = it.sku || 'N/A';
+        (window as any).JsBarcode(canvas, barcodeText, {
+          format: 'CODE128',
+          displayValue: false,
+          width: 1.3,
+          height: barcodeDrawHeight,
+          margin: 0,
+          textMargin: 0
+        });
+        const data = canvas.toDataURL('image/png');
+        const barcodeYCenter = y + (barcodeAreaHeight / 2);
+        doc.addImage(data, 'PNG', x + 2, barcodeYCenter - barcodeDrawHeight / 2, label.w - 4, barcodeDrawHeight, undefined, 'FAST');
+      } catch (err) {
+        console.warn('Barcode fail', it.sku, err);
+      }
+      doc.setFontSize(label.fBot);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(20);
+      const skuTxt = it.sku || '';
+      const skuTxtWidth = doc.getTextWidth(skuTxt);
+      doc.text(skuTxt, x + (label.w / 2) - (skuTxtWidth / 2), y + skuRowY);
+      col++;
+      if (col >= cols) {
+        col = 0;
+        x = xStart;
+        y += label.h + page.gap;
+      } else {
+        x += label.w + page.gap;
+      }
+    }
+    const fname = `product_labels_${new Date().toISOString().slice(0, 10)}.pdf`;
+    doc.save(fname);
   }
 
   // Helper methods for template

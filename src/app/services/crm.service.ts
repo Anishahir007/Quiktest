@@ -61,11 +61,33 @@ export interface Lead {
   updatedAt?: Date | Timestamp;
 }
 
+/** Persisted filter state for All Leads list so it survives navigation (e.g. View Lead → back). */
+export interface CrmLeadsFilterState {
+  searchText: string;
+  selectedStage: string;
+  selectedSource: string;
+  selectedAgentId: string;
+  selectedAssignedStatus: string;
+  selectedDate: string;
+  selectedActivityType: string;
+  selectedActivityDate: string;
+  excludeDnp: boolean;
+}
+
 @Injectable({
   providedIn: 'root'
 })
 export class CrmService {
   private leadsCollection = 'leads';
+  private savedLeadsFilter: CrmLeadsFilterState | null = null;
+
+  getLeadsFilterState(): CrmLeadsFilterState | null {
+    return this.savedLeadsFilter;
+  }
+
+  setLeadsFilterState(state: CrmLeadsFilterState | null): void {
+    this.savedLeadsFilter = state;
+  }
 
   constructor(
     private firestore: Firestore,
