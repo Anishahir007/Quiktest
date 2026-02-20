@@ -161,7 +161,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
+        { label: 'All Reports', route: '/reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Analytics Report', route: '/report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Store Wise Report', route: '/store-wise-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Sales Person Report', route: '/sales-person-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'GST Report', route: '/gst-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },

@@ -1,0 +1,91 @@
+.ri-wrap {
+  --ri-green: #059669;
+  --ri-green-dark: #047857;
+  --ri-green-light: #d1fae5;
+  --ri-green-bg: #ecfdf5;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 0 2rem 0;
+}
+
+.ri-header {
+  margin-bottom: 2rem;
+}
+.ri-title {
+  margin: 0 0 0.5rem 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ri-title i {
+  color: var(--ri-green);
+}
+.ri-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.ri-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.ri-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.5rem;
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+.ri-card:hover {
+  border-color: var(--ri-green-light);
+  box-shadow: 0 8px 24px rgba(5, 150, 105, 0.12);
+  transform: translateY(-2px);
+}
+
+.ri-card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--ri-green-bg);
+  color: var(--ri-green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+}
+.ri-card-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.ri-card-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #64748b;
+  line-height: 1.5;
+  flex: 1;
+}
+.ri-card-link {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ri-green);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ri-card:hover .ri-card-link {
+  color: var(--ri-green-dark);
+}

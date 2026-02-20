@@ -1,0 +1,155 @@
+<div class="sw-report">
+  <!-- Hero header with location -->
+  <div class="sw-hero">
+    <div class="sw-hero-inner">
+      <div class="sw-hero-badge"><i class="bi bi-geo-alt-fill"></i> Store location</div>
+      <h1 class="sw-hero-title">{{ selectedLocationName || 'Store Wise Report' }}</h1>
+      <p class="sw-hero-desc">Revenue, orders and payment breakdown for this location in the selected period.</p>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="sw-filters card">
+    <div class="sw-card-body">
+      <div class="sw-filters-head">
+        <span class="sw-filters-title"><i class="bi bi-funnel"></i> Filters</span>
+      </div>
+      <div class="sw-filters-row">
+        <div class="sw-field">
+          <label class="sw-label">Store Location</label>
+          <select class="sw-select" [(ngModel)]="selectedLocationId" (ngModelChange)="loadReport()">
+            @for (loc of locationsList; track loc.id) {
+              <option [value]="loc.id">{{ loc.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="sw-field">
+          <label class="sw-label">From</label>
+          <input type="date" class="sw-input" [(ngModel)]="startDate" />
+        </div>
+        <div class="sw-field">
+          <label class="sw-label">To</label>
+          <input type="date" class="sw-input" [(ngModel)]="endDate" />
+        </div>
+        <div class="sw-actions">
+          <button class="sw-btn sw-btn-primary" (click)="loadReport()" [disabled]="loading">
+            <i class="bi bi-arrow-repeat"></i> {{ loading ? 'Loading…' : 'Apply' }}
+          </button>
+          <button class="sw-btn sw-btn-outline" (click)="exportCsv()" [disabled]="orders.length === 0">
+            <i class="bi bi-download"></i> Export CSV
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI cards -->
+  <div class="sw-kpis">
+    <div class="sw-kpi sw-kpi-revenue">
+      <div class="sw-kpi-icon"><i class="bi bi-currency-rupee"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">₹{{ revenue | number:'1.2-2' }}</span>
+        <span class="sw-kpi-label">Total Revenue</span>
+      </div>
+    </div>
+    <div class="sw-kpi">
+      <div class="sw-kpi-icon"><i class="bi bi-receipt-cutoff"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">{{ orderCount }}</span>
+        <span class="sw-kpi-label">Orders</span>
+      </div>
+    </div>
+    <div class="sw-kpi">
+      <div class="sw-kpi-icon"><i class="bi bi-graph-up-arrow"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">₹{{ aov | number:'1.2-2' }}</span>
+        <span class="sw-kpi-label">Avg. Order Value</span>
+      </div>
+    </div>
+    <div class="sw-kpi">
+      <div class="sw-kpi-icon"><i class="bi bi-calendar3"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">{{ startDate }} – {{ endDate }}</span>
+        <span class="sw-kpi-label">Period</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment breakdown -->
+  @if (paymentBreakdown.length > 0) {
+    <div class="sw-section card">
+      <div class="sw-card-body">
+        <h3 class="sw-section-title"><i class="bi bi-wallet2"></i> Payment breakdown</h3>
+        <div class="sw-payment-grid">
+          @for (p of paymentBreakdown; track p.method) {
+            <div class="sw-payment-item">
+              <span class="sw-payment-method">{{ p.method }}</span>
+              <span class="sw-payment-count">{{ p.count }} orders</span>
+              <span class="sw-payment-total">₹{{ p.total | number:'1.2-2' }}</span>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Order details table -->
+  <div class="sw-section card sw-table-card">
+    <div class="sw-section-head">
+      <h3 class="sw-section-title"><i class="bi bi-list-ul"></i> Order details</h3>
+      @if (orders.length > 0) {
+        <span class="sw-section-meta">Showing {{ orders.length }} order(s)</span>
+      }
+    </div>
+    <div class="sw-card-body">
+      @if (loading) {
+        <div class="sw-empty">
+          <i class="bi bi-arrow-repeat spin"></i>
+          <p>Loading report…</p>
+        </div>
+      } @else if (orders.length === 0) {
+        <div class="sw-empty">
+          <i class="bi bi-inbox"></i>
+          <p>No orders for this location in the selected date range.</p>
+          <span class="sw-empty-hint">Change location or dates and click Apply.</span>
+        </div>
+      } @else {
+        <div class="sw-table-wrap">
+          <table class="sw-table">
+            <thead>
+              <tr>
+                <th>Order #</th>
+                <th>Date & time</th>
+                <th>Customer</th>
+                <th>Status</th>
+                <th>Payment</th>
+                <th class="sw-num">Items</th>
+                <th class="sw-num">Total (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of orders; track o.orderId) {
+                <tr>
+                  <td><strong>{{ o.orderNumber }}</strong></td>
+                  <td>{{ o.createdAt | date:'medium' }}</td>
+                  <td>{{ o.customerName }}</td>
+                  <td><span class="sw-badge sw-badge-status">{{ o.status || 'Delivered' }}</span></td>
+                  <td><span class="sw-badge sw-badge-pay">{{ o.paymentMethod || 'Cash' }}</span></td>
+                  <td class="sw-num">{{ o.itemCount ?? '—' }}</td>
+                  <td class="sw-num sw-total">₹{{ o.total | number:'1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="5" class="sw-foot-label">Total</td>
+                <td class="sw-num">{{ orderCount }} orders</td>
+                <td class="sw-num sw-foot-total">₹{{ revenue | number:'1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+</div>

@@ -1,0 +1,17 @@
+<div class="ri-wrap">
+  <div class="ri-header">
+    <h1 class="ri-title"><i class="bi bi-bar-chart-line-fill"></i> Reports</h1>
+    <p class="ri-desc">Choose a report to view analytics, store-wise revenue, sales person performance, or GST reports.</p>
+  </div>
+
+  <div class="ri-grid">
+    @for (r of reports; track r.route) {
+      <a [routerLink]="reportLink(r)" class="ri-card">
+        <div class="ri-card-icon"><i class="bi" [ngClass]="r.icon"></i></div>
+        <h3 class="ri-card-title">{{ r.title }}</h3>
+        <p class="ri-card-desc">{{ r.description }}</p>
+        <span class="ri-card-link">View report <i class="bi bi-arrow-right"></i></span>
+      </a>
+    }
+  </div>
+</div>

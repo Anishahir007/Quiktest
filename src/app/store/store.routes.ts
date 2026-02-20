@@ -8,6 +8,9 @@ import { OrdersComponent } from './orders/orders.component';
 import { CrmComponent } from './crm/crm.component';
 import { SettingsComponent } from './settings/settings.component';
 import { ReportComponent } from './report/report.component';
+import { SalesPersonReportComponent } from './sales-person-report/sales-person-report.component';
+import { StoreWiseReportComponent } from './store-wise-report/store-wise-report.component';
+import { ReportsIndexComponent } from './reports-index/reports-index.component';
 import { ManufacturerGuard } from './guards/manufacturer.guard';
 import { RetailerGuard } from './guards/retailer.guard';
 import { WholesalerGuard } from './guards/wholesaler.guard';
@@ -91,9 +94,21 @@ export const dashboardRoutes: Routes = [
         loadChildren: () =>
           import('./settings/settings.routes').then((m) => m.settingsRoutes)
       },
+      {
+        path: 'reports',
+        component: ReportsIndexComponent
+      },
        {
         path: 'report',
         component: ReportComponent
+      },
+      {
+        path: 'store-wise-report',
+        component: StoreWiseReportComponent
+      },
+      {
+        path: 'sales-person-report',
+        component: SalesPersonReportComponent
       },
       {
         path: 'gst-report',

@@ -116,6 +116,10 @@ export class PosComponent implements OnInit {
   locations: any[] = [];
   selectedLocation: any = null;
 
+  // Sales Person (for POS order assignment)
+  salesPersonsList: { id: string; name: string }[] = [];
+  selectedSalesPerson: { id: string; name: string } | null = null;
+
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
 
@@ -243,7 +247,8 @@ export class PosComponent implements OnInit {
       this.loadCollections(),
       this.loadSettings(),
       this.loadStoreProfile(),
-      this.loadLocations()
+      this.loadLocations(),
+      this.loadSalesPersons()
     ]);
   }
 
@@ -346,6 +351,31 @@ export class PosComponent implements OnInit {
       this.selectedLocation = this.locations.find(l => l.isDefault) || this.locations[0] || null;
     } catch (error) {
       console.error('Error loading locations:', error);
+    }
+  }
+
+  async loadSalesPersons(): Promise<void> {
+    try {
+      const usersRef = collection(this.firestore, `stores/${this.storeId}/users`);
+      const snap = await getDocs(usersRef);
+      const list: { id: string; name: string }[] = [];
+      snap.docs.forEach(d => {
+        const data = d.data();
+        const role = (data['role'] || '').toLowerCase();
+        if (role === 'sales-person') {
+          const name = (data['name'] || '').trim() || d.id;
+          list.push({ id: d.id, name });
+        }
+      });
+      this.salesPersonsList = list;
+      if (!this.selectedSalesPerson && list.length > 0) {
+        const currentUid = await this.authService.getCurrentUserId();
+        const current = list.find(s => s.id === currentUid);
+        this.selectedSalesPerson = current || list[0];
+      }
+    } catch (error) {
+      console.error('Error loading sales persons:', error);
+      this.salesPersonsList = [];
     }
   }
 
@@ -1729,7 +1759,9 @@ export class PosComponent implements OnInit {
         paidAmount: Math.round(totalPaid * 100) / 100, // Total amount paid (including credit notes)
         balance: Math.round(remainingBalance * 100) / 100, // Remaining balance
         invoiceFormat: this.invoiceFormat,
-        payments: []
+        payments: [],
+        salesPersonId: this.selectedSalesPerson?.id || null,
+        salesPersonName: this.selectedSalesPerson?.name || ''
       };
 
       // Add credit note payments

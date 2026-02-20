@@ -1,0 +1,59 @@
+.sales-person-report {
+  --sp-green: #059669;
+  --sp-green-dark: #047857;
+  --sp-green-light: #d1fae5;
+  --sp-green-bg: #ecfdf5;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.report-header {
+  margin-bottom: 1.25rem;
+}
+.report-header h5 {
+  color: #0f172a;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.report-header h5::before {
+  content: '';
+  width: 4px;
+  height: 1.25rem;
+  background: var(--sp-green);
+  border-radius: 2px;
+}
+.report-filters .card-body {
+  border-left: 3px solid var(--sp-green);
+}
+.report-filters .btn-primary {
+  background: var(--sp-green);
+  border-color: var(--sp-green);
+}
+.report-filters .btn-primary:hover {
+  background: var(--sp-green-dark);
+  border-color: var(--sp-green-dark);
+}
+.report-table .table thead th {
+  background: var(--sp-green-bg);
+  color: var(--sp-green-dark);
+  font-weight: 600;
+}
+.report-table .table tbody tr:hover {
+  background: #f8fafc;
+}
+.report-table .table tfoot td {
+  background: var(--sp-green-bg);
+  color: #0f172a;
+  font-weight: 600;
+}
+.report-table .table td,
+.report-table .table th {
+  vertical-align: middle;
+}
+.detail-row .table thead th {
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.8125rem;
+}

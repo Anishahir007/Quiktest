@@ -1,0 +1,102 @@
+<div class="sales-person-report">
+  <div class="report-header">
+    <h5 class="mb-0">Sales Person Report</h5>
+    <p class="text-muted small mb-0">Orders done by each sales person — expand row to see order-wise list</p>
+  </div>
+
+  <div class="report-filters card mb-3">
+    <div class="card-body py-3">
+      <div class="row g-3 align-items-end">
+        <div class="col-auto">
+          <label class="form-label small mb-0">From</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="startDate" />
+        </div>
+        <div class="col-auto">
+          <label class="form-label small mb-0">To</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="endDate" />
+        </div>
+        <div class="col-auto">
+          <button class="btn btn-primary btn-sm" (click)="loadReport()" [disabled]="loading">
+            {{ loading ? 'Loading…' : 'Apply' }}
+          </button>
+        </div>
+        <div class="col-auto ms-auto">
+          <button class="btn btn-outline-secondary btn-sm" (click)="exportCsv()" [disabled]="rows.length === 0">
+            Export CSV
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-table card">
+    <div class="card-body p-0">
+      @if (loading) {
+        <div class="p-4 text-center text-muted">Loading report…</div>
+      } @else if (rows.length === 0) {
+        <div class="p-4 text-center text-muted">No orders in this date range.</div>
+      } @else {
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th style="width: 2rem;"></th>
+                <th>Sales Person</th>
+                <th class="text-end">Orders</th>
+                <th class="text-end">Total Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows; track $index) {
+                <tr>
+                  <td>
+                    @if (r.orders && r.orders.length > 0) {
+                      <button type="button" class="btn btn-sm btn-outline-secondary p-0 px-1" (click)="toggleOrders(r)" [attr.aria-expanded]="isExpanded(r)">
+                        {{ isExpanded(r) ? '−' : '+' }}
+                      </button>
+                    }
+                  </td>
+                  <td>{{ r.salesPersonName }}</td>
+                  <td class="text-end">{{ r.orderCount }}</td>
+                  <td class="text-end fw-semibold">₹{{ r.totalAmount | number:'1.2-2' }}</td>
+                </tr>
+                @if (isExpanded(r) && r.orders && r.orders.length > 0) {
+                  <tr class="detail-row">
+                    <td colspan="4" class="bg-light p-0">
+                      <div class="p-2 small">
+                        <strong>Orders by this sales person:</strong>
+                        <table class="table table-sm table-bordered mb-0 mt-1">
+                          <thead>
+                            <tr><th>Order #</th><th>Date</th><th>Customer</th><th class="text-end">Total (₹)</th></tr>
+                          </thead>
+                          <tbody>
+                            @for (o of r.orders; track o.orderId) {
+                              <tr>
+                                <td>{{ o.orderNumber }}</td>
+                                <td>{{ o.createdAt | date:'short' }}</td>
+                                <td>{{ o.customerName || '—' }}</td>
+                                <td class="text-end">₹{{ o.total | number:'1.2-2' }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+            <tfoot class="table-light fw-semibold">
+              <tr>
+                <td></td>
+                <td>Total</td>
+                <td class="text-end">{{ grandTotalOrders }}</td>
+                <td class="text-end">₹{{ grandTotalAmount | number:'1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+</div>
