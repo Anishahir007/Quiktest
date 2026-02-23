@@ -30,8 +30,9 @@ type SetConfig = {
   pricePerSet?: number|null;
 };
 
-/** Mirrors locations component structure for Location → Floor → Room → Rack/Row */
-type LocationRoom = { name: string; racks: string[]; rows: string[] };
+/** Mirrors locations component structure for Location → Floor → Room → Rack (each rack has its own rows) */
+type LocationRack = { name: string; rows: string[] };
+type LocationRoom = { name: string; racks: LocationRack[] };
 type LocationFloor = { name: string; rooms: LocationRoom[] };
 type LocationStructure = { floors: LocationFloor[] };
 type StoreLocationWithStructure = { id: string; name: string; structure?: LocationStructure };
@@ -329,12 +330,15 @@ export class AddProductComponent implements OnInit {
 
   get locationRacks(): string[] {
     const room = this.locationRooms.find(r => (r.name || '').trim() === (this.product.roomName || '').trim());
-    return room && Array.isArray(room.racks) ? [...room.racks] : [];
+    if (!room || !Array.isArray(room.racks)) return [];
+    return room.racks.map((r) => (typeof r === 'string' ? r : r.name));
   }
 
   get locationRows(): string[] {
     const room = this.locationRooms.find(r => (r.name || '').trim() === (this.product.roomName || '').trim());
-    return room && Array.isArray(room.rows) ? [...room.rows] : [];
+    if (!room || !Array.isArray(room.racks)) return [];
+    const rack = room.racks.find((r) => (typeof r === 'string' ? r === this.product.rack : r.name === this.product.rack));
+    return rack && typeof rack !== 'string' && Array.isArray(rack.rows) ? [...rack.rows] : [];
   }
 
   onLocationChange() {
@@ -352,6 +356,10 @@ export class AddProductComponent implements OnInit {
 
   onRoomChange() {
     this.product.rack = '';
+    this.product.row = '';
+  }
+
+  onRackChange() {
     this.product.row = '';
   }
 

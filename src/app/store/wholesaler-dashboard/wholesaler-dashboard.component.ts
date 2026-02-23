@@ -1,12 +1,13 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
-import { Firestore, collection, getDocs, doc, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, query, orderBy, Timestamp } from '@angular/fire/firestore';
 import { CommonModule, DatePipe, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
 import { BaseChartDirective } from 'ng2-charts';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
+import { CreditManagementService } from '../credit-management/credit-management.service';
 
 /* ---------------------------- Firestore Types ---------------------------- */
 type OrderItem = { productId: string; qty: number; price?: number; total?: number };
@@ -115,6 +116,117 @@ export class WholesalerDashboardComponent implements OnInit {
   modalData: any[] = [];
   modalTitle = '';
 
+  /** Job Slips / Karigar KPIs (from stores/{storeId}/jobslips). */
+  jobSlipsLoading = false;
+  activeJobsCount = 0;
+  totalWipQty = 0;
+  completedQty = 0;
+  totalJobSlipsCount = 0;
+  totalIssuedQty = 0;
+  activeJobsPercent = 0;
+  wipQtyPercent = 0;
+  completedQtyPercent = 0;
+  allJobSlips: any[] = [];
+  karigars: any[] = [];
+  wipStatusCounts: Record<string, number> = {
+    'Draft': 0, 'Issued': 0, 'In Progress': 0, 'Partially Received': 0, 'Delayed': 0, 'Completed': 0
+  };
+  processPipelineLoad: Record<string, number> = {
+    'Cutting': 0, 'Stitching': 0, 'Embroidery': 0, 'Handwork': 0, 'Finishing': 0, 'Packing': 0
+  };
+  maxProcessLoad = 0;
+  wipStatusPieData: ChartData<'pie'> = { labels: [], datasets: [] };
+  wipStatusPieOptions: ChartOptions = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right' as const, labels: { boxWidth: 12, font: { size: 12 }, padding: 12 } },
+      tooltip: {
+        callbacks: {
+          label: (context: any) => {
+            const label = context.label || '';
+            const value = context.parsed || 0;
+            const total = (context.dataset?.data as number[])?.reduce((a, b) => a + b, 0) || 1;
+            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+            return `${label}: ${value} (${percentage}%)`;
+          }
+        }
+      }
+    }
+  };
+  karigarLoadData: Array<{
+    karigarId: string; karigarName: string; process: string; activeJobs: number;
+    wipQty: number; capacity: number; delayed: number; phone?: string; activeJobSlips?: any[];
+  }> = [];
+  selectedKarigar: any | null = null;
+  jobsTab: 'dueNext3Days' | 'delayed' = 'dueNext3Days';
+  delayedJobs: any[] = [];
+  dueNext3DaysJobs: any[] = [];
+
+  /** Credit Management KPI (expandable with 4 sub-KPIs). */
+  creditManagementExpanded = false;
+  totalCreditLimit = 0;
+  creditUtilized = 0;
+  availableCredit = 0;
+  creditOverdue = 0;
+  get creditUtilizationPercent(): number {
+    return this.totalCreditLimit > 0 ? Math.min(100, (this.creditUtilized / this.totalCreditLimit) * 100) : 0;
+  }
+  get availableCreditPercent(): number {
+    return this.totalCreditLimit > 0 ? Math.min(100, (this.availableCredit / this.totalCreditLimit) * 100) : 0;
+  }
+  get overduePercent(): number {
+    return this.totalCreditLimit > 0 ? Math.min(100, (this.creditOverdue / this.totalCreditLimit) * 100) : 0;
+  }
+
+  toggleCreditManagement(): void {
+    this.creditManagementExpanded = !this.creditManagementExpanded;
+  }
+
+  /** Load credit management KPIs from creditAccounts (CreditManagementService). */
+  private async loadCreditManagementMetrics(): Promise<void> {
+    try {
+      const accounts = await this.creditService.getCreditAccounts(this.storeId);
+      this.totalCreditLimit = accounts.reduce((s, a) => s + (a.limitInr || 0), 0);
+      this.creditUtilized = accounts.reduce((s, a) => s + (a.outstandingAmount || 0), 0);
+      this.availableCredit = accounts.reduce(
+        (s, a) => s + Math.max(0, (a.limitInr || 0) - (a.outstandingAmount || 0)),
+        0
+      );
+      this.creditOverdue = await this.getTotalOverdueFromTransactions(accounts);
+    } catch {
+      this.totalCreditLimit = 0;
+      this.creditUtilized = 0;
+      this.availableCredit = 0;
+      this.creditOverdue = 0;
+    }
+  }
+
+  /** Sum of overdue/unpaid credit_sale amounts for given accounts (for dashboard KPI). */
+  private async getTotalOverdueFromTransactions(
+    accounts: { id: string; outstandingAmount?: number }[]
+  ): Promise<number> {
+    try {
+      let total = 0;
+      for (const acc of accounts) {
+        if ((acc.outstandingAmount || 0) <= 0) continue;
+        const txns = await this.creditService.getTransactionsForAccount(
+          this.storeId,
+          acc.id,
+          200
+        );
+        const overdue = txns.filter(
+          (t) =>
+            t.type === 'credit_sale' &&
+            (t.status === 'overdue' || t.status === 'unpaid')
+        );
+        total += overdue.reduce((s, t) => s + (t.amount || 0), 0);
+      }
+      return total;
+    } catch {
+      return 0;
+    }
+  }
+
   /* -------------------------------- Charts -------------------------------- */
   public overviewLineData: ChartData<'line'> = { labels: [], datasets: [] };
   public kpiSparklines: Record<string, ChartData<'line'>> = {};
@@ -172,6 +284,38 @@ export class WholesalerDashboardComponent implements OnInit {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { position: 'right' as const, labels: { boxWidth: 10, font: { size: 11 } } } }
   };
+  public get channelDoughnutOptions(): ChartOptions {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (context: any) => {
+              const total = (context.dataset?.data as number[])?.reduce((a: number, b: number) => a + b, 0) || 1;
+              const value = context.parsed || 0;
+              const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+              return `${context.label}: ${this.curSymbol}${value.toLocaleString('en-IN', { maximumFractionDigits: 0 })} (${pct}%)`;
+            }
+          }
+        } as any
+      }
+    } as ChartOptions;
+  }
+  getChannelColor(index: number): string {
+    const colors = this.salesChannelDoughnutData?.datasets?.[0]?.backgroundColor;
+    if (Array.isArray(colors)) return (colors[index] as string) || '#008060';
+    return '#008060';
+  }
+  getChannelPercent(index: number): number {
+    const data = this.salesChannelDoughnutData?.datasets?.[0]?.data as number[] | undefined;
+    if (!data?.length) return 0;
+    const total = data.reduce((a, b) => a + b, 0);
+    const value = data[index] ?? 0;
+    return total > 0 ? Math.round((value / total) * 100) : 0;
+  }
   public get aovLineOptions(): ChartOptions {
     const symbol = this.curSymbol;
     return {
@@ -268,6 +412,14 @@ export class WholesalerDashboardComponent implements OnInit {
   private allCustomers: CustomerDoc[] = [];
   private allSessions: { createdAt?: Timestamp | any }[] = [];
   private allPurchases: any[] = []; // Cache purchases for cost calculation
+  private allVendors: { id: string; name: string }[] = [];
+
+  /** Revenue by Buyer (Top 5) + Vendor Performance section */
+  revenueByBuyerView: 'value' | 'quantity' = 'value';
+  topBuyersByValue: { name: string; revenue: number }[] = [];
+  topBuyersByQuantity: { name: string; orders: number }[] = [];
+  revenueByBuyerChartData: ChartData<'bar'> = { labels: [], datasets: [] };
+  vendorPerformance: { vendorId: string; vendorName: string; revenue: number }[] = [];
 
   /* -------------------------- Advanced analytics -------------------------- */
 topProducts: TopProduct[] = [];
@@ -294,6 +446,7 @@ topProducts: TopProduct[] = [];
   public previewPreset: string | null = null;
   public tempStartStr = '';
   public tempEndStr   = '';
+  private savedRangeBeforePicker: { start: string; end: string } | null = null;
   public panelMonth = new Date();
   public DOW = ['Su','Mo','Tu','We','Th','Fr','Sa'];
   public leftMonthCells: { date: Date | null; inMonth: boolean }[] = [];
@@ -308,7 +461,9 @@ topProducts: TopProduct[] = [];
   constructor(
     private firestore: Firestore,
     private route: ActivatedRoute,
-    private toast: ToastService
+    private router: Router,
+    private toast: ToastService,
+    private creditService: CreditManagementService
   ) {}
 
   /* ============================== Lifecycle =============================== */
@@ -322,6 +477,8 @@ topProducts: TopProduct[] = [];
       this.applyPreset('30d');
       await this.bootstrap();
       await this.loadDashboardMetrics();
+      await this.loadJobSlipsKpis();
+      await this.loadCreditManagementMetrics();
 
       this.recompute();
     } catch (e) {
@@ -335,12 +492,13 @@ topProducts: TopProduct[] = [];
   private async bootstrap() {
     const safeDocs = <T>(snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) as T }));
 
-    const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap, purchasesSnap] = await Promise.all([
+    const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap, purchasesSnap, vendorsSnap] = await Promise.all([
       getDocs(collection(this.firestore, `stores/${this.storeId}/orders`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`)).catch(() => ({ docs: [] })),
       getDocs(collection(this.firestore, `stores/${this.storeId}/products`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/customers`)),
       getDocs(collection(this.firestore, `stores/${this.storeId}/purchases`)).catch(() => ({ docs: [] })),
+      getDocs(collection(this.firestore, `stores/${this.storeId}/vendors`)).catch(() => ({ docs: [] })),
     ]);
 
     const regularOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
@@ -349,6 +507,7 @@ topProducts: TopProduct[] = [];
     this.allProducts = safeDocs<ProductDoc>(productsSnap);
     this.allCustomers = safeDocs<CustomerDoc>(customersSnap).map(this.normalizeCustomer);
     this.allPurchases = safeDocs<any>(purchasesSnap);
+    this.allVendors = (vendorsSnap?.docs || []).map((d: any) => ({ id: d.id, name: (d.data()?.name || d.data()?.vendorName || 'Unknown').trim() || d.id }));
     this.totalProducts = this.allProducts.length;
 
     try {
@@ -401,9 +560,12 @@ topProducts: TopProduct[] = [];
     // Handle returns: use returnTotal field (set by return service) or fallback to returns
     const returnsValue = this.num((o as any).returnTotal ?? o.returns ?? 0);
     
+    const customerName = this.getOrderCustomerName(o);
     return {
       ...o,
       createdAt: created || new Date(0),
+      customerName: customerName || o.customerName,
+      customerId: o.customerId ?? (o as any).customerId,
       subtotal: this.num(o.subtotal),
       total: this.num(o.total),
       discounts: discountValue,
@@ -415,6 +577,17 @@ topProducts: TopProduct[] = [];
       items: Array.isArray(o.items) ? o.items : []
     };
   };
+
+  /** Derive display name for order (POS/manual order saves firstName+lastName; view-order uses same). */
+  private getOrderCustomerName(o: any): string {
+    const first = (o.firstName ?? o.customer?.firstName ?? '').toString().trim();
+    const last = (o.lastName ?? o.customer?.lastName ?? '').toString().trim();
+    const full = `${first} ${last}`.trim();
+    if (full) return full;
+    const fromCustomer = (o.customer?.name ?? o.customerName ?? '').toString().trim();
+    if (fromCustomer) return fromCustomer;
+    return '';
+  }
   
   private normalizeBoutiqueOrder = (o: any): OrderDoc => {
     const created = this.normalizeTimestamp(o.createdAt);
@@ -795,6 +968,18 @@ topProducts: TopProduct[] = [];
     this.updateSparklines(curBuckets, inRangeOrders, compareOrders);
     this.updateSalesChannel(inRangeOrders.all);
 
+    // Revenue by Buyer (Top 5) + Vendor Performance
+    this.buildTopBuyers(inRangeOrders.all);
+    this.buildVendorPerformance();
+    this.updateRevenueByBuyerChart();
+
+    // Job slips / WIP / Karigar / Due-Delayed
+    this.calculateWIPStatus();
+    this.calculateProcessPipelineLoad();
+    this.updateWIPStatusPieChart();
+    this.calculateKarigarLoad();
+    this.calculateDelayedAndDueJobs();
+
     // Advanced
     this.buildCohorts(12);
     this.buildRFM();
@@ -803,6 +988,207 @@ topProducts: TopProduct[] = [];
     this.computeWeekdayPerformance(inRangeOrders.all);
     this.computeHourAov(inRangeOrders.all);
     this.computeCohortLtv();
+  }
+
+  /** Load job slips and karigars; compute KPIs and populate allJobSlips for WIP/Process/Karigar/Due sections. */
+  private async loadJobSlipsKpis(): Promise<void> {
+    try {
+      this.jobSlipsLoading = true;
+      const jobSlipsRef = collection(this.firestore, `stores/${this.storeId}/jobslips`);
+      const q = query(jobSlipsRef, orderBy('jobSlipDate', 'desc'));
+      const snap = await getDocs(q);
+      this.allJobSlips = snap.docs.map(d => this.normalizeJobSlip({ id: d.id, ...d.data() as any }));
+
+      try {
+        const karigarsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/karigars`));
+        this.karigars = karigarsSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      } catch { this.karigars = []; }
+
+      const slips = this.allJobSlips;
+      this.totalJobSlipsCount = slips.length;
+      this.totalIssuedQty = slips.reduce((s, j) => s + (j.issuedQty || 0), 0);
+      const completed = slips.filter(j => (j.status || '').toLowerCase() === 'completed');
+      const active = slips.filter(j => (j.status || '').toLowerCase() !== 'completed');
+      this.activeJobsCount = active.length;
+      this.totalWipQty = active.reduce((s, j) => s + (j.pendingQty || 0), 0);
+      this.completedQty = completed.reduce((s, j) => s + (j.receivedQty || 0), 0);
+      this.activeJobsPercent = this.totalJobSlipsCount > 0 ? Math.min(100, Math.round((this.activeJobsCount / this.totalJobSlipsCount) * 100)) : 0;
+      this.wipQtyPercent = this.totalIssuedQty > 0 ? Math.min(100, Math.round((this.totalWipQty / this.totalIssuedQty) * 100)) : 0;
+      this.completedQtyPercent = this.totalIssuedQty > 0 ? Math.min(100, Math.round((this.completedQty / this.totalIssuedQty) * 100)) : 0;
+    } catch {
+      this.allJobSlips = [];
+      this.karigars = [];
+      this.activeJobsCount = 0;
+      this.totalWipQty = 0;
+      this.completedQty = 0;
+      this.totalJobSlipsCount = 0;
+      this.totalIssuedQty = 0;
+      this.activeJobsPercent = 0;
+      this.wipQtyPercent = 0;
+      this.completedQtyPercent = 0;
+    } finally {
+      this.jobSlipsLoading = false;
+    }
+  }
+
+  private normalizeJobSlip(js: any): any {
+    const jobSlipDate = this.normalizeTimestamp(js.jobSlipDate);
+    const targetDueDate = this.normalizeTimestamp(js.targetDueDate || js.dueDate);
+    const issuedQty = this.num(js.issuedQty, 0);
+    const receivedQty = this.num(js.receivedQty, 0);
+    return {
+      ...js,
+      jobSlipDate: jobSlipDate || new Date(0),
+      targetDueDate: targetDueDate,
+      dueDate: targetDueDate,
+      issuedQty: issuedQty,
+      receivedQty: receivedQty,
+      pendingQty: issuedQty - receivedQty,
+      status: js.status || 'Issued'
+    };
+  }
+
+  private calculateWIPStatus(): void {
+    this.wipStatusCounts = { 'Draft': 0, 'Issued': 0, 'In Progress': 0, 'Partially Received': 0, 'Delayed': 0, 'Completed': 0 };
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const inRange = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end;
+    });
+    inRange.forEach(js => {
+      const s = js.status || 'Draft';
+      if (this.wipStatusCounts.hasOwnProperty(s)) this.wipStatusCounts[s]++;
+      else this.wipStatusCounts['Draft']++;
+    });
+  }
+
+  private calculateProcessPipelineLoad(): void {
+    this.processPipelineLoad = { 'Cutting': 0, 'Stitching': 0, 'Embroidery': 0, 'Handwork': 0, 'Finishing': 0, 'Packing': 0 };
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const active = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end && js.status !== 'Completed';
+    });
+    active.forEach(js => {
+      const process = js.process || 'Stitching';
+      const qty = js.pendingQty || 0;
+      if (this.processPipelineLoad.hasOwnProperty(process)) this.processPipelineLoad[process] += qty;
+      else this.processPipelineLoad['Stitching'] += qty;
+    });
+    this.maxProcessLoad = Math.max(...Object.values(this.processPipelineLoad), 1);
+  }
+
+  getProcessLoadPercentage(process: string): number {
+    const load = this.processPipelineLoad[process] || 0;
+    return this.maxProcessLoad > 0 ? (load / this.maxProcessLoad) * 100 : 0;
+  }
+
+  private updateWIPStatusPieChart(): void {
+    const labels = ['Draft', 'Issued', 'In Progress', 'Partially Received', 'Delayed', 'Completed'];
+    const colors = ['#94a3b8', '#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#22c55e'];
+    const data = labels.map(l => this.wipStatusCounts[l] || 0);
+    const hasData = data.some(v => v > 0);
+    if (hasData) {
+      this.wipStatusPieData = { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#fff', borderWidth: 2 }] };
+    } else {
+      this.wipStatusPieData = { labels: ['No Data'], datasets: [{ data: [1], backgroundColor: ['#e5e7eb'], borderColor: '#fff', borderWidth: 2 }] };
+    }
+  }
+
+  private calculateKarigarLoad(): void {
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const activeSlips = this.allJobSlips.filter(js => {
+      const d = js.jobSlipDate; return d && d >= start && d <= end && js.status !== 'Completed' && js.status !== 'Draft' && js.karigarId;
+    });
+    const map = new Map<string, { karigarId: string; karigarName: string; process: string; activeJobs: number; wipQty: number; delayed: number; phone?: string }>();
+    this.karigars.forEach((k: any) => map.set(k.id, { karigarId: k.id, karigarName: k.fullName || k.name || 'Unknown', process: k.primaryProcess || 'Stitching', activeJobs: 0, wipQty: 0, delayed: 0, phone: k.mobileNumber || k.phone }));
+    activeSlips.forEach(js => {
+      const kid = js.karigarId;
+      let k = map.get(kid);
+      if (!k) { k = { karigarId: kid, karigarName: js.karigarName || 'Unknown', process: js.process || 'Stitching', activeJobs: 0, wipQty: 0, delayed: 0 }; map.set(kid, k); }
+      k.activeJobs++; k.wipQty += js.pendingQty || 0;
+      if (js.targetDueDate) {
+        const due = js.targetDueDate instanceof Date ? js.targetDueDate : new Date(js.targetDueDate?.seconds ? js.targetDueDate.seconds * 1000 : js.targetDueDate);
+        const today = new Date(); today.setHours(0, 0, 0, 0); due.setHours(0, 0, 0, 0);
+        if (due < today && (js.pendingQty || 0) > 0) k.delayed += js.pendingQty || 0;
+      }
+    });
+    this.karigarLoadData = Array.from(map.values()).map(k => ({
+      ...k,
+      capacity: this.karigars.find((kg: any) => kg.id === k.karigarId)?.capacity ?? 100
+    })).filter(k => k.activeJobs > 0).sort((a, b) => b.wipQty - a.wipQty);
+    // By default select first karigar so detail panel is visible
+    if (this.karigarLoadData.length > 0 && !this.selectedKarigar) {
+      this.selectKarigar(this.karigarLoadData[0]);
+    }
+  }
+
+  selectKarigar(karigarData: any): void {
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    this.selectedKarigar = {
+      ...karigarData,
+      activeJobSlips: this.allJobSlips.filter(js => {
+        const d = js.jobSlipDate; const inRange = d && d >= start && d <= end;
+        return js.karigarId === karigarData.karigarId && inRange && js.status !== 'Completed' && js.status !== 'Draft';
+      })
+    };
+  }
+
+  closeKarigarDetail(): void { this.selectedKarigar = null; }
+
+  openFullKhataLedger(karigarId: string): void {
+    this.router.navigate([`/stores/${this.storeId}/karigar-khata`], { queryParams: { karigarId } });
+  }
+
+  getKarigarWipQtyClass(wipQty: number, capacity: number): string {
+    if (wipQty > capacity) return 'text-danger';
+    if (wipQty > capacity * 0.8) return 'text-warning';
+    return '';
+  }
+
+  private calculateDelayedAndDueJobs(): void {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const threeDaysLater = new Date(today); threeDaysLater.setDate(today.getDate() + 3); threeDaysLater.setHours(23, 59, 59, 999);
+    const active = this.allJobSlips.filter(js => js.status !== 'Completed' && js.status !== 'Draft' && js.targetDueDate && (js.pendingQty || 0) > 0);
+    this.delayedJobs = []; this.dueNext3DaysJobs = [];
+    active.forEach(js => {
+      const due = js.targetDueDate instanceof Date ? js.targetDueDate : (js.targetDueDate?.toDate ? js.targetDueDate.toDate() : new Date(js.targetDueDate?.seconds ? js.targetDueDate.seconds * 1000 : js.targetDueDate));
+      due.setHours(0, 0, 0, 0);
+      const daysDiff = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+      const phone = this.karigarLoadData.find(k => k.karigarId === js.karigarId)?.phone || this.karigars.find((k: any) => k.id === js.karigarId)?.mobileNumber || '';
+      if (due < today) this.delayedJobs.push({ ...js, daysDelayed: Math.abs(daysDiff), karigarPhone: phone });
+      else if (due >= today && due <= threeDaysLater) this.dueNext3DaysJobs.push({ ...js, daysUntilDue: daysDiff, karigarPhone: phone });
+    });
+    this.delayedJobs.sort((a, b) => b.daysDelayed - a.daysDelayed);
+    this.dueNext3DaysJobs.sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+  }
+
+  getProgressPercentage(issued: number, received: number): number {
+    return !issued ? 0 : (received / issued) * 100;
+  }
+
+  getDaysUntilDue(dueDate: any): number {
+    if (!dueDate) return 0;
+    const d = dueDate instanceof Date ? dueDate : (dueDate?.toDate ? dueDate.toDate() : new Date(dueDate?.seconds ? dueDate.seconds * 1000 : dueDate));
+    const today = new Date(); today.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0);
+    return Math.ceil((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  }
+
+  navigateToJobSlipView(id: string): void {
+    this.router.navigate([`/stores/${this.storeId}/job-slips/view/${id}`]);
+  }
+
+  callKarigar(phone: string): void {
+    if (phone?.trim()) window.location.href = `tel:${phone.replace(/[^\d+]/g, '')}`;
+    else this.toast.show('Phone number not available', 'error');
+  }
+
+  getFormattedDate(date: any): string {
+    if (!date) return '—';
+    try {
+      if (date.toDate && typeof date.toDate === 'function') return new Date(date.toDate()).toISOString().slice(0, 10);
+      if (date instanceof Date) return date.toISOString().slice(0, 10);
+      if (date.seconds) return new Date(date.seconds * 1000).toISOString().slice(0, 10);
+    } catch (_) {}
+    return '—';
   }
 
   private sliceOrdersByBuckets(buckets: {start:Date; end:Date; key:string}[]) {
@@ -1117,6 +1503,82 @@ private computeTopProducts(inRange: OrderDoc[]) {
     };
   }
 
+  private buildTopBuyers(orders: OrderDoc[]) {
+    const byCustomer: Record<string, { revenue: number; orders: number; customerName?: string }> = {};
+    orders.forEach(o => {
+      const cid = (o.customerId || 'walk-in').trim() || 'walk-in';
+      const orderName = (o.customerName as string)?.trim();
+      if (!byCustomer[cid]) byCustomer[cid] = { revenue: 0, orders: 0, customerName: orderName || undefined };
+      else if (orderName && !byCustomer[cid].customerName) byCustomer[cid].customerName = orderName;
+      byCustomer[cid].revenue += this.orderRevenue(o);
+      byCustomer[cid].orders += 1;
+    });
+    const resolveName = (cid: string, orderName?: string): string => {
+      if (orderName && orderName.trim()) return orderName.trim();
+      if (cid === 'walk-in') return 'Walk-in';
+      const cust = this.allCustomers.find(c => c.id === cid);
+      if (cust?.name && (cust.name as string).trim()) return (cust.name as string).trim();
+      return orderName?.trim() || 'Unknown';
+    };
+    this.topBuyersByValue = Object.entries(byCustomer)
+      .map(([cid, v]) => ({ name: resolveName(cid, v.customerName), revenue: v.revenue }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5);
+    this.topBuyersByQuantity = Object.entries(byCustomer)
+      .map(([cid, v]) => ({ name: resolveName(cid, v.customerName), orders: v.orders }))
+      .sort((a, b) => b.orders - a.orders)
+      .slice(0, 5);
+  }
+
+  private buildVendorPerformance() {
+    const start = new Date(this.startDate()); const end = new Date(this.endDate()); end.setHours(23, 59, 59, 999);
+    const byVendor: Record<string, number> = {};
+    this.allPurchases.forEach((p: any) => {
+      const d = this.normalizeTimestamp(p.invoiceDate || p.createdAt);
+      if (!d || d < start || d > end) return;
+      const vid = p.vendorId || p.vendor || '—';
+      const amt = this.num(p.total ?? p.grandTotal ?? p.totalAmount ?? 0);
+      byVendor[vid] = (byVendor[vid] || 0) + amt;
+    });
+    const vendorMap = new Map(this.allVendors.map(v => [v.id, v.name]));
+    this.vendorPerformance = Object.entries(byVendor)
+      .filter(([, rev]) => rev > 0)
+      .map(([vendorId, revenue]) => ({ vendorId, vendorName: vendorMap.get(vendorId) || vendorId || 'Unknown', revenue }))
+      .sort((a, b) => b.revenue - a.revenue);
+  }
+
+  updateRevenueByBuyerChart() {
+    const isValue = this.revenueByBuyerView === 'value';
+    const labels = isValue ? this.topBuyersByValue.map(b => b.name) : this.topBuyersByQuantity.map(b => b.name);
+    const data = isValue ? this.topBuyersByValue.map(b => b.revenue) : this.topBuyersByQuantity.map(b => b.orders);
+    const colors = ['#3371ff', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+    this.revenueByBuyerChartData = {
+      labels,
+      datasets: [{ label: isValue ? 'Revenue' : 'Orders', data, backgroundColor: colors.slice(0, data.length) }]
+    };
+  }
+
+  get revenueByBuyerChartOptions(): ChartOptions<'bar'> {
+    const isValue = this.revenueByBuyerView === 'value';
+    const symbol = this.curSymbol;
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (c: any) => isValue ? `${symbol}${(c.raw as number).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : `${c.raw} orders`
+          }
+        } as any
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { maxRotation: 45, minRotation: 0, font: { size: 11 } } },
+        y: { grid: { display: true }, ticks: { precision: 0, callback: (v: any) => isValue ? `${symbol}${Number(v) / 1000}k` : v } }
+      }
+    };
+  }
+
   /* =============================== Cohorts ================================ */
   private buildCohorts(monthsBack = 12) {
     const end = new Date(); end.setDate(1);
@@ -1290,6 +1752,7 @@ private computeTopProducts(inRange: OrderDoc[]) {
   public toggleDatePicker() {
     this.dateRangeOpen = !this.dateRangeOpen;
     if (this.dateRangeOpen) {
+      this.savedRangeBeforePicker = { start: this.startDate(), end: this.endDate() };
       this.tempStartStr = this.startDate();
       this.tempEndStr = this.endDate();
       this.panelMonth = this.tempStartStr ? new Date(this.tempStartStr) : new Date();
@@ -1308,7 +1771,19 @@ private computeTopProducts(inRange: OrderDoc[]) {
     }
   }
   public cancelDatePicker() { this.dateRangeOpen = false; this.previewPreset = null; }
-  public applyDatePicker() {
+  /** Undo: revert to the range that was active when the picker was opened. */
+  public undoDatePicker() {
+    if (this.savedRangeBeforePicker) {
+      this.startDate.set(this.savedRangeBeforePicker.start);
+      this.endDate.set(this.savedRangeBeforePicker.end);
+      this.recompute();
+    }
+    this.dateRangeOpen = false;
+    this.previewPreset = null;
+    this.savedRangeBeforePicker = null;
+  }
+  /** Keep: apply the currently selected temp range and close. */
+  public keepDatePicker() {
     if (!this.tempStartStr || !this.tempEndStr) return;
     const s = new Date(this.tempStartStr);
     const e = new Date(this.tempEndStr);
@@ -1316,7 +1791,12 @@ private computeTopProducts(inRange: OrderDoc[]) {
     this.startDate.set(this.tempStartStr);
     this.endDate.set(this.tempEndStr);
     this.recompute();
-    this.dateRangeOpen = false; this.previewPreset = null;
+    this.dateRangeOpen = false;
+    this.previewPreset = null;
+    this.savedRangeBeforePicker = null;
+  }
+  public applyDatePicker() {
+    this.keepDatePicker();
   }
   public applyPresetAndPreview(code: any) {
     this.previewPreset = code;

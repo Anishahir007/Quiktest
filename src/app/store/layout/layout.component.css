@@ -729,6 +729,10 @@ body {
     display: none;
   }
 
+  .hide-on-mobile {
+    display: none !important;
+  }
+
   .show-sm {
     display: inline;
   }

@@ -121,7 +121,7 @@
           <!-- Floors, Rooms, Racks & Rows -->
           <section class="form-section structure-section">
             <h3 class="form-section-title">Floors, Rooms, Racks & Rows</h3>
-            <p class="form-section-desc">Define floors, rooms per floor, and racks/rows per room. These options will appear when adding or editing products for this location.</p>
+            <p class="form-section-desc">Define floors, rooms per floor, and for each room add racks—each rack has its own rows (e.g. Rack 1 → 5 rows, Rack 2 → 3 rows). These options appear when adding or editing products.</p>
 
             <div class="structure-list">
               <div class="structure-item floor-item" *ngFor="let floor of locationForm.structure?.floors || []; let fi = index">
@@ -142,33 +142,35 @@
                         </button>
                       </div>
                       <div class="racks-rows-row">
-                        <div class="racks-rows-block">
-                          <label class="block-label">Racks</label>
-                          <div class="inline-add">
+                          <label class="block-label">Racks &amp; Rows (rows per rack)</label>
+                          <p class="block-hint">Add a rack, then add rows for that rack. e.g. Rack 1 → 5 rows, Rack 2 → 3 rows.</p>
+                          <div class="inline-add rack-add">
                             <input type="text" [name]="'newRack_' + fi + '_' + ri" class="inline-input" placeholder="e.g. R1" (keydown.enter)="addRackFromEvent(fi, ri, $event); $event.preventDefault()">
-                            <button type="button" class="btn-inline-add" (click)="addRackFromEvent(fi, ri, $event)">Add</button>
+                            <button type="button" class="btn-inline-add" (click)="addRackFromEvent(fi, ri, $event)">Add Rack</button>
                           </div>
-                          <ul class="tag-list" *ngIf="room.racks.length">
-                            <li class="tag-item" *ngFor="let r of room.racks">
-                              <span class="tag-text">{{ r }}</span>
-                              <button type="button" class="tag-remove" (click)="removeRackFromRoom(fi, ri, r)" [attr.aria-label]="'Remove rack ' + r"><i class="bi bi-x"></i></button>
-                            </li>
-                          </ul>
-                        </div>
-                        <div class="racks-rows-block">
-                          <label class="block-label">Rows</label>
-                          <div class="inline-add">
-                            <input type="text" [name]="'newRow_' + fi + '_' + ri" class="inline-input" placeholder="e.g. 1, 2" (keydown.enter)="addRowFromEvent(fi, ri, $event); $event.preventDefault()">
-                            <button type="button" class="btn-inline-add" (click)="addRowFromEvent(fi, ri, $event)">Add</button>
+                          <div class="rack-list">
+                            <div class="rack-card" *ngFor="let rack of room.racks; let rki = index">
+                              <div class="rack-head">
+                                <span class="rack-name">{{ rack.name }}</span>
+                                <button type="button" class="btn-icon btn-remove-sm" (click)="removeRackFromRoom(fi, ri, rki)" title="Remove rack" [attr.aria-label]="'Remove rack ' + rack.name">
+                                  <i class="bi bi-x"></i>
+                                </button>
+                              </div>
+                              <div class="rack-rows">
+                                <div class="inline-add">
+                                  <input type="text" [name]="'newRow_' + fi + '_' + ri + '_' + rki" class="inline-input" placeholder="e.g. 1, 2" (keydown.enter)="addRowFromEvent(fi, ri, rki, $event); $event.preventDefault()">
+                                  <button type="button" class="btn-inline-add" (click)="addRowFromEvent(fi, ri, rki, $event)">Add Row</button>
+                                </div>
+                                <ul class="tag-list" *ngIf="rack.rows.length">
+                                  <li class="tag-item" *ngFor="let rowVal of rack.rows">
+                                    <span class="tag-text">{{ rowVal }}</span>
+                                    <button type="button" class="tag-remove" (click)="removeRowFromRack(fi, ri, rki, rowVal)" [attr.aria-label]="'Remove row ' + rowVal"><i class="bi bi-x"></i></button>
+                                  </li>
+                                </ul>
+                              </div>
+                            </div>
                           </div>
-                          <ul class="tag-list" *ngIf="room.rows.length">
-                            <li class="tag-item" *ngFor="let r of room.rows">
-                              <span class="tag-text">{{ r }}</span>
-                              <button type="button" class="tag-remove" (click)="removeRowFromRoom(fi, ri, r)" [attr.aria-label]="'Remove row ' + r"><i class="bi bi-x"></i></button>
-                            </li>
-                          </ul>
                         </div>
-                      </div>
                     </div>
                     <button type="button" class="btn-add-room" (click)="addRoom(fi)">
                       <i class="bi bi-plus"></i> Add Room

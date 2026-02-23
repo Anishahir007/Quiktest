@@ -538,6 +538,7 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
       
       notes: this.orderNotes || '',
       customerId: c.id || null,
+      customerName: `${(c.firstName || '').trim()} ${(c.lastName || '').trim()}`.trim() || c.name || undefined,
     };
 
     // Convert order items (match storefront schema)

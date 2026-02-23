@@ -303,19 +303,19 @@ body {
 
 .kpi-title {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: .2px;
 }
 
 .kpi-value {
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: .2px;
 }
 
 .kpi-change {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -328,8 +328,464 @@ body {
 }
 
 .kpi-sparkline {
-  height: 40px;
+  height: 32px;
   overflow: hidden;
+}
+
+/* -------- Job Slips / Karigar KPI Cards + Credit Management (4 in one row) -------- */
+.job-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--pad-3);
+}
+
+.job-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--pad-2);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  text-decoration: none;
+  color: inherit;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.job-kpi-card:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .08);
+  transform: translateY(-2px);
+}
+
+.job-kpi-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.job-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+}
+
+.job-kpi-icon--blue {
+  background: rgba(0, 128, 96, 0.15);
+  color: #008060;
+}
+
+.job-kpi-icon--green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+.job-kpi-icon--purple {
+  background: rgba(139, 92, 246, 0.15);
+  color: #7c3aed;
+}
+
+.job-kpi-icon--red {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--red-500);
+}
+
+.job-kpi-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.job-kpi-badge.up {
+  color: #059669;
+}
+
+.job-kpi-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.job-kpi-value {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+
+.job-kpi-sublabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.job-kpi-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #eef2f7;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.job-kpi-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.job-kpi-bar-fill--blue {
+  background: linear-gradient(90deg, #008060, #10b981);
+}
+
+.job-kpi-bar-fill--green {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.job-kpi-bar-fill--purple {
+  background: linear-gradient(90deg, #7c3aed, #a78bfa);
+}
+
+.job-kpi-bar-fill--red {
+  background: linear-gradient(90deg, #ef4444, #f87171);
+}
+
+.job-kpi-value--danger {
+  color: var(--red-500);
+}
+
+.credit-kpi-main-card.job-kpi-row-item {
+  min-height: 0;
+  align-self: stretch;
+}
+
+@media (max-width: 960px) {
+  .job-kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .job-kpi-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -------- Credit Management KPI (click to expand 4 sub-KPIs) -------- */
+.credit-kpi-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad-2);
+}
+
+.credit-kpi-main-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--pad-2);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.credit-kpi-main-card:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .08);
+  transform: translateY(-2px);
+  border-color: rgba(0, 128, 96, 0.3);
+}
+
+.credit-kpi-main-card.expanded {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(0, 128, 96, 0.12);
+}
+
+.credit-kpi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.credit-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(0, 128, 96, 0.15);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+}
+
+.credit-kpi-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.credit-kpi-chevron {
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.credit-kpi-chevron.open {
+  transform: rotate(180deg);
+}
+
+.credit-kpi-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.credit-kpi-value {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text);
+}
+
+.credit-kpi-sublabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.credit-kpi-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #eef2f7;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.credit-kpi-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--green-500));
+  transition: width 0.3s ease;
+}
+
+/* Credit Management as separate section (below KPI row) */
+.credit-management-section {
+  margin-top: var(--pad-2);
+}
+
+.credit-management-section-card {
+  padding: var(--pad-3);
+}
+
+.credit-management-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pad-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--pad-2);
+}
+
+.btn-close-credit-section {
+  font-size: 13px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.btn-close-credit-section:hover {
+  color: var(--text);
+  border-color: var(--muted);
+  background: var(--bg);
+}
+
+.credit-kpi-sub-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--pad-2);
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.credit-kpi-sub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--pad-2);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.credit-kpi-sub-card:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .08);
+  transform: translateY(-2px);
+}
+
+@media (max-width: 900px) {
+  .credit-kpi-sub-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .credit-kpi-sub-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* -------- Revenue by Buyer + Vendor Performance -------- */
+.revenue-vendor-section {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--pad-3);
+  align-items: start;
+}
+
+.revenue-by-buyer-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  padding: var(--pad-3);
+  min-width: 0;
+}
+
+.revenue-by-buyer-card .card-head {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.revenue-by-buyer-card .section-subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0 0 0;
+}
+
+.revenue-by-buyer-toggle {
+  display: flex;
+  gap: 0;
+  margin-bottom: 12px;
+  background: #f3f4f6;
+  border-radius: 999px;
+  padding: 4px;
+  width: fit-content;
+}
+
+.toggle-pill {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.toggle-pill.active {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+
+.toggle-pill:hover:not(.active) {
+  color: var(--text);
+}
+
+.chart-wrap--bar {
+  height: 280px;
+}
+
+.vendor-performance-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  padding: var(--pad-3);
+  min-width: 0;
+}
+
+.vendor-performance-card .card-head {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.vendor-manage-link {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue-500);
+  text-decoration: none;
+}
+
+.vendor-manage-link:hover {
+  text-decoration: underline;
+}
+
+.vendor-performance-card .section-subtitle {
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+
+.vendor-performance-list {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vendor-performance-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.vendor-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vendor-revenue {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.empty-vendor-state {
+  margin-top: 16px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 1024px) {
+  .revenue-vendor-section {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* -------- Main Grid -------- */
@@ -350,6 +806,11 @@ body {
 }
 
 .large-chart-card {
+  grid-column: 1 / -1;
+}
+
+/* Manufacturing sections (WIP, Process Pipeline, Karigar, Due/Delayed) span full width */
+.manufacturing-sections {
   grid-column: 1 / -1;
 }
 
@@ -393,6 +854,224 @@ body {
   height: clamp(180px, 27vw, 320px);
   /* adaptive, avoids overflow */
   min-width: 0;
+}
+
+/* -------- Sales Performance + Volume Breakdown (two sections in one grid) -------- */
+.sales-performance-and-breakdown {
+  grid-column: 1 / -1;
+}
+.sales-performance-row {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--pad-2);
+  align-items: stretch;
+  min-height: 0;
+}
+.sales-section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sales-section .section-inner {
+  flex: 1;
+  padding: var(--pad-2) var(--pad-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fafbfc;
+  min-height: 200px;
+}
+.sales-performance-col .card-head {
+  margin-bottom: 12px;
+}
+.sales-performance-col .section-subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0 0 0;
+  font-weight: 400;
+}
+.sales-breakdown-col .table-wrap {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.volume-breakdown-table tr td {
+  padding: 8px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.volume-breakdown-table td:first-child {
+  color: var(--text);
+}
+.volume-breakdown-table td:nth-child(2) {
+  text-align: right;
+  font-weight: 600;
+}
+.volume-breakdown-table td:nth-child(3) {
+  text-align: right;
+  width: 56px;
+  font-weight: 600;
+}
+.volume-breakdown-table .pct-up {
+  color: var(--green-500);
+}
+.volume-breakdown-table .pct-down {
+  color: var(--red-500);
+}
+.volume-breakdown-table .total-row td {
+  border-bottom: none;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .sales-performance-row {
+    grid-template-columns: 1fr;
+    gap: var(--pad-2);
+  }
+}
+
+/* -------- Channel Analytics + Premier Products (one card, two sections) -------- */
+.channel-and-products {
+  grid-column: 1 / -1;
+}
+.channel-products-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pad-2);
+  align-items: stretch;
+  min-height: 0;
+}
+.channel-products-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.channel-and-products .section-inner {
+  flex: 1;
+  padding: var(--pad-2) var(--pad-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fafbfc;
+  min-height: 200px;
+}
+.channel-and-products .card-head {
+  margin-bottom: 12px;
+}
+.channel-and-products .section-subtitle {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 4px 0 0 0;
+  font-weight: 400;
+}
+.channel-and-products .title-icon {
+  margin-right: 6px;
+  font-size: 1em;
+}
+.channel-and-products .title-icon-trend {
+  opacity: 0.9;
+}
+.doughnut-chart-wrap {
+  height: clamp(180px, 24vw, 260px);
+  min-width: 0;
+  position: relative;
+  margin: 0 auto 16px;
+}
+.channel-legend-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: center;
+  margin-top: 8px;
+}
+.channel-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.channel-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.channel-name {
+  color: var(--text);
+}
+.channel-pct {
+  color: var(--muted);
+  font-weight: 700;
+  margin-left: 2px;
+}
+.premier-products-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.premier-product-item {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #e0f2fe;
+  color: #0369a1;
+  flex-shrink: 0;
+}
+.rank-badge.rank-1 {
+  background: #fef3c7;
+  color: #b45309;
+}
+.premier-product-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.premier-product-meta {
+  min-width: 0;
+}
+.premier-product-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.premier-product-units {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.premier-product-revenue {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+@media (max-width: 900px) {
+  .channel-products-row {
+    grid-template-columns: 1fr;
+    gap: var(--pad-2);
+  }
 }
 
 /* -------- Sales Breakdown Table -------- */
@@ -487,7 +1166,7 @@ body {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, var(--accent), var(--blue-500));
+  background: linear-gradient(90deg, var(--accent), var(--green-500));
   opacity: .18;
 }
 
@@ -699,7 +1378,7 @@ body {
 .kpi-card.clickable:hover {
   box-shadow: 0 6px 20px rgba(0, 0, 0, .08);
   transform: translateY(-2px);
-  border-color: var(--blue-500);
+  border-color: var(--accent);
 }
 
 
@@ -903,4 +1582,518 @@ body {
 .due-amount {
   color: var(--red-500);
   font-weight: 600;
+}
+
+/* -------- WIP Status and Process Pipeline Load -------- */
+.wip-pipeline-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pad-2);
+  margin-bottom: var(--pad-3);
+}
+
+.wip-status-card,
+.process-pipeline-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-3);
+  box-shadow: var(--shadow-1);
+}
+
+.wip-status-card {
+  min-height: 200px;
+}
+
+.wip-status-chart-container {
+  height: 300px;
+  padding-top: 12px;
+  position: relative;
+}
+
+.process-pipeline-chart {
+  padding-top: 12px;
+}
+
+.process-item {
+  display: grid;
+  grid-template-columns: 100px 1fr 60px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.process-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.process-bar-container {
+  height: 24px;
+  background: #f3f4f6;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+}
+
+.process-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #008060 0%, #10b981 100%);
+  border-radius: 12px;
+  transition: width 0.3s ease;
+  min-width: 2px;
+}
+
+.process-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
+
+/* -------- Karigar Load & Performance -------- */
+.karigar-load-container {
+  display: grid;
+  grid-template-columns: 1fr 400px;
+  gap: var(--pad-2);
+  margin-bottom: var(--pad-3);
+}
+
+@media (max-width: 1200px) {
+  .karigar-load-container {
+    grid-template-columns: 1fr;
+  }
+  .karigar-detail-panel {
+    max-height: 500px;
+    overflow-y: auto;
+  }
+}
+
+.karigar-load-table-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-2);
+  box-shadow: var(--shadow-1);
+}
+
+.karigar-load-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+
+.karigar-load-table thead th {
+  background: #f9fafb;
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.karigar-load-table tbody td {
+  padding: 12px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 14px;
+}
+
+.karigar-load-table tbody tr {
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.karigar-load-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.karigar-load-table tbody tr.selected {
+  background: #e0f2fe;
+}
+
+.karigar-load-table tbody tr.selected:hover {
+  background: #bae6fd;
+}
+
+.karigar-load-table small {
+  display: block;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.text-danger {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+.text-warning {
+  color: #f59e0b;
+  font-weight: 600;
+}
+
+.text-muted {
+  color: #6b7280;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.karigar-detail-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--pad-2);
+  box-shadow: var(--shadow-1);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 800px;
+}
+
+.detail-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 16px;
+}
+
+.detail-panel-header h4 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.detail-panel-header p {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+}
+
+.btn-close-panel {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #6b7280;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background 0.2s;
+}
+
+.btn-close-panel:hover {
+  background: #f3f4f6;
+}
+
+.detail-summary-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.detail-summary-card {
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+}
+
+.detail-summary-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.detail-summary-value {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.detail-summary-value.blue {
+  color: #008060;
+}
+
+.detail-summary-value.orange {
+  color: #f59e0b;
+}
+
+.detail-section {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.detail-section h6 {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin-bottom: 12px;
+}
+
+.jobslip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jobslip-item {
+  background: #f9fafb;
+  border-radius: 8px;
+  padding: 12px;
+  border-left: 3px solid #3b82f6;
+}
+
+.jobslip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.jobslip-header strong {
+  font-size: 14px;
+}
+
+.jobslip-date {
+  font-size: 12px;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+.jobslip-status {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.detail-panel-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.btn-full-width {
+  width: 100%;
+  padding: 10px;
+  font-weight: 600;
+}
+
+.p-3 {
+  padding: 1rem;
+}
+
+/* -------- Delayed Jobs & Due Next 3 Days -------- */
+.jobs-alert-card {
+  margin-bottom: var(--pad-3);
+}
+
+.jobs-alert-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid #e5e7eb;
+  margin-bottom: 20px;
+}
+
+.jobs-tab {
+  padding: 12px 24px;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+
+.jobs-tab:hover {
+  color: var(--text);
+  background: #f9fafb;
+}
+
+.jobs-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+}
+
+.tab-badge.yellow {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.tab-badge.red {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.jobs-table-container {
+  overflow-x: auto;
+}
+
+.jobs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.jobs-table thead th {
+  background: #f9fafb;
+  padding: 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #6b7280;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.jobs-table tbody td {
+  padding: 16px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: top;
+}
+
+.jobs-table tbody tr:hover {
+  background: #f9fafb;
+}
+
+.job-number {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.job-style {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+
+.delayed-badge {
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+
+.progress-container {
+  min-width: 150px;
+}
+
+.progress-bar-wrapper {
+  width: 100%;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+  transition: width 0.3s ease;
+  border-radius: 4px;
+}
+
+.progress-bar-fill.delayed {
+  background: linear-gradient(90deg, #ef4444 0%, #f87171 100%);
+}
+
+.progress-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.progress-label {
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.priority-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.priority-badge i {
+  color: #f59e0b;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-icon {
+  background: none;
+  border: none;
+  padding: 6px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: #6b7280;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-icon:hover {
+  background: #f3f4f6;
+  color: var(--accent);
+}
+
+.btn-icon i {
+  font-size: 16px;
+}
+
+.btn-view {
+  background: #008060;
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-view:hover {
+  background: var(--accent-600);
 }

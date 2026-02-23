@@ -5,10 +5,14 @@ import { Firestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, quer
 import { ActivatedRoute } from '@angular/router';
 import { ToastService } from '../../../services/toast.service';
 
+export interface LocationRack {
+  name: string;
+  rows: string[];
+}
+
 export interface LocationRoom {
   name: string;
-  racks: string[];
-  rows: string[];
+  racks: LocationRack[];
 }
 
 export interface LocationFloor {
@@ -95,7 +99,7 @@ export class LocationsComponent implements OnInit {
   }
 
   addRoom(floorIndex: number): void {
-    this.locationForm.structure!.floors[floorIndex].rooms.push({ name: '', racks: [], rows: [] });
+    this.locationForm.structure!.floors[floorIndex].rooms.push({ name: '', racks: [] });
   }
 
   removeRoom(floorIndex: number, roomIndex: number): void {
@@ -106,19 +110,20 @@ export class LocationsComponent implements OnInit {
     const v = (value || '').trim();
     if (!v) return;
     const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
-    if (!room.racks.includes(v)) {
-      room.racks.push(v);
-      room.racks.sort();
+    const exists = room.racks.some((r) => r.name === v);
+    if (!exists) {
+      room.racks.push({ name: v, rows: [] });
+      room.racks.sort((a, b) => a.name.localeCompare(b.name));
     }
   }
 
-  addRowToRoom(floorIndex: number, roomIndex: number, value: string): void {
+  addRowToRack(floorIndex: number, roomIndex: number, rackIndex: number, value: string): void {
     const v = (value || '').trim();
     if (!v) return;
-    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
-    if (!room.rows.includes(v)) {
-      room.rows.push(v);
-      room.rows.sort();
+    const rack = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex].racks[rackIndex];
+    if (!rack.rows.includes(v)) {
+      rack.rows.push(v);
+      rack.rows.sort();
     }
   }
 
@@ -129,21 +134,20 @@ export class LocationsComponent implements OnInit {
     if (el) el.value = '';
   }
 
-  addRowFromEvent(floorIndex: number, roomIndex: number, event: Event): void {
+  addRowFromEvent(floorIndex: number, roomIndex: number, rackIndex: number, event: Event): void {
     const el = (event.target as HTMLElement).nodeName === 'INPUT' ? (event.target as HTMLInputElement) : (event.target as HTMLElement).previousElementSibling as HTMLInputElement;
     const v = el?.value?.trim() || '';
-    if (v) this.addRowToRoom(floorIndex, roomIndex, v);
+    if (v) this.addRowToRack(floorIndex, roomIndex, rackIndex, v);
     if (el) el.value = '';
   }
 
-  removeRackFromRoom(floorIndex: number, roomIndex: number, rack: string): void {
-    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
-    room.racks = room.racks.filter((r) => r !== rack);
+  removeRackFromRoom(floorIndex: number, roomIndex: number, rackIndex: number): void {
+    this.locationForm.structure!.floors[floorIndex].rooms[roomIndex].racks.splice(rackIndex, 1);
   }
 
-  removeRowFromRoom(floorIndex: number, roomIndex: number, row: string): void {
-    const room = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex];
-    room.rows = room.rows.filter((r) => r !== row);
+  removeRowFromRack(floorIndex: number, roomIndex: number, rackIndex: number, row: string): void {
+    const rack = this.locationForm.structure!.floors[floorIndex].rooms[roomIndex].racks[rackIndex];
+    rack.rows = rack.rows.filter((r) => r !== row);
   }
 
   async loadLocations() {
@@ -161,15 +165,31 @@ export class LocationsComponent implements OnInit {
     }
   }
 
+  /** Normalize room from old format (racks: string[], rows: string[]) to new (racks: { name, rows[] }[]). */
+  private normalizeRoomStructure(floors: LocationFloor[]): void {
+    floors.forEach((floor) => {
+      floor.rooms.forEach((room) => {
+        const racks = room.racks as unknown;
+        if (Array.isArray(racks) && racks.length > 0 && typeof racks[0] === 'string') {
+          const oldRackNames = racks as string[];
+          const oldRows = Array.isArray((room as any).rows) ? ((room as any).rows as string[]) : [];
+          room.racks = oldRackNames.map((name) => ({ name, rows: [...oldRows] }));
+          delete (room as any).rows;
+        }
+        if (!Array.isArray(room.racks)) room.racks = [];
+        room.racks = room.racks.map((r) => (typeof r === 'string' ? { name: r, rows: [] } : r));
+      });
+    });
+  }
+
   openModal(location?: StoreLocation) {
     if (location) {
       this.editingLocation = location;
-      this.locationForm = {
-        ...location,
-        structure: location.structure && Array.isArray(location.structure.floors)
-          ? { floors: JSON.parse(JSON.stringify(location.structure.floors)) }
-          : { floors: [] }
-      };
+      const structure = location.structure && Array.isArray(location.structure.floors)
+        ? { floors: JSON.parse(JSON.stringify(location.structure.floors)) }
+        : { floors: [] };
+      this.normalizeRoomStructure(structure.floors);
+      this.locationForm = { ...location, structure };
     } else {
       this.editingLocation = null;
       this.locationForm = this.resetForm();

@@ -400,7 +400,7 @@
             @if (locationRacks.length) {
               <div class="col-12 col-md-6 col-lg-4">
                 <label class="form-label small">Rack</label>
-                <select class="form-select" [(ngModel)]="product.rack" name="rack">
+                <select class="form-select" [(ngModel)]="product.rack" (ngModelChange)="onRackChange()" name="rack">
                   <option value="">Select Rack</option>
                   @for (r of locationRacks; track r) {
                     <option [value]="r">{{ r }}</option>
