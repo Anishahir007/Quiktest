@@ -1,0 +1,1 @@
+import{j as r}from"./chunk-K4DNCD6U.js";var c=(()=>{class t{show(n,o="info"){let e=document.createElement("div");e.className=`custom-toast ${o}`,e.innerText=n,document.body.appendChild(e),setTimeout(()=>e.remove(),3e3)}static \u0275fac=function(o){return new(o||t)};static \u0275prov=r({token:t,factory:t.\u0275fac,providedIn:"root"})}return t})();export{c as a};

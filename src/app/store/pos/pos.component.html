@@ -177,7 +177,7 @@
                         <button 
                           type="button"
                           class="quantity-btn" 
-                          (click)="updateQuantity(item, -1)"s
+                          (click)="updateQuantity(item, -1)"
                           [disabled]="item.qty <= 1"
                         >-</button>
                         <input 
@@ -324,6 +324,83 @@
         <div class="out-of-stock-alert">
           <i class="bi bi-exclamation-triangle"></i>
           <span>Some items exceed available quantity. Please adjust quantities before processing payment.</span>
+        </div>
+      }
+
+      <!-- Credit limit (wholesaler only, when customer selected) -->
+      @if (selectedCustomer && storeType === 'wholesaler') {
+        <div class="credit-limit-section">
+          <h6 class="credit-limit-title"><i class="bi bi-credit-card-2-front"></i> Credit</h6>
+          @if (customerCreditAccountLoading) {
+            <div class="credit-limit-loading">
+              <span class="spinner-border spinner-border-sm" role="status"></span>
+              Loading credit…
+            </div>
+          } @else if (customerCreditAccount) {
+            <label class="credit-limit-checkbox-wrap">
+              <input type="checkbox" [(ngModel)]="billOnCredit" />
+              <span>Bill on credit for this order</span>
+            </label>
+            <div class="credit-limit-card" [class.credit-limit-warning]="billOnCredit && ((getPayableTotal() > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) || customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')">
+              <div class="credit-limit-row">
+                <span>Limit</span>
+                <span>₹{{ (customerCreditAccount.limitInr || 0) | number:'1.2-2' }}</span>
+              </div>
+              <div class="credit-limit-row">
+                <span>Outstanding</span>
+                <span>₹{{ (customerCreditAccount.outstandingAmount || 0) | number:'1.2-2' }}</span>
+              </div>
+              <div class="credit-limit-row">
+                <span>Available</span>
+                <span>₹{{ ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0)) | number:'1.2-2' }}</span>
+              </div>
+              @if (billOnCredit && (customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')) {
+                <div class="credit-limit-alert">Account {{ customerCreditAccount.status === 'blocked' ? 'blocked' : 'on hold' }}. Orders cannot be placed.</div>
+              } @else if (billOnCredit && getPayableTotal() > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) {
+                <div class="credit-limit-alert">Order total (₹{{ getPayableTotal() | number:'1.2-2' }}) exceeds available credit.</div>
+              }
+            </div>
+          } @else {
+            <div class="credit-limit-empty">No credit account</div>
+          }
+        </div>
+      }
+
+      <!-- Last Purchase (when customer selected and has previous order) -->
+      @if (selectedCustomer) {
+        <div class="last-purchase-section">
+          <h6 class="last-purchase-title"><i class="bi bi-bag-check"></i> Last purchase</h6>
+          @if (customerLastOrderLoading) {
+            <div class="last-purchase-loading">
+              <span class="spinner-border spinner-border-sm" role="status"></span>
+              Loading last order…
+            </div>
+          } @else if (customerLastOrder) {
+            <div class="last-purchase-card">
+              <div class="last-purchase-meta">
+                <span class="last-purchase-order-no">Order #{{ customerLastOrder.orderNumber }}</span>
+                <span class="last-purchase-date">{{ formatOrderDate(customerLastOrder.createdAt) }}</span>
+              </div>
+              <div class="last-purchase-items">
+                @for (item of customerLastOrder.items; track $index) {
+                  <div class="last-purchase-item">
+                    <span class="last-purchase-item-name">{{ item.name || item.productName || 'Item' }}</span>
+                    @if (item.selectedSize || item.size) {
+                      <span class="last-purchase-item-size">({{ item.selectedSize || item.size }})</span>
+                    }
+                    <span class="last-purchase-item-qty">× {{ item.quantity ?? item.qty ?? 1 }}</span>
+                    <span class="last-purchase-item-total">₹{{ (item.total ?? (item.unitPrice * (item.quantity ?? item.qty ?? 1))) | number:'1.2-2' }}</span>
+                  </div>
+                }
+              </div>
+              <div class="last-purchase-total">
+                <span>Total:</span>
+                <span>₹{{ customerLastOrder.total | number:'1.2-2' }}</span>
+              </div>
+            </div>
+          } @else {
+            <div class="last-purchase-empty">No previous purchase</div>
+          }
         </div>
       }
     </div>

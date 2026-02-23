@@ -125,6 +125,11 @@ export const dashboardRoutes: Routes = [
         loadChildren: () =>
           import('./boutique').then((m) => m.boutiqueRoutes)
       },
+      {
+        path: 'credit-management',
+        loadChildren: () =>
+          import('./credit-management').then((m) => m.creditManagementRoutes)
+      },
     ]
   }
 ];

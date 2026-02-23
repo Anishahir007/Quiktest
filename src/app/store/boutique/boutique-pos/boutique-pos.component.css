@@ -198,6 +198,79 @@
   font-size: 0.8125rem;
 }
 
+/* Credit limit (wholesaler) */
+.credit-limit-section {
+  margin-bottom: 1rem;
+}
+
+.credit-limit-checkbox-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.credit-limit-checkbox-wrap input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  cursor: pointer;
+  accent-color: #0f172a;
+}
+
+.credit-limit-section .credit-limit-title {
+  margin: 0;
+  padding: 0.5rem 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.credit-limit-card {
+  padding: 0.75rem 1rem 1rem;
+  font-size: 0.85rem;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+
+.credit-limit-card.credit-limit-warning {
+  border-color: #dc3545;
+  background: #fff5f5;
+}
+
+.credit-limit-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 0;
+}
+
+.credit-limit-row span:last-child {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.credit-limit-alert {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  font-size: 0.8rem;
+  color: #721c24;
+  background: #f8d7da;
+  border-radius: 6px;
+}
+
+.credit-limit-loading,
+.credit-limit-empty {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: #64748b;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
 .empty-items {
   text-align: center;
   padding: 2rem 1rem;

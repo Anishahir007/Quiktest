@@ -1,0 +1,240 @@
+<div class="credit-mgmt-container">
+  <nav class="breadcrumb-nav">
+    <a [routerLink]="['/stores', storeId]">Home</a>
+    <span class="sep">›</span>
+    <span>Wholesale</span>
+    <span class="sep">›</span>
+    <span>Credit Risk</span>
+  </nav>
+
+  <div class="page-header">
+    <div class="header-text">
+      <h1 class="page-title">Credit Limit Management</h1>
+      <p class="page-subtitle">Monitor credit exposure, allocation, and risk across all wholesale accounts.</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Coming soon">
+        <i class="bi bi-gear"></i> Credit Rules
+      </button>
+      <button type="button" class="btn btn-primary" (click)="openAllocateModal()">
+        <i class="bi bi-plus-lg"></i> Allocate New Credit
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Coming soon">
+        Bulk Adjust
+      </button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="loading-state">
+      <div class="spinner-border text-success" role="status"></div>
+      <p>Loading credit accounts...</p>
+    </div>
+  } @else {
+    <!-- Overview cards -->
+    <div class="overview-cards">
+      <div class="overview-card">
+        <div class="card-label">Total Credit Deployed</div>
+        <div class="card-value">₹{{ totalCreditDeployed | number:'1.0-0' }}</div>
+        <div class="card-bar-wrap">
+          <div class="card-bar" [style.width.%]="utilizationPercent" [class.warning]="utilizationPercent >= 85" [class.danger]="utilizationPercent >= 100"></div>
+        </div>
+        <div class="card-hint">{{ utilizationPercent }}% utilized</div>
+      </div>
+      <div class="overview-card breach">
+        <div class="card-label">Active Breaches</div>
+        <div class="card-value">{{ activeBreachesCount }}</div>
+        <div class="card-hint">Accounts over limit</div>
+        @if (activeBreachesCount > 0) {
+          <div class="badge-auto-hold">AUTOMATIC HOLDS ACTIVE</div>
+        }
+      </div>
+      <div class="overview-card warning">
+        <div class="card-label">Warning Zone</div>
+        <div class="card-value">{{ warningZoneCount }}</div>
+        <div class="card-hint">Above {{ 85 }}% utilization</div>
+      </div>
+      <div class="overview-card healthy">
+        <div class="card-label">Healthy Utilization</div>
+        <div class="card-value">{{ healthyCount }}</div>
+        <div class="card-hint">Standard dispatch enabled</div>
+      </div>
+      <div class="overview-card available">
+        <div class="card-label">Credit Left (Available)</div>
+        <div class="card-value">₹{{ totalAvailableCredit | number:'1.0-0' }}</div>
+        <div class="card-hint">Total limit remaining across accounts</div>
+      </div>
+    </div>
+
+    <!-- Customer Credit Allocation -->
+    <div class="table-section">
+      <div class="section-header">
+        <h2 class="section-title"><i class="bi bi-people"></i> Customer Credit Allocation</h2>
+        <div class="search-wrap">
+          <i class="bi bi-search"></i>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="Search customers..."
+            [(ngModel)]="searchText"
+            (input)="applyFilter()"
+          />
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="allocation-table">
+          <thead>
+            <tr>
+              <th>Customer Details</th>
+              <th>Limit</th>
+              <th>Utilization</th>
+              <th>Available</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (account of filteredAccounts; track account.id) {
+              <tr>
+                <td>
+                  <div class="customer-cell">
+                    <span class="avatar" [attr.data-initials]="getInitials(account.customerName)"></span>
+                    <div>
+                      <div class="customer-name">{{ account.customerName }}</div>
+                      <div class="customer-id">ID: {{ account.customerIdDisplay || account.customerId }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td>₹{{ account.limitInr | number:'1.0-0' }}</td>
+                <td>
+                  <div class="util-cell">
+                    <div class="util-bar-wrap">
+                      <div
+                        class="util-bar"
+                        [class.breached]="getStatus(account) === 'breached'"
+                        [class.warning]="getStatus(account) === 'warning'"
+                        [class.healthy]="getStatus(account) === 'healthy'"
+                        [style.width.%]="getUtilizationBarWidth(account)"
+                      ></div>
+                    </div>
+                    <span class="util-text">₹{{ account.outstandingAmount | number:'1.0-0' }} ({{ getUtilizationPercent(account) }}%)</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="available-cell" [class.available-zero]="getAvailableCredit(account) <= 0">
+                    <span class="available-value">₹{{ getAvailableCredit(account) | number:'1.0-0' }}</span>
+                    <span class="available-label">left</span>
+                  </div>
+                </td>
+                <td>
+                  <span
+                    class="status-badge"
+                    [class.breached]="getStatus(account) === 'breached'"
+                    [class.warning]="getStatus(account) === 'warning'"
+                    [class.healthy]="getStatus(account) === 'healthy'"
+                  >
+                    {{ getStatus(account) === 'breached' ? 'BREACHED' : getStatus(account) === 'warning' ? 'WARNING' : 'HEALTHY' }}
+                  </span>
+                </td>
+                <td>
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="goToDetail(account)" title="View details">
+                    <i class="bi bi-arrow-right"></i>
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty-cell">No credit accounts yet. Click “Allocate New Credit” to add one.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  <!-- Allocate Credit Modal: backdrop (closes on click) + modal box (above, no close on click) -->
+  @if (showAllocateModal) {
+    <div class="allocate-modal-overlay">
+      <div class="allocate-modal-backdrop" (click)="closeAllocateModal()" role="presentation"></div>
+      <div class="allocate-modal-box" role="dialog" aria-modal="true" aria-labelledby="allocate-modal-title">
+        <div class="allocate-modal-header">
+          <div class="allocate-modal-title-wrap">
+            <i class="bi bi-shield-plus allocate-modal-icon" aria-hidden="true"></i>
+            <div>
+              <h5 id="allocate-modal-title" class="allocate-modal-title">Allocate Credit Limit</h5>
+              <p class="allocate-modal-subtitle">NEW CREDIT ACCOUNT</p>
+            </div>
+          </div>
+          <button type="button" class="allocate-modal-close" (click)="closeAllocateModal()" aria-label="Close">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div class="allocate-modal-body">
+          <div class="allocate-form-group">
+            <label for="alloc-customer"><i class="bi bi-person"></i> CUSTOMER NAME</label>
+            <input
+              id="alloc-customer"
+              type="text"
+              class="form-control"
+              placeholder="Search or enter customer name"
+              [(ngModel)]="allocateCustomerSearch"
+              (input)="onAllocateCustomerSearch()"
+              (focus)="onAllocateCustomerSearch()"
+              autocomplete="off"
+            />
+            @if (showCustomerDropdown && filteredCustomers.length) {
+              <div class="allocate-dropdown-list">
+                @for (c of filteredCustomers; track c.id) {
+                  <div class="allocate-dropdown-item" (click)="selectAllocateCustomer(c)">{{ c.fullName }}</div>
+                }
+              </div>
+            }
+          </div>
+          <div class="allocate-form-group">
+            <label for="alloc-limit"><i class="bi bi-currency-rupee"></i> CREDIT LIMIT (INR)</label>
+            <input
+              id="alloc-limit"
+              type="number"
+              class="form-control"
+              placeholder="e.g. 50000"
+              [(ngModel)]="allocateLimitInr"
+              min="1"
+              step="1"
+            />
+          </div>
+          <div class="allocate-form-group">
+            <label for="alloc-terms"><i class="bi bi-calendar"></i> PAYMENT TERMS</label>
+            <select id="alloc-terms" class="form-control" [(ngModel)]="allocatePaymentTerms" name="allocPaymentTerms">
+              @for (opt of paymentTermsOptions; track opt) {
+                <option [value]="opt">{{ opt }}</option>
+              }
+            </select>
+          </div>
+          <div class="allocate-form-group">
+            <label>REVIEW CYCLE</label>
+            <div class="allocate-review-cycle-display">Standard ({{ allocateReviewCycle }} Days)</div>
+          </div>
+          <div class="allocate-form-group">
+            <label for="alloc-notes"><i class="bi bi-file-text"></i> INTERNAL NOTES</label>
+            <textarea
+              id="alloc-notes"
+              class="form-control"
+              rows="3"
+              placeholder="Reason for limit allocation..."
+              [(ngModel)]="allocateNotes"
+              name="allocNotes"
+            ></textarea>
+          </div>
+        </div>
+        <div class="allocate-modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeAllocateModal()">Cancel</button>
+          <button type="button" class="btn btn-primary" (click)="confirmAllocation()" [disabled]="allocateLoading || !allocateCustomerId || !allocateLimitInr">
+            {{ allocateLoading ? 'Saving...' : 'Confirm Allocation' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

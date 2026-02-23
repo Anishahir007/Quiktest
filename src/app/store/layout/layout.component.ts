@@ -42,6 +42,8 @@ interface NavItem {
   allowedRoles?: string[];
   manufacturerOnly?: boolean;
   retailerWholesalerOnly?: boolean;
+  /** Show only when store type is wholesaler */
+  wholesalerOnly?: boolean;
 }
 
 interface ProductRow {
@@ -159,6 +161,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
+    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Reports', route: '/reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
@@ -483,6 +486,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
       }
       // Check if manufacturer-only and store is not manufacturer
       if (it.manufacturerOnly && !this.isManufacturer) {
+        return false;
+      }
+      // Credit Management: only for wholesaler stores
+      if (it.wholesalerOnly && !this.storeType.includes('wholesal')) {
         return false;
       }
       // Check role-based access

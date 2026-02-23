@@ -15,6 +15,8 @@ import { ToastService } from '../../../services/toast.service';
 import { BOUTIQUE_MEASUREMENT_OPTIONS } from '../boutique.constants';
 import { BoutiqueInvoiceService, BoutiqueInvoiceData } from '../services/boutique-invoice.service';
 import { calculateGstComponents } from '../../../utils/gst-slab.util';
+import { CreditManagementService } from '../../credit-management/credit-management.service';
+import type { CreditAccount } from '../../credit-management/credit-management.service';
 
 export interface BoutiqueMeasurementEntry {
   name: string;
@@ -67,13 +69,21 @@ export class BoutiquePosComponent implements OnInit {
   pricingMode: 'inclusive' | 'exclusive' = 'exclusive'; // Default: exclusive (price + GST)
   storeState = '';
   storeProfile: any = null;
+  /** Store type for wholesaler credit checks */
+  storeType: string = 'retailer';
+  /** Wholesaler only: credit account for selected customer */
+  customerCreditAccount: CreditAccount | null = null;
+  customerCreditAccountLoading = false;
+  /** Wholesaler only: when true, order is billed on credit and limit is enforced */
+  billOnCredit = false;
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
-    private boutiqueInvoice: BoutiqueInvoiceService
+    private boutiqueInvoice: BoutiqueInvoiceService,
+    private creditService: CreditManagementService
   ) {}
 
   ngOnInit(): void {
@@ -99,6 +109,10 @@ export class BoutiquePosComponent implements OnInit {
       if (storeSnap.exists()) {
         const storeData = storeSnap.data() as any;
         this.storeState = this.storeProfile?.state || storeData?.state || '';
+        const type = (storeData?.type || '').toLowerCase();
+        if (type.includes('wholesale')) this.storeType = 'wholesaler';
+        else if (type.includes('manufactur')) this.storeType = 'manufacturer';
+        else this.storeType = 'retailer';
       }
     } catch (e) {
       console.error('Load store profile error', e);
@@ -147,15 +161,32 @@ export class BoutiquePosComponent implements OnInit {
     this.selectedCustomer = c;
     this.customerSearch = c.fullName;
     this.showCustomerDropdown = false;
-    // Recalculate GST (CGST/SGST/IGST) for all items based on new customer's state
+    if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
     this.recalcTotals();
   }
 
   clearCustomer(): void {
     this.selectedCustomer = null;
     this.customerSearch = '';
-    // Recalculate GST (no customer state → treated as inter-state → IGST)
+    this.customerCreditAccount = null;
+    this.billOnCredit = false;
     this.recalcTotals();
+  }
+
+  async loadCustomerCreditAccount(): Promise<void> {
+    if (!this.storeId || !this.selectedCustomer?.id) {
+      this.customerCreditAccount = null;
+      return;
+    }
+    this.customerCreditAccountLoading = true;
+    this.customerCreditAccount = null;
+    try {
+      this.customerCreditAccount = await this.creditService.getAccountByCustomerId(this.storeId, this.selectedCustomer.id);
+    } catch (err) {
+      console.error('Error loading customer credit:', err);
+    } finally {
+      this.customerCreditAccountLoading = false;
+    }
   }
 
   addLineItem(): void {
@@ -266,6 +297,23 @@ export class BoutiquePosComponent implements OnInit {
       return;
     }
 
+    const orderTotal = this.grandTotal;
+    if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount) {
+      const acc = this.customerCreditAccount;
+      if (acc.status === 'on_hold' || acc.status === 'blocked') {
+        this.toast.show('Credit account is on hold or blocked. Order cannot be placed.', 'error');
+        return;
+      }
+      const newOutstanding = (acc.outstandingAmount || 0) + orderTotal;
+      if (newOutstanding > (acc.limitInr || 0)) {
+        this.toast.show(
+          `Order total (₹${orderTotal.toFixed(2)}) exceeds available credit. Limit: ₹${(acc.limitInr || 0).toFixed(2)}, Outstanding: ₹${(acc.outstandingAmount || 0).toFixed(2)}.`,
+          'error'
+        );
+        return;
+      }
+    }
+
     this.loading = true;
     try {
       const orderNumber = this.generateOrderNumber();
@@ -315,6 +363,25 @@ export class BoutiquePosComponent implements OnInit {
       const docRef = await addDoc(colRef, orderData);
       const savedId = docRef.id;
 
+      // Wholesaler + Bill on credit: record credit sale so limit/utilization updates
+      if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount && this.selectedCustomer) {
+        try {
+          await this.creditService.addTransaction(this.storeId, {
+            creditAccountId: this.customerCreditAccount.id,
+            customerId: this.selectedCustomer.id,
+            type: 'credit_sale',
+            reference: orderNumber,
+            amount: this.grandTotal,
+            orderId: savedId,
+            status: 'pending',
+            note: 'Boutique order',
+          });
+        } catch (creditErr) {
+          console.error('Credit transaction record failed', creditErr);
+          this.toast.show('Order saved but credit balance could not be updated.', 'error');
+        }
+      }
+
       this.toast.show('Boutique order saved successfully!', 'success');
 
       const invoiceData: BoutiqueInvoiceData = {
@@ -360,6 +427,8 @@ export class BoutiquePosComponent implements OnInit {
       this.lineItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
+      this.customerCreditAccount = null;
+      this.billOnCredit = false;
       this.advancePaid = 0;
     } catch (err: any) {
       console.error('Boutique order submit error', err);

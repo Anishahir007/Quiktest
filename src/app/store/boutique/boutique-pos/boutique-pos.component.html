@@ -42,6 +42,45 @@
         </div>
       </div>
 
+      <!-- Credit limit (wholesaler only) -->
+      @if (selectedCustomer && storeType === 'wholesaler') {
+        <div class="credit-limit-section">
+          <h6 class="credit-limit-title"><i class="bi bi-credit-card-2-front"></i> Credit</h6>
+          @if (customerCreditAccountLoading) {
+            <div class="credit-limit-loading">
+              <span class="spinner-border spinner-border-sm" role="status"></span>
+              Loading credit…
+            </div>
+          } @else if (customerCreditAccount) {
+            <label class="credit-limit-checkbox-wrap">
+              <input type="checkbox" [(ngModel)]="billOnCredit" />
+              <span>Bill on credit for this order</span>
+            </label>
+            <div class="credit-limit-card" [class.credit-limit-warning]="billOnCredit && ((grandTotal > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) || customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')">
+              <div class="credit-limit-row">
+                <span>Limit</span>
+                <span>₹{{ (customerCreditAccount.limitInr || 0) | number:'1.2-2' }}</span>
+              </div>
+              <div class="credit-limit-row">
+                <span>Outstanding</span>
+                <span>₹{{ (customerCreditAccount.outstandingAmount || 0) | number:'1.2-2' }}</span>
+              </div>
+              <div class="credit-limit-row">
+                <span>Available</span>
+                <span>₹{{ ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0)) | number:'1.2-2' }}</span>
+              </div>
+              @if (billOnCredit && (customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')) {
+                <div class="credit-limit-alert">Account {{ customerCreditAccount.status === 'blocked' ? 'blocked' : 'on hold' }}. Orders cannot be placed.</div>
+              } @else if (billOnCredit && grandTotal > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) {
+                <div class="credit-limit-alert">Order total (₹{{ grandTotal | number:'1.2-2' }}) exceeds available credit.</div>
+              }
+            </div>
+          } @else {
+            <div class="credit-limit-empty">No credit account</div>
+          }
+        </div>
+      }
+
       <!-- Line Items -->
       <div class="card-boutique items-card">
         <div class="card-head">

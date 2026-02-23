@@ -1,33 +1,41 @@
 .pos-container {
   height: calc(100vh - 60px);
+  min-height: 320px;
   background: #f5f5f5;
   padding: 1rem;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .pos-layout {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 @media (min-width: 1201px) {
   .pos-layout {
     display: grid;
     grid-template-columns: 1.5fr 1fr;
+    grid-template-rows: 1fr;
     flex-direction: initial;
+    min-height: 0;
   }
 }
 
-/* Left Panel */
+/* Left Panel: scroll so Payable Total & action buttons stay reachable at 100% zoom */
 .pos-left-panel {
   background: white;
   border-radius: 8px;
   padding: .5rem;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 
@@ -564,6 +572,321 @@
   font-size: 0.75rem;
 }
 
+/* Last purchase (customer's previous order) */
+.last-purchase-section {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  border: 1px solid #e0e0e0;
+  background: #fff;
+  min-height: 250px;
+}
+
+.last-purchase-section .last-purchase-title {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  background: linear-gradient(135deg, #198754 0%, #20c997 100%);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.last-purchase-items {
+  max-height: 160px;
+  overflow-y: auto;
+  margin-bottom: 0.5rem;
+}
+
+.last-purchase-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid #eee;
+  font-size: 0.82rem;
+}
+
+.last-purchase-item:last-child {
+  border-bottom: none;
+}
+
+.last-purchase-item-name {
+  font-weight: 500;
+  color: #333;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.last-purchase-item-size {
+  color: #6c757d;
+  font-size: 0.8rem;
+}
+
+.last-purchase-item-qty {
+  color: #6c757d;
+}
+
+.last-purchase-item-total {
+  font-weight: 600;
+  color: #198754;
+  margin-left: auto;
+}
+
+.last-purchase-card .last-purchase-total {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+  border-top: 1px solid #dee2e6;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #198754;
+}
+
+.last-purchase-loading {
+  font-size: 0.875rem;
+  color: #666;
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+}
+
+.last-purchase-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: linear-gradient(135deg, #198754 0%, #20c997 100%);
+  color: #fff;
+}
+
+.last-purchase-icon {
+  font-size: 1rem;
+}
+
+.last-purchase-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.last-purchase-card {
+  padding: 0.75rem 1rem 1rem;
+  font-size: 0.85rem;
+}
+
+.last-purchase-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px dashed #dee2e6;
+}
+
+.last-purchase-meta-left {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.last-purchase-order-no {
+  font-weight: 600;
+  color: #0d6efd;
+  font-size: 0.9rem;
+}
+
+.last-purchase-date {
+  color: #6c757d;
+  font-size: 0.8rem;
+}
+
+.last-purchase-total-wrap {
+  background: #198754;
+  color: #fff;
+  padding: 0.35rem 0.65rem;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.last-purchase-total {
+  color: inherit;
+}
+
+.last-purchase-table {
+  font-size: 0.8rem;
+}
+
+.last-purchase-table th {
+  font-weight: 600;
+  color: #495057;
+}
+
+.last-purchase-item-name {
+  font-weight: 500;
+}
+
+.last-purchase-items-wrap {
+  max-height: 140px;
+  overflow-y: auto;
+  border: 1px solid #eee;
+  border-radius: 6px;
+  background: #fafafa;
+}
+
+.last-purchase-items-header {
+  display: grid;
+  grid-template-columns: 1fr 60px 45px 70px;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #6c757d;
+  background: #f0f0f0;
+  border-bottom: 1px solid #eee;
+}
+
+.last-purchase-item-row {
+  display: grid;
+  grid-template-columns: 1fr 60px 45px 70px;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  align-items: center;
+  border-bottom: 1px solid #eee;
+  font-size: 0.82rem;
+}
+
+.last-purchase-item-row:last-child {
+  border-bottom: none;
+}
+
+.last-purchase-item-row .item-name {
+  font-weight: 500;
+  color: #333;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.last-purchase-item-row .item-size {
+  color: #6c757d;
+  font-size: 0.8rem;
+}
+
+.last-purchase-item-row .item-qty {
+  color: #6c757d;
+  text-align: center;
+}
+
+.last-purchase-item-row .item-total {
+  font-weight: 600;
+  color: #198754;
+  text-align: right;
+}
+
+.last-purchase-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  font-size: 0.875rem;
+  color: #6c757d;
+  background: #f8f9fa;
+}
+
+.last-purchase-empty i {
+  font-size: 1.25rem;
+  opacity: 0.7;
+}
+
+/* Credit limit (wholesaler) */
+.credit-limit-section {
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+.credit-limit-checkbox-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: #333;
+}
+
+.credit-limit-checkbox-wrap input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  cursor: pointer;
+  accent-color: #198754;
+}
+
+.credit-limit-section .credit-limit-title {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.credit-limit-card {
+  padding: 0.75rem 1rem 1rem;
+  font-size: 0.85rem;
+  background: #f8f9fa;
+  border-radius: 6px;
+  border: 1px solid #dee2e6;
+}
+
+.credit-limit-card.credit-limit-warning {
+  border-color: #dc3545;
+  background: #fff5f5;
+}
+
+.credit-limit-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem 0;
+}
+
+.credit-limit-row span:last-child {
+  font-weight: 600;
+  color: #333;
+}
+
+.credit-limit-alert {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  font-size: 0.8rem;
+  color: #721c24;
+  background: #f8d7da;
+  border-radius: 4px;
+}
+
+.credit-limit-loading,
+.credit-limit-empty {
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  color: #6c757d;
+  background: #f8f9fa;
+  border-radius: 6px;
+}
+
 .payment-summary {
   background: #f8f9fa;
   padding: 1rem;
@@ -664,7 +987,9 @@
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 2px 8px rgba(0,0,0,0.1);
 }
 

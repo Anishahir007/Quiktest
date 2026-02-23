@@ -22,6 +22,8 @@ import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
+import { CreditManagementService } from '../credit-management/credit-management.service';
+import type { CreditAccount } from '../credit-management/credit-management.service';
 
 interface SizeOption {
   id: string;
@@ -93,6 +95,14 @@ export class PosComponent implements OnInit {
   customerSearch = '';
   showCustomerDropdown = false;
   showAddCustomerModal = false;
+  /** Last order (purchase) of selected customer for display below POS list */
+  customerLastOrder: any = null;
+  customerLastOrderLoading = false;
+  /** Wholesaler only: credit account for selected customer */
+  customerCreditAccount: CreditAccount | null = null;
+  customerCreditAccountLoading = false;
+  /** Wholesaler only: when true, order is billed on credit and limit is enforced */
+  billOnCredit = false;
 
   // Status & Invoice Format
   status: 'draft' | 'publish' = 'publish';
@@ -225,7 +235,8 @@ export class PosComponent implements OnInit {
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private functions: Functions
+    private functions: Functions,
+    private creditService: CreditManagementService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -406,6 +417,9 @@ export class PosComponent implements OnInit {
     // Clear selected customer if user is typing a new search
     if (this.selectedCustomer && searchTerm !== (this.selectedCustomer.fullName || '').toLowerCase()) {
       this.selectedCustomer = null;
+      this.customerLastOrder = null;
+      this.customerCreditAccount = null;
+      this.billOnCredit = false;
       this.resetCreditNote(true);
     }
     
@@ -448,6 +462,71 @@ export class PosComponent implements OnInit {
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
     this.resetCreditNote(true);
+    this.loadCustomerLastOrder();
+    if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+  }
+
+  /** Wholesaler only: load credit account for selected customer */
+  async loadCustomerCreditAccount(): Promise<void> {
+    if (!this.storeId || !this.selectedCustomer?.id) {
+      this.customerCreditAccount = null;
+      return;
+    }
+    this.customerCreditAccountLoading = true;
+    this.customerCreditAccount = null;
+    try {
+      this.customerCreditAccount = await this.creditService.getAccountByCustomerId(this.storeId, this.selectedCustomer.id);
+    } catch (err) {
+      console.error('Error loading customer credit:', err);
+    } finally {
+      this.customerCreditAccountLoading = false;
+    }
+  }
+
+  /** Load last order (purchase) for selected customer to show below POS list */
+  async loadCustomerLastOrder(): Promise<void> {
+    if (!this.storeId || !this.selectedCustomer?.id) {
+      this.customerLastOrder = null;
+      return;
+    }
+    this.customerLastOrderLoading = true;
+    this.customerLastOrder = null;
+    try {
+      const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const q = query(
+        ordersRef,
+        where('customerId', '==', this.selectedCustomer.id),
+        orderBy('createdAt', 'desc'),
+        limit(1)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const doc = snap.docs[0];
+        const data = doc.data();
+        const createdAt = data['createdAt'];
+        this.customerLastOrder = {
+          id: doc.id,
+          orderNumber: data['orderNumber'] || doc.id,
+          items: Array.isArray(data['items']) ? data['items'] : [],
+          total: data['total'] ?? 0,
+          createdAt: createdAt?.toDate?.() ?? createdAt ?? null
+        };
+      }
+    } catch (err) {
+      console.error('Error loading customer last order:', err);
+    } finally {
+      this.customerLastOrderLoading = false;
+    }
+  }
+
+  formatOrderDate(d: Date | any): string {
+    if (!d) return '—';
+    try {
+      const date = d instanceof Date ? d : (d?.toDate?.() || new Date(d));
+      return date.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    } catch {
+      return '—';
+    }
   }
 
   openAddCustomerModal(): void {
@@ -1693,6 +1772,23 @@ export class PosComponent implements OnInit {
       return;
     }
 
+    // Wholesaler only: block order if "Bill on credit" is checked and limit exceeded or account on hold/blocked
+    if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount) {
+      const acc = this.customerCreditAccount;
+      if (acc.status === 'on_hold' || acc.status === 'blocked') {
+        this.toast.show('Credit account is on hold or blocked. Order cannot be placed.', 'error');
+        return;
+      }
+      const newOutstanding = (acc.outstandingAmount || 0) + payableTotal;
+      if (newOutstanding > (acc.limitInr || 0)) {
+        this.toast.show(
+          `Order total (₹${payableTotal.toFixed(2)}) exceeds available credit. Limit: ₹${(acc.limitInr || 0).toFixed(2)}, Outstanding: ₹${(acc.outstandingAmount || 0).toFixed(2)}.`,
+          'error'
+        );
+        return;
+      }
+    }
+
     this.loading = true;
     const appliedCreditNotes = this.appliedCreditNotes;
     const creditNoteDeduction = this.creditNoteDeduction;
@@ -1930,6 +2026,24 @@ export class PosComponent implements OnInit {
         }
       });
 
+      // Wholesaler + Bill on credit: record credit sale so limit/utilization updates
+      if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount && this.selectedCustomer) {
+        try {
+          await this.creditService.addTransaction(this.storeId, {
+            creditAccountId: this.customerCreditAccount.id,
+            customerId: this.selectedCustomer.id,
+            type: 'credit_sale',
+            reference: orderNumber,
+            amount: payableTotal,
+            orderId: savedOrderId,
+            status: 'pending',
+          });
+        } catch (creditErr) {
+          console.error('Credit transaction record failed', creditErr);
+          this.toast.show('Order saved but credit balance could not be updated.', 'error');
+        }
+      }
+
       this.toast.show('Order saved successfully!', 'success');
       
       // Download invoice immediately after order is saved
@@ -2010,6 +2124,9 @@ export class PosComponent implements OnInit {
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
+      this.customerLastOrder = null;
+      this.customerCreditAccount = null;
+      this.billOnCredit = false;
       this.removeCreditNote();
       this.calculateTotals();
       this.showPaymentModal = false;
