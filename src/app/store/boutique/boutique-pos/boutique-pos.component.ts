@@ -58,6 +58,26 @@ export class BoutiquePosComponent implements OnInit {
   selectedCustomer: any = null;
   customerSearch = '';
   showCustomerDropdown = false;
+  showAddCustomerModal = false;
+  newCustomer: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    email: string;
+    address: string;
+    city: string;
+    state: string;
+    pin: string;
+  } = {
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: '',
+    pin: ''
+  };
 
   lineItems: BoutiqueLineItem[] = [];
   paymentMethod: 'cash' | 'card' | 'upi' | 'other' = 'cash';
@@ -171,6 +191,49 @@ export class BoutiquePosComponent implements OnInit {
     this.customerCreditAccount = null;
     this.billOnCredit = false;
     this.recalcTotals();
+  }
+
+  openAddCustomerModal(): void {
+    this.showAddCustomerModal = true;
+  }
+
+  closeAddCustomerModal(): void {
+    this.showAddCustomerModal = false;
+    this.newCustomer = {
+      firstName: '',
+      lastName: '',
+      phone: '',
+      email: '',
+      address: '',
+      city: '',
+      state: '',
+      pin: ''
+    };
+  }
+
+  async saveNewCustomer(): Promise<void> {
+    if (!this.newCustomer.firstName?.trim() || !this.newCustomer.phone?.trim() || !this.newCustomer.email?.trim()) {
+      this.toast.show('Please fill First Name, Phone and Email', 'error');
+      return;
+    }
+    this.loading = true;
+    try {
+      const customerRef = collection(this.firestore, `stores/${this.storeId}/customers`);
+      const docRef = await addDoc(customerRef, {
+        ...this.newCustomer,
+        createdAt: Timestamp.now()
+      });
+      this.toast.show('Customer added successfully', 'success');
+      await this.loadCustomers();
+      const added = this.customers.find((c) => c.id === docRef.id);
+      if (added) this.selectCustomer(added);
+      this.closeAddCustomerModal();
+    } catch (err: any) {
+      console.error('Error saving customer:', err);
+      this.toast.show('Failed to save customer', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   async loadCustomerCreditAccount(): Promise<void> {

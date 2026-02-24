@@ -16,6 +16,9 @@
         <div class="card-head">
           <i class="bi bi-person-circle"></i>
           <span>Customer</span>
+          <button type="button" class="btn-add-customer-boutique" (click)="openAddCustomerModal()" title="Add customer">
+            <i class="bi bi-plus-lg"></i>
+          </button>
         </div>
         <div class="boutique-customer-dropdown">
           <input
@@ -238,4 +241,64 @@
       </div>
     </div>
   </div>
+
+  <!-- Add Customer Modal (same as POS) -->
+  @if (showAddCustomerModal) {
+    <div class="modal-overlay" (click)="closeAddCustomerModal()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h5>Add New Customer</h5>
+          <button type="button" class="btn-close" (click)="closeAddCustomerModal()" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <form (ngSubmit)="saveNewCustomer()">
+            <div class="modal-form-row">
+              <div class="modal-form-group">
+                <label class="modal-label">First Name *</label>
+                <input type="text" class="boutique-input" [(ngModel)]="newCustomer.firstName" name="firstName" required />
+              </div>
+              <div class="modal-form-group">
+                <label class="modal-label">Last Name</label>
+                <input type="text" class="boutique-input" [(ngModel)]="newCustomer.lastName" name="lastName" />
+              </div>
+            </div>
+            <div class="modal-form-row">
+              <div class="modal-form-group">
+                <label class="modal-label">Phone *</label>
+                <input type="tel" class="boutique-input" [(ngModel)]="newCustomer.phone" name="phone" required />
+              </div>
+              <div class="modal-form-group">
+                <label class="modal-label">Email *</label>
+                <input type="email" class="boutique-input" [(ngModel)]="newCustomer.email" name="email" required />
+              </div>
+            </div>
+            <div class="modal-form-group">
+              <label class="modal-label">Address</label>
+              <input type="text" class="boutique-input" [(ngModel)]="newCustomer.address" name="address" />
+            </div>
+            <div class="modal-form-row">
+              <div class="modal-form-group">
+                <label class="modal-label">City</label>
+                <input type="text" class="boutique-input" [(ngModel)]="newCustomer.city" name="city" />
+              </div>
+              <div class="modal-form-group">
+                <label class="modal-label">State</label>
+                <input type="text" class="boutique-input" [(ngModel)]="newCustomer.state" name="state" />
+              </div>
+              <div class="modal-form-group">
+                <label class="modal-label">PIN</label>
+                <input type="text" class="boutique-input" [(ngModel)]="newCustomer.pin" name="pin" />
+              </div>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn-modal-cancel" (click)="closeAddCustomerModal()">Cancel</button>
+              <button type="submit" class="btn-modal-save" [disabled]="loading">
+                {{ loading ? 'Saving...' : 'Save Customer' }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  }
 </div>

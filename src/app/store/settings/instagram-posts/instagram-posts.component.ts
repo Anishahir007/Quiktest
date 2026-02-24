@@ -151,20 +151,21 @@ export class InstagramPostsComponent implements OnInit {
   }
 
   getPostPreview(url: string): string {
-    // Extract post ID for preview
     const patterns = [
       /instagram\.com\/p\/([A-Za-z0-9_-]+)/,
       /instagram\.com\/reel\/([A-Za-z0-9_-]+)/,
       /instagram\.com\/reels\/([A-Za-z0-9_-]+)/
     ];
-
     for (const pattern of patterns) {
       const match = url.match(pattern);
-      if (match && match[1]) {
-        return match[1];
-      }
+      if (match?.[1]) return match[1];
     }
     return 'Post';
+  }
+
+  getPostType(url: string): 'post' | 'reel' {
+    if (/instagram\.com\/(reel|reels)\//.test(url)) return 'reel';
+    return 'post';
   }
 }
 
