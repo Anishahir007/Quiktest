@@ -11,8 +11,9 @@ import {
   doc,
   getDoc,
 } from '@angular/fire/firestore';
+import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { ToastService } from '../../../services/toast.service';
-import { BOUTIQUE_MEASUREMENT_OPTIONS } from '../boutique.constants';
+import { BOUTIQUE_MEASUREMENT_OPTIONS, BOUTIQUE_MEASUREMENT_CUSTOM_OPTION } from '../boutique.constants';
 import { BoutiqueInvoiceService, BoutiqueInvoiceData } from '../services/boutique-invoice.service';
 import { calculateGstComponents } from '../../../utils/gst-slab.util';
 import { CreditManagementService } from '../../credit-management/credit-management.service';
@@ -21,6 +22,8 @@ import type { CreditAccount } from '../../credit-management/credit-management.se
 export interface BoutiqueMeasurementEntry {
   name: string;
   value: string;
+  /** When name is "Custom (type below)", this holds the typed custom measurement name */
+  customName?: string;
 }
 
 export interface BoutiqueLineItem {
@@ -30,6 +33,16 @@ export interface BoutiqueLineItem {
   total: number; // price * quantity
   measurements: BoutiqueMeasurementEntry[];
   details: string;
+  /** Reference image URLs (multiple uploads to Storage) */
+  referenceImageUrls?: string[];
+  /** Trial date (e.g. for fitting) */
+  trialDate?: string;
+  /** Expected delivery date */
+  deliveryDate?: string;
+  /** Manual management / notes when no system value */
+  managementNotes?: string;
+  /** Voice note recording URL (uploaded to Storage) */
+  voiceNoteUrl?: string;
   // GST fields (calculated on the fly)
   gstRate?: number;
   gstAmount?: number;
@@ -52,6 +65,7 @@ export class BoutiquePosComponent implements OnInit {
   loading = false;
 
   measurementOptions = BOUTIQUE_MEASUREMENT_OPTIONS;
+  customMeasurementOption = BOUTIQUE_MEASUREMENT_CUSTOM_OPTION;
 
   customers: any[] = [];
   filteredCustomers: any[] = [];
@@ -82,6 +96,13 @@ export class BoutiquePosComponent implements OnInit {
   lineItems: BoutiqueLineItem[] = [];
   paymentMethod: 'cash' | 'card' | 'upi' | 'other' = 'cash';
 
+  /** Voice recording: index of item being recorded, or null */
+  recordingItemIndex: number | null = null;
+  private mediaRecorder: MediaRecorder | null = null;
+  private voiceAudioChunks: Blob[] = [];
+  private voiceRecordingItem: BoutiqueLineItem | null = null;
+  voiceRecordUploading = false;
+
   /** Advance already given (₹). Pending = total - advance */
   advancePaid = 0;
 
@@ -101,6 +122,7 @@ export class BoutiquePosComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
+    private storage: Storage,
     private toast: ToastService,
     private boutiqueInvoice: BoutiqueInvoiceService,
     private creditService: CreditManagementService
@@ -260,7 +282,108 @@ export class BoutiquePosComponent implements OnInit {
       total: 0,
       measurements: [],
       details: '',
+      referenceImageUrls: [],
+      trialDate: undefined,
+      deliveryDate: undefined,
+      managementNotes: undefined,
+      voiceNoteUrl: undefined,
     });
+  }
+
+  onReferenceImageChange(item: BoutiqueLineItem, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const files = input?.files;
+    if (!files?.length || !this.storeId) return;
+    if (!item.referenceImageUrls) item.referenceImageUrls = [];
+    const uploadOne = (file: File): Promise<string> => {
+      const ext = file.name.split('.').pop() || 'jpg';
+      const path = `stores/${this.storeId}/boutiqueReference/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      const storageRef = ref(this.storage, path);
+      return uploadBytes(storageRef, file).then(() => getDownloadURL(storageRef));
+    };
+    Promise.all(Array.from(files).map((f) => uploadOne(f)))
+      .then((urls) => {
+        item.referenceImageUrls!.push(...urls);
+        input.value = '';
+      })
+      .catch((err) => {
+        console.error('Reference image upload failed', err);
+        this.toast.show('Failed to upload reference image(s)', 'error');
+        input.value = '';
+      });
+  }
+
+  removeReferenceImage(item: BoutiqueLineItem, index: number): void {
+    if (!item.referenceImageUrls) return;
+    item.referenceImageUrls.splice(index, 1);
+  }
+
+  async startVoiceRecord(item: BoutiqueLineItem, index: number): Promise<void> {
+    if (this.recordingItemIndex !== null) {
+      this.toast.show('Stop the current recording first', 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      this.voiceAudioChunks = [];
+      const storeId = this.storeId;
+      const storageRef = this.storage;
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) this.voiceAudioChunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const itemToUpdate = this.voiceRecordingItem;
+        this.mediaRecorder = null;
+        this.recordingItemIndex = null;
+        this.voiceRecordingItem = null;
+        const chunks = [...this.voiceAudioChunks];
+        this.voiceAudioChunks = [];
+        if (chunks.length === 0 || !storeId || !itemToUpdate) {
+          this.voiceRecordUploading = false;
+          return;
+        }
+        this.voiceRecordUploading = true;
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const path = `stores/${storeId}/boutiqueVoice/${Date.now()}_${Math.random().toString(36).slice(2)}.webm`;
+        const refStorage = ref(storageRef, path);
+        uploadBytes(refStorage, blob)
+          .then(() => getDownloadURL(refStorage))
+          .then((url) => {
+            itemToUpdate.voiceNoteUrl = url;
+            this.toast.show('Voice note saved', 'success');
+          })
+          .catch((e) => {
+            console.error('Voice upload failed', e);
+            this.toast.show('Failed to save voice note', 'error');
+          })
+          .finally(() => {
+            this.voiceRecordUploading = false;
+          });
+      };
+      recorder.start(200);
+      this.mediaRecorder = recorder;
+      this.voiceRecordingItem = item;
+      this.recordingItemIndex = index;
+      this.toast.show('Recording... Click Stop when done', 'info');
+    } catch (err: any) {
+      console.error('Voice record start failed', err);
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        this.toast.show('Microphone permission denied. Allow access to record voice.', 'error');
+      } else {
+        this.toast.show('Could not access microphone. Check permissions.', 'error');
+      }
+    }
+  }
+
+  stopVoiceRecord(): void {
+    if (!this.mediaRecorder || this.recordingItemIndex === null) return;
+    this.mediaRecorder.stop();
+  }
+
+  removeVoiceNote(item: BoutiqueLineItem): void {
+    item.voiceNoteUrl = undefined;
   }
 
   removeLineItem(index: number): void {
@@ -408,8 +531,18 @@ export class BoutiquePosComponent implements OnInit {
           sgst: i.sgst || 0,
           igst: i.igst || 0,
           stage: 'Pending',
-          measurements: (i.measurements || []).filter((m) => (m.name || '').trim()),
+          measurements: (i.measurements || [])
+            .map((m) => ({
+              name: m.name === this.customMeasurementOption ? (m.customName || '').trim() : (m.name || '').trim(),
+              value: m.value || '',
+            }))
+            .filter((m) => m.name),
           details: (i.details || '').trim(),
+          referenceImageUrls: Array.isArray(i.referenceImageUrls) ? i.referenceImageUrls : [],
+          trialDate: i.trialDate || null,
+          deliveryDate: i.deliveryDate || null,
+          managementNotes: (i.managementNotes || '').trim() || null,
+          voiceNoteUrl: i.voiceNoteUrl || null,
         })),
         subtotal: this.subtotal,
         totalGst: this.totalGst,
@@ -469,8 +602,17 @@ export class BoutiquePosComponent implements OnInit {
           gstAmount: i.gstAmount || 0,
           totalWithGst: i.totalWithGst || i.total,
           gstRate: i.gstRate || 0,
-          measurements: (i.measurements || []).filter((m) => (m.name || '').trim()).map((m) => ({ name: m.name, value: m.value })),
+          measurements: (i.measurements || [])
+            .map((m) => ({
+              name: m.name === this.customMeasurementOption ? (m.customName || '').trim() : (m.name || '').trim(),
+              value: m.value || '',
+            }))
+            .filter((m) => m.name)
+            .map((m) => ({ name: m.name, value: m.value })),
           details: (i.details || '').trim(),
+          trialDate: i.trialDate || undefined,
+          deliveryDate: i.deliveryDate || undefined,
+          managementNotes: (i.managementNotes || '').trim() || undefined,
         })),
         subtotal: this.subtotal,
         totalGst: this.totalGst,

@@ -390,6 +390,189 @@
   gap: 0.75rem;
 }
 
+.ref-image-row label {
+  display: block;
+}
+
+.ref-images-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  align-items: flex-start;
+}
+
+.ref-image-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.ref-image-preview {
+  display: block;
+  max-width: 140px;
+  max-height: 140px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.btn-remove-ref {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.btn-remove-ref:hover {
+  background: #dc2626;
+}
+
+.ref-image-upload {
+  display: inline-block;
+  margin-top: 0.35rem;
+  cursor: pointer;
+}
+
+.ref-image-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.ref-image-upload:hover .ref-image-btn {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.voice-note-row {
+  margin-top: 0.5rem;
+}
+
+.voice-note-row label {
+  display: block;
+}
+
+.btn-voice-record {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.btn-voice-record:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #f87171;
+}
+
+.btn-voice-record:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.voice-note-recording {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.recording-dot {
+  width: 8px;
+  height: 8px;
+  background: #dc2626;
+  border-radius: 50%;
+  animation: voice-pulse 1s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.btn-voice-stop {
+  padding: 0.35rem 0.75rem;
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-voice-stop:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.btn-voice-stop:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.voice-note-saved {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.voice-note-player {
+  max-width: 280px;
+  height: 36px;
+  vertical-align: middle;
+}
+
+.btn-voice-remove {
+  padding: 0.35rem 0.6rem;
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.btn-voice-remove:hover {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.boutique-textarea {
+  resize: vertical;
+  min-height: 56px;
+}
+
 .measurements-section {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
@@ -431,12 +614,56 @@
 .measurement-row {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 0.5rem;
   align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.measurement-row:last-child {
+  margin-bottom: 0;
 }
 
 .measure-select {
-  flex: 0 0 160px;
+  flex: 0 0 180px;
+  min-width: 0;
+}
+
+.measure-custom-cell {
+  flex: 0 0 180px;
+  min-width: 0;
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.measure-custom-inline {
+  flex: 1;
+  min-width: 0;
+}
+
+.measure-custom-inline::placeholder {
+  color: #94a3b8;
+}
+
+.btn-measure-change-type {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s, color 0.2s;
+}
+
+.btn-measure-change-type:hover {
+  background: #e2e8f0;
+  color: #334155;
 }
 
 .measure-value {

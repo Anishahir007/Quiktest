@@ -304,6 +304,28 @@
 .col-price, .col-total { text-align: right; font-variant-numeric: tabular-nums; }
 .col-total { font-weight: 600; color: #0f172a; }
 .col-stage { min-width: 150px; }
+.stage-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn-view-item {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.75rem;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-view-item:hover {
+  background: #e5e7eb;
+  border-color: #cbd5e1;
+  color: #111827;
+}
+
 
 .item-details {
   display: block;
@@ -318,6 +340,225 @@
 }
 .item-measurements li {
   margin-bottom: 0.15rem;
+}
+
+/* Details cell content card */
+.item-details-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+/* Reference images + trial/delivery/meta inline in details column */
+.item-ref-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.item-ref-thumb {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.item-meta-pill {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.item-notes {
+  width: 100%;
+  font-size: 0.8rem;
+  color: #4b5563;
+}
+
+/* Item detail modal */
+.item-detail-modal {
+  background: #fff;
+  border-radius: 12px;
+  width: 92%;
+  max-width: 860px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 40px rgba(15, 23, 42, 0.25);
+}
+
+.item-detail-body {
+  display: grid;
+  grid-template-columns: 1.3fr 1.7fr;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.item-detail-left {
+  border-right: 1px solid #e5e7eb;
+  padding-right: 1rem;
+}
+
+.item-detail-images {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.item-detail-image {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+}
+
+.item-detail-empty {
+  font-size: 0.875rem;
+  color: #9ca3af;
+}
+
+.item-detail-right {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.item-detail-row {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+  color: #374151;
+}
+
+.item-detail-row .label {
+  width: 120px;
+  font-weight: 500;
+  color: #6b7280;
+  flex-shrink: 0;
+}
+
+.item-detail-notes p {
+  margin: 0;
+}
+
+.item-detail-measurements ul {
+  margin: 0.15rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.item-detail-measurements li {
+  font-size: 0.8125rem;
+  color: #4b5563;
+  margin-bottom: 0.15rem;
+}
+
+.item-detail-voice .label {
+  align-self: flex-start;
+}
+
+.voice-note-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.voice-note-audio {
+  max-width: 100%;
+  height: 36px;
+}
+
+.btn-download-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  text-decoration: none;
+  width: fit-content;
+}
+
+.btn-download-voice:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.item-voice-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35rem;
+  padding: 0.2rem 0.4rem;
+  background: #fef2f2;
+  color: #b91c1c;
+  border-radius: 4px;
+  font-size: 0.75rem;
+}
+
+.item-voice-badge i {
+  font-size: 0.7rem;
+}
+
+.item-detail-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.75rem 1.5rem 1rem;
+}
+
+/* Reference images + trial/delivery/meta inline in details column */
+.item-ref-images {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.item-ref-thumb {
+  width: 80px;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.item-meta {
+  margin-top: 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.item-meta-pill {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.item-notes {
+  width: 100%;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: #4b5563;
 }
 
 /* Stage select - subtle status colors */

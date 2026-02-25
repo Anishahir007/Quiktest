@@ -79,20 +79,30 @@
                     <td class="col-num">{{ i + 1 }}</td>
                     <td class="col-product"><strong>{{ item.productName }}</strong></td>
                     <td class="col-details">
-                      @if (item.details) { <span class="item-details">{{ item.details }}</span> }
-                      @if (item.measurements?.length) {
-                        <ul class="item-measurements">
-                          @for (m of item.measurements; track m.name) { <li>{{ m.name }}: {{ m.value }}</li> }
-                        </ul>
-                      }
+                      <div class="item-details-card">
+                        @if (item.referenceImageUrls?.length) {
+                          <div class="item-ref-images">
+                            <img [src]="item.referenceImageUrls[0]" alt="Reference" class="item-ref-thumb" />
+                          </div>
+                        }
+                        @if (item.details) {
+                          <span class="item-details">{{ item.details }}</span>
+                        }
+                        @if (item.voiceNoteUrl) {
+                          <span class="item-voice-badge" title="Has voice note – open View to play"><i class="bi bi-mic-fill"></i></span>
+                        }
+                      </div>
                     </td>
                     <td class="col-qty">{{ item.quantity }}</td>
                     <td class="col-price">{{ item.price | number:'1.2-2' }}</td>
                     <td class="col-total">{{ item.total | number:'1.2-2' }}</td>
                     <td class="col-stage">
-                      <select class="stage-select" [class]="getStageClass(item.stage)" [(ngModel)]="item.stage" [disabled]="savingStage === i" (ngModelChange)="onItemStageChange(i, item.stage)">
-                        @for (opt of stageOptions; track opt) { <option [value]="opt">{{ opt }}</option> }
-                      </select>
+                      <div class="stage-cell">
+                        <select class="stage-select" [class]="getStageClass(item.stage)" [(ngModel)]="item.stage" [disabled]="savingStage === i" (ngModelChange)="onItemStageChange(i, item.stage)">
+                          @for (opt of stageOptions; track opt) { <option [value]="opt">{{ opt }}</option> }
+                        </select>
+                        <button type="button" class="btn-view-item" (click)="openItemDetailModal(i)">View</button>
+                      </div>
                       @if (savingStage === i) { <span class="saving-dot">Saving...</span> }
                     </td>
                   </tr>
@@ -100,6 +110,91 @@
               </tbody>
             </table>
           </div>
+
+  <!-- Item detail modal -->
+  @if (showItemDetailModal && selectedItem) {
+    <div class="modal-backdrop" (click)="closeItemDetailModal()">
+      <div class="item-detail-modal" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>Item details – {{ selectedItem.productName }}</h3>
+          <button type="button" class="btn-close" (click)="closeItemDetailModal()">&times;</button>
+        </div>
+        <div class="modal-body item-detail-body">
+          <div class="item-detail-left">
+            @if (selectedItem.referenceImageUrls?.length) {
+              <div class="item-detail-images">
+                @for (url of selectedItem.referenceImageUrls; track url) {
+                  <img [src]="url" alt="Reference" class="item-detail-image" />
+                }
+              </div>
+            } @else {
+              <p class="item-detail-empty">No reference images uploaded.</p>
+            }
+          </div>
+          <div class="item-detail-right">
+            <div class="item-detail-row">
+              <span class="label">Quantity</span>
+              <span>{{ selectedItem.quantity }}</span>
+            </div>
+            <div class="item-detail-row">
+              <span class="label">Price (₹)</span>
+              <span>{{ selectedItem.price | number:'1.2-2' }}</span>
+            </div>
+            <div class="item-detail-row">
+              <span class="label">Total (₹)</span>
+              <span>{{ selectedItem.total | number:'1.2-2' }}</span>
+            </div>
+            @if (selectedItem.trialDate || selectedItem.deliveryDate) {
+              <div class="item-detail-row">
+                <span class="label">Trial / Delivery</span>
+                <span>
+                  @if (selectedItem.trialDate) { Trial: {{ selectedItem.trialDate | date:'dd-MM-yyyy' }} }
+                  @if (selectedItem.trialDate && selectedItem.deliveryDate) { &nbsp;•&nbsp; }
+                  @if (selectedItem.deliveryDate) { Delivery: {{ selectedItem.deliveryDate | date:'dd-MM-yyyy' }} }
+                </span>
+              </div>
+            }
+            @if (selectedItem.managementNotes) {
+              <div class="item-detail-row item-detail-notes">
+                <span class="label">Notes</span>
+                <p>{{ selectedItem.managementNotes }}</p>
+              </div>
+            }
+            @if (selectedItem.details) {
+              <div class="item-detail-row item-detail-notes">
+                <span class="label">Details</span>
+                <p>{{ selectedItem.details }}</p>
+              </div>
+            }
+            @if (selectedItem.measurements?.length) {
+              <div class="item-detail-row item-detail-measurements">
+                <span class="label">Measurements</span>
+                <ul>
+                  @for (m of selectedItem.measurements; track m.name) {
+                    <li>{{ m.name }}: {{ m.value }}</li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (selectedItem.voiceNoteUrl) {
+              <div class="item-detail-row item-detail-voice">
+                <span class="label">Voice note</span>
+                <div class="voice-note-actions">
+                  <audio controls class="voice-note-audio" [src]="selectedItem.voiceNoteUrl"></audio>
+                  <a [href]="selectedItem.voiceNoteUrl" target="_blank" rel="noopener noreferrer" class="btn-download-voice" download="voice-note.webm">
+                    <i class="bi bi-download"></i> Download
+                  </a>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+        <div class="modal-footer item-detail-footer">
+          <button type="button" class="btn-secondary" (click)="closeItemDetailModal()">Close</button>
+        </div>
+      </div>
+    </div>
+  }
         </div>
       </div>
 

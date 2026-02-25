@@ -29,6 +29,9 @@ export interface CreditAccount {
   createdAt: Date | any;
   updatedAt: Date | any;
   customerIdDisplay?: string; // e.g. VC-8842
+  /** Agent (store user) who allocated this credit – mandatory on create */
+  agentId?: string;
+  agentName?: string;
 }
 
 export interface CreditTransaction {
@@ -110,6 +113,8 @@ export class CreditManagementService {
       createdAt: created,
       updatedAt: updated,
       customerIdDisplay: data.customerIdDisplay,
+      agentId: data.agentId,
+      agentName: data.agentName,
     };
   }
 
@@ -125,6 +130,8 @@ export class CreditManagementService {
       paymentTerms: string;
       reviewCycleDays?: number;
       internalNotes?: string;
+      agentId: string;
+      agentName: string;
     }
   ): Promise<string> {
     const ref = this.creditAccountsRef(storeId);
@@ -136,9 +143,11 @@ export class CreditManagementService {
       customerEmail: payload.customerEmail ?? '',
       customerIdDisplay: payload.customerIdDisplay ?? '',
       limitInr: payload.limitInr,
-      paymentTerms: payload.paymentTerms ?? 'Net-30',
+      paymentTerms: (payload.paymentTerms || '').trim() || 'Net-30',
       reviewCycleDays: payload.reviewCycleDays ?? 90,
       internalNotes: payload.internalNotes ?? '',
+      agentId: payload.agentId ?? '',
+      agentName: payload.agentName ?? '',
       status: 'active',
       outstandingAmount: 0,
       createdAt: now,

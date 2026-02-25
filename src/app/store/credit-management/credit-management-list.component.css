@@ -480,6 +480,11 @@
   color: #6c757d;
 }
 
+.allocate-form-group .required-asterisk {
+  color: #dc3545;
+  margin-left: 0.15rem;
+}
+
 .allocate-form-group .form-control {
   width: 100%;
   padding: 0.5rem 0.75rem;

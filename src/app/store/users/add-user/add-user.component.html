@@ -77,6 +77,30 @@
             }
           </div>
 
+          @if (model.role === 'sales-person') {
+            <div class="col-12 mb-2 mt-1">
+              <span class="form-label d-block small text-muted">Commission (used in POS &amp; reports)</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Commission type</label>
+              <select class="form-select form-select-sm" name="commissionType" [(ngModel)]="model.commissionType">
+                <option value="percentage">Percentage of order</option>
+                <option value="fixed">Fixed amount per order</option>
+              </select>
+            </div>
+            @if (model.commissionType === 'percentage') {
+              <div class="col-md-6 mb-3">
+                <label class="form-label">Commission (%)</label>
+                <input type="number" class="form-control form-control-sm" name="commissionRate" [(ngModel)]="model.commissionRate" min="0" step="0.5" placeholder="e.g. 5" />
+              </div>
+            } @else {
+              <div class="col-md-6 mb-3">
+                <label class="form-label">Commission (₹ per order)</label>
+                <input type="number" class="form-control form-control-sm" name="fixedCommissionAmount" [(ngModel)]="model.fixedCommissionAmount" min="0" step="1" placeholder="e.g. 50" />
+              </div>
+            }
+          }
+
           <div class="col-md-6 mb-3 d-flex align-items-end">
             <div class="d-flex align-items-center gap-2">
               <label class="form-label mb-0">Active</label>
@@ -101,6 +125,15 @@
         <div class="d-flex justify-content-between small mb-1">
           <span>Role</span><span class="fw-semibold">{{ labelFor(model.role) }}</span>
         </div>
+        @if (model.role === 'sales-person' && (model.commissionRate > 0 || model.fixedCommissionAmount > 0)) {
+          <div class="d-flex justify-content-between small mb-1">
+            <span>Commission</span>
+            <span class="text-muted">
+              @if (model.commissionType === 'percentage') { {{ model.commissionRate }}% }
+              @else { ₹{{ model.fixedCommissionAmount | number:'1.0-0' }}/order }
+            </span>
+          </div>
+        }
         <div class="d-flex justify-content-between small mb-1">
           <span>Name</span><span class="text-muted">{{ model.name || '—' }}</span>
         </div>

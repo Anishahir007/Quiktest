@@ -17,6 +17,7 @@ export interface SalesPersonRow {
   salesPersonName: string;
   orderCount: number;
   totalAmount: number;
+  totalCommission: number;
   orders: OrderBySalesPerson[];
 }
 
@@ -72,22 +73,24 @@ export class SalesPersonReportComponent implements OnInit {
       const snap = await getDocs(q);
       const startMs = new Date(this.startDate + 'T00:00:00').getTime();
       const endMs = new Date(this.endDate + 'T23:59:59.999').getTime();
-      const map = new Map<string, { name: string; count: number; total: number; orders: OrderBySalesPerson[] }>();
+      const map = new Map<string, { name: string; count: number; total: number; commission: number; orders: OrderBySalesPerson[] }>();
       snap.docs.forEach(d => {
         const data = d.data();
         const created = data['createdAt'];
         const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
         if (createdMs < startMs || createdMs > endMs) return;
         const total = Number(data['total']) || 0;
+        const commission = Number(data['salesPersonCommissionAmount']) || 0;
         const id = data['salesPersonId'] ?? null;
         const name = (data['salesPersonName'] || '').trim() || (id ? 'Unknown' : 'Unassigned');
         const key = id ?? '__unassigned__';
         if (!map.has(key)) {
-          map.set(key, { name: key === '__unassigned__' ? 'Unassigned' : name, count: 0, total: 0, orders: [] });
+          map.set(key, { name: key === '__unassigned__' ? 'Unassigned' : name, count: 0, total: 0, commission: 0, orders: [] });
         }
         const row = map.get(key)!;
         row.count += 1;
         row.total += total;
+        row.commission += commission;
         const orderNumber = data['orderNumber'] || d.id;
         const createdAt = created?.toDate?.() ?? new Date(createdMs);
         const customerName = [data['firstName'], data['lastName']].filter(Boolean).join(' ').trim() || undefined;
@@ -104,6 +107,7 @@ export class SalesPersonReportComponent implements OnInit {
         salesPersonName: r.name,
         orderCount: r.count,
         totalAmount: Math.round(r.total * 100) / 100,
+        totalCommission: Math.round(r.commission * 100) / 100,
         orders: r.orders.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       })).sort((a, b) => b.totalAmount - a.totalAmount);
       this.grandTotalOrders = this.rows.reduce((s, r) => s + r.orderCount, 0);
@@ -128,12 +132,16 @@ export class SalesPersonReportComponent implements OnInit {
     return this.expandedRowKey === key;
   }
 
+  get grandTotalCommission(): number {
+    return this.rows.reduce((s, r) => s + r.totalCommission, 0);
+  }
+
   exportCsv(): void {
     const lines: string[] = [
-      'Sales Person,Order Count,Total Amount (₹)',
-      ...this.rows.map(r => `${r.salesPersonName},${r.orderCount},${r.totalAmount.toFixed(2)}`),
+      'Sales Person,Order Count,Total Amount (₹),Total Commission (₹)',
+      ...this.rows.map(r => `${r.salesPersonName},${r.orderCount},${r.totalAmount.toFixed(2)},${r.totalCommission.toFixed(2)}`),
       '',
-      `Grand Total,${this.grandTotalOrders},${this.grandTotalAmount.toFixed(2)}`
+      `Grand Total,${this.grandTotalOrders},${this.grandTotalAmount.toFixed(2)},${this.grandTotalCommission.toFixed(2)}`
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');

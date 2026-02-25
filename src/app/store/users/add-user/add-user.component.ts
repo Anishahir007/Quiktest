@@ -28,6 +28,10 @@ interface UserDoc {
   authUid?: string;
   createdAt?: any;
   updatedAt?: any;
+  /** Sales person commission: type and value */
+  commissionType?: 'percentage' | 'fixed';
+  commissionRate?: number;       // e.g. 5 for 5%
+  fixedCommissionAmount?: number; // ₹ per order
 }
 
 @Component({
@@ -62,6 +66,9 @@ export class AddUserComponent implements OnInit {
     role: 'sales-person' as Role,
     active: true,
     password: '',
+    commissionType: 'percentage' as 'percentage' | 'fixed',
+    commissionRate: 0,
+    fixedCommissionAmount: 0,
   };
 
   async ngOnInit() {
@@ -99,6 +106,9 @@ export class AddUserComponent implements OnInit {
       this.model.phone = data.phone || '';
       this.model.role = (data.role as Role) || 'sales-person';
       this.model.active = data.active ?? true;
+      this.model.commissionType = data.commissionType === 'fixed' ? 'fixed' : 'percentage';
+      this.model.commissionRate = Number(data.commissionRate) || 0;
+      this.model.fixedCommissionAmount = Number(data.fixedCommissionAmount) || 0;
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to load user', 'error');
@@ -175,12 +185,18 @@ export class AddUserComponent implements OnInit {
     if (!this.isEdit()) {
       payload.createdAt = serverTimestamp();
     }
+    if (this.model.role === 'sales-person') {
+      payload.commissionType = this.model.commissionType;
+      // Firestore does not allow undefined; use 0 for the unused field
+      payload.commissionRate = this.model.commissionType === 'percentage' ? (Number(this.model.commissionRate) || 0) : 0;
+      payload.fixedCommissionAmount = this.model.commissionType === 'fixed' ? (Number(this.model.fixedCommissionAmount) || 0) : 0;
+    }
 
     // store-level doc
     await setDoc(doc(this.firestore, `stores/${this.storeSlug}/users/${uid}`), payload, { merge: true });
 
-    // root mirror
-    await setDoc(doc(this.firestore, `Users/${uid}`), {
+    // root mirror (no undefined – Firestore rejects it)
+    const rootPayload: Record<string, unknown> = {
       uid,
       name: this.model.name.trim(),
       email: this.model.email.trim().toLowerCase(),
@@ -189,7 +205,13 @@ export class AddUserComponent implements OnInit {
       slug: this.storeSlug,
       active: !!this.model.active,
       updatedAt: serverTimestamp(),
-    }, { merge: true });
+    };
+    if (this.model.role === 'sales-person') {
+      rootPayload['commissionType'] = payload.commissionType;
+      rootPayload['commissionRate'] = payload.commissionRate;
+      rootPayload['fixedCommissionAmount'] = payload.fixedCommissionAmount;
+    }
+    await setDoc(doc(this.firestore, `Users/${uid}`), rootPayload, { merge: true });
   }
 
   /** Create auth user without affecting current admin session */

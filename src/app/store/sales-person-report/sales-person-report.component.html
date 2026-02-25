@@ -44,6 +44,7 @@
                 <th>Sales Person</th>
                 <th class="text-end">Orders</th>
                 <th class="text-end">Total Amount (₹)</th>
+                <th class="text-end">Total Commission (₹)</th>
               </tr>
             </thead>
             <tbody>
@@ -59,10 +60,11 @@
                   <td>{{ r.salesPersonName }}</td>
                   <td class="text-end">{{ r.orderCount }}</td>
                   <td class="text-end fw-semibold">₹{{ r.totalAmount | number:'1.2-2' }}</td>
+                  <td class="text-end text-success">₹{{ r.totalCommission | number:'1.2-2' }}</td>
                 </tr>
                 @if (isExpanded(r) && r.orders && r.orders.length > 0) {
                   <tr class="detail-row">
-                    <td colspan="4" class="bg-light p-0">
+                    <td colspan="5" class="bg-light p-0">
                       <div class="p-2 small">
                         <strong>Orders by this sales person:</strong>
                         <table class="table table-sm table-bordered mb-0 mt-1">
@@ -92,6 +94,7 @@
                 <td>Total</td>
                 <td class="text-end">{{ grandTotalOrders }}</td>
                 <td class="text-end">₹{{ grandTotalAmount | number:'1.2-2' }}</td>
+                <td class="text-end text-success">₹{{ grandTotalCommission | number:'1.2-2' }}</td>
               </tr>
             </tfoot>
           </table>

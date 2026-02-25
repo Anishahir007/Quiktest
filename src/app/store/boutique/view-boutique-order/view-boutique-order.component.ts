@@ -41,6 +41,10 @@ export class ViewBoutiqueOrderComponent implements OnInit {
     newStage?: string;
   }> = [];
 
+  // Item detail modal
+  showItemDetailModal = false;
+  selectedItemIndex: number | null = null;
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -216,6 +220,22 @@ export class ViewBoutiqueOrderComponent implements OnInit {
     this.showRecordPaymentModal = false;
   }
 
+  // ----- Item detail modal -----
+  get selectedItem(): any | null {
+    if (this.selectedItemIndex === null || !this.order?.items) return null;
+    return this.order.items[this.selectedItemIndex] || null;
+  }
+
+  openItemDetailModal(index: number): void {
+    this.selectedItemIndex = index;
+    this.showItemDetailModal = true;
+  }
+
+  closeItemDetailModal(): void {
+    this.showItemDetailModal = false;
+    this.selectedItemIndex = null;
+  }
+
   async addTimelineEntry(type: 'stage' | 'payment' | 'order', data: any): Promise<void> {
     try {
       const timelineRef = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders/${this.orderId}/timeline`);
@@ -266,7 +286,17 @@ export class ViewBoutiqueOrderComponent implements OnInit {
       orderNumber: this.order.orderNumber || this.order.id,
       date: this.order.createdAt,
       customer: { name: this.order.customerName || '—', phone: this.order.phone, email: this.order.email, address: this.order.address, city: this.order.city, state: this.order.state, pin: this.order.pin },
-      items: (this.order.items || []).map((i: any) => ({ productName: i.productName || '—', quantity: i.quantity || 1, unitPrice: i.price || 0, total: i.total || 0, measurements: i.measurements || [], details: i.details || '' })),
+      items: (this.order.items || []).map((i: any) => ({
+        productName: i.productName || '—',
+        quantity: i.quantity || 1,
+        unitPrice: i.price || 0,
+        total: i.total || 0,
+        measurements: i.measurements || [],
+        details: i.details || '',
+        trialDate: i.trialDate || undefined,
+        deliveryDate: i.deliveryDate || undefined,
+        managementNotes: i.managementNotes || undefined,
+      })),
       subtotal: this.order.subtotal ?? this.order.total ?? 0,
       total: this.order.total ?? 0,
       paymentMethod: this.order.paymentMethod,

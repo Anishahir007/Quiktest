@@ -2,47 +2,170 @@
   <div class="row">
     <div class="col-12">
       <h4 class="mb-2">Boutique Invoice</h4>
-      <p class="text-muted mb-4">Customize how your boutique/tailoring order invoices look. These settings apply to invoices downloaded from Boutique POS and Boutique Orders. Advance paid, amount paid now and balance due are always shown on the invoice when you enter them at POS.</p>
+      <p class="text-muted mb-4">Customize your invoice template without writing code. Choose header, colors, which columns to show, labels and footer. These settings apply to invoices downloaded from Boutique POS and Boutique Orders.</p>
     </div>
   </div>
 
   <form (ngSubmit)="save()">
     <div class="shopify-card mb-4">
-      <div class="row g-4">
-        <div class="col-lg-6">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Invoice header title</label>
-            <input
-              type="text"
-              class="form-control"
-              [(ngModel)]="settings.headerTitle"
-              name="headerTitle"
-              placeholder="e.g. BOUTIQUE ORDER, TAILORING ORDER"
-              maxlength="80"
-            />
-            <small class="text-muted">Shown as the badge/title on the top-right of the invoice.</small>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Footer text (optional)</label>
-            <textarea
-              class="form-control"
-              rows="4"
-              [(ngModel)]="settings.customFooter"
-              name="customFooter"
-              placeholder="e.g. Thank you! Visit again. Terms and conditions..."
-            ></textarea>
-            <small class="text-muted">Custom text at the bottom of the invoice (terms, thank you note, etc.).</small>
+      <h5 class="section-title">Header</h5>
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Invoice header title</label>
+          <input
+            type="text"
+            class="form-control"
+            [(ngModel)]="config.headerTitle"
+            name="headerTitle"
+            placeholder="e.g. BOUTIQUE ORDER"
+            maxlength="80"
+          />
+          <small class="text-muted">Badge text on top-right of the invoice.</small>
+        </div>
+        <div class="col-12">
+          <span class="form-label fw-semibold d-block mb-2">Show in header</span>
+          <div class="d-flex flex-wrap gap-3">
+            <label class="form-check-label d-flex align-items-center gap-2">
+              <input type="checkbox" class="form-check-input" [(ngModel)]="config.showLogo" name="showLogo" />
+              Store logo
+            </label>
+            <label class="form-check-label d-flex align-items-center gap-2">
+              <input type="checkbox" class="form-check-input" [(ngModel)]="config.showStoreName" name="showStoreName" />
+              Store name
+            </label>
+            <label class="form-check-label d-flex align-items-center gap-2">
+              <input type="checkbox" class="form-check-input" [(ngModel)]="config.showStoreAddress" name="showStoreAddress" />
+              Store address
+            </label>
+            <label class="form-check-label d-flex align-items-center gap-2">
+              <input type="checkbox" class="form-check-input" [(ngModel)]="config.showStorePhone" name="showStorePhone" />
+              Store phone
+            </label>
           </div>
         </div>
-        <div class="col-lg-6">
-          <div class="preview-box">
-            <div class="preview-label">Preview</div>
-            <div class="preview-badge">{{ settings.headerTitle || 'BOUTIQUE ORDER' }}</div>
-            <div class="preview-note mt-2">Grand Total, Advance paid, Paid now and Balance due appear on the invoice when you fill them at POS.</div>
-            @if (settings.customFooter) {
-              <div class="preview-footer">{{ settings.customFooter }}</div>
-            }
+      </div>
+
+      <h5 class="section-title">Colors</h5>
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Primary color</label>
+          <div class="d-flex align-items-center gap-2">
+            <input type="color" class="color-picker" [(ngModel)]="config.primaryColor" name="primaryColor" />
+            <input type="text" class="form-control flex-grow-1" [(ngModel)]="config.primaryColor" name="primaryColorHex" maxlength="7" />
           </div>
+          <small class="text-muted">Header, badge and table header.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Accent color</label>
+          <div class="d-flex align-items-center gap-2">
+            <input type="color" class="color-picker" [(ngModel)]="config.accentColor" name="accentColor" />
+            <input type="text" class="form-control flex-grow-1" [(ngModel)]="config.accentColor" name="accentColorHex" maxlength="7" />
+          </div>
+          <small class="text-muted">Borders and highlights.</small>
+        </div>
+      </div>
+
+      <h5 class="section-title">Structure & layout</h5>
+      <p class="text-muted small mb-3">Control invoice width, padding and table font size. Changes reflect in the sample preview below.</p>
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Invoice width (px)</label>
+          <input
+            type="number"
+            class="form-control"
+            [(ngModel)]="config.invoiceWidth"
+            name="invoiceWidth"
+            min="500"
+            max="1200"
+            step="50"
+          />
+          <small class="text-muted">Max width of the invoice (500–1200).</small>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Table font size (px)</label>
+          <input
+            type="number"
+            class="form-control"
+            [(ngModel)]="config.tableFontSize"
+            name="tableFontSize"
+            min="9"
+            max="14"
+            step="1"
+          />
+          <small class="text-muted">Font size for items table.</small>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Content padding (px)</label>
+          <input
+            type="number"
+            class="form-control"
+            [(ngModel)]="config.contentPadding"
+            name="contentPadding"
+            min="12"
+            max="48"
+            step="4"
+          />
+          <small class="text-muted">Inner padding of the invoice card.</small>
+        </div>
+      </div>
+
+      <h5 class="section-title">Items table columns</h5>
+      <p class="text-muted small mb-3">Choose which columns appear on the invoice and their labels. Order is fixed.</p>
+      <div class="table-config">
+        <div class="row g-2 mb-2 table-config-header">
+          <div class="col-1">Show</div>
+          <div class="col-4">Column</div>
+          <div class="col-5">Label on invoice</div>
+          <div class="col-2 text-end">Reset</div>
+        </div>
+        @for (col of config.columns; track col.id) {
+          <div class="row g-2 align-items-center mb-2">
+            <div class="col-1">
+              <input type="checkbox" class="form-check-input" [(ngModel)]="col.visible" [name]="'colVisible_' + col.id" />
+            </div>
+            <div class="col-4 text-muted small">{{ col.id }}</div>
+            <div class="col-5">
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="col.label" [name]="'colLabel_' + col.id" />
+            </div>
+            <div class="col-2 text-end">
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="resetColumn(col.id)">Reset</button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <h5 class="section-title mt-4">Payment labels</h5>
+      <p class="text-muted small mb-3">Labels for advance paid, paid now and balance due on the invoice.</p>
+      <div class="row g-3 mb-4">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Advance paid</label>
+          <input type="text" class="form-control" [(ngModel)]="config.labelAdvancePaid" name="labelAdvancePaid" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Paid now</label>
+          <input type="text" class="form-control" [(ngModel)]="config.labelPaidNow" name="labelPaidNow" />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Balance due</label>
+          <input type="text" class="form-control" [(ngModel)]="config.labelBalanceDue" name="labelBalanceDue" />
+        </div>
+      </div>
+
+      <h5 class="section-title">Footer</h5>
+      <div class="row g-3 mb-2">
+        <div class="col-12">
+          <label class="form-check-label d-flex align-items-center gap-2 mb-2">
+            <input type="checkbox" class="form-check-input" [(ngModel)]="config.showFooter" name="showFooter" />
+            Show footer text on invoice
+          </label>
+          <label class="form-label fw-semibold">Footer text (optional)</label>
+          <textarea
+            class="form-control"
+            rows="3"
+            [(ngModel)]="config.customFooter"
+            name="customFooter"
+            placeholder="e.g. Thank you! Visit again. Terms and conditions..."
+          ></textarea>
         </div>
       </div>
     </div>
@@ -53,4 +176,25 @@
       </button>
     </div>
   </form>
+
+  <div class="shopify-card mt-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div>
+        <h5 class="section-title mb-1">Sample preview</h5>
+        <p class="text-muted small mb-0">How your invoice will look with sample data. Structure, columns, colors and labels update here.</p>
+      </div>
+      <button type="button" class="btn btn-outline-primary btn-sm" (click)="refreshPreview()">Refresh preview</button>
+    </div>
+    <div class="invoice-preview-frame-wrapper">
+      @if (previewSafeUrl) {
+        <iframe
+          [src]="previewSafeUrl"
+          class="invoice-preview-iframe"
+          title="Invoice sample preview"
+        ></iframe>
+      } @else {
+        <div class="preview-placeholder text-muted">Click "Refresh preview" to load sample invoice.</div>
+      }
+    </div>
+  </div>
 </div>

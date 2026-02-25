@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { CreditManagementService, CreditAccount } from './credit-management.service';
 
 const WARNING_THRESHOLD = 85; // above 85% = warning zone
@@ -27,17 +28,21 @@ export class CreditManagementListComponent implements OnInit {
   allocateCustomerSearch = '';
   allocateCustomerId = '';
   allocateCustomerName = '';
+  allocateAgentId = '';
+  allocateAgentName = '';
   allocateLimitInr: number | null = null;
-  allocatePaymentTerms = 'Net-30';
+  allocatePaymentTerms = '';
   allocateReviewCycle = '90';
   allocateNotes = '';
   customers: Array<{ id: string; fullName: string; phone?: string; email?: string }> = [];
   filteredCustomers: Array<{ id: string; fullName: string; phone?: string; email?: string }> = [];
   showCustomerDropdown = false;
+  agents: Array<{ id: string; name: string }> = [];
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
+    private firestore: Firestore,
     private creditService: CreditManagementService
   ) {}
 
@@ -50,6 +55,7 @@ export class CreditManagementListComponent implements OnInit {
     this.storeId = slug;
     this.loadAccounts();
     this.loadCustomers();
+    this.loadAgents();
   }
 
   async loadAccounts(): Promise<void> {
@@ -69,6 +75,24 @@ export class CreditManagementListComponent implements OnInit {
       this.customers = await this.creditService.getCustomers(this.storeId);
     } catch (e) {
       console.error(e);
+    }
+  }
+
+  async loadAgents(): Promise<void> {
+    if (!this.storeId) return;
+    try {
+      const usersRef = collection(this.firestore, `stores/${this.storeId}/users`);
+      const snap = await getDocs(usersRef);
+      this.agents = snap.docs
+        .map((d) => {
+          const data = d.data() as any;
+          const name = (data['name'] || data['displayName'] || '').trim() || d.id;
+          return { id: d.id, name };
+        })
+        .filter((a) => a.name);
+    } catch (e) {
+      console.error(e);
+      this.agents = [];
     }
   }
 
@@ -161,8 +185,10 @@ export class CreditManagementListComponent implements OnInit {
     this.allocateCustomerSearch = '';
     this.allocateCustomerId = '';
     this.allocateCustomerName = '';
+    this.allocateAgentId = '';
+    this.allocateAgentName = '';
     this.allocateLimitInr = null;
-    this.allocatePaymentTerms = 'Net-30';
+    this.allocatePaymentTerms = '';
     this.allocateReviewCycle = '90';
     this.allocateNotes = '';
     this.showCustomerDropdown = false;
@@ -171,6 +197,12 @@ export class CreditManagementListComponent implements OnInit {
 
   closeAllocateModal(): void {
     this.showAllocateModal = false;
+  }
+
+  onAllocateAgentChange(agentId: string): void {
+    this.allocateAgentId = agentId;
+    const agent = this.agents.find((a) => a.id === agentId);
+    this.allocateAgentName = agent?.name ?? '';
   }
 
   onAllocateCustomerSearch(): void {
@@ -197,6 +229,10 @@ export class CreditManagementListComponent implements OnInit {
 
   async confirmAllocation(): Promise<void> {
     if (!this.storeId || !this.allocateCustomerId || !this.allocateCustomerName) return;
+    if (!this.allocateAgentId || !this.allocateAgentName) {
+      alert('Please select an agent.');
+      return;
+    }
     const limit = Number(this.allocateLimitInr);
     if (!limit || limit <= 0) return;
     const customer = this.customers.find((c) => c.id === this.allocateCustomerId);
@@ -208,6 +244,7 @@ export class CreditManagementListComponent implements OnInit {
     this.allocateLoading = true;
     try {
       const customerIdDisplay = this.creditService.generateCustomerIdDisplay(this.storeId);
+      const paymentTerms = this.allocatePaymentTerms.trim() || 'Net-30';
       await this.creditService.createCreditAccount(this.storeId, {
         customerId: this.allocateCustomerId,
         customerName: this.allocateCustomerName,
@@ -215,9 +252,11 @@ export class CreditManagementListComponent implements OnInit {
         customerEmail: customer?.email,
         customerIdDisplay,
         limitInr: limit,
-        paymentTerms: this.allocatePaymentTerms,
+        paymentTerms,
         reviewCycleDays: parseInt(this.allocateReviewCycle, 10) || 90,
         internalNotes: this.allocateNotes || undefined,
+        agentId: this.allocateAgentId,
+        agentName: this.allocateAgentName,
       });
       this.closeAllocateModal();
       await this.loadAccounts();
@@ -231,9 +270,5 @@ export class CreditManagementListComponent implements OnInit {
 
   goToDetail(account: CreditAccount): void {
     this.router.navigate([account.id], { relativeTo: this.route });
-  }
-
-  get paymentTermsOptions(): string[] {
-    return this.creditService.getPaymentTermsOptions();
   }
 }

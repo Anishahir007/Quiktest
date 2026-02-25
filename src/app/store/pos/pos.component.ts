@@ -57,6 +57,14 @@ interface Totals {
   total: number;
 }
 
+export interface SalesPersonEntry {
+  id: string;
+  name: string;
+  commissionType?: 'percentage' | 'fixed';
+  commissionRate?: number;
+  fixedCommissionAmount?: number;
+}
+
 @Component({
   selector: 'app-pos',
   standalone: true,
@@ -127,8 +135,8 @@ export class PosComponent implements OnInit {
   selectedLocation: any = null;
 
   // Sales Person (for POS order assignment)
-  salesPersonsList: { id: string; name: string }[] = [];
-  selectedSalesPerson: { id: string; name: string } | null = null;
+  salesPersonsList: SalesPersonEntry[] = [];
+  selectedSalesPerson: SalesPersonEntry | null = null;
 
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
@@ -369,13 +377,19 @@ export class PosComponent implements OnInit {
     try {
       const usersRef = collection(this.firestore, `stores/${this.storeId}/users`);
       const snap = await getDocs(usersRef);
-      const list: { id: string; name: string }[] = [];
+      const list: SalesPersonEntry[] = [];
       snap.docs.forEach(d => {
         const data = d.data();
         const role = (data['role'] || '').toLowerCase();
         if (role === 'sales-person') {
           const name = (data['name'] || '').trim() || d.id;
-          list.push({ id: d.id, name });
+          list.push({
+            id: d.id,
+            name,
+            commissionType: data['commissionType'] === 'fixed' ? 'fixed' : 'percentage',
+            commissionRate: Number(data['commissionRate']) || 0,
+            fixedCommissionAmount: Number(data['fixedCommissionAmount']) || 0,
+          });
         }
       });
       this.salesPersonsList = list;
@@ -388,6 +402,29 @@ export class PosComponent implements OnInit {
       console.error('Error loading sales persons:', error);
       this.salesPersonsList = [];
     }
+  }
+
+  /** Commission amount for currently selected sales person based on order total (before placing order). */
+  get selectedSalesPersonCommission(): number {
+    const sp = this.selectedSalesPerson;
+    if (!sp || !this.totals?.total) return 0;
+    if (sp.commissionType === 'fixed') {
+      return Math.round((sp.fixedCommissionAmount || 0) * 100) / 100;
+    }
+    const rate = sp.commissionRate || 0;
+    return Math.round((this.totals.total * rate / 100) * 100) / 100;
+  }
+
+  /** Commission label for selected sales person (e.g. "5%" or "₹50/order"). */
+  get selectedSalesPersonCommissionLabel(): string {
+    const sp = this.selectedSalesPerson;
+    if (!sp) return '';
+    if (sp.commissionType === 'fixed') {
+      const amt = sp.fixedCommissionAmount || 0;
+      return amt > 0 ? `₹${amt}/order` : '';
+    }
+    const rate = sp.commissionRate || 0;
+    return rate > 0 ? `${rate}%` : '';
   }
 
   generateOrderNumber(): string {
@@ -1857,7 +1894,8 @@ export class PosComponent implements OnInit {
         invoiceFormat: this.invoiceFormat,
         payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
-        salesPersonName: this.selectedSalesPerson?.name || ''
+        salesPersonName: this.selectedSalesPerson?.name || '',
+        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null
       };
 
       // Add credit note payments

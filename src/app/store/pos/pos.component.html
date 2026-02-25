@@ -126,6 +126,12 @@
               <option [ngValue]="sp">{{ sp.name }}</option>
             }
           </select>
+          @if (selectedSalesPerson && selectedSalesPersonCommissionLabel) {
+            <small class="text-muted d-block mt-1">Commission: {{ selectedSalesPersonCommissionLabel }}</small>
+            @if (selectedSalesPersonCommission > 0 && totals?.total) {
+              <small class="text-success d-block">This order: ₹{{ selectedSalesPersonCommission | number:'1.2-2' }}</small>
+            }
+          }
         </div>
 
         <div class="form-group">

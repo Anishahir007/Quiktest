@@ -131,6 +131,64 @@
                     <label>Details (optional)</label>
                     <input type="text" class="boutique-input" [(ngModel)]="item.details" placeholder="Fabric, color, notes..." />
                   </div>
+                  <!-- Reference images (multiple) -->
+                  <div class="field-row ref-image-row">
+                    <label>Reference images</label>
+                    <div class="ref-images-list">
+                      @for (url of item.referenceImageUrls || []; track url; let ri = $index) {
+                        <div class="ref-image-wrap">
+                          <img [src]="url" alt="Reference" class="ref-image-preview" />
+                          <button type="button" class="btn-remove-ref" (click)="removeReferenceImage(item, ri)" title="Remove image">
+                            <i class="bi bi-x-lg"></i>
+                          </button>
+                        </div>
+                      }
+                      <label class="ref-image-upload">
+                        <input type="file" accept="image/*" multiple (change)="onReferenceImageChange(item, $event)" hidden />
+                        <span class="ref-image-btn"><i class="bi bi-images"></i> Upload (multiple)</span>
+                      </label>
+                    </div>
+                  </div>
+                  <!-- Trial & Delivery dates -->
+                  <div class="field-row double">
+                    <div>
+                      <label>Trial date</label>
+                      <input type="date" class="boutique-input" [(ngModel)]="item.trialDate" />
+                    </div>
+                    <div>
+                      <label>Delivery date</label>
+                      <input type="date" class="boutique-input" [(ngModel)]="item.deliveryDate" />
+                    </div>
+                  </div>
+                  <!-- Customer name / Management notes (manual) -->
+                  <div class="field-row">
+                    <label>Customer name / Management / notes (manual)</label>
+                    <textarea class="boutique-input boutique-textarea" [(ngModel)]="item.managementNotes" placeholder="Customer name, management or other notes (type manually)..." rows="2"></textarea>
+                  </div>
+                  <!-- Voice note -->
+                  <div class="field-row voice-note-row">
+                    <label>Voice note</label>
+                    @if (recordingItemIndex === i) {
+                      <div class="voice-note-recording">
+                        <span class="recording-dot"></span>
+                        <span>Recording...</span>
+                        <button type="button" class="btn-voice-stop" (click)="stopVoiceRecord()" [disabled]="voiceRecordUploading">
+                          Stop
+                        </button>
+                      </div>
+                    } @else if (item.voiceNoteUrl) {
+                      <div class="voice-note-saved">
+                        <audio controls class="voice-note-player" [src]="item.voiceNoteUrl"></audio>
+                        <button type="button" class="btn-voice-remove" (click)="removeVoiceNote(item)" title="Remove voice note">
+                          <i class="bi bi-trash"></i> Remove
+                        </button>
+                      </div>
+                    } @else {
+                      <button type="button" class="btn-voice-record" (click)="startVoiceRecord(item, i)" [disabled]="recordingItemIndex !== null">
+                        <i class="bi bi-mic-fill"></i> Record voice
+                      </button>
+                    }
+                  </div>
                   <!-- Measurements -->
                   <div class="measurements-section">
                     <div class="measurements-head">
@@ -141,12 +199,20 @@
                     </div>
                     @for (m of item.measurements; track $index; let mi = $index) {
                       <div class="measurement-row">
-                        <select class="boutique-input measure-select" [(ngModel)]="m.name">
-                          <option value="">Select measurement</option>
-                          @for (opt of measurementOptions; track opt) {
-                            <option [value]="opt">{{ opt }}</option>
-                          }
-                        </select>
+                        @if (m.name === customMeasurementOption) {
+                          <div class="measure-custom-cell">
+                            <input type="text" class="boutique-input measure-custom-inline" [(ngModel)]="m.customName" placeholder="e.g. Shoulder neck, Collar..." />
+                            <button type="button" class="btn-measure-change-type" (click)="m.name = ''; m.customName = ''" title="Change to preset">▼</button>
+                          </div>
+                        } @else {
+                          <select class="boutique-input measure-select" [(ngModel)]="m.name">
+                            <option value="">Select measurement</option>
+                            @for (opt of measurementOptions; track opt) {
+                              <option [value]="opt">{{ opt }}</option>
+                            }
+                            <option [value]="customMeasurementOption">{{ customMeasurementOption }}</option>
+                          </select>
+                        }
                         <input type="text" class="boutique-input measure-value" [(ngModel)]="m.value" placeholder="Value (e.g. 38 inch)" />
                         <button type="button" class="btn-remove-measure" (click)="removeMeasurement(item, mi)" title="Remove"><i class="bi bi-x"></i></button>
                       </div>
