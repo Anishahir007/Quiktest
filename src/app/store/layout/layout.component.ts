@@ -158,6 +158,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Agents', route: '/manufacture-purchase/agent', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
       ]
     },
+    {
+      label: 'Manufacture Master', icon: 'bi-rulers', route: '/manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
+    },
+    {
+      label: 'Sampling', icon: 'bi-clipboard-data', route: '/manufacture-sampling', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
+    },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },

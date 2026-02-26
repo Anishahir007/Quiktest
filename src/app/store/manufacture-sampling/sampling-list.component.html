@@ -1,0 +1,462 @@
+<div class="page-wrap">
+  <div class="header">
+    <h1 class="title">QuikLog Factory Production Management</h1>
+    <p class="subtitle">Style-centric production tracking & execution</p>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="btn btn-create" (click)="openModal('create')">
+      <span class="btn-icon">+</span> Create Sampling Entry
+    </button>
+    <button type="button" class="btn btn-edit" (click)="selectedSample && openModal('edit', selectedSample)">
+      <svg class="btn-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+      Quick Edit Status
+    </button>
+    <button type="button" class="btn btn-cost" [class.disabled]="!selectedSample" [disabled]="!selectedSample" (click)="openCostSheet()">
+      <span class="btn-dollar">₹</span> Generate Cost Sheet
+    </button>
+  </div>
+
+  @if (loading) {
+    <p class="loading">Loading samples…</p>
+  } @else {
+    <div class="grid-2">
+      @for (sample of samples; track sample.id) {
+        <div
+          class="card"
+          [class.selected]="selectedSample?.id === sample.id"
+          (click)="selectSample(sample)"
+        >
+          <div class="card-body">
+            <div class="card-top">
+              <div>
+                <h3 class="card-style">{{ sample.styleNo || '—' }}</h3>
+                <p class="card-initiated">Initiated by: {{ sample.initiatedBy || '—' }}</p>
+              </div>
+              <div class="card-tags">
+                <span class="tag" [class.feasible]="sample.feasibilityStatus === 'feasible'" [class.empty]="!sample.feasibilityStatus || sample.feasibilityStatus === 'pending'">{{ (sample.feasibilityStatus && sample.feasibilityStatus !== 'pending') ? sample.feasibilityStatus : '—' }}</span>
+                <span class="tag" [class.approved]="sample.designApproval === 'Approved'" [class.empty]="sample.designApproval !== 'Approved'">{{ sample.designApproval || 'Pending' }}</span>
+              </div>
+            </div>
+            <div class="card-block">
+              <p class="card-label">Pattern Input:</p>
+              <p class="card-text">{{ sample.patternInput?.trim() ? sample.patternInput : '—' }}</p>
+            </div>
+            <div class="card-block">
+              <p class="card-label">QC Result:</p>
+              <p class="card-text" [class.pass]="sample.internalQC === 'Pass'">{{ getQcResultDisplay(sample) }}</p>
+            </div>
+          </div>
+          <div class="card-footer" (click)="$event.stopPropagation(); openModal('edit', sample)">
+            <span class="footer-btn">Update & Full Details</span>
+          </div>
+        </div>
+      }
+    </div>
+
+    @if (selectedSample) {
+      <div class="timeline-wrap">
+        <div class="timeline-header">
+          <h3 class="timeline-title">Sampling Stage Timeline - {{ selectedSample.styleNo }}</h3>
+          <div class="timeline-legend">
+            <span><i class="dot completed"></i> Completed</span>
+            <span><i class="dot in-progress"></i> In Progress</span>
+            <span><i class="dot pending"></i> Pending</span>
+          </div>
+        </div>
+        <div class="timeline-list">
+          @for (event of getTimelineEvents(); track event.step) {
+            <div class="timeline-item">
+              <div class="timeline-node" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'" [class.pending]="event.status === 'pending'">
+                {{ event.step }}
+              </div>
+              @if (!$last) {
+                <div class="timeline-connector" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'"></div>
+              }
+              <div class="timeline-card" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'" [class.pending]="event.status === 'pending'">
+                <div>
+                  <h4 class="timeline-card-title">{{ event.title }}</h4>
+                  <p class="timeline-meta">Date: {{ event.date || 'TBD' }}</p>
+                  <p class="timeline-meta">Owner: {{ event.owner }}</p>
+                  <p class="timeline-desc">{{ event.description }}</p>
+                </div>
+                <span class="timeline-badge" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'">{{ event.status.replace('-', ' ') }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  <!-- Create/Edit Modal -->
+  @if (showModal) {
+    <div class="modal-backdrop" (click)="closeModal()">
+      <div class="modal-box" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div class="modal-header-inner">
+            <div class="modal-icon-wrap"><span class="modal-icon">📋</span></div>
+            <div>
+              <h2 class="modal-title">{{ modalMode === 'create' ? 'Create New Sample Entry' : modalMode === 'edit' ? 'Update Sampling Information' : 'Sampling Data View' }}</h2>
+              <p class="modal-subtitle">Factory Production Module • Sampling Stage</p>
+            </div>
+          </div>
+          <button type="button" class="modal-close" (click)="closeModal()">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-grid">
+            <div class="modal-left">
+              <div class="image-zone" (click)="modalMode !== 'view' && triggerImageUpload()">
+                @if (currentSample.image) {
+                  <img [src]="currentSample.image" alt="Reference" class="image-preview" />
+                } @else {
+                  <div class="image-placeholder">
+                    <div class="image-icon">🖼</div>
+                    <span class="image-label">Reference Image</span>
+                    <p class="image-hint">JPG, PNG • Max 5MB</p>
+                  </div>
+                }
+                @if (modalMode !== 'view') {
+                  <div class="image-overlay">
+                    <span class="image-upload-btn">{{ uploadingImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+                  </div>
+                }
+              </div>
+              <input #fileInput type="file" accept="image/*" class="hidden" (change)="onImageSelected($event)" />
+              <div class="form-block">
+                <label class="form-label">Style Number *</label>
+                <input type="text" class="form-input" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.styleNo" placeholder="e.g. STL-2024-XXX" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">Sample Name *</label>
+                <input type="text" class="form-input" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.sampleName" placeholder="e.g. Slim Fit Polo" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">SKU / ID</label>
+                <input type="text" class="form-input" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.sku" placeholder="e.g. SKU-12345" />
+              </div>
+            </div>
+
+            <div class="modal-right">
+              <div class="form-row">
+                <div class="form-block">
+                  <label class="form-label">Buyer Name</label>
+                  <input type="text" class="form-input" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.buyer" placeholder="Search or Enter Buyer" />
+                </div>
+                <div class="form-block">
+                  <label class="form-label">Colours</label>
+                  <input type="text" class="form-input" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.colours" placeholder="e.g. Navy, Slate, Teal" />
+                </div>
+              </div>
+
+              <!-- Fabrics -->
+              <div class="section">
+                <div class="section-head">
+                  <span class="section-title bar-blue">Fabric Requirement & Per Unit Cost</span>
+                  @if (modalMode !== 'view') {
+                    <button type="button" class="section-add" (click)="addMaterial('fabrics')">+ Add Fabric Row</button>
+                  }
+                </div>
+                @for (f of currentSample.fabrics || []; track f.id) {
+                  <div class="material-row">
+                    <div class="mat-cell wide"><label class="mat-label">Material Name</label><input class="form-input" [readonly]="modalMode === 'view'" [ngModel]="f.name" (ngModelChange)="updateMaterial('fabrics', f.id, 'name', $event)" placeholder="e.g. Cotton Jersey" /></div>
+                    <div class="mat-cell"><label class="mat-label">Usage/Pc</label><input class="form-input center" [readonly]="modalMode === 'view'" [ngModel]="f.details" (ngModelChange)="updateMaterial('fabrics', f.id, 'details', $event)" placeholder="0.00" /></div>
+                    <div class="mat-cell uom"><label class="mat-label">UOM</label><select class="form-input" [disabled]="modalMode === 'view'" [ngModel]="f.uom" (ngModelChange)="updateMaterial('fabrics', f.id, 'uom', $event)"><option>Meters</option><option>Yards</option><option>Kgs</option><option>Pcs</option></select></div>
+                    <div class="mat-cell"><label class="mat-label indigo">Unit Price (₹)</label><input type="number" step="0.01" class="form-input center indigo" [readonly]="modalMode === 'view'" [ngModel]="f.unitPrice" (ngModelChange)="updateMaterial('fabrics', f.id, 'unitPrice', $event)" placeholder="0.00" /></div>
+                    <div class="mat-cell total">₹{{ getLineTotal(f.details, f.unitPrice).toFixed(2) }}</div>
+                    @if (modalMode !== 'view' && (currentSample.fabrics || []).length > 1) {
+                      <button type="button" class="mat-remove" (click)="removeMaterial('fabrics', f.id)">✕</button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- Trims -->
+              <div class="section">
+                <div class="section-head">
+                  <span class="section-title bar-purple">Trim Usage & Pc Cost</span>
+                  @if (modalMode !== 'view') {
+                    <button type="button" class="section-add" (click)="addMaterial('trims')">+ Add Trim Row</button>
+                  }
+                </div>
+                @for (t of currentSample.trims || []; track t.id) {
+                  <div class="material-row">
+                    <div class="mat-cell wide"><label class="mat-label">Trim Name</label><input class="form-input" [readonly]="modalMode === 'view'" [ngModel]="t.name" (ngModelChange)="updateMaterial('trims', t.id, 'name', $event)" placeholder="e.g. Metal Button" /></div>
+                    <div class="mat-cell"><label class="mat-label">Qty/Pc</label><input class="form-input center" [readonly]="modalMode === 'view'" [ngModel]="t.details" (ngModelChange)="updateMaterial('trims', t.id, 'details', $event)" placeholder="0" /></div>
+                    <div class="mat-cell uom"><label class="mat-label">UOM</label><select class="form-input" [disabled]="modalMode === 'view'" [ngModel]="t.uom" (ngModelChange)="updateMaterial('trims', t.id, 'uom', $event)"><option>Pcs</option><option>Gross</option><option>Dozens</option><option>Rolls</option><option>Meters</option></select></div>
+                    <div class="mat-cell"><label class="mat-label purple">Unit Price (₹)</label><input type="number" step="0.01" class="form-input center purple" [readonly]="modalMode === 'view'" [ngModel]="t.unitPrice" (ngModelChange)="updateMaterial('trims', t.id, 'unitPrice', $event)" placeholder="0.00" /></div>
+                    <div class="mat-cell total">₹{{ getLineTotal(t.details, t.unitPrice).toFixed(2) }}</div>
+                    @if (modalMode !== 'view' && (currentSample.trims || []).length > 1) {
+                      <button type="button" class="mat-remove" (click)="removeMaterial('trims', t.id)">✕</button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- Accessories -->
+              <div class="section">
+                <div class="section-head">
+                  <span class="section-title bar-emerald">Accessory Usage & Pc Cost</span>
+                  @if (modalMode !== 'view') {
+                    <button type="button" class="section-add" (click)="addMaterial('accessories')">+ Add Accessory Row</button>
+                  }
+                </div>
+                @for (a of currentSample.accessories || []; track a.id) {
+                  <div class="material-row">
+                    <div class="mat-cell wide"><label class="mat-label">Accessory Name</label><input class="form-input" [readonly]="modalMode === 'view'" [ngModel]="a.name" (ngModelChange)="updateMaterial('accessories', a.id, 'name', $event)" placeholder="e.g. Polybag" /></div>
+                    <div class="mat-cell"><label class="mat-label">Qty/Pc</label><input class="form-input center" [readonly]="modalMode === 'view'" [ngModel]="a.details" (ngModelChange)="updateMaterial('accessories', a.id, 'details', $event)" placeholder="0" /></div>
+                    <div class="mat-cell uom"><label class="mat-label">UOM</label><select class="form-input" [disabled]="modalMode === 'view'" [ngModel]="a.uom" (ngModelChange)="updateMaterial('accessories', a.id, 'uom', $event)"><option>Pcs</option><option>Rolls</option><option>Kgs</option><option>Sets</option></select></div>
+                    <div class="mat-cell"><label class="mat-label emerald">Unit Price (₹)</label><input type="number" step="0.01" class="form-input center emerald" [readonly]="modalMode === 'view'" [ngModel]="a.unitPrice" (ngModelChange)="updateMaterial('accessories', a.id, 'unitPrice', $event)" placeholder="0.00" /></div>
+                    <div class="mat-cell total">₹{{ getLineTotal(a.details, a.unitPrice).toFixed(2) }}</div>
+                    @if (modalMode !== 'view' && (currentSample.accessories || []).length > 1) {
+                      <button type="button" class="mat-remove" (click)="removeMaterial('accessories', a.id)">✕</button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <div class="status-row">
+                <div class="form-block">
+                  <label class="form-label">Feasibility</label>
+                  <select class="form-input" [disabled]="modalMode === 'view'" [(ngModel)]="currentSample.feasibility">
+                    <option value="Under Review">Under Review</option>
+                    <option value="Feasible">Feasible</option>
+                    <option value="Not Feasible">Not Feasible</option>
+                  </select>
+                </div>
+                <div class="form-block">
+                  <label class="form-label">Internal QC</label>
+                  <select class="form-input" [disabled]="modalMode === 'view'" [(ngModel)]="currentSample.internalQC">
+                    <option value="Recheck">Recheck</option>
+                    <option value="Pass">Pass</option>
+                    <option value="Fail">Fail</option>
+                  </select>
+                </div>
+                <div class="form-block">
+                  <label class="form-label">Design Approval</label>
+                  <select class="form-input" [disabled]="modalMode === 'view'" [(ngModel)]="currentSample.designApproval">
+                    <option value="Pending">Pending</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
+                <div class="form-block">
+                  <label class="form-label accent">Aggregated Pc Cost</label>
+                  <div class="form-readonly">₹{{ aggregatedPcCost.toFixed(2) }}</div>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-block">
+                  <label class="form-label">Pattern Details</label>
+                  <textarea class="form-input" rows="3" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.patternInput" placeholder="Add pattern notes..."></textarea>
+                </div>
+                <div class="form-block">
+                  <label class="form-label">Buyer Feedback</label>
+                  <textarea class="form-input" rows="3" [readonly]="modalMode === 'view'" [(ngModel)]="currentSample.buyerComments" placeholder="Enter feedback..."></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Size breakdown (collapsible) -->
+          <div class="breakdown-wrap">
+            <button type="button" class="breakdown-toggle" (click)="isBreakdownOpen = !isBreakdownOpen">
+              <span class="breakdown-title">Sample Size & Quantity Breakdown</span>
+              <span class="breakdown-chevron" [class.open]="isBreakdownOpen">▼</span>
+            </button>
+            @if (isBreakdownOpen) {
+              <div class="breakdown-body">
+                <div class="breakdown-chart-select">
+                  <label class="form-label">Size Chart (from Size Master)</label>
+                  <select class="form-input" [disabled]="modalMode === 'view'" [ngModel]="currentSample.sizeChartId" (ngModelChange)="onSizeChartChange($event)">
+                    <option [ngValue]="null">— Select chart —</option>
+                    @for (chart of sizeCharts; track chart.id) {
+                      <option [ngValue]="chart.id">{{ chart.brandName }}{{ chart.category ? ' · ' + chart.category : '' }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="breakdown-table-wrap">
+                  <table class="breakdown-table">
+                    <thead>
+                      <tr>
+                        @for (row of currentSample.sizeBreakdown || []; track row.sizeLabel) {
+                          <th>{{ row.sizeLabel }}</th>
+                        }
+                        <th class="total-col">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        @for (row of currentSample.sizeBreakdown || []; track row.sizeLabel; let i = $index) {
+                          <td>
+                            <input type="number" class="breakdown-input" [readonly]="modalMode === 'view'" [ngModel]="row.quantity" (ngModelChange)="updateSizeQty(i, $event)" />
+                          </td>
+                        }
+                        <td class="total-col">{{ currentSample.totalQty || 0 }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-cancel" (click)="closeModal()">Cancel</button>
+          <button type="button" class="btn btn-save" (click)="save()" [disabled]="saving">{{ modalMode === 'view' ? 'Close Panel' : (saving ? 'Saving…' : 'Save & Update Timeline') }}</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Cost Sheet Modal -->
+  @if (showCostSheet && costSheetSample && costBreakdown) {
+    <div class="modal-backdrop cost-sheet-backdrop" (click)="closeCostSheet()">
+      <div class="cost-sheet-box" #costSheetPdfContent (click)="$event.stopPropagation()">
+        <div class="cost-sheet-header">
+          <div class="cost-sheet-header-inner">
+            <div class="cost-sheet-icon-wrap"><span class="cost-sheet-icon">₹</span></div>
+            <div>
+              <h2 class="cost-sheet-title">Production Cost Analysis</h2>
+              <p class="cost-sheet-subtitle">Style: {{ costSheetSample.styleNo }} • Buyer: {{ costSheetSample.buyer }}</p>
+            </div>
+          </div>
+          <button type="button" class="modal-close" (click)="closeCostSheet()">✕</button>
+        </div>
+
+        <div class="cost-sheet-body">
+          <div class="cost-metrics">
+            <div class="metric-card">
+              <p class="metric-label">Target FOB Price</p>
+              <p class="metric-value">₹{{ costBreakdown.finalPricePerPiece.toFixed(2) }}</p>
+              <p class="metric-hint">Based on 25% Factory Margin</p>
+            </div>
+            <div class="metric-card indigo">
+              <p class="metric-label">Factory Cost</p>
+              <p class="metric-value">₹{{ costBreakdown.totalFactoryCostPerPiece.toFixed(2) }}</p>
+              <p class="metric-hint">Landed Unit Cost</p>
+            </div>
+            <div class="metric-card emerald">
+              <p class="metric-label">Style Margin</p>
+              <p class="metric-value">₹{{ costBreakdown.marginPerPiece.toFixed(2) }}</p>
+              <p class="metric-hint">Per Unit Earnings</p>
+            </div>
+          </div>
+
+          <div class="cost-section">
+            <h3 class="cost-section-title">Per-Piece Material & Process Breakdown</h3>
+            <div class="cost-table-wrap">
+              <table class="cost-table">
+                <thead>
+                  <tr>
+                    <th>Expense Component</th>
+                    <th class="center">Reference</th>
+                    <th class="right">Consumption/Usage</th>
+                    <th class="right">Ext. Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (f of costSheetSample.fabrics; track f.id) {
+                    <tr>
+                      <td><strong>{{ f.name }}</strong><br><span class="row-sub">Raw Fabric</span></td>
+                      <td class="center">₹{{ f.unitPrice.toFixed(2) }}/{{ f.uom }}</td>
+                      <td class="right">{{ f.details }} {{ f.uom }}</td>
+                      <td class="right">₹{{ getLineTotal(f.details, f.unitPrice).toFixed(2) }}</td>
+                    </tr>
+                  }
+                  @for (t of costSheetSample.trims; track t.id) {
+                    <tr>
+                      <td><strong>{{ t.name }}</strong><br><span class="row-sub">Trim / Label</span></td>
+                      <td class="center">₹{{ t.unitPrice.toFixed(2) }}/{{ t.uom }}</td>
+                      <td class="right">{{ t.details }} {{ t.uom }}</td>
+                      <td class="right">₹{{ getLineTotal(t.details, t.unitPrice).toFixed(2) }}</td>
+                    </tr>
+                  }
+                  @for (a of costSheetSample.accessories || []; track a.id) {
+                    <tr>
+                      <td><strong>{{ a.name }}</strong><br><span class="row-sub">Accessory</span></td>
+                      <td class="center">₹{{ a.unitPrice.toFixed(2) }}/{{ a.uom }}</td>
+                      <td class="right">{{ a.details }} {{ a.uom }}</td>
+                      <td class="right">₹{{ getLineTotal(a.details, a.unitPrice).toFixed(2) }}</td>
+                    </tr>
+                  }
+                  <tr>
+                    <td><strong>CM (Cut-to-Pack Labour)</strong><br><span class="row-sub">Factory Charge</span></td>
+                    <td class="center">Standard Rate</td>
+                    <td class="right">-</td>
+                    <td class="right">₹{{ costBreakdown.cmCost.toFixed(2) }}</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Process & Wash Charge</strong><br><span class="row-sub">Special Processing</span></td>
+                    <td class="center">Style Specific</td>
+                    <td class="right">-</td>
+                    <td class="right">₹{{ costBreakdown.washCost.toFixed(2) }}</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Overheads</strong><br><span class="row-sub">Factory Overhead</span></td>
+                    <td class="center">Standard</td>
+                    <td class="right">-</td>
+                    <td class="right">₹{{ costBreakdown.overheads.toFixed(2) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="cost-section">
+            <div class="bulk-head">
+              <h3 class="cost-section-title">Supposed Bulk Production Projections</h3>
+              <div class="bulk-qty">
+                <label>Order Quantity to Make:</label>
+                <span class="qty-readonly">{{ supposedQty }}</span>
+              </div>
+            </div>
+            <div class="bulk-cards">
+              <div class="bulk-card dark">
+                <p class="bulk-label">Total Order Value</p>
+                <p class="bulk-value">₹{{ (costBreakdown.finalPricePerPiece * supposedQty).toLocaleString() }}</p>
+                <p class="bulk-hint">Selling Revenue</p>
+              </div>
+              <div class="bulk-card blue">
+                <p class="bulk-label">Raw Material Budget</p>
+                <p class="bulk-value">₹{{ (costBreakdown.materialCostPerPiece * supposedQty).toLocaleString() }}</p>
+                <p class="bulk-hint">Fabric, Trims, Accessories</p>
+              </div>
+              <div class="bulk-card green">
+                <p class="bulk-label">Projected Earnings</p>
+                <p class="bulk-value">₹{{ (costBreakdown.marginPerPiece * supposedQty).toLocaleString() }}</p>
+                <p class="bulk-hint">Factory Net Profit</p>
+              </div>
+              <div class="bulk-card rose">
+                <p class="bulk-label">Labour & Overhead</p>
+                <p class="bulk-value">₹{{ ((costBreakdown.cmCost + costBreakdown.washCost + costBreakdown.overheads) * supposedQty).toLocaleString() }}</p>
+                <p class="bulk-hint">Op-Ex Budget</p>
+              </div>
+            </div>
+            <div class="aggregated">
+              <h4 class="aggregated-title">Aggregated Material Requirements for {{ supposedQty.toLocaleString() }} units</h4>
+              <div class="aggregated-grid">
+                @for (mat of costSheetSample.fabrics.concat(costSheetSample.trims).concat(costSheetSample.accessories || []); track mat.id) {
+                  <div class="aggregated-item">
+                    <p class="aggregated-name">{{ mat.name }}</p>
+                    <p class="aggregated-qty">{{ getAggregatedQty(mat.details, supposedQty).toLocaleString() }} <span class="uom">{{ mat.uom }}</span></p>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cost-sheet-footer">
+          <div class="cost-sheet-actions">
+            <button type="button" class="btn btn-export" (click)="exportCostSheetPdf()">Export to PDF</button>
+          </div>
+          <button type="button" class="btn btn-close-sheet" (click)="closeCostSheet()">Close Analysis</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

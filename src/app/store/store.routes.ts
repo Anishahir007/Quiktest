@@ -65,6 +65,19 @@ export const dashboardRoutes: Routes = [
           import('./manufacture-purchase/purchase.routes').then((m) => m.manufacturePurchaseRoutes)
       },
       {
+        path: 'manufacture-size-master',
+        loadChildren: () =>
+          import('./manufacture-size-master').then((m) => m.manufactureSizeMasterRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
+        path: 'manufacture-sampling',
+        loadChildren: () =>
+          import('./manufacture-sampling').then((m) => m.manufactureSamplingRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+
+      {
         path: 'karigar-khata',
         loadChildren: () =>
           import('./karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),

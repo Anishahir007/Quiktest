@@ -63,9 +63,14 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         // Check if this is a manufacturer-only route (check current path and route path, and parent routes)
         let isManufacturerOnlyRoute = false;
         
-        // Manufacturer-only routes: manufacture-purchase (karigar-khata & job-slips are retailer/wholesaler only)
+        // Manufacturer-only routes: manufacture-purchase, manufacture-size-master, manufacture-sampling
+        // (karigar-khata & job-slips are retailer/wholesaler only)
         if (currentPath.startsWith('manufacture-purchase') || 
-            routePath === 'manufacture-purchase') {
+            routePath === 'manufacture-purchase' ||
+            currentPath.startsWith('manufacture-size-master') ||
+            routePath === 'manufacture-size-master' ||
+            currentPath.startsWith('manufacture-sampling') ||
+            routePath === 'manufacture-sampling') {
           isManufacturerOnlyRoute = true;
         }
         
@@ -73,7 +78,11 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         let parent = route.parent;
         while (parent && !isManufacturerOnlyRoute) {
           const parentPath = parent.routeConfig?.path || '';
-          if (parentPath === 'manufacture-purchase') {
+          if (
+            parentPath === 'manufacture-purchase' ||
+            parentPath === 'manufacture-size-master' ||
+            parentPath === 'manufacture-sampling'
+          ) {
             isManufacturerOnlyRoute = true;
           }
           parent = parent.parent;
@@ -93,7 +102,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
           let parent = route.parent;
           while (parent && !isInsideManufacturerModule) {
             const parentPath = parent.routeConfig?.path || '';
-            if (parentPath === 'manufacture-purchase') {
+            if (parentPath === 'manufacture-purchase' || parentPath === 'manufacture-size-master' || parentPath === 'manufacture-sampling') {
               isInsideManufacturerModule = true;
             }
             parent = parent.parent;
