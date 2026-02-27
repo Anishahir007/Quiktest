@@ -1,0 +1,326 @@
+.so-page {
+  padding: 1.5rem 0;
+  max-width: 1400px;
+}
+.so-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.so-title-block {
+}
+.so-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
+}
+.so-subtitle {
+  font-size: 0.875rem;
+  color: #64748b;
+  margin: 0.25rem 0 0;
+}
+.so-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.so-columns-wrapper {
+  position: relative;
+}
+.btn-columns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #0f172a;
+  cursor: pointer;
+}
+.btn-columns:hover {
+  background: #f8fafc;
+}
+.columns-icon {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.col-bar {
+  width: 11px;
+  height: 2px;
+  border-radius: 999px;
+  background: #0f172a;
+  display: block;
+}
+.columns-popover {
+  position: absolute;
+  top: 110%;
+  left: 0;
+  z-index: 20;
+  background: #ffffff;
+  border-radius: 0.75rem;
+  box-shadow: 0 20px 35px -15px rgba(15, 23, 42, 0.45);
+  padding: 0.5rem 0;
+  min-width: 200px;
+}
+.columns-popover-inner {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0 0.75rem 0.5rem;
+}
+.column-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  padding: 0.25rem 0;
+}
+.column-option input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+}
+.columns-reset {
+  margin-top: 0.35rem;
+  width: 100%;
+  border: none;
+  border-radius: 9999px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #f1f5f9;
+  color: #475569;
+  cursor: pointer;
+}
+.columns-reset:hover {
+  background: #e2e8f0;
+}
+.so-search {
+  padding: 0.5rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  min-width: 220px;
+}
+.so-search:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #02934d;
+}
+.btn-create {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background: #02934d;
+  color: #fff;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.btn-create:hover {
+  background: #027a41;
+  color: #fff;
+}
+.so-loading {
+  color: #64748b;
+  padding: 1rem 0;
+}
+.so-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: flex-end;
+  margin-bottom: 0.75rem;
+}
+.so-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.so-filter-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+.so-filter-input {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+}
+.so-filter-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #02934d;
+}
+.so-filter-reset {
+  margin-left: auto;
+  padding: 0.4rem 0.9rem;
+  border-radius: 9999px;
+  border: none;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.so-filter-reset:hover {
+  background: #e2e8f0;
+}
+.so-table-wrap {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.so-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.so-table th {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  background: #f8fafc;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.so-table td {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  color: #1e293b;
+}
+.so-table tbody tr:hover {
+  background: #f8fafc;
+}
+.so-link {
+  color: #02934d;
+  font-weight: 600;
+  text-decoration: none;
+}
+.so-link:hover {
+  text-decoration: underline;
+}
+.so-qty {
+  font-weight: 700;
+}
+.so-status {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.so-status.open {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.so-status.production {
+  background: #fef3c7;
+  color: #b45309;
+}
+.so-status-select {
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  background: #e5e7eb;
+  color: #111827;
+}
+.so-status-open {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.so-status-in-production {
+  background: #fef3c7;
+  color: #b45309;
+}
+.so-status-closed {
+  background: #dcfce7;
+  color: #15803d;
+}
+.so-status-cancelled {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.so-actions-cell a {
+  margin-right: 0.75rem;
+  color: #02934d;
+  text-decoration: none;
+  font-size: 0.8125rem;
+}
+.so-actions-cell a:hover {
+  text-decoration: underline;
+}
+.so-actions-cell a.text-danger {
+  color: #dc2626;
+}
+.so-empty {
+  padding: 2rem;
+  text-align: center;
+  color: #64748b;
+  margin: 0;
+}
+.so-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.so-modal-box {
+  background: #fff;
+  border-radius: 1rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  max-width: 900px;
+  width: 100%;
+  max-height: calc(100vh - 2rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.so-modal-box > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.so-actions-cell .btn-link {
+  color: #02934d;
+  margin-right: 0.75rem;
+  font-size: 0.8125rem;
+}
+.so-actions-cell .btn-link:hover {
+  text-decoration: underline;
+}
+.so-actions-cell .btn-link.text-danger {
+  color: #dc2626;
+}

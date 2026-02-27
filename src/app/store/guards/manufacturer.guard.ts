@@ -70,7 +70,9 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
             currentPath.startsWith('manufacture-size-master') ||
             routePath === 'manufacture-size-master' ||
             currentPath.startsWith('manufacture-sampling') ||
-            routePath === 'manufacture-sampling') {
+            routePath === 'manufacture-sampling' ||
+            currentPath.startsWith('manufacture-sales-order') ||
+            routePath === 'manufacture-sales-order') {
           isManufacturerOnlyRoute = true;
         }
         
@@ -81,7 +83,8 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
           if (
             parentPath === 'manufacture-purchase' ||
             parentPath === 'manufacture-size-master' ||
-            parentPath === 'manufacture-sampling'
+            parentPath === 'manufacture-sampling' ||
+            parentPath === 'manufacture-sales-order'
           ) {
             isManufacturerOnlyRoute = true;
           }
@@ -102,7 +105,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
           let parent = route.parent;
           while (parent && !isInsideManufacturerModule) {
             const parentPath = parent.routeConfig?.path || '';
-            if (parentPath === 'manufacture-purchase' || parentPath === 'manufacture-size-master' || parentPath === 'manufacture-sampling') {
+            if (parentPath === 'manufacture-purchase' || parentPath === 'manufacture-size-master' || parentPath === 'manufacture-sampling' || parentPath === 'manufacture-sales-order') {
               isInsideManufacturerModule = true;
             }
             parent = parent.parent;

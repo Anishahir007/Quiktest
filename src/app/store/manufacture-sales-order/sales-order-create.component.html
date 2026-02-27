@@ -1,0 +1,300 @@
+<div class="create-page">
+  <div class="create-header">
+    <div>
+      <h1 class="create-title">{{ mode === 'view' ? 'View Sales Order' : mode === 'edit' ? 'Edit Sales Order' : 'Register New Sales Order' }}</h1>
+      <p class="create-subtitle">COMMERCIAL COMMITMENT & PRODUCTION ANCHOR</p>
+    </div>
+    <button type="button" class="create-close" (click)="close()" aria-label="Close">✕</button>
+  </div>
+
+  <div class="tabs">
+    <button type="button" class="tab" [class.active]="currentStep === 0" (click)="setStep(0)">DETAILS</button>
+    <button type="button" class="tab" [class.active]="currentStep === 1" (click)="setStep(1)">STYLES</button>
+    <button type="button" class="tab" [class.active]="currentStep === 2" (click)="setStep(2)">COSTING</button>
+  </div>
+
+  @if (currentStep === 0) {
+    <div class="step-content details-step">
+      <div class="form-grid">
+        <div class="field">
+          <label>SO NUMBER</label>
+          <input type="text" class="form-input so-num" [value]="soNumber" readonly />
+        </div>
+        <div class="field">
+          <label>ORDER DATE</label>
+          <input type="date" class="form-input" [(ngModel)]="orderDate" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>SHIPMENT MODE</label>
+          <select class="form-input" [(ngModel)]="shipmentMode" [disabled]="mode === 'view'">
+            <option value="Road">Road</option>
+            <option value="Sea">Sea</option>
+            <option value="Air">Air</option>
+            <option value="Courier">Courier</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>INCOTERMS</label>
+          <select class="form-input" [(ngModel)]="incoterms" [disabled]="mode === 'view'">
+            <option value="FOB">FOB</option>
+            <option value="CIF">CIF</option>
+            <option value="EXW">EXW</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>BUYER ENTITY *</label>
+          <input type="text" class="form-input" [(ngModel)]="buyerEntity" placeholder="Buyer Name" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>RESPONSIBLE MERCHANT</label>
+          <input type="text" class="form-input" [(ngModel)]="responsibleMerchant" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>TARGET SHIPMENT</label>
+          <input type="text" class="form-input" [(ngModel)]="targetShipment" placeholder="dd-mm-yyyy" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>BUYER REF # / PO #</label>
+          <input type="text" class="form-input" [(ngModel)]="buyerRefPo" placeholder="e.g. PO-88221" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>ORDER CATEGORY</label>
+          <select class="form-input" [(ngModel)]="orderCategory" [disabled]="mode === 'view'">
+            <option value="Bulk Production">Bulk Production</option>
+            <option value="Sample Order">Sample Order</option>
+            <option value="Stock Order">Stock Order</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>COMPLETION EST DATE</label>
+          <input type="text" class="form-input" [(ngModel)]="completionEstDate" placeholder="dd-mm-yyyy" [readonly]="mode === 'view'" />
+        </div>
+        <div class="field full">
+          <label>PAYMENT TERMS</label>
+          <input type="text" class="form-input" [(ngModel)]="paymentTerms" placeholder="e.g. 100% L/C at Sight, 30 days credit..." [readonly]="mode === 'view'" />
+        </div>
+        <div class="field">
+          <label>CURRENCY</label>
+          <select class="form-input" [(ngModel)]="currency" [disabled]="mode === 'view'">
+            <option value="INR">INR (₹)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>PRIORITY STRATEGY</label>
+          <select class="form-input" [(ngModel)]="priorityStrategy" [disabled]="mode === 'view'">
+            <option value="Normal">Normal</option>
+            <option value="Urgent">Urgent</option>
+            <option value="High Priority">High Priority</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>ORDER STATUS</label>
+          <select class="form-input" [(ngModel)]="status" [disabled]="mode === 'view'">
+            <option value="OPEN">Open</option>
+            <option value="IN PRODUCTION">In Production</option>
+            <option value="DISPATCHED">Dispatched</option>
+            <option value="DELIVERED">Delivered</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label>INTERNAL REFERENCE NOTES</label>
+          <textarea class="form-input form-textarea-sm" rows="2" [(ngModel)]="internalNotes" placeholder="Add specific order instructions for merchandising..." [readonly]="mode === 'view'"></textarea>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (currentStep === 1) {
+    <div class="step-content styles-step">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">STYLE CONFIGURATION & SIZE MATRIX</h2>
+          <p class="section-desc">LINK TECH-PACKS AND DEFINE BULK PRODUCTION SIZE BREAKDOWN</p>
+        </div>
+        @if (mode !== 'view') {
+        <button type="button" class="btn-link-style" (click)="openStylePicker()">+ LINK APPROVED STYLE ▾</button>
+      }
+      </div>
+
+      @if (orderStyles.length === 0) {
+        <div class="empty-styles">
+          <div class="empty-icon">👕</div>
+          <p class="empty-title">NO STYLES ALLOCATED</p>
+          <p class="empty-desc">Use the 'Link Approved Style' button above to build the order manifest from your R&D styles.</p>
+        </div>
+      } @else {
+        @for (style of orderStyles; track style.sampleId; let si = $index) {
+          <div class="style-card">
+            <div class="style-card-left">
+              @if (style.image) {
+                <img [src]="style.image" alt="" class="style-thumb" />
+              } @else {
+                <div class="style-thumb placeholder">—</div>
+              }
+              <div class="style-info">
+                <span class="style-id">{{ style.styleNo }}</span>
+                <span class="tag-approved">APPROVED SAMPLE</span>
+                <p class="style-name">{{ style.sampleName }}</p>
+                <p class="style-meta">Buyer: {{ style.buyer }}</p>
+                <p class="style-meta">Colours: {{ style.colours || '—' }}</p>
+              </div>
+            </div>
+            <div class="style-qty-row">
+              <div class="field-inline">
+                <label>UOM</label>
+                <select class="form-input sm" [(ngModel)]="style.uom">
+                  <option value="PCS">PCS</option>
+                  <option value="DOZ">DOZ</option>
+                </select>
+              </div>
+              <div class="field-inline">
+                <label>TOTAL PRODUCTION QTY</label>
+                <span class="form-input sm readonly">{{ style.totalQty }}</span>
+              </div>
+              @if (mode !== 'view') {
+              <button type="button" class="btn-remove" (click)="removeStyle(si)" title="Remove">🗑</button>
+            }
+            </div>
+            <div class="size-matrix">
+              <p class="matrix-label">BULK QUANTITY SIZE BREAKDOWN</p>
+              <div class="size-row">
+                @for (row of style.sizeBreakdown; track row.sizeLabel; let xi = $index) {
+                  <div class="size-cell">
+                    <label>{{ row.sizeLabel }}</label>
+                    <input type="number" class="form-input xs" min="0" [ngModel]="row.quantity" (ngModelChange)="updateStyleQty(si, xi, $event)" [readonly]="mode === 'view'" />
+                  </div>
+                }
+                <div class="size-cell agg">
+                  <label>AGGREGATED</label>
+                  <span class="agg-val">{{ style.totalQty }}</span>
+                </div>
+              </div>
+              <p class="matrix-note">Total production units are calculated automatically as the sum of all size quantities.</p>
+            </div>
+          </div>
+        }
+        <div class="manifest-summary">
+          <span>{{ orderStyles.length }} styles ready for production deployment</span>
+          <span class="agg-pieces">AGGREGATE PIECES FOR BULK: <strong>{{ aggregateOrderQty }}</strong></span>
+        </div>
+      }
+    </div>
+  }
+
+  @if (currentStep === 2) {
+    <div class="step-content costing-step">
+      <div class="costing-head">
+        <h2 class="section-title">FINAL COMMERCIAL ALIGNMENT</h2>
+        <span class="verified">VERIFIED FINANCIAL MODELING</span>
+      </div>
+      <div class="costing-grid">
+        <div class="costing-card">
+          <h3>BUYER QUOTE ENTRY</h3>
+          <label>NEGOTIATED PRICE PER PIECE *</label>
+          <input type="number" class="form-input" step="0.01" [(ngModel)]="negotiatedPricePerPiece" placeholder="0" [readonly]="mode === 'view'" />
+          <p class="card-hint">Record the finalized unit price as per the Purchase Order received from buyer.</p>
+        </div>
+        <div class="costing-card">
+          <h3>OPERATIONAL EXPENDITURE (OP-EX) CONFIGURATION</h3>
+          <div class="opex-row">
+            <div class="field"><label>CM RATE/PC</label><input type="number" class="form-input" step="0.01" [(ngModel)]="cmRatePc" [readonly]="mode === 'view'" /></div>
+            <div class="field"><label>LABOUR/PC</label><input type="number" class="form-input" step="0.01" [(ngModel)]="labourPc" [readonly]="mode === 'view'" /></div>
+            <div class="field"><label>UTILITIES/PC</label><input type="number" class="form-input" step="0.01" [(ngModel)]="utilitiesPc" [readonly]="mode === 'view'" /></div>
+          </div>
+          <p class="card-hint">Define these factory-standard rates to calculate accurate landed product margins.</p>
+        </div>
+        <div class="summary-box revenue">
+          <p class="summary-label">NET ORDER REVENUE</p>
+          <p class="summary-value">₹{{ netOrderRevenue | number:'1.0-0' }}</p>
+          <p class="summary-meta">AGGREGATED UNITS: {{ aggregateOrderQty }}</p>
+        </div>
+        <div class="summary-box margin">
+          <p class="summary-label">NET ORDER MARGIN</p>
+          <p class="summary-value">₹{{ netOrderMargin | number:'1.0-0' }}</p>
+          <p class="summary-meta">FACTORY NET CONTRIBUTION</p>
+        </div>
+      </div>
+      <div class="costing-card analytics">
+        <h3>FACTORY LANDED ANALYTICS</h3>
+        <p>Avg. Unit Production Cost (COGS): <strong>₹{{ avgUnitProductionCost | number:'1.2-2' }}</strong></p>
+        <p>Target Production Quantity: <strong>{{ aggregateOrderQty }} units</strong></p>
+      </div>
+      <div class="cost-breakdown">
+        <h3>FULL COST CENTER BREAKDOWN</h3>
+        <p class="breakdown-note">Derived from Tech-Packs & Configured Rates</p>
+        <table class="breakdown-table">
+          <thead>
+            <tr><th>COST CENTER</th><th>CONFIGURED RATE/PC</th><th>EXT. AMOUNT</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>CM (CUT-TO-PACK)<br><span class="sub">EXECUTION CHARGE</span></td>
+              <td>₹{{ cmRatePc | number:'1.2-2' }}</td>
+              <td>₹{{ (cmRatePc * aggregateOrderQty) | number:'1.0-0' }}</td>
+            </tr>
+            <tr>
+              <td>LABOUR FORCE<br><span class="sub">WAGES & FLOOR OPS</span></td>
+              <td>₹{{ labourPc | number:'1.2-2' }}</td>
+              <td>₹{{ (labourPc * aggregateOrderQty) | number:'1.0-0' }}</td>
+            </tr>
+            <tr>
+              <td>FACTORY UTILITIES<br><span class="sub">POWER, STEAM & WATER</span></td>
+              <td>₹{{ utilitiesPc | number:'1.2-2' }}</td>
+              <td>₹{{ (utilitiesPc * aggregateOrderQty) | number:'1.0-0' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="total-liability">TOTAL FACTORY LIABILITY (COGS): ₹{{ totalCogs | number:'1.2-2' }}</div>
+      </div>
+    </div>
+  }
+
+  <div class="step-footer">
+    @if (mode === 'view') {
+      <button type="button" class="btn-next" (click)="close()">Close</button>
+    } @else {
+      <button type="button" class="btn-discard" (click)="discard()">DISCARD DRAFT</button>
+      @if (currentStep === 0) {
+        <button type="button" class="btn-next" (click)="nextStep()">NEXT: STYLE ALLOCATION &gt;</button>
+      }
+      @if (currentStep === 1) {
+        <button type="button" class="btn-prev" (click)="prevStep()">&lt; BACK</button>
+        <button type="button" class="btn-next" (click)="nextStep()">NEXT: FINAL COSTING &gt;</button>
+      }
+      @if (currentStep === 2) {
+        <button type="button" class="btn-prev" (click)="prevStep()">&lt; BACK</button>
+        <button type="button" class="btn-commit" (click)="commitOrder()" [disabled]="saving">{{ saving ? 'Saving…' : mode === 'edit' ? 'UPDATE ORDER' : 'COMMIT BULK ORDER' }}</button>
+      }
+    }
+  </div>
+</div>
+
+@if (showStylePicker) {
+  <div class="modal-backdrop" (click)="closeStylePicker()">
+    <div class="modal-picker" (click)="$event.stopPropagation()">
+      <div class="modal-picker-head">
+        <h3>Link Approved Style</h3>
+        <button type="button" class="modal-close" (click)="closeStylePicker()">✕</button>
+      </div>
+      <div class="picker-list">
+        @for (s of approvedSamples; track s.id) {
+          <div class="picker-item" (click)="addStyle(s)">
+            @if (s.image) {
+              <img [src]="s.image" alt="" class="picker-thumb" />
+            } @else {
+              <div class="picker-thumb placeholder">—</div>
+            }
+            <div class="picker-info">
+              <strong>{{ s.styleNo }}</strong> {{ s.sampleName }}<br>
+              <small>Buyer: {{ s.buyer }} · Colours: {{ s.colours || '—' }}</small>
+            </div>
+          </div>
+        }
+        @if (approvedSamples.length === 0) {
+          <p class="picker-empty">No approved samples. Approve samples in Sampling first.</p>
+        }
+      </div>
+    </div>
+  </div>
+}

@@ -1,0 +1,177 @@
+<div class="so-page" (click)="showColumnsMenu = false">
+  <div class="so-header">
+    <div class="so-title-block">
+      <h1 class="so-title">Sales Order Management</h1>
+      <p class="so-subtitle">Transforming approved samples into bulk production commitments</p>
+    </div>
+    <div class="so-actions">
+      <input
+        type="text"
+        class="so-search"
+        placeholder="Search styles, orders, or reports..."
+        [(ngModel)]="searchQuery"
+      />
+      <button type="button" class="btn-create" (click)="openCreateModal()">+ Create New Sales Order</button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <p class="so-loading">Loading sales orders…</p>
+  } @else {
+    <div class="so-filters">
+      <div class="so-filter-group">
+        <label class="so-filter-label">Status</label>
+        <select class="so-filter-input" [(ngModel)]="statusFilter">
+          <option value="">All</option>
+          <option value="OPEN">Open</option>
+          <option value="IN PRODUCTION">In Production</option>
+          <option value="DISPATCHED">Dispatched</option>
+          <option value="DELIVERED">Delivered</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+      <div class="so-filter-group">
+        <label class="so-filter-label">Order date from</label>
+        <input type="date" class="so-filter-input" [(ngModel)]="dateFrom" />
+      </div>
+      <div class="so-filter-group">
+        <label class="so-filter-label">Order date to</label>
+        <input type="date" class="so-filter-input" [(ngModel)]="dateTo" />
+      </div>
+      <div class="so-columns-wrapper" (click)="toggleColumnsMenu($event)">
+        <button type="button" class="btn-columns">
+          <span class="columns-icon">
+            <span class="col-bar"></span>
+            <span class="col-bar"></span>
+            <span class="col-bar"></span>
+          </span>
+          Columns
+        </button>
+        @if (showColumnsMenu) {
+          <div class="columns-popover" (click)="$event.stopPropagation()">
+            <div class="columns-popover-inner">
+              @for (col of columns; track col.id) {
+                <label class="column-option">
+                  <input type="checkbox" [(ngModel)]="col.visible" />
+                  <span>{{ col.label }}</span>
+                </label>
+              }
+              <button type="button" class="columns-reset" (click)="resetColumns($event)">Reset</button>
+            </div>
+          </div>
+        }
+      </div>
+      <button type="button" class="so-filter-reset" (click)="clearFilters()">Clear filters</button>
+    </div>
+
+    <div class="so-table-wrap">
+      <table class="so-table">
+        <thead>
+          <tr>
+            @if (isColumnVisible('orderDate')) { <th>ORDER DATE</th> }
+            @if (isColumnVisible('soNumber')) { <th>SO NUMBER</th> }
+            @if (isColumnVisible('buyerName')) { <th>BUYER NAME</th> }
+            @if (isColumnVisible('merchant')) { <th>MERCHANT</th> }
+            @if (isColumnVisible('orderQty')) { <th>ORDER QTY</th> }
+            @if (isColumnVisible('timeline')) { <th>TIMELINE</th> }
+            @if (isColumnVisible('status')) { <th>STATUS</th> }
+            @if (isColumnVisible('shipmentMode')) { <th>SHIPMENT MODE</th> }
+            @if (isColumnVisible('incoterms')) { <th>INCOTERMS</th> }
+            @if (isColumnVisible('orderCategory')) { <th>ORDER CATEGORY</th> }
+            @if (isColumnVisible('currency')) { <th>CURRENCY</th> }
+            @if (isColumnVisible('priorityStrategy')) { <th>PRIORITY</th> }
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of filteredOrders; track order.id) {
+            <tr>
+              @if (isColumnVisible('orderDate')) { <td>{{ order.orderDate }}</td> }
+              @if (isColumnVisible('soNumber')) {
+                <td>
+                  <button type="button" class="so-link btn-link" (click)="openViewModal(order)">{{ order.soNumber }}</button>
+                </td>
+              }
+              @if (isColumnVisible('buyerName')) { <td>{{ order.buyerName }}</td> }
+              @if (isColumnVisible('merchant')) { <td>{{ order.merchant }}</td> }
+              @if (isColumnVisible('orderQty')) { <td class="so-qty">{{ order.orderQty | number }}</td> }
+              @if (isColumnVisible('timeline')) { <td>{{ order.timeline }}</td> }
+              @if (isColumnVisible('status')) {
+                <td>
+                  <select
+                    class="so-status-select"
+                    [ngClass]="'so-status-' + order.status.replace(' ', '-').toLowerCase()"
+                    [(ngModel)]="order.status"
+                    (ngModelChange)="changeStatus(order, $event)"
+                  >
+                    <option value="OPEN">OPEN</option>
+                    <option value="IN PRODUCTION">IN PRODUCTION</option>
+                    <option value="DISPATCHED">DISPATCHED</option>
+                    <option value="DELIVERED">DELIVERED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </td>
+              }
+              @if (isColumnVisible('shipmentMode')) { <td>{{ order.shipmentMode || '—' }}</td> }
+              @if (isColumnVisible('incoterms')) { <td>{{ order.incoterms || '—' }}</td> }
+              @if (isColumnVisible('orderCategory')) { <td>{{ order.orderCategory || '—' }}</td> }
+              @if (isColumnVisible('currency')) { <td>{{ order.currency || '—' }}</td> }
+              @if (isColumnVisible('priorityStrategy')) { <td>{{ order.priorityStrategy || '—' }}</td> }
+              <td class="so-actions-cell">
+                <button type="button" class="btn-link" (click)="openViewModal(order)">View</button>
+                <button type="button" class="btn-link" (click)="openEditModal(order)">Edit</button>
+                <button type="button" class="btn-link text-danger">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (filteredOrders.length === 0) {
+        <p class="so-empty">No sales orders yet. Create one to get started.</p>
+      }
+    </div>
+  }
+
+  @if (showCreateModal) {
+    <div class="so-modal-overlay" (click)="closeCreateModal()">
+      <div class="so-modal-box" (click)="$event.stopPropagation()">
+        <app-sales-order-create
+          [storeIdInput]="storeId"
+          mode="create"
+          [isModal]="true"
+          (closeModal)="closeCreateModal()"
+          (saved)="onOrderSaved()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showViewModal && viewOrderId) {
+    <div class="so-modal-overlay" (click)="closeViewModal()">
+      <div class="so-modal-box" (click)="$event.stopPropagation()">
+        <app-sales-order-create
+          [storeIdInput]="storeId"
+          mode="view"
+          [orderIdInput]="viewOrderId"
+          [isModal]="true"
+          (closeModal)="closeViewModal()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showEditModal && editOrderId) {
+    <div class="so-modal-overlay" (click)="closeEditModal()">
+      <div class="so-modal-box" (click)="$event.stopPropagation()">
+        <app-sales-order-create
+          [storeIdInput]="storeId"
+          [mode]="'edit'"
+          [orderIdInput]="editOrderId"
+          [isModal]="true"
+          (closeModal)="closeEditModal()"
+          (saved)="onOrderSaved()"
+        />
+      </div>
+    </div>
+  }
+</div>
