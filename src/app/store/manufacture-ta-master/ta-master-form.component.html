@@ -1,0 +1,251 @@
+<div class="ta-form-page">
+  <div class="ta-form-header">
+    <div>
+      <h1 class="ta-form-title">
+        {{ mode === 'view' ? 'View T&A Sheet' : mode === 'edit' ? 'Edit T&A Sheet' : 'Register Order T&A Sheet' }}
+      </h1>
+      <p class="ta-form-subtitle">ORDER-WISE CRITICAL PATH</p>
+    </div>
+    <button type="button" class="ta-form-close" (click)="close()" aria-label="Close">✕</button>
+  </div>
+
+  <div class="ta-form-content">
+    <div class="ta-form-grid">
+      <div class="ta-field">
+        <label>T&A NUMBER</label>
+        <input type="text" class="ta-form-input ta-num" [value]="taNumber" readonly />
+      </div>
+      <div class="ta-field">
+        <label>SALES ORDER NUMBER *</label>
+        <select
+          class="ta-form-input"
+          [(ngModel)]="salesOrderId"
+          (ngModelChange)="onSalesOrderSelect()"
+          [disabled]="mode === 'view'"
+        >
+          <option value="">Select Sales Order</option>
+          @for (so of salesOrders; track so.id) {
+            <option [value]="so.id">{{ so.soNumber }}</option>
+          }
+        </select>
+      </div>
+      <div class="ta-field">
+        <label>CREATION DATE</label>
+        <input
+          type="date"
+          class="ta-form-input"
+          [(ngModel)]="creationDate"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+      <div class="ta-field">
+        <label>BUYER ENTITY</label>
+        <input
+          type="text"
+          class="ta-form-input"
+          [(ngModel)]="buyerEntity"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+      <div class="ta-field">
+        <label>OVERALL ORDER DEADLINE</label>
+        <input
+          type="date"
+          class="ta-form-input"
+          [(ngModel)]="overallOrderDeadline"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+      <div class="ta-field">
+        <label>MASTER DISPATCH DATE</label>
+        <input
+          type="date"
+          class="ta-form-input"
+          [(ngModel)]="masterDispatchDate"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+    </div>
+
+    <div class="ta-section">
+      <h3 class="ta-section-title">STYLES LINKED TO THIS ORDER T&A</h3>
+      @if (linkedStyles.length > 0) {
+        <table class="ta-inner-table">
+          <thead>
+            <tr>
+              <th>STYLE NO</th>
+              <th>SAMPLE NAME</th>
+              <th>TOTAL QTY</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of linkedStyles; track s.styleNo + s.sampleName) {
+              <tr>
+                <td>{{ s.styleNo }}</td>
+                <td>{{ s.sampleName }}</td>
+                <td>{{ s.totalQty }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="ta-hint">Select a Sales Order to see linked styles.</p>
+      }
+    </div>
+
+    <div class="ta-section">
+      <h3 class="ta-section-title">ORDER-LEVEL PROCUREMENT WORKFLOW</h3>
+      <div class="ta-table-scroll">
+        <table class="ta-inner-table">
+          <thead>
+            <tr>
+              <th>SR NO</th>
+              <th>AGGREGATE QUANTITY</th>
+              <th>REQ SHEET DATE</th>
+              <th>APPROVED DATE</th>
+              <th>PO RAISED DATE</th>
+              <th>PO DELIVERY DATE</th>
+              @if (mode !== 'view') {
+                <th></th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of procurementRows; track row.srNo + $index) {
+              <tr>
+                <td>{{ row.srNo }}</td>
+                <td>
+                  <input
+                    type="number"
+                    class="ta-cell-input"
+                    [(ngModel)]="row.aggregateQuantity"
+                    [readonly]="mode === 'view'"
+                    min="0"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [(ngModel)]="row.reqSheetDate"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [(ngModel)]="row.approvedDate"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [(ngModel)]="row.poRaisedDate"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [(ngModel)]="row.poDeliveryDate"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                @if (mode !== 'view') {
+                  <td>
+                    <button
+                      type="button"
+                      class="ta-row-remove"
+                      (click)="removeProcurementRow($index)"
+                      aria-label="Remove row"
+                    >
+                      ✕
+                    </button>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (mode !== 'view') {
+        <button type="button" class="ta-add-entry" (click)="addProcurementRow()">+ ADD ENTRY</button>
+      }
+    </div>
+
+    <div class="ta-section ta-section-production-cycle">
+      <div class="ta-section-head">
+        <h3 class="ta-section-title">STANDARD PRODUCTION CYCLE (ORDER-WISE)</h3>
+        <span class="ta-section-hint">DEFINE UNIFIED DATES FOR ORDER STYLES</span>
+      </div>
+      <div class="ta-table-scroll">
+        <table class="ta-inner-table">
+          <thead>
+            <tr>
+              <th class="ta-col-active">ACTIVE</th>
+              <th>PROCESS STAGE</th>
+              <th>BATCH START DATE</th>
+              <th>TARGET COMPLETION DATE</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of productionCycleRows; track row.stepName) {
+              <tr [class.ta-row-disabled]="!row.active && mode !== 'view'">
+                <td class="ta-col-active">
+                  <input
+                    type="checkbox"
+                    class="ta-checkbox"
+                    [(ngModel)]="row.active"
+                    [disabled]="mode === 'view'"
+                    [attr.aria-label]="'Active ' + row.stepName"
+                  />
+                </td>
+                <td class="ta-process-stage">{{ row.stepName }}</td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [class.ta-input-disabled]="mode === 'view' || !row.active"
+                    [(ngModel)]="row.batchStartDate"
+                    [readonly]="mode === 'view'"
+                    [disabled]="mode === 'view' || !row.active"
+                    placeholder="dd-mm-yyyy"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    class="ta-cell-input"
+                    [class.ta-input-disabled]="mode === 'view' || !row.active"
+                    [(ngModel)]="row.targetCompletionDate"
+                    [readonly]="mode === 'view'"
+                    [disabled]="mode === 'view' || !row.active"
+                    placeholder="dd-mm-yyyy"
+                  />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  @if (mode !== 'view') {
+    <div class="ta-form-footer">
+      <button type="button" class="ta-btn-secondary" (click)="close()">Cancel</button>
+      <button
+        type="button"
+        class="ta-btn-primary"
+        (click)="commitSheet()"
+        [disabled]="saving"
+      >
+        {{ saving ? 'Saving…' : mode === 'edit' ? 'UPDATE T&A SHEET' : 'REGISTER T&A SHEET' }}
+      </button>
+    </div>
+  }
+</div>

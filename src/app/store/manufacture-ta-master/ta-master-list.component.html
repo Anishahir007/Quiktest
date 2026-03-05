@@ -1,0 +1,101 @@
+<div class="ta-page" (click)="false">
+  <div class="ta-header">
+    <div class="ta-title-block">
+      <h1 class="ta-title">T&A Master (Order-Wise Critical Path)</h1>
+      <p class="ta-subtitle">Order-wise time & action planning and critical path</p>
+    </div>
+    <div class="ta-actions">
+      <input
+        type="text"
+        class="ta-search"
+        placeholder="Search T&A, sales order, buyer..."
+        [(ngModel)]="searchQuery"
+      />
+      <button type="button" class="btn-create" (click)="openCreateModal()">+ Create Order T&A Sheet</button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <p class="ta-loading">Loading T&A sheets…</p>
+  } @else {
+    <div class="ta-table-wrap">
+      <table class="ta-table">
+        <thead>
+          <tr>
+            <th>T&A NO</th>
+            <th>SALES ORDER</th>
+            <th>LINKED STYLES</th>
+            <th>BUYER</th>
+            <th>DEADLINE</th>
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (sheet of filteredSheets; track sheet.id) {
+            <tr>
+              <td>
+                <button type="button" class="ta-link btn-link" (click)="openViewModal(sheet)">{{ sheet.taNumber }}</button>
+              </td>
+              <td>{{ sheet.salesOrderNumber }}</td>
+              <td class="ta-styles">{{ sheet.linkedStyles }}</td>
+              <td>{{ sheet.buyerEntity }}</td>
+              <td>{{ sheet.deadline }}</td>
+              <td class="ta-actions-cell">
+                <button type="button" class="btn-link" (click)="openViewModal(sheet)">View</button>
+                <button type="button" class="btn-link" (click)="openEditModal(sheet)">Edit</button>
+                <button type="button" class="btn-link" (click)="downloadSheet(sheet)">Download</button>
+                <button type="button" class="btn-link text-danger" (click)="deleteSheet(sheet, $event)">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (filteredSheets.length === 0) {
+        <p class="ta-empty">No T&A sheets yet. Create one to get started.</p>
+      }
+    </div>
+  }
+
+  @if (showCreateModal) {
+    <div class="ta-modal-overlay" (click)="closeCreateModal()">
+      <div class="ta-modal-box" (click)="$event.stopPropagation()">
+        <app-ta-master-form
+          [storeIdInput]="storeId"
+          mode="create"
+          [isModal]="true"
+          (closeModal)="closeCreateModal()"
+          (saved)="onSheetSaved()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showViewModal && viewSheetId) {
+    <div class="ta-modal-overlay" (click)="closeViewModal()">
+      <div class="ta-modal-box" (click)="$event.stopPropagation()">
+        <app-ta-master-form
+          [storeIdInput]="storeId"
+          mode="view"
+          [sheetIdInput]="viewSheetId"
+          [isModal]="true"
+          (closeModal)="closeViewModal()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showEditModal && editSheetId) {
+    <div class="ta-modal-overlay" (click)="closeEditModal()">
+      <div class="ta-modal-box" (click)="$event.stopPropagation()">
+        <app-ta-master-form
+          [storeIdInput]="storeId"
+          [mode]="'edit'"
+          [sheetIdInput]="editSheetId"
+          [isModal]="true"
+          (closeModal)="closeEditModal()"
+          (saved)="onSheetSaved()"
+        />
+      </div>
+    </div>
+  }
+</div>

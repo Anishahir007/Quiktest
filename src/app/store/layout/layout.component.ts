@@ -176,6 +176,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Sales Order', icon: 'bi-file-earmark-text', route: '/manufacture-sales-order', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
     },
+    {
+      label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
+    },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     // CRM: only classic/pro plans; hidden for starter/free-trial

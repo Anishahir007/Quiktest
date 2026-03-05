@@ -1,0 +1,155 @@
+.ta-page {
+  padding: 1.5rem 0;
+  max-width: 1400px;
+}
+.ta-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.ta-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0;
+}
+.ta-subtitle {
+  font-size: 0.875rem;
+  color: #64748b;
+  margin: 0.25rem 0 0;
+}
+.ta-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.ta-search {
+  padding: 0.5rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  min-width: 220px;
+}
+.ta-search:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #02934d;
+}
+.btn-create {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 1rem;
+  background: #02934d;
+  color: #fff;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+}
+.btn-create:hover {
+  background: #027a41;
+  color: #fff;
+}
+.ta-loading {
+  color: #64748b;
+  padding: 1rem 0;
+}
+.ta-table-wrap {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.ta-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.ta-table th {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  background: #f8fafc;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.ta-table td {
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  color: #1e293b;
+}
+.ta-table tbody tr:hover {
+  background: #f8fafc;
+}
+.ta-link {
+  color: #02934d;
+  font-weight: 600;
+  text-decoration: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.ta-link:hover {
+  text-decoration: underline;
+}
+.ta-styles {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ta-actions-cell .btn-link {
+  color: #02934d;
+  margin-right: 0.75rem;
+  font-size: 0.8125rem;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.ta-actions-cell .btn-link:hover {
+  text-decoration: underline;
+}
+.ta-actions-cell .btn-link.text-danger {
+  color: #dc2626;
+}
+.ta-empty {
+  padding: 2rem;
+  text-align: center;
+  color: #64748b;
+  margin: 0;
+}
+.ta-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+.ta-modal-box {
+  background: #fff;
+  border-radius: 1rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  max-width: 960px;
+  width: 100%;
+  max-height: calc(100vh - 2rem);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.ta-modal-box > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
