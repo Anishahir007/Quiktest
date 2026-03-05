@@ -1,0 +1,169 @@
+<div class="req-page" (click)="false">
+  <div class="req-header">
+    <div class="req-title-block">
+      <h1 class="req-title">Requirement Sheets &amp; BOM Planning</h1>
+      <p class="req-subtitle">Manage material allocations and identify procurement needs</p>
+    </div>
+    <div class="req-actions">
+      <input
+        type="text"
+        class="req-search"
+        placeholder="Search by order, style, buyer..."
+        [(ngModel)]="searchQuery"
+      />
+      <button type="button" class="btn-create" (click)="openCreateModal()">+ Create Requirement Sheet</button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <p class="req-loading">Loading requirement sheets…</p>
+  } @else {
+    <div class="req-filters">
+      <div class="req-filter-group">
+        <label class="req-filter-label">Filter by Sales Order</label>
+        <select class="req-filter-input" [(ngModel)]="salesOrderFilter">
+          <option value="all">All Orders</option>
+          @for (so of salesOrderOptions; track so) {
+            <option [value]="so">{{ so }}</option>
+          }
+        </select>
+      </div>
+      <div class="req-filter-group">
+        <label class="req-filter-label">Filter by Style</label>
+        <select class="req-filter-input" [(ngModel)]="styleFilter">
+          <option value="all">All Styles</option>
+          @for (st of styleOptions; track st) {
+            <option [value]="st">{{ st }}</option>
+          }
+        </select>
+      </div>
+      <div class="req-filter-group">
+        <label class="req-filter-label">Material Category</label>
+        <select class="req-filter-input" [(ngModel)]="categoryFilter">
+          <option value="all">All Categories</option>
+          <option value="FABRIC">Fabric</option>
+          <option value="TRIMS">Trims</option>
+          <option value="ACCESSORIES">Accessories</option>
+          <option value="PACKAGING">Packaging</option>
+        </select>
+      </div>
+      <div class="req-filter-group">
+        <label class="req-filter-label">Current Status</label>
+        <select class="req-filter-input" [(ngModel)]="statusFilter">
+          <option value="">All Status</option>
+          <option value="DRAFT">Draft</option>
+          <option value="APPROVED">Approved</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="req-cards">
+      @for (sheet of filteredSheets; track sheet.id) {
+        <div class="req-card">
+          <div class="req-card-top">
+            <div class="req-card-left">
+              <div class="req-style-main">{{ sheet.styleNo }}</div>
+              <div class="req-style-sub">{{ sheet.styleName }}</div>
+              <div class="req-style-meta">
+                <span class="req-pill">SO: {{ sheet.salesOrderNumber }}</span>
+                @if (sheet.buyerEntity) {
+                  <span class="req-pill">Buyer: {{ sheet.buyerEntity }}</span>
+                }
+                <span class="req-pill">Target: {{ sheet.targetQty | number }}</span>
+              </div>
+            </div>
+            <div class="req-card-middle">
+              <div class="req-chip-label">Material Categories</div>
+              <div class="req-tags">
+                @for (cat of sheet.materialCategories; track cat) {
+                  <span class="req-tag">{{ cat }}</span>
+                }
+                @if (sheet.materialCategories.length === 0) {
+                  <span class="req-tag req-tag-muted">No components</span>
+                }
+              </div>
+            </div>
+            <div class="req-card-right">
+              <span
+                class="req-status"
+                [ngClass]="{
+                  'req-status-draft': sheet.status === 'DRAFT',
+                  'req-status-approved': sheet.status === 'APPROVED'
+                }"
+              >
+                {{ sheet.status }}
+              </span>
+              <button
+                type="button"
+                class="req-po-btn"
+                (click)="generatePo(sheet)"
+              >
+                Generate PO
+              </button>
+            </div>
+          </div>
+          <div class="req-card-bottom">
+            <button type="button" class="btn-link" (click)="openViewModal(sheet)">View</button>
+            <button type="button" class="btn-link" (click)="openEditModal(sheet)">Edit</button>
+            <button
+              type="button"
+              class="btn-link"
+              [disabled]="sheet.status === 'APPROVED'"
+              (click)="approveSheet(sheet)"
+            >
+              Approve Sheet
+            </button>
+            <button type="button" class="btn-link text-danger" (click)="deleteSheet(sheet)">Delete</button>
+          </div>
+        </div>
+      }
+      @if (filteredSheets.length === 0) {
+        <p class="req-empty">No requirement sheets yet. Create one to get started.</p>
+      }
+    </div>
+  }
+
+  @if (showCreateModal) {
+    <div class="req-modal-overlay" (click)="closeCreateModal()">
+      <div class="req-modal-box" (click)="$event.stopPropagation()">
+        <app-requirement-form
+          [storeIdInput]="storeId"
+          mode="create"
+          [isModal]="true"
+          (closeModal)="closeCreateModal()"
+          (saved)="onSheetSaved()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showViewModal && viewSheetId) {
+    <div class="req-modal-overlay" (click)="closeViewModal()">
+      <div class="req-modal-box" (click)="$event.stopPropagation()">
+        <app-requirement-form
+          [storeIdInput]="storeId"
+          mode="view"
+          [sheetIdInput]="viewSheetId"
+          [isModal]="true"
+          (closeModal)="closeViewModal()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showEditModal && editSheetId) {
+    <div class="req-modal-overlay" (click)="closeEditModal()">
+      <div class="req-modal-box" (click)="$event.stopPropagation()">
+        <app-requirement-form
+          [storeIdInput]="storeId"
+          [mode]="'edit'"
+          [sheetIdInput]="editSheetId"
+          [isModal]="true"
+          (closeModal)="closeEditModal()"
+          (saved)="onSheetSaved()"
+        />
+      </div>
+    </div>
+  }
+</div>
+

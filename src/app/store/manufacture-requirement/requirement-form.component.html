@@ -1,0 +1,200 @@
+<div class="req-form-page">
+  <div class="req-form-header">
+    <div>
+      <h1 class="req-form-title">
+        {{ mode === 'view' ? 'View Requirement Sheet' : mode === 'edit' ? 'Edit Requirement Sheet' : 'Define Requirement Sheet' }}
+      </h1>
+      <p class="req-form-subtitle">Batch material planning &amp; BOM allocation</p>
+    </div>
+    <button type="button" class="req-form-close" (click)="close()" aria-label="Close">✕</button>
+  </div>
+
+  <div class="req-form-content">
+    <div class="req-form-grid">
+      <div class="req-field">
+        <label>SALES ORDER *</label>
+        <select
+          class="req-input"
+          [(ngModel)]="salesOrderId"
+          (ngModelChange)="onSalesOrderChange()"
+          [disabled]="mode === 'view'"
+        >
+          <option value="">Select Sales Order</option>
+          @for (so of salesOrders; track so.id) {
+            <option [value]="so.id">{{ so.soNumber }}</option>
+          }
+        </select>
+      </div>
+      <div class="req-field">
+        <label>STYLE PROFILE *</label>
+        <select
+          class="req-input"
+          [(ngModel)]="styleId"
+          (ngModelChange)="onStyleChange()"
+          [disabled]="mode === 'view'"
+        >
+          <option value="">Select Style</option>
+          @for (st of styleOptions; track st.id) {
+            <option [value]="st.id">{{ st.styleNo }} - {{ st.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="req-field">
+        <label>TARGET PRODUCTION QTY *</label>
+        <input
+          type="number"
+          class="req-input"
+          [(ngModel)]="targetQty"
+          min="0"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+      <div class="req-field">
+        <label>BUYER ENTITY</label>
+        <input
+          type="text"
+          class="req-input"
+          [(ngModel)]="buyerEntity"
+          [readonly]="mode === 'view'"
+        />
+      </div>
+    </div>
+
+    <div class="req-section">
+      <div class="req-section-head">
+        <h3 class="req-section-title">Component Allocation Matrix</h3>
+        <div class="req-section-actions">
+          <button
+            type="button"
+            class="req-btn-outline"
+            (click)="addComponentRow()"
+            [disabled]="mode === 'view'"
+          >
+            + ADD MATERIAL
+          </button>
+        </div>
+      </div>
+      <div class="req-table-scroll">
+        <table class="req-inner-table">
+          <thead>
+            <tr>
+              <th>CATEGORY</th>
+              <th>DESCRIPTION</th>
+              <th>NET REQUIREMENT</th>
+              <th>UNIT</th>
+              <th>AGREED W</th>
+              <th>AGREED L</th>
+              <th>TARGET VENDOR</th>
+              <th>DROP</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of components; track row.id; let i = $index) {
+              <tr>
+                <td>
+                  <select
+                    class="req-cell-input"
+                    [(ngModel)]="row.category"
+                    [disabled]="mode === 'view'"
+                  >
+                    <option value="FABRIC">FABRIC</option>
+                    <option value="TRIMS">TRIMS</option>
+                    <option value="ACCESSORIES">ACCESSORIES</option>
+                    <option value="PACKAGING">PACKAGING</option>
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    class="req-cell-input"
+                    [(ngModel)]="row.description"
+                    placeholder="Material details"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    class="req-cell-input"
+                    [(ngModel)]="row.netRequirement"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <select
+                    class="req-cell-input req-unit-select"
+                    [(ngModel)]="row.unit"
+                    [disabled]="mode === 'view'"
+                  >
+                    <option value="METERS">METERS</option>
+                    <option value="PCS">PCS</option>
+                    <option value="CONES">CONES</option>
+                    <option value="KGS">KGS</option>
+                    <option value="ROLLS">ROLLS</option>
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    class="req-cell-input"
+                    [(ngModel)]="row.agreedW"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    class="req-cell-input"
+                    [(ngModel)]="row.agreedL"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    class="req-cell-input"
+                    [(ngModel)]="row.targetVendor"
+                    placeholder="Preferred source"
+                    [readonly]="mode === 'view'"
+                  />
+                </td>
+                <td class="req-center req-drop-cell">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="row.drop"
+                    [disabled]="mode === 'view'"
+                  />
+                  @if (mode !== 'view') {
+                    <button
+                      type="button"
+                      class="req-row-remove"
+                      (click)="removeComponentRow(i)"
+                      aria-label="Remove row"
+                    >
+                      ✕
+                    </button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  @if (mode !== 'view') {
+    <div class="req-form-footer">
+      <button type="button" class="req-btn-secondary" (click)="close()">Discard Draft</button>
+      <button
+        type="button"
+        class="req-btn-primary"
+        (click)="commit()"
+        [disabled]="saving"
+      >
+        {{ saving ? 'Saving…' : mode === 'edit' ? 'UPDATE REQUIREMENT SHEET' : 'COMMIT REQUIREMENT SHEET' }}
+      </button>
+    </div>
+  }
+</div>
+

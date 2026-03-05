@@ -90,6 +90,12 @@ export const dashboardRoutes: Routes = [
           import('./manufacture-ta-master').then((m) => m.manufactureTaMasterRoutes),
         canActivate: [ManufacturerGuard]
       },
+      {
+        path: 'manufacture-requirement',
+        loadChildren: () =>
+          import('./manufacture-requirement/requirement.routes').then((m) => m.manufactureRequirementRoutes),
+        canActivate: [ManufacturerGuard]
+      },
 
       {
         path: 'karigar-khata',
