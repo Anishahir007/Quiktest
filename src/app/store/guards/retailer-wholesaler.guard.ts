@@ -5,11 +5,10 @@ import { PlanService } from '../../services/plan.service';
 
 /**
  * Guard for Job Slips and Karigar Khata routes.
- * - Manufacturer: blocked (redirect to manufacturer-dashboard).
- * - Wholesaler: allowed for all plans.
- * - Retailer: allowed only when plan is 'pro'; starter/classic → route does not match, module never loads (redirect to dashboard).
+ * - Manufacturer: always allowed.
+ * - Wholesaler & Retailer: allowed only when plan is 'pro'; starter/classic → route does not match, module never loads (redirect to dashboard).
  *
- * canMatch ensures for retailer (starter/classic) the route is not matched at all, so loadChildren is never called.
+ * canMatch ensures for non-Pro plans the route is not matched at all, so loadChildren is never called.
  */
 function getSlugFromRoute(route: ActivatedRouteSnapshot): string | null {
   let slug = route.paramMap.get('slug');
@@ -44,12 +43,11 @@ async function checkAccess(
   const isWholesaler = storeType.includes('wholesal');
   const isRetailer = !isManufacturer && !isWholesaler;
 
-  if (isManufacturer) {
-    router.navigate([`/stores/${slug}/manufacturer-dashboard`], { replaceUrl: true });
-    return false;
-  }
-  if (isWholesaler) return true;
-  if (isRetailer) {
+  // Manufacturers always allowed
+  if (isManufacturer) return true;
+
+  // Retailer & Wholesaler must be on Pro plan
+  if (isWholesaler || isRetailer) {
     const planData = await planService.getStorePlan(slug);
     const plan = (planData?.plan || '').toLowerCase();
     if (plan === 'pro') return true;

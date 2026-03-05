@@ -12,6 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { buildKeywords, slugify } from '../search-keywords.util';
+import { PlanService } from '../../../services/plan.service';
 
 type AttributeKey = 'category'|'color'|'fabric'|'fit'|'neckline'|'sleeveType'|'pattern';
 type AttrSuggestion = { value: string; score: number };
@@ -154,10 +155,13 @@ export class AddProductComponent implements OnInit {
     row: ''
   };
 
+  currentPlan: string | null = null;
+
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private router: Router
+    private router: Router,
+    private planService: PlanService
   ) {}
 
   // Handle select change for custom option
@@ -286,6 +290,9 @@ export class AddProductComponent implements OnInit {
     if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
 
+    // Load plan first to drive UI visibility
+    await this.loadPlan();
+
     // Load size charts FIRST before loading product, so size chart data is available
     await this.loadSizeCharts();
     await this.loadCategories();
@@ -295,6 +302,16 @@ export class AddProductComponent implements OnInit {
     
     this.productId = this.route.snapshot.paramMap.get('id');
     if (this.productId) await this.loadProduct();
+  }
+
+  private async loadPlan(): Promise<void> {
+    try {
+      const planData = await this.planService.getStorePlan(this.storeId);
+      this.currentPlan = (planData?.plan || '').toLowerCase() || null;
+    } catch (e) {
+      console.error('Failed to load plan for add-product', e);
+      this.currentPlan = null;
+    }
   }
 
   async loadLocations() {

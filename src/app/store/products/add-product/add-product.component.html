@@ -362,65 +362,89 @@
           }
         </div>
 
-        <div class="mb-3">
-          <label class="form-label">Location, Floor, Room & Rack / Row</label>
-          <small class="text-muted d-block mb-2">Define floors, rooms, racks and rows in Store Settings → Locations. Then select here.</small>
-          <div class="row g-2">
-            <div class="col-12 col-md-6 col-lg-4">
-              <label class="form-label small">Location</label>
-              <select class="form-select" [(ngModel)]="product.locationId" name="locationId" (ngModelChange)="onLocationChange()">
-                <option value="">Select Location</option>
-                @for (loc of locationsList; track loc.id) {
-                  <option [value]="loc.id">{{ loc.name }}</option>
-                }
-              </select>
+        @if (currentPlan === 'classic' || currentPlan === 'pro') {
+          <div class="mb-3">
+            <label class="form-label">Location, Floor, Room & Rack / Row</label>
+            <small class="text-muted d-block mb-2">
+              Define floors, rooms, racks and rows in Store Settings → Locations. Then select here.
+            </small>
+            <div class="row g-2">
+              <div class="col-12 col-md-6 col-lg-4">
+                <label class="form-label small">Location</label>
+                <select
+                  class="form-select"
+                  [(ngModel)]="product.locationId"
+                  name="locationId"
+                  (ngModelChange)="onLocationChange()"
+                >
+                  <option value="">Select Location</option>
+                  @for (loc of locationsList; track loc.id) {
+                    <option [value]="loc.id">{{ loc.name }}</option>
+                  }
+                </select>
+              </div>
+              @if (locationFloors.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Floor</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.floorName"
+                    name="floorName"
+                    (ngModelChange)="onFloorChange()"
+                  >
+                    <option value="">Select Floor</option>
+                    @for (f of locationFloors; track f.name) {
+                      <option [value]="f.name">{{ f.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRooms.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Room</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.roomName"
+                    name="roomName"
+                    (ngModelChange)="onRoomChange()"
+                  >
+                    <option value="">Select Room</option>
+                    @for (r of locationRooms; track r.name) {
+                      <option [value]="r.name">{{ r.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRacks.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Rack</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.rack"
+                    (ngModelChange)="onRackChange()"
+                    name="rack"
+                  >
+                    <option value="">Select Rack</option>
+                    @for (r of locationRacks; track r) {
+                      <option [value]="r">{{ r }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRows.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Row</label>
+                  <select class="form-select" [(ngModel)]="product.row" name="row">
+                    <option value="">Select Row</option>
+                    @for (r of locationRows; track r) {
+                      <option [value]="r">{{ r }}</option>
+                    }
+                  </select>
+                </div>
+              }
             </div>
-            @if (locationFloors.length) {
-              <div class="col-12 col-md-6 col-lg-4">
-                <label class="form-label small">Floor</label>
-                <select class="form-select" [(ngModel)]="product.floorName" name="floorName" (ngModelChange)="onFloorChange()">
-                  <option value="">Select Floor</option>
-                  @for (f of locationFloors; track f.name) {
-                    <option [value]="f.name">{{ f.name }}</option>
-                  }
-                </select>
-              </div>
-            }
-            @if (locationRooms.length) {
-              <div class="col-12 col-md-6 col-lg-4">
-                <label class="form-label small">Room</label>
-                <select class="form-select" [(ngModel)]="product.roomName" name="roomName" (ngModelChange)="onRoomChange()">
-                  <option value="">Select Room</option>
-                  @for (r of locationRooms; track r.name) {
-                    <option [value]="r.name">{{ r.name }}</option>
-                  }
-                </select>
-              </div>
-            }
-            @if (locationRacks.length) {
-              <div class="col-12 col-md-6 col-lg-4">
-                <label class="form-label small">Rack</label>
-                <select class="form-select" [(ngModel)]="product.rack" (ngModelChange)="onRackChange()" name="rack">
-                  <option value="">Select Rack</option>
-                  @for (r of locationRacks; track r) {
-                    <option [value]="r">{{ r }}</option>
-                  }
-                </select>
-              </div>
-            }
-            @if (locationRows.length) {
-              <div class="col-12 col-md-6 col-lg-4">
-                <label class="form-label small">Row</label>
-                <select class="form-select" [(ngModel)]="product.row" name="row">
-                  <option value="">Select Row</option>
-                  @for (r of locationRows; track r) {
-                    <option [value]="r">{{ r }}</option>
-                  }
-                </select>
-              </div>
-            }
           </div>
-        </div>
+        }
 
         <div class="d-flex justify-content-between align-items-center mb-2">
           <label class="form-label mb-0">Sizes, Inventory & MOQ</label>

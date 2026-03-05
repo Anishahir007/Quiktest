@@ -44,6 +44,8 @@ interface NavItem {
   retailerWholesalerOnly?: boolean;
   /** Show only when store type is wholesaler */
   wholesalerOnly?: boolean;
+  /** Optional: minimum plan required (starter/classic/pro); used for CRM, AI etc. */
+  minPlan?: 'starter' | 'classic' | 'pro';
 }
 
 interface ProductRow {
@@ -128,7 +130,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'All Collections', route: '/products/collections', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'All Categories', route: '/products/categories', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Size Charts', route: '/products/size-charts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Rack & Row Position', route: '/products/rack-row-position', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        // Rack & Row Position: Classic & Pro only (starter/free-trial hide)
+        { label: 'Rack & Row Position', route: '/products/rack-row-position', allowedRoles: ['store-admin','inventory-manager','store-owner'], minPlan: 'classic' },
       ]
     },
     {
@@ -138,9 +141,15 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
-      label: 'Boutique', icon: 'bi-scissors', isOpen: false, allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], children: [
-        { label: 'Boutique POS', route: '/boutique/pos', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
-        { label: 'Boutique Orders', route: '/boutique/orders', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] }
+      // Boutique POS & Orders: only for retailer/wholesaler on Pro plan (hidden for starter/classic/free-trial)
+      label: 'Boutique',
+      icon: 'bi-scissors',
+      isOpen: false,
+      allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
+      minPlan: 'pro',
+      children: [
+        { label: 'Boutique POS', route: '/boutique/pos', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' },
+        { label: 'Boutique Orders', route: '/boutique/orders', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' }
       ]
     },
     {
@@ -169,7 +178,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'] },
+    // CRM: only classic/pro plans; hidden for starter/free-trial
+    { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
     { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
@@ -486,12 +496,15 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (this.isManufacturer && it.label === 'Purchases') {
         return false;
       }
-      // Karigar Khata & Job Slips: wholesaler = all plans; retailer = only Pro plan (hide for manufacturer and for retailer on starter/classic)
+      // Karigar Khata & Job Slips:
+      // - Manufacturer: always visible
+      // - Retailer/Wholesaler: only visible on Pro plan
       if (it.retailerWholesalerOnly) {
-        if (this.isManufacturer) return false;
-        const isWholesaler = this.storeType.includes('wholesal');
-        const isRetailer = !this.isManufacturer && !isWholesaler;
-        if (isRetailer && this.currentPlan !== 'pro') return false;
+        if (!this.isManufacturer) {
+          const isWholesaler = this.storeType.includes('wholesal');
+          const isRetailer = !this.isManufacturer && !isWholesaler;
+          if ((isRetailer || isWholesaler) && this.currentPlan !== 'pro') return false;
+        }
       }
       // Check if manufacturer-only and store is not manufacturer
       if (it.manufacturerOnly && !this.isManufacturer) {
@@ -500,6 +513,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
       // Credit Management: only for wholesaler stores
       if (it.wholesalerOnly && !this.storeType.includes('wholesal')) {
         return false;
+      }
+      // Plan-based visibility: if minPlan is set, hide for lower plans (starter/free-trial)
+      if (it.minPlan && this.currentPlan) {
+        const order: Record<string, number> = { 'free-trial': 0, starter: 1, classic: 2, pro: 3 };
+        const current = order[this.currentPlan as keyof typeof order] ?? 0;
+        const required = order[it.minPlan];
+        if (current < required) return false;
       }
       // Check role-based access
       if (!it.allowedRoles || it.allowedRoles.length === 0) return true;

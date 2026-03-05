@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Firestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, orderBy } from '@angular/fire/firestore';
 import { ActivatedRoute } from '@angular/router';
 import { ToastService } from '../../../services/toast.service';
+import { PlanService } from '../../../services/plan.service';
 
 export interface LocationRack {
   name: string;
@@ -51,13 +52,15 @@ export class LocationsComponent implements OnInit {
   loading: boolean = false;
   showModal: boolean = false;
   editingLocation: StoreLocation | null = null;
+  canAddMoreLocations: boolean = true;
 
   locationForm: StoreLocation = this.resetForm();
 
   constructor(
     private firestore: Firestore,
     private route: ActivatedRoute,
-    private toast: ToastService
+    private toast: ToastService,
+    private planService: PlanService
   ) {}
 
   ngOnInit(): void {
@@ -157,6 +160,9 @@ export class LocationsComponent implements OnInit {
       const q = query(colRef, orderBy('createdAt', 'desc'));
       const snap = await getDocs(q);
       this.locations = snap.docs.map(d => ({ id: d.id, ...d.data() } as StoreLocation));
+      // Update ability to add based on plan + current count
+      const result = await this.planService.canAddLocation(this.storeId, this.locations.length);
+      this.canAddMoreLocations = result.allowed;
     } catch (error) {
       console.error(error);
       this.toast.show('Error loading locations', 'error');
@@ -183,6 +189,19 @@ export class LocationsComponent implements OnInit {
   }
 
   openModal(location?: StoreLocation) {
+    // Prevent creating new locations when plan limit is reached
+    if (!location) {
+      if (!this.canAddMoreLocations) {
+        this.toast.show('Location limit reached for your current plan.', 'error');
+        return;
+      }
+      this.openModalInternal();
+      return;
+    }
+    this.openModalInternal(location);
+  }
+
+  private openModalInternal(location?: StoreLocation) {
     if (location) {
       this.editingLocation = location;
       const structure = location.structure && Array.isArray(location.structure.floors)

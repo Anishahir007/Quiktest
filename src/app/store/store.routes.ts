@@ -16,6 +16,8 @@ import { RetailerGuard } from './guards/retailer.guard';
 import { WholesalerGuard } from './guards/wholesaler.guard';
 import { DashboardRedirectGuard } from './guards/dashboard-redirect.guard';
 import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/retailer-wholesaler.guard';
+import { CrmPlanGuard, CrmPlanCanMatch } from './guards/crm-plan.guard';
+import { BoutiquePlanGuard, BoutiquePlanCanMatch } from './guards/boutique-plan.guard';
 
 
 
@@ -100,7 +102,9 @@ export const dashboardRoutes: Routes = [
       {
         path: 'crm',
         loadChildren: () =>
-          import('./crm/crm.routes').then((m) => m.crmRoutes)
+          import('./crm/crm.routes').then((m) => m.crmRoutes),
+        canMatch: [CrmPlanCanMatch],
+        canActivate: [CrmPlanGuard]
       },
        {
         path: 'users',
@@ -142,7 +146,9 @@ export const dashboardRoutes: Routes = [
       {
         path: 'boutique',
         loadChildren: () =>
-          import('./boutique').then((m) => m.boutiqueRoutes)
+          import('./boutique').then((m) => m.boutiqueRoutes),
+        canMatch: [BoutiquePlanCanMatch],
+        canActivate: [BoutiquePlanGuard]
       },
       {
         path: 'credit-management',

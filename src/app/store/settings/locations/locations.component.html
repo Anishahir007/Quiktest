@@ -3,7 +3,12 @@
   <header class="page-header">
     <div class="page-header-top">
       <h1 class="page-title">Store Locations</h1>
-      <button type="button" class="btn btn-add-location" (click)="openModal()">
+      <button
+        type="button"
+        class="btn btn-add-location"
+        (click)="openModal()"
+        [disabled]="!canAddMoreLocations"
+      >
         <i class="bi bi-plus-lg"></i> Add Location
       </button>
     </div>
@@ -51,7 +56,12 @@
       <div class="empty-state-icon"><i class="bi bi-geo-alt"></i></div>
       <h3 class="empty-state-title">No store locations yet</h3>
       <p class="empty-state-text">Add your first location to manage addresses and define floors, rooms, racks and rows for inventory.</p>
-      <button type="button" class="btn btn-add-location btn-empty" (click)="openModal()">
+      <button
+        type="button"
+        class="btn btn-add-location btn-empty"
+        (click)="openModal()"
+        [disabled]="!canAddMoreLocations"
+      >
         <i class="bi bi-plus-lg"></i> Add Location
       </button>
     </div>

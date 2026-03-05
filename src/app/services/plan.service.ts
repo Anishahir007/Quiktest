@@ -4,6 +4,9 @@ import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 export interface PlanRestrictions {
   maxProducts: number;
   maxUsers: number;
+  maxLocations: number;
+  /** Whether rack/row and advanced storage locations are enabled */
+  rackRowEnabled: boolean;
   features: {
     posSystem: boolean;
     crm: boolean;
@@ -26,6 +29,8 @@ export class PlanService {
     const restrictions: PlanRestrictions = {
       maxProducts: 50,
       maxUsers: 1,
+      maxLocations: -1,
+      rackRowEnabled: true,
       features: {
         posSystem: false,
         crm: false,
@@ -39,14 +44,20 @@ export class PlanService {
       // Free trial has similar restrictions to starter plan
       restrictions.maxProducts = 50;
       restrictions.maxUsers = 1;
+      // Locations completely disabled for retailer/wholesaler on free-trial
+      restrictions.maxLocations = (moduleType === 'retailer' || moduleType === 'wholesaler') ? 0 : -1;
       restrictions.features.posSystem = true; // Basic POS
       restrictions.features.crm = false;
       restrictions.features.whatsappCatalog = false;
       restrictions.features.whatsappAutomation = false;
       restrictions.features.aiTools = false;
     } else if (plan === 'starter') {
-      restrictions.maxProducts = 50;
+      // Starter: retailers & wholesalers limited to 50 products,
+      // manufacturers can upload unlimited from Day 1
+      restrictions.maxProducts = (moduleType === 'retailer' || moduleType === 'wholesaler') ? 50 : -1;
       restrictions.maxUsers = 1;
+      // Starter: no locations at all for retailer/wholesaler
+      restrictions.maxLocations = (moduleType === 'retailer' || moduleType === 'wholesaler') ? 0 : -1;
       restrictions.features.posSystem = true; // Basic POS
       restrictions.features.crm = false;
       restrictions.features.whatsappCatalog = false;
@@ -55,6 +66,8 @@ export class PlanService {
     } else if (plan === 'classic') {
       restrictions.maxProducts = -1; // Unlimited
       restrictions.maxUsers = moduleType === 'retailer' ? 5 : 10;
+       // Classic: up to 3 locations for retailer/wholesaler, unlimited for manufacturer
+      restrictions.maxLocations = (moduleType === 'retailer' || moduleType === 'wholesaler') ? 3 : -1;
       restrictions.features.posSystem = true; // Advanced POS
       restrictions.features.crm = true;
       restrictions.features.whatsappCatalog = false;
@@ -63,6 +76,7 @@ export class PlanService {
     } else if (plan === 'pro') {
       restrictions.maxProducts = -1; // Unlimited
       restrictions.maxUsers = 25;
+      restrictions.maxLocations = -1; // Unlimited locations
       restrictions.features.posSystem = true; // Advanced POS + AI
       restrictions.features.crm = true;
       restrictions.features.whatsappCatalog = true;
@@ -135,6 +149,50 @@ export class PlanService {
       return { allowed: true };
     } catch (error) {
       console.error('Error checking user limit:', error);
+      return { allowed: false, reason: 'Error checking plan restrictions' };
+    }
+  }
+
+  /**
+   * Check if store can add more locations
+   */
+  async canAddLocation(storeId: string, currentLocationCount: number): Promise<{ allowed: boolean; reason?: string }> {
+    try {
+      const planRef = doc(this.firestore, `stores/${storeId}/settings/plan`);
+      const planSnap = await getDoc(planRef);
+      
+      if (!planSnap.exists()) {
+        return { allowed: false, reason: 'No plan assigned' };
+      }
+
+      const planData = planSnap.data();
+      let maxLocations = planData['restrictions']?.['maxLocations'] as number | undefined;
+
+      // Backward compatibility: if maxLocations not stored yet, derive from moduleType+plan
+      if (maxLocations === undefined) {
+        const moduleType = (planData['moduleType'] || '').toLowerCase() as 'retailer' | 'wholesaler' | 'manufacturer';
+        const plan = (planData['plan'] || '').toLowerCase() as 'free-trial' | 'starter' | 'classic' | 'pro';
+        const derived = this.getPlanRestrictions(
+          moduleType === 'wholesaler' || moduleType === 'manufacturer' ? moduleType : 'retailer',
+          plan
+        );
+        maxLocations = derived.maxLocations;
+      }
+
+      if (maxLocations === -1) {
+        return { allowed: true };
+      }
+
+      if (currentLocationCount >= maxLocations) {
+        return {
+          allowed: false,
+          reason: `Location limit reached. Maximum ${maxLocations} locations allowed on ${planData['plan']} plan.`
+        };
+      }
+
+      return { allowed: true };
+    } catch (error) {
+      console.error('Error checking location limit:', error);
       return { allowed: false, reason: 'Error checking plan restrictions' };
     }
   }

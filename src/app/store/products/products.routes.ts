@@ -8,6 +8,7 @@ import { ProductsComponent } from './products.component';
 import { SizeChartListComponent } from './size-chart-list/size-chart-list.component';
 import { AddSizeChartComponent } from './add-size-chart/add-size-chart.component';
 import { RackRowPositionComponent } from './rack-row-position/rack-row-position.component';
+import { RackRowPlanGuard } from '../guards/rackrow-plan.guard';
 
 export const productRoutes: Routes = [
   {
@@ -141,6 +142,7 @@ export const productRoutes: Routes = [
   {
     path: 'rack-row-position',
     component: RackRowPositionComponent,
+    canActivate: [RackRowPlanGuard],
     data: {
       title: 'Rack & Row Position',
       breadcrumb: [

@@ -19,6 +19,7 @@ import { CommonModule } from '@angular/common';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { slugify, buildKeywords } from '../../search-keywords.util';
 import { AuthService } from '../../services/auth.service';
+import { PlanService } from '../../services/plan.service';
 import { v4 as uuidv4 } from 'uuid';
 
 type ProductRow = {
@@ -111,6 +112,9 @@ export class ProductsComponent implements OnInit {
   priceUpdateValue: number = 0;
   updatingPrices = false;
 
+  // Plan info (starter/classic/pro) loaded from stores/{storeId}/settings/plan
+  currentPlan: string | null = null;
+
   inventorySummary: Record<'total' | 'active' | 'inactive' | 'lowStock', InventorySummaryEntry> = {
     total: { count: 0, delta: 0 },
     active: { count: 0, delta: 0 },
@@ -155,7 +159,8 @@ export class ProductsComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private authSvc: AuthService,
-    private storage: Storage
+    private storage: Storage,
+    private planService: PlanService
   ) {
     this.db = getFirestore();
   }
@@ -171,9 +176,26 @@ export class ProductsComponent implements OnInit {
     this.rowRouteBase = `stores/${this.storeId}/products/edit`;
     this.addProductRoute = `add`;
 
+    await this.loadPlan();
     await this.loadCategories();
     this.loadProducts();
     this.loadUserRole();
+  }
+
+  private async loadPlan(): Promise<void> {
+    try {
+      const planData = await this.planService.getStorePlan(this.storeId);
+      this.currentPlan = (planData?.plan || '').toLowerCase() || null;
+      // Hide Rack/Row columns (and options in Columns popover) for non classic/pro plans
+      if (this.currentPlan !== 'classic' && this.currentPlan !== 'pro') {
+        this.tableColumns = this.tableColumns.filter(
+          (c) => c.field !== 'rack' && c.field !== 'row'
+        );
+      }
+    } catch (e) {
+      console.error('Failed to load plan for products module', e);
+      this.currentPlan = null;
+    }
   }
   
   private async loadCategories() {
@@ -1226,7 +1248,11 @@ export class ProductsComponent implements OnInit {
   }
 
   getPriceMarkdownButton() {
-    if (!['store-admin', 'inventory-manager', 'sales-person'].includes(this.userRole || '')) {
+    // Only show for Pro plan and permitted roles
+    if (
+      this.currentPlan !== 'pro' ||
+      !['store-admin', 'inventory-manager', 'sales-person'].includes(this.userRole || '')
+    ) {
       return undefined;
     }
     return {
