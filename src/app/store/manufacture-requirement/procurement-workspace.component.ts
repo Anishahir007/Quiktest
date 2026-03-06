@@ -33,6 +33,7 @@ export class ProcurementWorkspaceComponent {
   @Input() styleName = '';
   @Input() sheetId = '';
   @Input() storeId = '';
+  @Input() salesOrderNumber = '';
   @Input() vendorGroups: VendorGroup[] = [];
 
   @Output() closeModal = new EventEmitter<void>();
@@ -83,7 +84,15 @@ export class ProcurementWorkspaceComponent {
     this.submitting = true;
     try {
       const poRef = collection(this.firestore, `stores/${this.storeId}/purchaseOrders`);
+      const baseId = Date.now().toString().slice(-4);
       for (const group of this.vendorGroups) {
+        const abbrev = group.vendorName
+          .split(/\s+/)
+          .map((w) => w[0])
+          .join('')
+          .toUpperCase()
+          .slice(0, 3) || 'VND';
+        const poNumber = `PO-${baseId}-${abbrev}`;
         const lineItems = group.lines.map((l) => ({
           material: l.material,
           color: l.color,
@@ -92,12 +101,15 @@ export class ProcurementWorkspaceComponent {
           shortage: l.shortage,
           unitPrice: l.unitPrice,
           finalOrderQty: l.finalOrderQty,
+          receivedQty: 0,
           extTotal: this.getExtTotal(l),
           agreedW: l.agreedW,
           agreedL: l.agreedL,
         }));
         await addDoc(poRef, {
+          poNumber,
           requirementSheetId: this.sheetId,
+          salesOrderNumber: this.salesOrderNumber || '',
           styleNo: this.styleNo,
           styleName: this.styleName,
           vendorName: group.vendorName,

@@ -185,6 +185,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Requirement Sheets & BOM', icon: 'bi-diagram-3', route: '/manufacture-requirement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
     },
+    {
+      label: 'Procurement & Sourcing', icon: 'bi-truck', route: '/manufacture-procurement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
+    },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     // CRM: only classic/pro plans; hidden for starter/free-trial
@@ -685,13 +688,28 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return `hsl(${hue}, 60%, 80%)`;
   }
 
+  /** Build full URL for store nav: use as-is if already /stores/..., else prepend /stores/slug */
+  getStoreNavLink(route: string | undefined): string | string[] {
+    if (!route) return '#';
+    if (route.startsWith('/stores/')) return route;
+    if (!this.slug) return route;
+    const path = route.replace(/^\//, '');
+    return ['/stores', this.slug, path];
+  }
+
   isRouteActive(item: NavItem): boolean {
     const currentUrl = this.router.url.split('?')[0];
-    if (item.route) return currentUrl === item.route;
-    if (item.children) return item.children.some(child => currentUrl === child.route);
+    if (item.route) {
+      const full = '/stores/' + this.slug + '/' + (item.route || '').replace(/^\//, '');
+      return currentUrl === full || currentUrl === item.route;
+    }
+    if (item.children) return item.children.some(child => {
+      const full = '/stores/' + this.slug + '/' + (child.route || '').replace(/^\//, '');
+      return currentUrl === full || currentUrl === child.route;
+    });
     return false;
   }
-  
+
   private async checkStoreType(slug: string) {
     try {
       const storeDoc = await getDoc(doc(this.firestore, `stores/${slug}`));

@@ -177,7 +177,7 @@
           <li class="nav-item" [class.active]="!item.children && isRouteActive(item)">
             @if (!item.children) {
               <a
-                [routerLink]="item.route"
+                [routerLink]="getStoreNavLink(item.route)"
                 routerLinkActive="router-link-active"
                 [routerLinkActiveOptions]="{ exact: true }"
                 (click)="closeMobileSidebar()"
@@ -196,7 +196,7 @@
                   @for (child of item.children; track child.label) {
                     <li [class.active]="isRouteActive(child)">
                       <a
-                        [routerLink]="child.route"
+                        [routerLink]="getStoreNavLink(child.route)"
                         routerLinkActive="router-link-active"
                         [routerLinkActiveOptions]="{ exact: true }"
                         (click)="closeMobileSidebar()"

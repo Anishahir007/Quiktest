@@ -102,6 +102,12 @@ export const dashboardRoutes: Routes = [
           import('./manufacture-requirement/requirement.routes').then((m) => m.manufactureRequirementRoutes),
         canActivate: [ManufacturerGuard]
       },
+      {
+        path: 'manufacture-procurement',
+        loadChildren: () =>
+          import('./manufacture-procurement').then((m) => m.manufactureProcurementRoutes),
+        canActivate: [ManufacturerGuard]
+      },
 
       {
         path: 'karigar-khata',

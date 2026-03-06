@@ -1,0 +1,350 @@
+<div class="proc-page">
+  <div class="proc-header">
+    <div class="proc-title-block">
+      <h1 class="proc-title">Procurement & Sourcing Control</h1>
+      <p class="proc-subtitle">Track PO fulfillment and individual vendor commitments</p>
+    </div>
+    <div class="proc-actions">
+      <button type="button" class="proc-btn-approve" (click)="approveSelection()">
+        <span class="proc-btn-icon">✓</span>
+        Approve Selection
+      </button>
+      <button type="button" class="proc-btn-grn" (click)="openInitiateGrn()">
+        <span class="proc-btn-icon">🚚</span>
+        Generate GRN
+      </button>
+    </div>
+  </div>
+
+  <div class="proc-filter">
+    <label class="proc-filter-label">FILTER VENDOR:</label>
+    <select class="proc-filter-select" [(ngModel)]="vendorFilter">
+      <option value="all">All Vendors</option>
+      @for (v of vendorOptions; track v) {
+        <option [value]="v">{{ v }}</option>
+      }
+    </select>
+  </div>
+
+  @if (loading) {
+    <p class="proc-loading">Loading purchase orders…</p>
+  } @else {
+    <div class="proc-table-wrap">
+      <table class="proc-table">
+        <thead>
+          <tr>
+            <th class="proc-th-check"><input type="checkbox" disabled /></th>
+            <th class="proc-th-po">PO NUMBER</th>
+            <th class="proc-th-vendor">VENDOR ENTITY</th>
+            <th class="proc-th-so">SALES ORDER</th>
+            <th class="proc-th-materials">MATERIALS</th>
+            <th class="proc-th-length">LENGTH (AG/RC)</th>
+            <th class="proc-th-ordered">ORDERED</th>
+            <th class="proc-th-received">RECEIVED</th>
+            <th class="proc-th-status">STATUS</th>
+            <th class="proc-th-actions">ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (po of filteredPos; track po.id) {
+            <tr>
+              <td class="proc-td-check">
+                <input type="checkbox" [checked]="selectedPoIds.has(po.id)" (change)="toggleSelectPo(po.id)" />
+              </td>
+              <td class="proc-td-po">
+                <div class="proc-po-num">{{ po.poNumber }}</div>
+                <div class="proc-po-date">{{ po.createdAt?.toDate?.() ? (po.createdAt.toDate() | date:'yyyy-MM-dd') : '—' }}</div>
+              </td>
+              <td class="proc-td-vendor">
+                <span class="proc-vendor-dot"></span>
+                {{ po.vendorName || '—' }}
+              </td>
+              <td class="proc-td-so">{{ po.salesOrderNumber || '—' }}</td>
+              <td class="proc-td-materials">
+                @if (po.lineItems.length > 0) {
+                  <div class="proc-material-line">{{ po.lineItems[0].material }}</div>
+                  @if (po.lineItems.length > 1) {
+                    <div class="proc-material-more">+{{ po.lineItems.length - 1 }} more</div>
+                  }
+                  <div class="proc-material-style">STYLE: {{ po.styleNo }}</div>
+                } @else {
+                  <span>—</span>
+                }
+              </td>
+              <td class="proc-td-length">{{ getPoLengthAgRc(po) }}</td>
+              <td class="proc-td-num">{{ getPoTotalOrdered(po) | number }}</td>
+              <td class="proc-td-num">{{ getPoTotalReceived(po) | number }}</td>
+              <td class="proc-td-status">
+                @switch (getPoStatus(po)) {
+                  @case ('RECEIVED') {
+                    <span class="proc-status proc-status-received">RECEIVED</span>
+                  }
+                  @case ('PARTIALLY RECEIVED') {
+                    <span class="proc-status proc-status-partial">PARTIALLY RECEIVED</span>
+                  }
+                  @case ('IN TRANSIT') {
+                    <span class="proc-status proc-status-transit">IN TRANSIT</span>
+                  }
+                  @default {
+                    <span class="proc-status proc-status-pending">PENDING</span>
+                  }
+                }
+              </td>
+              <td class="proc-td-actions">
+                <button type="button" class="proc-action-btn" title="View PO" (click)="openViewPo(po)">📄</button>
+                <button type="button" class="proc-action-btn" title="GRN History" (click)="openGrnHistory(po)">🔍</button>
+                <button type="button" class="proc-action-btn" title="Generate GRN" (click)="openCreateGrnForPo(po)">🚚</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (filteredPos.length === 0) {
+        <p class="proc-empty">No purchase orders yet. Generate POs from Requirement Sheets & BOM.</p>
+      }
+    </div>
+  }
+
+  @if (showViewPoModal && viewPo) {
+    <div class="proc-modal-overlay" (click)="closeViewPo()">
+      <div class="proc-modal-box" (click)="$event.stopPropagation()">
+        <div class="proc-modal-header">
+          <div class="proc-modal-title-row">
+            <span class="proc-modal-icon">✉</span>
+            <div>
+              <span class="proc-modal-po-num">{{ viewPo.poNumber }}</span>
+              <span class="proc-status proc-status-received" style="margin-left: 0.5rem;">{{ getPoStatus(viewPo) }}</span>
+            </div>
+          </div>
+          <p class="proc-modal-sub">ENTERPRISE RESOURCE PROCUREMENT · STYLE: {{ viewPo.styleNo }} · SO: {{ viewPo.salesOrderNumber }}</p>
+          <button type="button" class="proc-modal-close" (click)="closeViewPo()">×</button>
+        </div>
+        <div class="proc-modal-body">
+          <div class="proc-detail-grid">
+            <div class="proc-detail-card">
+              <h3 class="proc-detail-heading">VENDOR INTELLIGENCE</h3>
+              <p class="proc-detail-vendor">{{ viewPo.vendorName }}</p>
+            </div>
+            <div class="proc-detail-card">
+              <h3 class="proc-detail-heading">LOGISTICS & DELIVERY CONTROL</h3>
+              <p>Current Delivery Status: <strong>{{ getPoStatus(viewPo) }}</strong></p>
+              <p>PO Issue Date: {{ viewPo.createdAt?.toDate?.() | date:'yyyy-MM-dd' }}</p>
+            </div>
+          </div>
+          <h3 class="proc-detail-heading">SOURCING ITEM MANIFEST</h3>
+          <table class="proc-detail-table">
+            <thead>
+              <tr>
+                <th>MATERIAL DETAIL</th>
+                <th>ORDERED VOLUME</th>
+                <th>RECEIVED</th>
+                <th>UNIT PRICE</th>
+                <th>EXT. TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of viewPo.lineItems; track line.material) {
+                <tr>
+                  <td>{{ line.material }}{{ line.color ? ', ' + line.color : '' }}</td>
+                  <td>{{ line.finalOrderQty | number }} {{ line.unit }}</td>
+                  <td>{{ line.receivedQty }} / {{ line.finalOrderQty }}</td>
+                  <td>₹{{ line.unitPrice | number:'1.2-2' }}</td>
+                  <td>₹{{ line.extTotal | number:'1.2-2' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <div class="proc-total-bar">TOTAL PURCHASE COMMITMENT VALUE <strong>₹{{ viewPo.totalAmount | number:'1.2-2' }}</strong></div>
+        </div>
+        <div class="proc-modal-footer">
+          <button type="button" class="proc-btn-outline" (click)="closeViewPo()">CLOSE DETAIL VIEW</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (showGrnHistoryModal && grnHistoryPo) {
+    <div class="proc-modal-overlay" (click)="closeGrnHistory()">
+      <div class="proc-modal-box proc-modal-grn" (click)="$event.stopPropagation()">
+        <div class="proc-modal-header">
+          <h2 class="proc-modal-title">Receipt History</h2>
+          <p class="proc-modal-sub">TRACKING GOODS RECEIPT NOTES FOR {{ grnHistoryPo.poNumber }}</p>
+          <button type="button" class="proc-modal-close" (click)="closeGrnHistory()">×</button>
+        </div>
+        <div class="proc-modal-body">
+          @for (grn of getGrnsForPo(grnHistoryPo.id); track grn.id) {
+            <div class="proc-grn-card">
+              <div class="proc-grn-id">GRN-{{ grn.id.slice(-3) }}-{{ grn.receiptDate }}</div>
+              <div class="proc-grn-meta">CH: {{ grn.challanNumber }} · GP: {{ grn.gatePass }} · LOC: {{ grn.storageLocation }}</div>
+              <div class="proc-grn-metrics">
+                <span>LOTS/ROLLS: {{ grn.items?.length || 0 }}/0</span>
+                <span>LENGTH (A/R): {{ getGrnTotalAccept(grn) }}/{{ getPoTotalOrdered(grnHistoryPo) }}</span>
+              </div>
+              <button type="button" class="proc-btn-dark">EDIT GRN</button>
+            </div>
+          }
+          @if (getGrnsForPo(grnHistoryPo.id).length === 0) {
+            <p class="proc-empty">No GRNs for this PO yet.</p>
+          }
+          <button type="button" class="proc-btn-add-grn" (click)="closeGrnHistory(); openCreateGrnForPo(grnHistoryPo!)">+ ADD RECEIPT INSTALLMENT</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (showInitiateGrnModal) {
+    <div class="proc-modal-overlay" (click)="closeInitiateGrn()">
+      <div class="proc-modal-box" (click)="$event.stopPropagation()">
+        <div class="proc-modal-header">
+          <h2 class="proc-modal-title">Initiate Good Receipt</h2>
+          <p class="proc-modal-sub">SELECT PURCHASE ORDER OR STYLE</p>
+          <button type="button" class="proc-modal-close" (click)="closeInitiateGrn()">×</button>
+        </div>
+        <div class="proc-modal-body">
+          <label class="proc-form-label">ACTIVE PURCHASE ORDER / STYLE</label>
+          <select class="proc-form-select" [(ngModel)]="initiateGrnSelectedPoId">
+            <option value="">-- Choose Order to Receive --</option>
+            @for (po of filteredPos; track po.id) {
+              <option [value]="po.id">{{ po.poNumber }} - {{ po.vendorName }} ({{ po.styleNo }})</option>
+            }
+          </select>
+          @if (getSelectedPoForPreview(); as selPo) {
+            <div class="proc-preview">
+              <p class="proc-preview-title">ORDER PREVIEW</p>
+              <p><strong>{{ selPo.styleNo }}</strong></p>
+              <p>{{ selPo.vendorName }}</p>
+            </div>
+          }
+        </div>
+        <div class="proc-modal-footer">
+          <button type="button" class="proc-btn-outline" (click)="closeInitiateGrn()">CANCEL</button>
+          <button type="button" class="proc-btn-primary" (click)="nextToCreateGrn()">NEXT: FILL RECEIPT DETAILS</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (showCreateGrnModal && createGrnPo) {
+    <div class="proc-modal-overlay" (click)="closeCreateGrn()">
+      <div class="proc-modal-box proc-modal-create-grn" (click)="$event.stopPropagation()">
+        <div class="proc-modal-header">
+          <h2 class="proc-modal-title">Create New GRN</h2>
+          <p class="proc-modal-sub">RECEIVING ITEMS FOR {{ createGrnPo.poNumber }} ({{ createGrnPo.styleNo }})</p>
+          <button type="button" class="proc-modal-close" (click)="closeCreateGrn()">×</button>
+        </div>
+        <div class="proc-modal-body">
+          <div class="proc-form-grid">
+            <div class="proc-field">
+              <label>CHALLAN NUMBER</label>
+              <input type="text" class="proc-input" [(ngModel)]="createGrnChallan" />
+            </div>
+            <div class="proc-field">
+              <label>INVOICE NUMBER</label>
+              <input type="text" class="proc-input" [(ngModel)]="createGrnInvoice" />
+            </div>
+            <div class="proc-field">
+              <label>GATE PASS #</label>
+              <input type="text" class="proc-input" [(ngModel)]="createGrnGatePass" />
+            </div>
+            <div class="proc-field">
+              <label>VEHICLE REG #</label>
+              <input type="text" class="proc-input" [(ngModel)]="createGrnVehicleReg" />
+            </div>
+            <div class="proc-field">
+              <label>RECEIPT DATE</label>
+              <input type="date" class="proc-input" [(ngModel)]="createGrnReceiptDate" />
+            </div>
+            <div class="proc-field">
+              <label>STORAGE LOCATION</label>
+              <input type="text" class="proc-input" [(ngModel)]="createGrnStorageLocation" />
+            </div>
+          </div>
+          <h3 class="proc-breakdown-heading">MATERIAL RECEIPT BREAKDOWN</h3>
+          @for (line of createGrnPo.lineItems; track line.material; let i = $index) {
+            <div class="proc-grn-line">
+              <div class="proc-grn-line-name">{{ line.material }}</div>
+              <div class="proc-grn-line-desc">{{ line.category }}{{ line.color ? ', ' + line.color : '' }} · REMAINING: {{ getRemainingForLine(createGrnPo, i) }} {{ line.unit }}</div>
+              <div class="proc-grn-line-qty">
+                <span class="proc-qty-accept">ACCEPT QTY: <input type="number" class="proc-qty-input" [(ngModel)]="createGrnLineAccept[i]" min="0" /></span>
+                <span class="proc-qty-reject">REJECT QTY: <input type="number" class="proc-qty-input" [(ngModel)]="createGrnLineReject[i]" min="0" /></span>
+                <button type="button" class="proc-btn-add-lot" (click)="addLotForLine(i)">+ ADD LOT</button>
+              </div>
+              <div class="proc-grn-lots">
+                @for (lot of createGrnLineLots[i]; track lot.lotNumber; let li = $index) {
+                  <div class="proc-grn-lot-row">
+                    <div class="proc-lot-left">
+                      <span class="proc-lot-pill">L</span>
+                      <input
+                        type="text"
+                        class="proc-lot-input"
+                        [(ngModel)]="createGrnLineLots[i][li].lotNumber"
+                      />
+                    </div>
+                    <div class="proc-lot-right">
+                      <span class="proc-lot-rolls-label">ROLLS:</span>
+                      <input
+                        type="number"
+                        class="proc-lot-rolls-input"
+                        [(ngModel)]="createGrnLineLots[i][li].rolls"
+                        (ngModelChange)="onLotRollsChange(i, li)"
+                        min="0"
+                      />
+                    </div>
+                  </div>
+                  @if (lot.rollDetails?.length) {
+                    <div class="proc-grn-rolls">
+                      <div class="proc-grn-roll-header">
+                        <span class="proc-roll-col proc-roll-col-index">ROLL #</span>
+                        <span class="proc-roll-col">COLOR</span>
+                        <span class="proc-roll-col">AGREED LEN.</span>
+                        <span class="proc-roll-col">RECVD LEN.</span>
+                        <span class="proc-roll-col">AGREED WID.</span>
+                        <span class="proc-roll-col">RECVD WID.</span>
+                      </div>
+                      @for (rd of lot.rollDetails; track rd.index; let ri = $index) {
+                        <div class="proc-grn-roll-row">
+                          <span class="proc-roll-index">#{{ rd.index }}</span>
+                          <input
+                            type="text"
+                            class="proc-roll-input proc-roll-input-color"
+                            [(ngModel)]="lot.rollDetails[ri].color"
+                          />
+                          <input
+                            type="number"
+                            class="proc-roll-input proc-roll-input-agreed"
+                            [(ngModel)]="lot.rollDetails[ri].agreedLen"
+                          />
+                          <input
+                            type="number"
+                            class="proc-roll-input proc-roll-input-recv"
+                            [(ngModel)]="lot.rollDetails[ri].recvLen"
+                          />
+                          <input
+                            type="number"
+                            class="proc-roll-input proc-roll-input-agreed"
+                            [(ngModel)]="lot.rollDetails[ri].agreedWid"
+                          />
+                          <input
+                            type="number"
+                            class="proc-roll-input proc-roll-input-recv"
+                            [(ngModel)]="lot.rollDetails[ri].recvWid"
+                          />
+                        </div>
+                      }
+                    </div>
+                  }
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <div class="proc-modal-footer">
+          <button type="button" class="proc-btn-outline" (click)="closeCreateGrn()">DISCARD</button>
+          <button type="button" class="proc-btn-primary" (click)="confirmAndPostGrn()" [disabled]="createGrnSubmitting">
+            {{ createGrnSubmitting ? 'Posting…' : 'CONFIRM & POST GRN' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

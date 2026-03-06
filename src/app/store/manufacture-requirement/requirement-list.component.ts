@@ -90,6 +90,7 @@ export class RequirementListComponent implements OnInit {
     styleNo: string;
     styleName: string;
     sheetId: string;
+    salesOrderNumber: string;
     vendorGroups: VendorGroup[];
   } | null = null;
 
@@ -349,6 +350,7 @@ export class RequirementListComponent implements OnInit {
       styleNo: sheet.styleNo,
       styleName: sheet.styleName,
       sheetId: sheet.id,
+      salesOrderNumber: sheet.salesOrderNumber || '',
       vendorGroups,
     };
     this.showGeneratePoModal = true;
