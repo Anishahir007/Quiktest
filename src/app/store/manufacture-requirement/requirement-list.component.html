@@ -84,24 +84,108 @@
               </div>
             </div>
             <div class="req-card-right">
-              <span
-                class="req-status"
-                [ngClass]="{
-                  'req-status-draft': sheet.status === 'DRAFT',
-                  'req-status-approved': sheet.status === 'APPROVED'
-                }"
-              >
-                {{ sheet.status }}
-              </span>
-              <button
-                type="button"
-                class="req-po-btn"
-                (click)="generatePo(sheet)"
-              >
-                Generate PO
-              </button>
+              @if (sheet.status === 'DRAFT') {
+                <button
+                  type="button"
+                  class="req-approve-btn"
+                  (click)="approveSheet(sheet)"
+                >
+                  Approve Sheet
+                </button>
+              } @else {
+                <span class="req-status req-status-approved">
+                  {{ sheet.status }}
+                </span>
+                @if (sheet.poStatus === 'PO_GENERATED') {
+                  <span class="req-status req-status-po-generated">PO Generated</span>
+                } @else {
+                  <button
+                    type="button"
+                    class="req-po-btn"
+                    (click)="generatePo(sheet)"
+                  >
+                    Generate PO
+                  </button>
+                }
+              }
             </div>
           </div>
+          @if (sheet.components && sheet.components.length > 0) {
+            @if (sheet.poStatus !== 'PO_GENERATED') {
+              <div class="req-card-alert">
+                <span class="req-card-alert-label">Action needed:</span>
+                <span class="req-card-alert-text">Pending ordering</span>
+              </div>
+            }
+            <div class="req-card-detail">
+              <div class="req-detail-header">
+                <div class="req-detail-title">Fabric requirements</div>
+                <div class="req-detail-subtitle">
+                  {{ sheet.components.length }} material item{{ sheet.components.length > 1 ? 's' : '' }}
+                </div>
+              </div>
+              <div class="req-detail-table-wrapper">
+                <table class="req-detail-table">
+                  <thead>
+                    <tr>
+                      <th class="req-col-material">MATERIAL</th>
+                      <th class="req-col-color">COLOR</th>
+                      <th class="req-col-number">REQUIRED</th>
+                      <th class="req-col-number">IN-STOCK</th>
+                      <th class="req-col-uom">UOM</th>
+                      <th class="req-col-number">AGREED W</th>
+                      <th class="req-col-number">SHORTAGE</th>
+                      <th class="req-col-status">PO STATUS</th>
+                      <th class="req-col-vendor">VENDOR</th>
+                      <th class="req-col-etd">ETD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (comp of sheet.components; track comp.id) {
+                      @if (!comp.drop) {
+                        <tr>
+                          <td class="req-cell-material">
+                            <div class="req-material-name">{{ comp.material || '-' }}</div>
+                            <div class="req-material-meta">{{ comp.category }}</div>
+                          </td>
+                          <td class="req-cell-color">{{ comp.color || '—' }}</td>
+                          <td class="req-cell-number">
+                            {{ comp.required | number }}
+                          </td>
+                          <td class="req-cell-number">
+                            {{ getInStockFor(comp) | number }}
+                          </td>
+                          <td class="req-cell-uom">
+                            {{ comp.unit || '-' }}
+                          </td>
+                          <td class="req-cell-number">
+                            {{ comp.agreedW || 0 | number }}
+                          </td>
+                          <td
+                            class="req-cell-number req-cell-shortage"
+                            [ngClass]="{ 'req-shortage-positive': getShortageFor(comp) > 0 }"
+                          >
+                            {{ getShortageFor(comp) | number }}
+                          </td>
+                          <td class="req-cell-status">
+                            @if (sheet.poStatus === 'PO_GENERATED') {
+                              <span class="req-po-status-pill req-po-status-generated">PO Generated</span>
+                            } @else {
+                              <span class="req-po-status-pill">PENDING</span>
+                            }
+                          </td>
+                          <td class="req-cell-vendor">
+                            {{ comp.vendor || '—' }}
+                          </td>
+                          <td class="req-cell-etd">—</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
           <div class="req-card-bottom">
             <button type="button" class="btn-link" (click)="openViewModal(sheet)">View</button>
             <button type="button" class="btn-link" (click)="openEditModal(sheet)">Edit</button>
@@ -161,6 +245,22 @@
           [isModal]="true"
           (closeModal)="closeEditModal()"
           (saved)="onSheetSaved()"
+        />
+      </div>
+    </div>
+  }
+
+  @if (showGeneratePoModal && poModalData) {
+    <div class="req-modal-overlay" (click)="closeGeneratePoModal()">
+      <div class="req-modal-box req-modal-box-po" (click)="$event.stopPropagation()">
+        <app-procurement-workspace
+          [styleNo]="poModalData.styleNo"
+          [styleName]="poModalData.styleName"
+          [sheetId]="poModalData.sheetId"
+          [storeId]="storeId"
+          [vendorGroups]="poModalData.vendorGroups"
+          (closeModal)="closeGeneratePoModal()"
+          (transmitted)="onPoTransmitted()"
         />
       </div>
     </div>

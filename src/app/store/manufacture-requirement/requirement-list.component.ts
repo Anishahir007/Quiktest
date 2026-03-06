@@ -12,8 +12,38 @@ import {
 } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { RequirementFormComponent } from './requirement-form.component';
+import {
+  ProcurementWorkspaceComponent,
+  type VendorGroup,
+  type PoLineItem,
+} from './procurement-workspace.component';
 
 export type RequirementStatus = 'DRAFT' | 'APPROVED';
+
+type InventoryCategory = 'FABRIC' | 'TRIMS' | 'PACKAGING' | 'ACCESSORIES';
+
+interface RequirementComponentDisplay {
+  id: number;
+  category: InventoryCategory;
+  material: string;
+  color: string;
+  required: number;
+  unit: string;
+  agreedW: number;
+  agreedL: number;
+  drop: boolean;
+  vendor: string;
+}
+
+interface InventoryMini {
+  id: string;
+  category: InventoryCategory;
+  itemName: string;
+  available: number;
+  unit: string;
+}
+
+export type PoStatusType = 'PENDING' | 'PO_GENERATED';
 
 export interface RequirementSheetRecord {
   id: string;
@@ -25,13 +55,15 @@ export interface RequirementSheetRecord {
   targetQty: number;
   buyerEntity: string;
   status: RequirementStatus;
+  poStatus: PoStatusType;
   materialCategories: string[];
+  components: RequirementComponentDisplay[];
 }
 
 @Component({
   selector: 'app-requirement-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RequirementFormComponent],
+  imports: [CommonModule, FormsModule, RequirementFormComponent, ProcurementWorkspaceComponent],
   templateUrl: './requirement-list.component.html',
   styleUrls: ['./requirement-list.component.css'],
 })
@@ -39,6 +71,7 @@ export class RequirementListComponent implements OnInit {
   storeId = '';
   loading = true;
   sheets: RequirementSheetRecord[] = [];
+  inventoryItems: InventoryMini[] = [];
 
   searchQuery = '';
   salesOrderFilter = 'all';
@@ -51,6 +84,14 @@ export class RequirementListComponent implements OnInit {
   viewSheetId: string | null = null;
   showEditModal = false;
   editSheetId: string | null = null;
+
+  showGeneratePoModal = false;
+  poModalData: {
+    styleNo: string;
+    styleName: string;
+    sheetId: string;
+    vendorGroups: VendorGroup[];
+  } | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -69,6 +110,7 @@ export class RequirementListComponent implements OnInit {
     }
     this.storeId = slug;
     this.loadSheets();
+    this.loadInventory();
   }
 
   loadSheets(): void {
@@ -77,15 +119,29 @@ export class RequirementListComponent implements OnInit {
     collectionData(ref, { idField: 'id' }).subscribe({
       next: (rows: any[]) => {
         this.sheets = rows.map((d) => {
-          const components = d['components'] || [];
-          const categories = Array.isArray(components)
+          const rawComponents = d['components'] || [];
+          const categories = Array.isArray(rawComponents)
             ? Array.from(
                 new Set(
-                  components
+                  rawComponents
                     .map((c: any) => String(c['category'] ?? '').toUpperCase())
                     .filter(Boolean)
                 )
               )
+            : [];
+          const components: RequirementComponentDisplay[] = Array.isArray(rawComponents)
+            ? rawComponents.map((c: any, idx: number) => ({
+                id: idx + 1,
+                category: (String(c['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
+                material: String(c['description'] ?? ''),
+                color: String(c['color'] ?? ''),
+                required: Number(c['netRequirement'] ?? 0) || 0,
+                unit: String(c['unit'] ?? 'METERS'),
+                agreedW: Number(c['agreedW'] ?? 0) || 0,
+                agreedL: Number(c['agreedL'] ?? 0) || 0,
+                drop: !!c['drop'],
+                vendor: String(c['targetVendor'] ?? ''),
+              }))
             : [];
           return {
             id: d['id'],
@@ -97,7 +153,9 @@ export class RequirementListComponent implements OnInit {
             targetQty: Number(d['targetQty']) || 0,
             buyerEntity: String(d['buyerEntity'] ?? ''),
             status: (d['status'] as RequirementStatus) || 'DRAFT',
+            poStatus: d['poStatus'] === 'PO_GENERATED' ? 'PO_GENERATED' : 'PENDING',
             materialCategories: categories,
+            components,
           };
         });
         this.loading = false;
@@ -106,6 +164,25 @@ export class RequirementListComponent implements OnInit {
         console.error(e);
         this.toast.show('Failed to load requirement sheets', 'error');
         this.loading = false;
+      },
+    });
+  }
+
+  private loadInventory(): void {
+    const ref = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
+    collectionData(ref, { idField: 'id' }).subscribe({
+      next: (rows: any[]) => {
+        this.inventoryItems = rows.map((d) => ({
+          id: d['id'],
+          category: (String(d['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
+          itemName: String(d['itemName'] ?? ''),
+          available: Number(d['available'] ?? 0) || 0,
+          unit: String(d['unit'] ?? 'METERS'),
+        }));
+      },
+      error: (e) => {
+        console.error(e);
+        this.toast.show('Failed to load inventory for requirements', 'error');
       },
     });
   }
@@ -141,6 +218,22 @@ export class RequirementListComponent implements OnInit {
     }
 
     return list;
+  }
+
+  getInStockFor(comp: RequirementComponentDisplay): number {
+    const match = this.inventoryItems.find(
+      (it) =>
+        it.category === comp.category &&
+        it.unit.toLowerCase() === comp.unit.toLowerCase() &&
+        it.itemName.trim().toLowerCase() === comp.material.trim().toLowerCase()
+    );
+    return match?.available ?? 0;
+  }
+
+  getShortageFor(comp: RequirementComponentDisplay): number {
+    const inStock = this.getInStockFor(comp);
+    const shortage = comp.required - inStock;
+    return shortage > 0 ? shortage : 0;
   }
 
   get salesOrderOptions(): string[] {
@@ -219,7 +312,56 @@ export class RequirementListComponent implements OnInit {
       this.toast.show('Approve the sheet before generating PO', 'info');
       return;
     }
-    this.toast.show('PO generation from requirement sheet will be added soon.', 'info');
+    if (sheet.poStatus === 'PO_GENERATED') {
+      this.toast.show('PO already generated for this sheet', 'info');
+      return;
+    }
+    const vendorMap = new Map<string, PoLineItem[]>();
+    for (const comp of sheet.components || []) {
+      if (comp.drop) continue;
+      const shortage = this.getShortageFor(comp);
+      if (shortage <= 0) continue;
+      const vendorName = (comp.vendor || '').trim() || 'Unassigned';
+      const line: PoLineItem = {
+        material: comp.material,
+        color: comp.color || '',
+        category: comp.category,
+        agreedW: comp.agreedW || 0,
+        agreedL: comp.agreedL || 0,
+        unit: comp.unit || 'METERS',
+        shortage,
+        unitPrice: 0,
+        finalOrderQty: shortage,
+      };
+      const list = vendorMap.get(vendorName) ?? [];
+      list.push(line);
+      vendorMap.set(vendorName, list);
+    }
+    const vendorGroups: VendorGroup[] = Array.from(vendorMap.entries()).map(([vendorName, lines]) => ({
+      vendorName,
+      lines,
+    }));
+    if (vendorGroups.length === 0) {
+      this.toast.show('No shortage items to generate PO. Add components with shortage and target vendor.', 'info');
+      return;
+    }
+    this.poModalData = {
+      styleNo: sheet.styleNo,
+      styleName: sheet.styleName,
+      sheetId: sheet.id,
+      vendorGroups,
+    };
+    this.showGeneratePoModal = true;
+  }
+
+  closeGeneratePoModal(): void {
+    this.showGeneratePoModal = false;
+    this.poModalData = null;
+  }
+
+  onPoTransmitted(): void {
+    this.loadSheets();
+    this.closeGeneratePoModal();
   }
 
   async deleteSheet(sheet: RequirementSheetRecord): Promise<void> {

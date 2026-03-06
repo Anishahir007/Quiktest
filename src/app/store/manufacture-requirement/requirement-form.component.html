@@ -80,6 +80,7 @@
             <tr>
               <th>CATEGORY</th>
               <th>DESCRIPTION</th>
+              <th>COLOR</th>
               <th>NET REQUIREMENT</th>
               <th>UNIT</th>
               <th>AGREED W</th>
@@ -96,6 +97,7 @@
                     class="req-cell-input"
                     [(ngModel)]="row.category"
                     [disabled]="mode === 'view'"
+                    (change)="onCategoryChange(row)"
                   >
                     <option value="FABRIC">FABRIC</option>
                     <option value="TRIMS">TRIMS</option>
@@ -104,11 +106,24 @@
                   </select>
                 </td>
                 <td>
+                  <select
+                    class="req-cell-input"
+                    [(ngModel)]="row.description"
+                    [disabled]="mode === 'view'"
+                    (change)="onInventoryItemChange(row)"
+                  >
+                    <option value="">Select material</option>
+                    @for (opt of getInventoryOptionsFor(row); track opt.id) {
+                      <option [value]="opt.itemName">{{ opt.itemName }}</option>
+                    }
+                  </select>
+                </td>
+                <td>
                   <input
                     type="text"
                     class="req-cell-input"
-                    [(ngModel)]="row.description"
-                    placeholder="Material details"
+                    [(ngModel)]="row.color"
+                    placeholder="From inventory"
                     [readonly]="mode === 'view'"
                   />
                 </td>

@@ -28,6 +28,7 @@ interface RequirementComponentRow {
   id: number;
   category: 'FABRIC' | 'TRIMS' | 'ACCESSORIES' | 'PACKAGING';
   description: string;
+  color: string;
   unit: string;
   avgConsumption: number | '';
   netRequirement: number;
@@ -35,6 +36,15 @@ interface RequirementComponentRow {
   agreedL: number | '';
   targetVendor: string;
   drop: boolean;
+}
+
+interface InventoryItemMini {
+  id: string;
+  category: 'FABRIC' | 'TRIMS' | 'ACCESSORIES' | 'PACKAGING';
+  itemName: string;
+  color: string;
+  available: number;
+  unit: string;
 }
 
 interface SalesOrderStyleOption {
@@ -79,6 +89,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
   styleOptions: SalesOrderStyleOption[] = [];
 
   components: RequirementComponentRow[] = [];
+  inventoryItems: InventoryItemMini[] = [];
 
   constructor(
     private route: ActivatedRoute,
@@ -104,6 +115,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       return;
     }
     this.loadSalesOrders();
+    this.loadInventory();
     if (this.mode === 'view' || this.mode === 'edit') {
       if (this.sheetId) this.loadSheet();
     } else {
@@ -129,6 +141,26 @@ export class RequirementFormComponent implements OnInit, OnChanges {
           soNumber: String(d['soNumber'] ?? ''),
           buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
         }));
+      },
+    });
+  }
+
+  private loadInventory(): void {
+    const ref = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
+    collectionData(ref, { idField: 'id' }).subscribe({
+      next: (rows: any[]) => {
+        this.inventoryItems = rows.map((d) => ({
+          id: d['id'],
+          category: (String(d['category'] ?? 'FABRIC').toUpperCase() as any) || 'FABRIC',
+          itemName: String(d['itemName'] ?? ''),
+          color: String(d['color'] ?? ''),
+          available: Number(d['available'] ?? 0) || 0,
+          unit: String(d['unit'] ?? 'METERS'),
+        }));
+      },
+      error: (e) => {
+        console.error(e);
+        this.toast.show('Failed to load inventory for requirement sheet', 'error');
       },
     });
   }
@@ -190,6 +222,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
                 id: idx + 1,
                 category: (String(c['category'] ?? '').toUpperCase() as any) || 'FABRIC',
                 description: String(c['description'] ?? ''),
+                color: String(c['color'] ?? ''),
                 unit: String(c['unit'] ?? 'M'),
                 avgConsumption:
                   (c['avgConsumption'] ?? c.avgConsumption) !== undefined
@@ -218,6 +251,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       id: nextId,
       category: 'FABRIC',
       description: '',
+      color: '',
       unit: 'M',
       avgConsumption: '',
       netRequirement: 0,
@@ -226,6 +260,26 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       targetVendor: '',
       drop: false,
     });
+  }
+
+  getInventoryOptionsFor(row: RequirementComponentRow): InventoryItemMini[] {
+    if (!row.category) return [];
+    return this.inventoryItems.filter((it) => it.category === row.category);
+  }
+
+  onCategoryChange(row: RequirementComponentRow): void {
+    row.description = '';
+    row.color = '';
+    row.unit = 'METERS';
+  }
+
+  onInventoryItemChange(row: RequirementComponentRow): void {
+    const match = this.inventoryItems.find(
+      (it) => it.category === row.category && it.itemName === row.description
+    );
+    if (!match) return;
+    row.unit = match.unit || row.unit;
+    row.color = match.color || '';
   }
 
   removeComponentRow(index: number): void {
@@ -238,6 +292,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     const components = this.components.map((r) => ({
       category: r.category,
       description: r.description,
+      color: r.color,
       unit: r.unit,
       avgConsumption: r.avgConsumption === '' ? 0 : Number(r.avgConsumption),
       netRequirement: r.netRequirement,
@@ -310,4 +365,5 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     else this.router?.navigate(['../'], { relativeTo: this.route });
   }
 }
+
 

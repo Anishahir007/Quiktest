@@ -1,0 +1,111 @@
+<div class="proc-workspace">
+  <div class="proc-header">
+    <div class="proc-title-row">
+      <span class="proc-icon" aria-hidden="true">✉</span>
+      <div class="proc-titles">
+        <h2 class="proc-title">Procurement Workspace</h2>
+        <p class="proc-subtitle">GENERATE POS FOR STYLE: {{ styleNo }}</p>
+      </div>
+    </div>
+    <button type="button" class="proc-close" (click)="closeModal.emit()" aria-label="Close">×</button>
+  </div>
+
+  <div class="proc-body">
+  @if (vendorGroups.length > 1) {
+    <div class="proc-warning">
+      <span class="proc-warning-icon" aria-hidden="true">⚠</span>
+      <span>
+        System identified {{ vendorGroups.length }} vendors for current shortages.
+        A SEPARATE PURCHASE ORDER WILL BE GENERATED FOR EACH VENDOR LISTED BELOW.
+      </span>
+    </div>
+  }
+
+  @for (group of vendorGroups; track group.vendorName) {
+    <div class="proc-vendor-block">
+      <div class="proc-vendor-header">
+        <span class="proc-vendor-icon" aria-hidden="true">🚚</span>
+        <span class="proc-vendor-label">VENDOR ENTITY: {{ group.vendorName || 'Unassigned' }}</span>
+        <span class="proc-vendor-pill">{{ group.lines.length }} LINE ITEM{{ group.lines.length !== 1 ? 'S' : '' }}</span>
+      </div>
+      <div class="proc-table-wrap">
+        <table class="proc-table">
+          <thead>
+            <tr>
+              <th class="proc-col-material">MATERIAL IDENTIFICATION</th>
+              <th class="proc-col-shortage">SHORTAGE</th>
+              <th class="proc-col-price">UNIT PRICE</th>
+              <th class="proc-col-qty">FINAL ORDER QTY</th>
+              <th class="proc-col-total">EXT. TOTAL</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of group.lines; track line.material + line.unit) {
+              <tr>
+                <td class="proc-cell-material">
+                  <div class="proc-material-name">{{ line.material }}</div>
+                  <div class="proc-material-meta">{{ line.category }}{{ line.color ? ' · ' + line.color : '' }}</div>
+                  @if (line.agreedW || line.agreedL) {
+                    <div class="proc-material-ref">REF SPECS: {{ line.agreedL }}M × {{ line.agreedW }}°</div>
+                  }
+                </td>
+                <td class="proc-cell-shortage">
+                  <span class="proc-shortage-val">{{ line.shortage | number }} {{ line.unit }}</span>
+                </td>
+                <td class="proc-cell-price">
+                  <span class="proc-currency">₹</span>
+                  <input
+                    type="number"
+                    class="proc-input proc-input-price"
+                    [(ngModel)]="line.unitPrice"
+                    min="0"
+                    step="0.01"
+                    placeholder="0"
+                  />
+                </td>
+                <td class="proc-cell-qty">
+                  <input
+                    type="number"
+                    class="proc-input"
+                    [(ngModel)]="line.finalOrderQty"
+                    min="0"
+                    step="1"
+                    [placeholder]="line.shortage"
+                  />
+                </td>
+                <td class="proc-cell-total">₹{{ getExtTotal(line) | number: '1.2-2' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <div class="proc-vendor-total">
+        AGGREGATED PO ESTIMATE: <strong>₹{{ getVendorTotal(group.lines) | number: '1.2-2' }}</strong>
+      </div>
+    </div>
+  }
+
+  @if (vendorGroups.length === 0) {
+    <p class="proc-empty">No shortage items with vendor. Add components with shortage and target vendor to generate POs.</p>
+  }
+  </div>
+
+  @if (vendorGroups.length > 0) {
+    <div class="proc-footer">
+      <div class="proc-footer-left">
+        <span>COMMITMENT WILL INITIATE</span>
+        <a class="proc-footer-link" (click)="false">{{ totalPoCount }} DIGITAL POS</a>
+      </div>
+      <button type="button" class="proc-discard" (click)="discardDrafts()">DISCARD DRAFTS</button>
+      <button
+        type="button"
+        class="proc-confirm"
+        (click)="confirmAndTransmit()"
+        [disabled]="submitting"
+      >
+        <span class="proc-confirm-icon">✉</span>
+        {{ submitting ? 'Transmitting…' : 'CONFIRM & TRANSMIT POS' }}
+      </button>
+    </div>
+  }
+</div>

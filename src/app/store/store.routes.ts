@@ -67,6 +67,12 @@ export const dashboardRoutes: Routes = [
           import('./manufacture-purchase/purchase.routes').then((m) => m.manufacturePurchaseRoutes)
       },
       {
+        path: 'manufacture-inventory',
+        loadChildren: () =>
+          import('./manufacture-inventory/inventory.routes').then((m) => m.manufactureInventoryRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
         path: 'manufacture-size-master',
         loadChildren: () =>
           import('./manufacture-size-master').then((m) => m.manufactureSizeMasterRoutes),

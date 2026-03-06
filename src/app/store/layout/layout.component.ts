@@ -168,6 +168,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
+      label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
+    },
+    {
       label: 'Manufacture Master', icon: 'bi-rulers', route: '/manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
     },
     {

@@ -1,0 +1,223 @@
+<div class="inv-page">
+  <div class="inv-header">
+    <div>
+      <h1 class="inv-title">Stock &amp; Inventory Management</h1>
+      <p class="inv-subtitle">Live ledger of raw materials, process stock, and finished goods</p>
+    </div>
+    <div class="inv-header-actions">
+      <button type="button" class="inv-btn-outline">Export Report</button>
+      <button type="button" class="inv-btn-primary" (click)="openInwardModal()">+ Manual Inward</button>
+    </div>
+  </div>
+
+  <div class="inv-tabs">
+    <button type="button" class="inv-tab" [class.active]="activeTab === 'ALL'" (click)="setTab('ALL')">
+      All
+    </button>
+    <button type="button" class="inv-tab" [class.active]="activeTab === 'FABRIC'" (click)="setTab('FABRIC')">
+      Fabric
+    </button>
+    <button type="button" class="inv-tab" [class.active]="activeTab === 'TRIMS'" (click)="setTab('TRIMS')">
+      Trims
+    </button>
+    <button
+      type="button"
+      class="inv-tab"
+      [class.active]="activeTab === 'PACKAGING'"
+      (click)="setTab('PACKAGING')"
+    >
+      Packaging
+    </button>
+    <button
+      type="button"
+      class="inv-tab"
+      [class.active]="activeTab === 'ACCESSORIES'"
+      (click)="setTab('ACCESSORIES')"
+    >
+      Accessories
+    </button>
+  </div>
+
+  @if (loading) {
+    <p class="inv-loading">Loading inventory…</p>
+  } @else {
+    <div class="inv-table-wrap">
+      <table class="inv-table">
+        <thead>
+            <tr>
+              <th>SKU / ITEM NAME</th>
+              <th>COLOR</th>
+              <th>AVAILABLE STOCK</th>
+            <th>RESERVED</th>
+            <th>LOCATION</th>
+            <th>STATUS</th>
+            <th>ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of filteredItems; track item.id) {
+            <tr>
+              <td>
+                <div class="inv-item-name">{{ item.itemName }}</div>
+                <div class="inv-item-sub">{{ item.itemType }} · {{ item.category }}</div>
+              </td>
+              <td>{{ item.color || '—' }}</td>
+              <td class="inv-number">
+                <span [ngClass]="{ 'inv-low': item.available === 0 }">
+                  {{ item.available | number }} {{ item.unit }}
+                </span>
+              </td>
+              <td class="inv-number">
+                {{ item.reserved | number }} {{ item.unit }}
+              </td>
+              <td>{{ item.location || '—' }}</td>
+              <td>
+                <span
+                  class="inv-status"
+                  [ngClass]="{
+                    'inv-status-ok': item.status === 'IN_STOCK',
+                    'inv-status-low': item.status === 'REFILL_NEEDED'
+                  }"
+                >
+                  {{ item.status === 'IN_STOCK' ? 'IN STOCK' : 'REFILL NEEDED' }}
+                </span>
+              </td>
+              <td class="inv-actions">
+                <button type="button" class="inv-lock-btn" title="View ledger">🔒</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (filteredItems.length === 0) {
+        <p class="inv-empty">No inventory records yet. Use Manual Inward to add stock.</p>
+      }
+    </div>
+  }
+
+  @if (showInwardModal) {
+    <div class="inv-modal-overlay" (click)="closeInwardModal()">
+      <div class="inv-modal-box" (click)="$event.stopPropagation()">
+        <div class="inv-modal-header">
+          <div>
+            <h2 class="inv-modal-title">Bulk Stock Receipt (Inward)</h2>
+            <p class="inv-modal-subtitle">Entry of new arrivals or vendor returns</p>
+          </div>
+          <button type="button" class="inv-close" (click)="closeInwardModal()" aria-label="Close">✕</button>
+        </div>
+
+        <div class="inv-modal-content">
+          <div class="inv-form-grid">
+            <div class="inv-field">
+              <label>CATEGORY *</label>
+              <select class="inv-input" [(ngModel)]="inwardCategory">
+                <option value="FABRIC">Fabric</option>
+                <option value="TRIMS">Trims</option>
+                <option value="PACKAGING">Packaging</option>
+                <option value="ACCESSORIES">Accessories</option>
+              </select>
+            </div>
+            <div class="inv-field">
+              <label>TYPE</label>
+              <input
+                type="text"
+                class="inv-input"
+                [(ngModel)]="inwardType"
+                placeholder="e.g. 180 GSM, Woven Label"
+              />
+            </div>
+            <div class="inv-field">
+              <label>SELECT ITEM SKU / NAME *</label>
+              <input
+                type="text"
+                class="inv-input"
+                [(ngModel)]="inwardName"
+                placeholder="Select an Item…"
+              />
+            </div>
+            <div class="inv-field">
+              <label>COLOR</label>
+              <input
+                type="text"
+                class="inv-input"
+                [(ngModel)]="inwardColor"
+                placeholder="e.g. White, Navy, Red"
+              />
+            </div>
+            <div class="inv-field">
+              <label>INWARD QUANTITY *</label>
+              <input
+                type="number"
+                class="inv-input"
+                [(ngModel)]="inwardQty"
+                min="0"
+              />
+            </div>
+            <div class="inv-field">
+              <label>UNIT</label>
+              <select class="inv-input" [(ngModel)]="inwardUnit">
+                <option value="METERS">Meters</option>
+                <option value="PCS">Pcs</option>
+                <option value="CONES">Cones</option>
+                <option value="KGS">Kgs</option>
+                <option value="ROLLS">Rolls</option>
+              </select>
+            </div>
+            <div class="inv-field">
+              <label>GSM</label>
+              <input type="text" class="inv-input" [(ngModel)]="inwardGsm" />
+            </div>
+            <div class="inv-field">
+              <label>LOT NUMBER</label>
+              <input type="text" class="inv-input" [(ngModel)]="inwardLotNumber" />
+            </div>
+            <div class="inv-field">
+              <label>ROLL QTY</label>
+              <input type="text" class="inv-input" [(ngModel)]="inwardRollQty" />
+            </div>
+            <div class="inv-field">
+              <label>SUPPLIER</label>
+              <input type="text" class="inv-input" [(ngModel)]="inwardSupplier" />
+            </div>
+            <div class="inv-field">
+              <label>RECEIPT DATE</label>
+              <input type="date" class="inv-input" [(ngModel)]="inwardReceiptDate" />
+            </div>
+            <div class="inv-field">
+              <label>REFERENCE (GRN / PO #)</label>
+              <input
+                type="text"
+                class="inv-input"
+                [(ngModel)]="inwardReference"
+                placeholder="e.g. GRN-101"
+              />
+            </div>
+            <div class="inv-field">
+              <label>STORAGE LOCATION</label>
+              <input
+                type="text"
+                class="inv-input"
+                [(ngModel)]="inwardLocation"
+                placeholder="e.g. Rack B-10"
+              />
+            </div>
+            <div class="inv-field inv-field-full">
+              <label>TRANSACTION REMARKS</label>
+              <textarea
+                class="inv-input inv-textarea"
+                [(ngModel)]="inwardRemarks"
+                placeholder="Add details about the supplier or batch…"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="inv-modal-footer">
+          <button type="button" class="inv-btn-secondary" (click)="closeInwardModal()">Cancel</button>
+          <button type="button" class="inv-btn-primary" (click)="confirmReceipt()">Confirm Receipt</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+
