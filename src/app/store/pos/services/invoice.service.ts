@@ -30,6 +30,7 @@ export interface InvoiceData {
   subtotal: number;
   shipping: number;
   tax: number;
+  discount?: number;
   cgst?: number;
   sgst?: number;
   igst?: number;
@@ -364,6 +365,7 @@ export class InvoiceService {
           <span>Shipping:</span>
           <span>₹${data.shipping.toFixed(2)}</span>
         </div>
+        ${(data.discount ?? 0) > 0 ? `<div class="summary-row"><span>Discount:</span><span>- ₹${(data.discount || 0).toFixed(2)}</span></div>` : ""}
         ${
           data.tax > 0 && (settings.showTaxBreakdown !== false)
             ? isSameState
@@ -514,6 +516,7 @@ export class InvoiceService {
     <div class="totals-section">
       <div class="total-row"><span>Subtotal:</span><span>₹${data.subtotal.toFixed(2)}</span></div>
       <div class="total-row"><span>Shipping:</span><span>₹${data.shipping.toFixed(2)}</span></div>
+      ${(data.discount ?? 0) > 0 ? `<div class="total-row"><span>Discount:</span><span>- ₹${(data.discount || 0).toFixed(2)}</span></div>` : ""}
       ${
         data.tax > 0 && (settings.showTaxBreakdown !== false)
           ? isSameState

@@ -41,6 +41,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     { label: 'Channel', field: 'channel' },
     { label: 'Payment Method', field: 'paymentMethod' },
     { label: 'Subtotal (₹)', field: 'subtotal' }, // Displays NET Subtotal (Tax Exclusive)
+    { label: 'Discount (₹)', field: 'discount' },
     { label: 'Tax (₹)', field: 'taxTotal' },
     { label: 'Total (₹)', field: 'total' }, // Displays Grand Total (Tax Inclusive)
     { label: 'Status', field: 'status' },
@@ -158,6 +159,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
     // 1. Directly use saved values, ensuring they are formatted
     const netSubtotal = this.money(order.subtotal); // Saved Net Subtotal (Tax Exclusive)
+    const discount = this.money(order.discount || 0);
     const taxTotal = this.money(order.tax?.total || 0); // Saved Tax Total
     const total = this.money(order.total); // Saved Grand Total (Tax Inclusive)
     
@@ -178,7 +180,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
       channel: order.channel || 'Manual',
       paymentMethod: order.paymentMethod || 'Unknown',
       // Display saved values
-      subtotal: netSubtotal, 
+      subtotal: netSubtotal,
+      discount,
       taxTotal,
       total,
       itemCount,

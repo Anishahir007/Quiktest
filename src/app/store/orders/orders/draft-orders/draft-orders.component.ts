@@ -164,6 +164,7 @@ export class DraftOrdersComponent implements OnInit {
         subtotal: Number(data.subtotal) || 0,
         shipping: Number(data.shipping) || 0,
         tax: Number(tax.total) || 0,
+        discount: Number(data.discount) || 0,
         cgst: Number(tax.cgst) || 0,
         sgst: Number(tax.sgst) || 0,
         igst: Number(tax.igst) || 0,

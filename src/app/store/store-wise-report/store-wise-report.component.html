@@ -124,6 +124,7 @@
                 <th>Status</th>
                 <th>Payment</th>
                 <th class="sw-num">Items</th>
+                <th class="sw-num">Discount (₹)</th>
                 <th class="sw-num">Total (₹)</th>
               </tr>
             </thead>
@@ -136,13 +137,14 @@
                   <td><span class="sw-badge sw-badge-status">{{ o.status || 'Delivered' }}</span></td>
                   <td><span class="sw-badge sw-badge-pay">{{ o.paymentMethod || 'Cash' }}</span></td>
                   <td class="sw-num">{{ o.itemCount ?? '—' }}</td>
+                  <td class="sw-num">{{ (o.discount ?? 0) > 0 ? ('- ₹' + (o.discount | number:'1.2-2')) : '—' }}</td>
                   <td class="sw-num sw-total">₹{{ o.total | number:'1.2-2' }}</td>
                 </tr>
               }
             </tbody>
             <tfoot>
               <tr>
-                <td colspan="5" class="sw-foot-label">Total</td>
+                <td colspan="6" class="sw-foot-label">Total</td>
                 <td class="sw-num">{{ orderCount }} orders</td>
                 <td class="sw-num sw-foot-total">₹{{ revenue | number:'1.2-2' }}</td>
               </tr>

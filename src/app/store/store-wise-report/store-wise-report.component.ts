@@ -14,6 +14,7 @@ export interface OrderRow {
   orderNumber: string;
   createdAt: Date;
   total: number;
+  discount?: number;
   customerName: string;
   status?: string;
   paymentMethod?: string;
@@ -122,6 +123,7 @@ export class StoreWiseReportComponent implements OnInit {
         const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
         if (createdMs < startMs || createdMs > endMs) return;
         const total = Number(data['total']) || 0;
+        const discount = Math.round((Number(data['discount']) || 0) * 100) / 100;
         totalRev += total;
         const orderNumber = data['orderNumber'] || d.id;
         const createdAt = created?.toDate?.() ?? new Date(createdMs);
@@ -137,6 +139,7 @@ export class StoreWiseReportComponent implements OnInit {
           orderNumber: String(orderNumber),
           createdAt,
           total: Math.round(total * 100) / 100,
+          discount: discount > 0 ? discount : undefined,
           customerName,
           status: data['status'],
           paymentMethod,
@@ -159,8 +162,8 @@ export class StoreWiseReportComponent implements OnInit {
 
   exportCsv(): void {
     const lines: string[] = [
-      'Order #,Date,Customer,Total (₹)',
-      ...this.orders.map(o => `${o.orderNumber},${o.createdAt.toISOString().slice(0, 10)},${(o.customerName || '').replace(/,/g, ' ')},${o.total.toFixed(2)}`),
+      'Order #,Date,Customer,Discount (₹),Total (₹)',
+      ...this.orders.map(o => `${o.orderNumber},${o.createdAt.toISOString().slice(0, 10)},${(o.customerName || '').replace(/,/g, ' ')},${(o.discount ?? 0).toFixed(2)},${o.total.toFixed(2)}`),
       '',
       `Total Orders,${this.orderCount},,Revenue,₹${this.revenue.toFixed(2)}`
     ];

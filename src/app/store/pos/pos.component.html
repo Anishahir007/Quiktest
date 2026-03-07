@@ -249,6 +249,34 @@
           <span>Tax:</span>
           <span>₹{{ totals.tax | number:'1.2-2' }}</span>
         </div>
+        <div class="discount-section mb-2">
+          <label class="form-label small mb-1">Discount</label>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm" style="width: auto; min-width: 100px;" [(ngModel)]="discountType" (ngModelChange)="calculateTotals()">
+              <option [ngValue]="null">None</option>
+              <option value="percentage">Percentage %</option>
+              <option value="fixed">Fixed ₹</option>
+            </select>
+            <input
+              *ngIf="discountType"
+              type="number"
+              class="form-control form-control-sm"
+              style="width: 90px;"
+              [(ngModel)]="discountValue"
+              (ngModelChange)="calculateTotals()"
+              [min]="0"
+              [max]="discountType === 'percentage' ? 100 : 999999"
+              [step]="discountType === 'percentage' ? 1 : 0.01"
+              placeholder="{{ discountType === 'percentage' ? 'e.g. 10' : 'e.g. 500' }}"
+            />
+          </div>
+        </div>
+        @if (totals.discount > 0) {
+          <div class="summary-row text-success">
+            <span>Discount:</span>
+            <span>- ₹{{ totals.discount | number:'1.2-2' }}</span>
+          </div>
+        }
         <div class="credit-note-section" *ngIf="selectedCustomer">
           <label class="form-label">Credit Note</label>
           <div class="credit-note-input">

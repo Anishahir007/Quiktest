@@ -51,6 +51,7 @@ interface Totals {
   subtotal: number;
   shipping: number;
   tax: number;
+  discount: number;
   cgst: number;
   sgst: number;
   igst: number;
@@ -124,11 +125,16 @@ export class PosComponent implements OnInit {
     subtotal: 0,
     shipping: 0,
     tax: 0,
+    discount: 0,
     cgst: 0,
     sgst: 0,
     igst: 0,
     total: 0
   };
+
+  // Discount: percentage or fixed amount (applied on subtotal + tax + shipping)
+  discountType: 'percentage' | 'fixed' | null = null;
+  discountValue: number = 0;
 
   // Store Locations
   locations: any[] = [];
@@ -335,6 +341,8 @@ export class PosComponent implements OnInit {
       }
       this.selectedLocation = this.locations.find((l: any) => l.id === data.location?.id) || this.selectedLocation;
       this.invoiceFormat = data.invoiceFormat || 'format1';
+      this.discountType = data.discountType ?? null;
+      this.discountValue = data.discountValue ?? 0;
       this.calculateTotals();
       this.toast.show('Draft loaded. Complete payment or save as draft again.', 'success');
     } catch (e) {
@@ -1485,8 +1493,20 @@ export class PosComponent implements OnInit {
       this.totals.shipping = 0;
     }
 
-    // Total
-    this.totals.total = Math.round((subtotal + totalTax + this.totals.shipping) * 100) / 100;
+    // Total before discount
+    const totalBeforeDiscount = Math.round((subtotal + totalTax + this.totals.shipping) * 100) / 100;
+
+    // Discount (percentage of total before discount, or fixed amount)
+    let discountAmount = 0;
+    if (this.discountType && this.discountValue != null && this.discountValue > 0) {
+      if (this.discountType === 'percentage') {
+        discountAmount = Math.round((totalBeforeDiscount * Math.min(100, this.discountValue) / 100) * 100) / 100;
+      } else {
+        discountAmount = Math.round(Math.min(totalBeforeDiscount, this.discountValue) * 100) / 100;
+      }
+    }
+    this.totals.discount = discountAmount;
+    this.totals.total = Math.round((totalBeforeDiscount - discountAmount) * 100) / 100;
 
     this.recalculateCreditNoteAdjustment();
     if (this.showPaymentModal) {
@@ -1953,7 +1973,9 @@ export class PosComponent implements OnInit {
           };
         }),
         subtotal: this.totals.subtotal,
-        discount: 0,
+        discount: this.totals.discount || 0,
+        discountType: this.discountType || undefined,
+        discountValue: this.discountValue ?? undefined,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -2197,6 +2219,7 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
+          discount: this.totals.discount || 0,
           total: orderTotal,
             paymentMethod: this.paymentMethod === 'multiple' 
               ? this.getMultiplePaymentMethodString() 
@@ -2240,6 +2263,8 @@ export class PosComponent implements OnInit {
       this.customerCreditAccount = null;
       this.billOnCredit = false;
       this.removeCreditNote();
+      this.discountType = null;
+      this.discountValue = 0;
       this.calculateTotals();
       this.showPaymentModal = false;
     } catch (error: any) {
@@ -2317,7 +2342,9 @@ export class PosComponent implements OnInit {
           };
         }),
         subtotal: this.totals.subtotal,
-        discount: 0,
+        discount: this.totals.discount || 0,
+        discountType: this.discountType || undefined,
+        discountValue: this.discountValue ?? undefined,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -2379,6 +2406,7 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
+          discount: this.totals.discount || 0,
           total: orderTotal,
           paymentMethod: 'Draft (Unpaid)',
           storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
@@ -2411,6 +2439,8 @@ export class PosComponent implements OnInit {
       this.customerCreditAccount = null;
       this.billOnCredit = false;
       this.removeCreditNote();
+      this.discountType = null;
+      this.discountValue = 0;
       this.calculateTotals();
     } catch (e: any) {
       console.error('Draft save error:', e);
