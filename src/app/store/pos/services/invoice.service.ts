@@ -318,14 +318,9 @@ export class InvoiceService {
           }
           <div class="company-name">${data.storeName || "Store Name"}</div>
           <div class="company-details">
-            ${
-              settings.showStoreAddress
-                ? `${data.storeAddress || ""}<br>`
-                : ""
-            }
-            ${data.storePhone ? `Phone: ${data.storePhone}` : ""}
-            ${data.storeEmail ? ` | Email: ${data.storeEmail}` : ""}
-            ${data.storeGstin ? `<br>GSTIN: ${data.storeGstin}` : ""}
+            ${settings.showStoreAddress !== false ? `Address: ${data.storeAddress || "—"}<br>` : ""}
+            Phone: ${data.storePhone || "—"} | Email: ${data.storeEmail || "—"}<br>
+            ${data.storeGstin ? `GSTIN: ${data.storeGstin}` : ""}
           </div>
         </div>
         <div class="text-right">
@@ -405,7 +400,7 @@ export class InvoiceService {
           <td class="text-right">₹${data.shipping.toFixed(2)}</td>
         </tr>
         ${
-          settings.showTaxBreakdown && data.tax > 0
+          data.tax > 0
             ? isSameState
               ? `
           <tr>
@@ -423,12 +418,7 @@ export class InvoiceService {
             <td class="text-right">₹${(data.igst || 0).toFixed(2)}</td>
           </tr>
         `
-            : data.tax > 0 ? `
-          <tr>
-            <td>Total Tax:</td>
-            <td class="text-right">₹${data.tax.toFixed(2)}</td>
-          </tr>
-        ` : ""
+            : ""
         }
         <tr class="grand-total">
           <td>Total:</td>
@@ -521,8 +511,8 @@ export class InvoiceService {
       }
       <div class="company-name">${data.storeName || "Store"}</div>
       <div class="company-details">
-        ${data.storeAddress || ""}<br>
-        ${data.storePhone ? `Ph: ${data.storePhone}` : ""} ${data.storeEmail ? `${data.storeEmail}` : ""}
+        Address: ${data.storeAddress || "—"}<br>
+        Phone: ${data.storePhone || "—"} | Email: ${data.storeEmail || "—"}
       </div>
       <div class="invoice-title">${settings.headerText}</div>
       <div class="invoice-info">
@@ -584,7 +574,7 @@ export class InvoiceService {
         <span>₹${data.shipping.toFixed(2)}</span>
       </div>
       ${
-        settings.showTaxBreakdown && data.tax > 0
+        data.tax > 0
           ? `
       <div class="tax-summary">
         ${

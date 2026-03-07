@@ -269,6 +269,78 @@ export class PosComponent implements OnInit {
       this.loadLocations(),
       this.loadSalesPersons()
     ]);
+
+    // If opened with ?draftId=xxx, load that draft into the cart
+    const draftId = this.route.snapshot.queryParamMap.get('draftId');
+    if (draftId) {
+      await this.loadDraftIntoCart(draftId);
+    }
+  }
+
+  /** Load a draft order into the POS cart (from Draft Orders → Resume in POS). */
+  private async loadDraftIntoCart(draftId: string): Promise<void> {
+    if (!this.storeId) return;
+    try {
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${draftId}`);
+      const draftSnap = await getDoc(draftRef);
+      if (!draftSnap.exists()) {
+        this.toast.show('Draft not found', 'error');
+        return;
+      }
+      const data = draftSnap.data() as any;
+      const items = Array.isArray(data.items) ? data.items : [];
+      const orderItems: OrderItem[] = [];
+      for (const row of items) {
+        const productId = row.productId || row.id;
+        const product = this.allProducts.find((p: any) => p.id === productId);
+        if (!product) continue;
+        const attached = this.attachSizeOptions({ ...product });
+        const sizeOptions = attached._sizeOptions || [];
+        const selectedSize = row.selectedSize || '';
+        const selectedSizes = Array.isArray(row.selectedSizes) ? row.selectedSizes : (selectedSize ? [selectedSize] : []);
+        const option = sizeOptions.find(
+          (opt: SizeOption) =>
+            (opt.type === 'set' && opt.sizes?.length === selectedSizes.length && opt.sizes?.every((s: string, i: number) => s === selectedSizes[i])) ||
+            (opt.type === 'single' && opt.label === selectedSize)
+        ) || sizeOptions[0];
+        if (!option) continue;
+        const savedPhoto = (row.photos && row.photos[0]) || row.photo || '';
+        const productPhoto = product.photo || product.images?.[0] || product.photos?.[0];
+        orderItems.push({
+          productId: product.id,
+          name: row.name || product.name || product.title || '',
+          sku: row.sku || product.sku || productId,
+          sizeOptions,
+          selectedOptionId: option.id,
+          qty: Number(row.quantity) || 1,
+          price: Number(row.unitPrice) || option.price,
+          total: Number(row.total) || (Number(row.quantity) || 1) * (Number(row.unitPrice) || option.price),
+          photo: savedPhoto || productPhoto,
+          availableInventory: product.sizes ? this.getAvailableInventory(product, option) : undefined,
+          originalProduct: product
+        });
+      }
+      this.orderItems = orderItems;
+      if (data.customerId) {
+        const customer = this.customers.find((c: any) => c.id === data.customerId);
+        if (customer) {
+          this.selectedCustomer = customer;
+          this.customerSearch = customer.fullName || '';
+          this.loadCustomerLastOrder();
+          if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+        }
+      } else {
+        this.selectedCustomer = null;
+        this.customerSearch = '';
+      }
+      this.selectedLocation = this.locations.find((l: any) => l.id === data.location?.id) || this.selectedLocation;
+      this.invoiceFormat = data.invoiceFormat || 'format1';
+      this.calculateTotals();
+      this.toast.show('Draft loaded. Complete payment or save as draft again.', 'success');
+    } catch (e) {
+      console.error('Load draft error', e);
+      this.toast.show('Failed to load draft', 'error');
+    }
   }
 
   @HostListener('document:click', ['$event'])
@@ -499,6 +571,7 @@ export class PosComponent implements OnInit {
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
     this.resetCreditNote(true);
+    this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
     if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
   }
@@ -1831,6 +1904,7 @@ export class PosComponent implements OnInit {
     const creditNoteDeduction = this.creditNoteDeduction;
 
     try {
+      this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before order and invoice
       const userId = await this.authService.getCurrentUserId();
       if (!userId) throw new Error('User not authenticated');
 
@@ -2129,7 +2203,7 @@ export class PosComponent implements OnInit {
               : this.paymentMethod,
           storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
           storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
-          storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeProfile?.contactNo || '',
+          storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
           storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
           storeLogo: this.storeCustomisation?.logo || '',
           storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
@@ -2182,9 +2256,168 @@ export class PosComponent implements OnInit {
     }
   }
 
-  saveAndPrint(): void {
-    this.status = 'publish';
-    this.openPaymentModal();
+  /** Save current cart as draft only: no payment window, no inventory deduction, no main orders/reports. Customer is mandatory. */
+  async saveAndPrint(): Promise<void> {
+    if (this.orderItems.length === 0) {
+      this.toast.show('Please add products to order', 'error');
+      return;
+    }
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select a customer.', 'error');
+      return;
+    }
+    await this.saveAsDraft();
+  }
+
+  /** Saves the current POS cart as a draft order. No payment, no inventory update, no reports. Customer is mandatory. */
+  async saveAsDraft(): Promise<void> {
+    if (!this.storeId || this.orderItems.length === 0) return;
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select a customer.', 'error');
+      return;
+    }
+    this.loading = true;
+    try {
+      this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before saving
+      const orderTotal = Math.round(this.totals.total * 100) / 100;
+      const draftData: any = {
+        channel: 'POS',
+        status: 'draft',
+        paymentStatus: 'draft',
+        pricingMode: this.pricingMode,
+        location: this.selectedLocation || null,
+        createdAt: Timestamp.now(),
+        firstName: this.selectedCustomer?.firstName ?? '',
+        lastName: this.selectedCustomer?.lastName ?? '',
+        email: this.selectedCustomer?.email ?? '',
+        phone: this.selectedCustomer?.phone ?? '',
+        address: this.selectedCustomer?.address ?? '',
+        city: this.selectedCustomer?.city ?? '',
+        state: this.selectedCustomer?.state ?? '',
+        pin: this.selectedCustomer?.pin ?? '',
+        customerId: this.selectedCustomer?.id ?? null,
+        items: this.orderItems.map(item => {
+          const option = this.getSelectedOption(item);
+          const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+          const photoUrl = item.photo || '';
+          return {
+            id: item.productId,
+            productId: item.productId,
+            name: item.name,
+            sku: item.sku || '',
+            quantity: item.qty,
+            unitPrice: item.price,
+            total: item.total,
+            selectedSize: option?.label || '',
+            selectedSizes: option?.sizes || [],
+            isSet: option?.type === 'set',
+            pieceCount: pieceCount,
+            photo: photoUrl,
+            photos: photoUrl ? [photoUrl] : []
+          };
+        }),
+        subtotal: this.totals.subtotal,
+        discount: 0,
+        shipping: this.totals.shipping,
+        tax: {
+          cgst: this.totals.cgst || 0,
+          sgst: this.totals.sgst || 0,
+          igst: this.totals.igst || 0,
+          total: this.totals.tax
+        },
+        total: orderTotal,
+        originalTotal: orderTotal,
+        paidAmount: 0,
+        balance: orderTotal,
+        invoiceFormat: this.invoiceFormat,
+        payments: [],
+        salesPersonId: this.selectedSalesPerson?.id || null,
+        salesPersonName: this.selectedSalesPerson?.name || '',
+        orderNumber: this.generateOrderNumber()
+      };
+      const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+      const docRef = await addDoc(draftRef, draftData);
+      const savedDraftId = docRef.id;
+
+      // Download invoice immediately (same as after payment)
+      try {
+        const customerData = {
+          name: this.selectedCustomer
+            ? `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim() || 'Guest'
+            : 'Guest',
+          phone: this.selectedCustomer?.phone || '',
+          email: this.selectedCustomer?.email || '',
+          address: this.selectedCustomer?.address || '',
+          city: this.selectedCustomer?.city || '',
+          state: this.selectedCustomer?.state || '',
+          pin: this.selectedCustomer?.pin || '',
+          gstin: this.selectedCustomer?.gstin || ''
+        };
+
+        const invoiceData: InvoiceData = {
+          orderId: savedDraftId,
+          orderNumber: draftData.orderNumber,
+          date: new Date(),
+          customer: customerData,
+          items: this.orderItems.map(item => {
+            const option = this.getSelectedOption(item);
+            const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+            const taxRate = getGstRate(item.price, pieceCount) * 100;
+            return {
+              name: item.name,
+              sku: item.sku,
+              size: option?.label || '',
+              hsn: '621142',
+              quantity: item.qty,
+              unitPrice: item.price,
+              total: item.total,
+              taxRate,
+              pieceCount,
+              isSet: option?.type === 'set'
+            };
+          }),
+          subtotal: this.totals.subtotal,
+          shipping: this.totals.shipping,
+          tax: this.totals.tax,
+          total: orderTotal,
+          paymentMethod: 'Draft (Unpaid)',
+          storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
+          storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
+          storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
+          storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
+          storeLogo: this.storeCustomisation?.logo || '',
+          storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
+          storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
+          storeStateCode: this.storeProfile?.stateCode || '',
+          bankName: this.storeProfile?.bankName || '',
+          bankAccount: this.storeProfile?.bankAccount || '',
+          bankIfsc: this.storeProfile?.bankIfsc || '',
+          bankBranch: this.storeProfile?.bankBranch || '',
+          cgst: this.calculateCGST(),
+          sgst: this.calculateSGST(),
+          igst: this.calculateIGST()
+        };
+
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId);
+      } catch (invoiceError) {
+        console.error('Draft invoice download error:', invoiceError);
+      }
+
+      this.toast.show('Order saved as draft. Invoice downloaded.', 'success');
+      this.orderItems = [];
+      this.selectedCustomer = null;
+      this.customerSearch = '';
+      this.customerLastOrder = null;
+      this.customerCreditAccount = null;
+      this.billOnCredit = false;
+      this.removeCreditNote();
+      this.calculateTotals();
+    } catch (e: any) {
+      console.error('Draft save error:', e);
+      this.toast.show(e?.message || 'Failed to save draft', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   multiplePay(): void {

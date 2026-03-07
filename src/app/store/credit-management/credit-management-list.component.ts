@@ -81,12 +81,12 @@ export class CreditManagementListComponent implements OnInit {
   async loadAgents(): Promise<void> {
     if (!this.storeId) return;
     try {
-      const usersRef = collection(this.firestore, `stores/${this.storeId}/users`);
-      const snap = await getDocs(usersRef);
+      const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
+      const snap = await getDocs(agentsRef);
       this.agents = snap.docs
         .map((d) => {
           const data = d.data() as any;
-          const name = (data['name'] || data['displayName'] || '').trim() || d.id;
+          const name = (data['name'] || '').trim() || d.id;
           return { id: d.id, name };
         })
         .filter((a) => a.name);

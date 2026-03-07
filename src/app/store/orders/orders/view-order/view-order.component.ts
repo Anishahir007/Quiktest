@@ -58,9 +58,10 @@ export class ViewOrderComponent implements OnInit {
   trackingData = { trackingNumber: '', trackingLink: '' };
   savingTracking = false;
 
-  // Store branding (from profile + customisation)
+  // Store branding (from profile + customisation + main store doc)
   storeProfile: any = {};
   storeCustomisation: any = {};
+  storeDoc: any = {};
   returnRequests: any[] = [];
   loadingReturnRequests = false;
   
@@ -113,7 +114,7 @@ export class ViewOrderComponent implements OnInit {
 
     await this.loadStoreProfile();
     await this.loadStoreCustomisation();
-    
+    await this.loadStoreDoc();
     await this.loadOrder();
     
     // 🎯 CRITICAL: Fetch base prices for accurate tax calculation
@@ -140,6 +141,12 @@ export class ViewOrderComponent implements OnInit {
     const ref = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
     const snap = await getDoc(ref);
     if (snap.exists()) this.storeCustomisation = snap.data();
+  }
+
+  async loadStoreDoc() {
+    const ref = doc(this.firestore, `stores/${this.storeId}`);
+    const snap = await getDoc(ref);
+    if (snap.exists()) this.storeDoc = snap.data() || {};
   }
 
   async loadOrder() {
@@ -590,10 +597,10 @@ export class ViewOrderComponent implements OnInit {
         igst: invoiceTotals.tax.igst,
         total: invoiceTotals.total,
         paymentMethod: this.order.paymentMethod || 'Cash',
-        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
-        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
-        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
-        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || this.storeDoc?.name || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || this.storeDoc?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || this.storeDoc?.contactNo || this.storeDoc?.phone || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || this.storeDoc?.email || '',
         storeLogo: this.storeCustomisation?.logo || '',
         storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
         storeState: storeLocation?.state || this.storeProfile?.state || '',
@@ -679,10 +686,10 @@ export class ViewOrderComponent implements OnInit {
         igst: invoiceTotals.tax.igst,
         total: invoiceTotals.total,
         paymentMethod: this.order.paymentMethod || 'Cash',
-        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
-        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
-        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
-        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || this.storeDoc?.name || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || this.storeDoc?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || this.storeDoc?.contactNo || this.storeDoc?.phone || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || this.storeDoc?.email || '',
         storeLogo: this.storeCustomisation?.logo || '',
         storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
         storeState: storeLocation?.state || this.storeProfile?.state || '',
@@ -803,10 +810,10 @@ export class ViewOrderComponent implements OnInit {
         igst: invoiceTotals.tax.igst,
         total: invoiceTotals.total,
         paymentMethod: this.order.paymentMethod || 'Cash',
-        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
-        storeAddress: storeLocation?.address || this.storeProfile?.address || '',
-        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || '',
-        storeEmail: storeLocation?.email || this.storeProfile?.email || '',
+        storeName: storeLocation?.name || this.storeProfile?.brandName || this.storeCustomisation?.storeName || this.storeDoc?.name || 'Store',
+        storeAddress: storeLocation?.address || this.storeProfile?.address || this.storeDoc?.address || '',
+        storePhone: storeLocation?.phone || this.storeProfile?.contactNo || this.storeDoc?.contactNo || this.storeDoc?.phone || '',
+        storeEmail: storeLocation?.email || this.storeProfile?.email || this.storeDoc?.email || '',
         storeLogo: this.storeCustomisation?.logo || '',
         storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
         storeState: storeLocation?.state || this.storeProfile?.state || '',

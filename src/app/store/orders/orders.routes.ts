@@ -3,6 +3,7 @@ import { OrdersComponent } from './orders.component';
 import { UpsertOrderComponent } from './orders/upsert-order/upsert-order.component';
 import { ViewOrderComponent } from './orders/view-order/view-order.component';
 import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-orders.component';
+import { DraftOrdersComponent } from './orders/draft-orders/draft-orders.component';
 import { ReturnOrderComponent } from './orders/return-order/return-order.component';
 import { CreditNotesComponent } from './credit-notes/credit-notes.component';
 
@@ -69,6 +70,17 @@ export const orderRoutes: Routes = [
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
         { label: 'Credit notes', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'draft-orders',
+    component: DraftOrdersComponent,
+    data: {
+      title: 'Draft Orders',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Draft Orders', link: '' }
       ]
     }
   }
