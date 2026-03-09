@@ -1,0 +1,288 @@
+<div class="customiser-page">
+  <div class="page-header">
+    <h1 class="title">T-Shirt Designer</h1>
+    <p class="subtitle">Upload a t-shirt image, add front & back designs, and preview in 360°</p>
+  </div>
+
+  <div class="content-grid">
+    <!-- Left: Upload & controls -->
+    <aside class="panel upload-panel">
+      <h2 class="panel-title">Upload &amp; set design</h2>
+
+      <section class="upload-section">
+        <h3>Base T-Shirt – Front</h3>
+        <p class="hint">Front view of the t-shirt (flat or mannequin)</p>
+        <div class="upload-zone" (click)="baseFrontInput.click()">
+          <input #baseFrontInput type="file" accept="image/*" (change)="onBaseTshirtFrontChange($event)" hidden />
+          @if (baseTshirtFrontUrl) {
+            <img [src]="baseTshirtFrontUrl" alt="Front base" class="thumb" />
+            <button type="button" class="btn-remove" (click)="removeBaseFront(); $event.stopPropagation()">Remove</button>
+          } @else {
+            <span class="placeholder" *ngIf="!uploadProgress['baseFront']">+ Front view</span>
+            <span class="placeholder" *ngIf="uploadProgress['baseFront']">Uploading…</span>
+          }
+        </div>
+      </section>
+
+      <section class="upload-section">
+        <h3>Base T-Shirt – Back</h3>
+        <p class="hint">Back view of the t-shirt (for 360° back side)</p>
+        <div class="upload-zone" (click)="baseBackInput.click()">
+          <input #baseBackInput type="file" accept="image/*" (change)="onBaseTshirtBackChange($event)" hidden />
+          @if (baseTshirtBackUrl) {
+            <img [src]="baseTshirtBackUrl" alt="Back base" class="thumb" />
+            <button type="button" class="btn-remove" (click)="removeBaseBack(); $event.stopPropagation()">Remove</button>
+          } @else {
+            <span class="placeholder" *ngIf="!uploadProgress['baseBack']">+ Back view</span>
+            <span class="placeholder" *ngIf="uploadProgress['baseBack']">Uploading…</span>
+          }
+        </div>
+      </section>
+
+      <section class="upload-section">
+        <h3>Base T-Shirt – Side <span class="optional">(optional)</span></h3>
+        <p class="hint">Left/right side view for smooth 360° rotation</p>
+        <div class="upload-zone small" (click)="baseSideInput.click()">
+          <input #baseSideInput type="file" accept="image/*" (change)="onBaseTshirtSideChange($event)" hidden />
+          @if (baseTshirtSideUrl) {
+            <img [src]="baseTshirtSideUrl" alt="Side base" class="thumb" />
+            <button type="button" class="btn-remove" (click)="removeBaseSide(); $event.stopPropagation()">Remove</button>
+          } @else {
+            <span class="placeholder" *ngIf="!uploadProgress['baseSide']">+ Side view</span>
+            <span class="placeholder" *ngIf="uploadProgress['baseSide']">Uploading…</span>
+          }
+        </div>
+      </section>
+
+      <section class="upload-section">
+        <h3>Front design</h3>
+        <p class="hint">Image to print on the front (logo, text, art)</p>
+        <div class="upload-zone small" (click)="frontFileInput.click()">
+          <input #frontFileInput type="file" accept="image/*" (change)="onFrontDesignChange($event)" hidden />
+          @if (frontDesign.url) {
+            <img [src]="frontDesign.url" alt="Front design" class="thumb" />
+            <button type="button" class="btn-remove" (click)="removeFrontDesign(); $event.stopPropagation()">Remove</button>
+          } @else {
+            <span class="placeholder" *ngIf="!uploadProgress['front']">+ Front image</span>
+            <span class="placeholder" *ngIf="uploadProgress['front']">Uploading…</span>
+          }
+        </div>
+      </section>
+
+      <section class="upload-section">
+        <h3>Back design</h3>
+        <p class="hint">Image to print on the back</p>
+        <div class="upload-zone small" (click)="backFileInput.click()">
+          <input #backFileInput type="file" accept="image/*" (change)="onBackDesignChange($event)" hidden />
+          @if (backDesign.url) {
+            <img [src]="backDesign.url" alt="Back design" class="thumb" />
+            <button type="button" class="btn-remove" (click)="removeBackDesign(); $event.stopPropagation()">Remove</button>
+          } @else {
+            <span class="placeholder" *ngIf="!uploadProgress['back']">+ Back image</span>
+            <span class="placeholder" *ngIf="uploadProgress['back']">Uploading…</span>
+          }
+        </div>
+      </section>
+
+      @if (hasActiveDesign) {
+        <section class="upload-section design-set-section">
+          <h3>Set design — {{ activeTab === 'front' ? 'Front' : 'Back' }}</h3>
+          <p class="hint">Position and size of the design on the t-shirt (%).</p>
+          <div class="design-sliders">
+            <label class="slider-label"><span>Position X</span><span>{{ activeDesignX | number:'1.0-0' }}%</span></label>
+            <input type="range" min="0" max="100" [(ngModel)]="activeDesignX" class="design-slider" />
+            <label class="slider-label"><span>Position Y</span><span>{{ activeDesignY | number:'1.0-0' }}%</span></label>
+            <input type="range" min="0" max="100" [(ngModel)]="activeDesignY" class="design-slider" />
+            <label class="slider-label"><span>Width</span><span>{{ activeDesignWidth | number:'1.0-0' }}%</span></label>
+            <input type="range" min="5" max="90" [(ngModel)]="activeDesignWidth" class="design-slider" />
+            <label class="slider-label"><span>Height</span><span>{{ activeDesignHeight | number:'1.0-0' }}%</span></label>
+            <input type="range" min="5" max="90" [(ngModel)]="activeDesignHeight" class="design-slider" />
+          </div>
+        </section>
+      }
+
+      <section class="upload-section">
+        <h3>Design details</h3>
+        <p class="hint">Give this design a name and choose which customer you’re creating it for.</p>
+        <div class="mb-2">
+          <label class="form-label">Design name</label>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="e.g. Diwali Promo Tee"
+            [(ngModel)]="designName"
+            name="designName"
+          />
+        </div>
+        <div class="customer-select">
+          <label class="form-label">Customer</label>
+          <div class="customer-dropdown">
+            <input
+              type="text"
+              class="form-control"
+              placeholder="Search by name, email or phone"
+              [(ngModel)]="customerSearch"
+              (input)="filterCustomers()"
+              (focus)="filterCustomers()"
+            />
+            <div class="customer-dropdown-menu" *ngIf="showCustomerDropdown">
+              <div
+                class="customer-item"
+                *ngFor="let c of filteredCustomers"
+                (click)="selectCustomer(c)"
+              >
+                <div class="customer-name">{{ c.fullName }}</div>
+                <div class="customer-contact">{{ c.phone }} | {{ c.email }}</div>
+              </div>
+              <div class="customer-item no-results" *ngIf="filteredCustomers.length === 0">
+                <div class="customer-name">No customer found</div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-2">
+            <label class="form-label">Customer email</label>
+            <input
+              type="email"
+              class="form-control"
+              placeholder="customer@example.com"
+              [(ngModel)]="designCustomerEmail"
+              name="designCustomerEmail"
+            />
+          </div>
+        </div>
+
+        <div class="product-select">
+          <label class="form-label mt-2">Select product (optional)</label>
+          <div class="customer-dropdown">
+            <input
+              type="text"
+              class="form-control"
+              placeholder="Search product by name or SKU"
+              [(ngModel)]="productSearchForBase"
+              (input)="filterProductsForBase()"
+              (focus)="filterProductsForBase()"
+            />
+            <div class="customer-dropdown-menu" *ngIf="showProductDropdown">
+              <div
+                class="customer-item"
+                *ngFor="let p of filteredProductsForBase"
+                (click)="selectProductForBase(p)"
+              >
+                <div class="customer-name">{{ p.name }}</div>
+                <div class="customer-contact">{{ p.sku }}</div>
+              </div>
+              <div class="customer-item no-results" *ngIf="filteredProductsForBase.length === 0">
+                <div class="customer-name">No product found</div>
+              </div>
+            </div>
+          </div>
+          @if (selectedProductPhotos.length > 0) {
+            <div class="product-photo-gallery">
+              <p class="hint mt-2">Choose which product photo to use as front and back.</p>
+              <div class="product-photo-grid">
+                @for (url of selectedProductPhotos; track url) {
+                  <div class="product-photo-card">
+                    <img [src]="url" alt="Product photo" />
+                    <div class="product-photo-actions">
+                      <button type="button" class="btn-photo" (click)="usePhotoAsFront(url)">Use as Front</button>
+                      <button type="button" class="btn-photo" (click)="usePhotoAsBack(url)">Use as Back</button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </section>
+
+      <div class="actions">
+        <button
+          type="button"
+          class="btn-save"
+          (click)="saveDesign()"
+          [disabled]="loading || !designName.trim() || !designCustomerEmail.trim()"
+        >
+          {{ loading ? 'Saving…' : 'Save design' }}
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right: Preview + 360 -->
+    <main class="panel preview-panel">
+      <div class="tabs">
+        <button type="button" class="tab" [class.active]="activeTab === 'front'" (click)="setActiveTab('front')">Front</button>
+        <button type="button" class="tab" [class.active]="activeTab === 'back'" (click)="setActiveTab('back')">Back</button>
+      </div>
+
+      <div class="preview-area" [class.clickable]="hasActiveDesign" (click)="deselectDesign()">
+        <div class="preview-stage">
+          <canvas #frontCanvas class="preview-canvas" [hidden]="activeTab !== 'front'" (click)="onPreviewClick($event)" [title]="frontDesign.url ? 'Drag to move, or use handles to resize/rotate' : ''"></canvas>
+          <canvas #backCanvas class="preview-canvas" [hidden]="activeTab !== 'back'" (click)="onPreviewClick($event)" [title]="backDesign.url ? 'Drag to move, or use handles to resize/rotate' : ''"></canvas>
+          @if (activeDesign.url) {
+            <div #designOverlay class="design-overlay">
+              <div
+                class="design-box"
+                [class.selected]="designBoxSelected"
+                [style.left]="(activeDesign.x * 100) + '%'"
+                [style.top]="(activeDesign.y * 100) + '%'"
+                [style.width]="(activeDesign.width * 100) + '%'"
+                [style.height]="(activeDesign.height * 100) + '%'"
+                [style.transform]="'rotate(' + (activeDesign.rotation || 0) + 'deg)'"
+                (mousedown)="onDesignBoxMouseDown($event)"
+                (click)="$event.stopPropagation()"
+              >
+                <img [src]="activeDesign.url" alt="Design" class="design-box-img" draggable="false" />
+                @if (designBoxSelected) {
+                  <div class="design-handles">
+                    <span class="handle nw" (mousedown)="onHandleMouseDown($event, 'nw')" title="Resize"></span>
+                    <span class="handle n" (mousedown)="onHandleMouseDown($event, 'n')" title="Resize"></span>
+                    <span class="handle ne" (mousedown)="onHandleMouseDown($event, 'ne')" title="Resize"></span>
+                    <span class="handle e" (mousedown)="onHandleMouseDown($event, 'e')" title="Resize"></span>
+                    <span class="handle se" (mousedown)="onHandleMouseDown($event, 'se')" title="Resize"></span>
+                    <span class="handle s" (mousedown)="onHandleMouseDown($event, 's')" title="Resize"></span>
+                    <span class="handle sw" (mousedown)="onHandleMouseDown($event, 'sw')" title="Resize"></span>
+                    <span class="handle w" (mousedown)="onHandleMouseDown($event, 'w')" title="Resize"></span>
+                    <span class="handle rotate" (mousedown)="onHandleMouseDown($event, 'rotate')" title="Rotate">↻</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        @if (hasActiveDesign && activeDesign.url) {
+          <p class="preview-hint">{{ designBoxSelected ? 'Drag to move · Handles to resize · ↻ to rotate' : 'Click on design to show controls' }}</p>
+        }
+      </div>
+
+      <section class="view360-section">
+        <h3>360° view</h3>
+        <p class="hint">Rotate with the slider; zoom in/out to see detail.</p>
+        <div class="view360-wrapper">
+          <div class="slider-row">
+            <button type="button" class="btn-angle" (click)="view360Angle = 0; on360SliderChange(0)" title="Front">0°</button>
+            <input type="range" min="0" max="360" [(ngModel)]="view360Angle" (input)="on360SliderChange(view360Angle)" class="slider360" />
+            <button type="button" class="btn-angle" (click)="view360Angle = 180; on360SliderChange(180)" title="Back">180°</button>
+          </div>
+          <div class="zoom-row">
+            <span class="zoom-label">Zoom</span>
+            <button type="button" class="btn-zoom" (click)="view360ZoomOut()" title="Zoom out">−</button>
+            <input type="range" min="50" max="200" [ngModel]="view360Zoom * 100" (ngModelChange)="on360ZoomChange($event)" class="zoom-slider" />
+            <button type="button" class="btn-zoom" (click)="view360ZoomIn()" title="Zoom in">+</button>
+            <span class="zoom-value">{{ (view360Zoom * 100) | number:'1.0-0' }}%</span>
+          </div>
+          <div class="view360-zoom-wrap" [style.--zoom]="view360Zoom">
+            <div class="view360-container" [style.--angle]="view360Angle + 'deg'">
+              <div class="view360-inner">
+                <div class="face face-front"><canvas #view360Front class="view360-canvas"></canvas></div>
+                <div class="face face-right"><canvas #view360Right class="view360-canvas"></canvas></div>
+                <div class="face face-back"><canvas #view360Back class="view360-canvas"></canvas></div>
+                <div class="face face-left"><canvas #view360Left class="view360-canvas"></canvas></div>
+              </div>
+            </div>
+          </div>
+          <p class="angle-label">{{ view360Angle }}° — {{ get360Label() }}</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>

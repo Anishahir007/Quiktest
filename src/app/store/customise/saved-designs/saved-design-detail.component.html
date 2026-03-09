@@ -1,0 +1,92 @@
+<div class="design-detail-page" *ngIf="design; else loadingTpl">
+  <div class="page-header">
+    <h1 class="title">{{ design?.name || 'T-Shirt Design' }}</h1>
+    <p class="subtitle">
+      Created {{ getCreatedAt() }}
+      @if (design?.productName) {
+        · Product: {{ design?.productName }}{{ design?.productSku ? ' (' + design?.productSku + ')' : '' }}
+      }
+    </p>
+  </div>
+
+  <div class="detail-layout">
+    <div class="preview-column">
+      <div class="preview-tabs">
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeSide === 'front'"
+          (click)="activeSide = 'front'"
+        >
+          Front
+        </button>
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeSide === 'back'"
+          (click)="activeSide = 'back'"
+        >
+          Back
+        </button>
+      </div>
+
+      <div class="preview-area">
+        <canvas
+          #frontCanvas
+          class="preview-canvas"
+          [hidden]="activeSide !== 'front'"
+        ></canvas>
+        <canvas
+          #backCanvas
+          class="preview-canvas"
+          [hidden]="activeSide !== 'back'"
+        ></canvas>
+      </div>
+    </div>
+
+    <div class="actions-column">
+      <h2 class="section-title">Share design</h2>
+      <p class="help">
+        Download as PDF or send directly to your customer's email.
+      </p>
+
+      <div class="action-group">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="downloadPdf()"
+          [disabled]="downloading"
+        >
+          {{ downloading ? 'Preparing…' : 'Download PDF (Front & Back)' }}
+        </button>
+      </div>
+
+      <div class="action-group">
+        <label class="form-label">Customer email</label>
+        <div class="email-row">
+          <input
+            type="email"
+            class="email-input"
+            placeholder="customer@example.com"
+            [(ngModel)]="customerEmail"
+          />
+          <button
+            type="button"
+            class="btn-primary"
+            (click)="sendByEmail()"
+            [disabled]="sending"
+          >
+            {{ sending ? 'Sending…' : 'Send PDF' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<ng-template #loadingTpl>
+  <div class="design-detail-page">
+    <p class="subtitle">Loading design…</p>
+  </div>
+</ng-template>
+

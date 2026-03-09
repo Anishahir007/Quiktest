@@ -1,0 +1,55 @@
+<div class="saved-designs-page">
+  <div class="page-header">
+    <h1 class="title">Saved T-Shirt Designs</h1>
+    <p class="subtitle">All designs you have saved from the T-Shirt Designer.</p>
+  </div>
+
+  <div class="actions-row">
+    <button type="button" class="btn-refresh" (click)="loadDesigns()" [disabled]="loading">
+      {{ loading ? 'Loading…' : 'Refresh list' }}
+    </button>
+  </div>
+
+  @if (!loading && designs.length === 0) {
+    <p class="empty-text">No saved designs yet. Create one in the T-Shirt Designer and click “Save design”.</p>
+  }
+
+  <div class="design-grid">
+    @for (d of designs; track d.id) {
+      <div class="design-card">
+        <div class="design-card-header">
+          <h2 class="design-name">{{ d.name || ('Design ' + (designs.indexOf(d) + 1)) }}</h2>
+          <p class="design-meta">
+            {{ getCreatedAt(d) }}
+            @if (d.productName) {
+              · Product: {{ d.productName }}{{ d.productSku ? ' (' + d.productSku + ')' : '' }}
+            }
+          </p>
+        </div>
+
+        <div class="design-body">
+          <div class="design-preview">
+            @if (d.baseTshirtFrontUrl) {
+              <img [src]="d.baseTshirtFrontUrl" alt="Front base" />
+            } @else if (d.baseTshirtBackUrl) {
+              <img [src]="d.baseTshirtBackUrl" alt="Back base" />
+            } @else {
+              <div class="preview-placeholder">No base image</div>
+            }
+          </div>
+
+          <div class="design-actions">
+            <button
+              type="button"
+              class="btn-primary"
+              (click)="openDesign(d)"
+            >
+              View design
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>
+

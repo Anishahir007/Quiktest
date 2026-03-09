@@ -64,8 +64,8 @@
             }
 
             @if (sizeGroups.freeSizes.length > 0) {
-              <div class="mb-2 mt-3 small fw-semibold text-muted">
-                Single Sizes:
+              <div class="mb-2 small fw-semibold text-muted" [class.mt-3]="sizeGroups.sets.length > 0">
+                {{ sizeGroups.sets.length > 0 ? 'Single Sizes:' : 'Sizes:' }}
               </div>
               <div class="d-flex flex-wrap gap-2">
                 @for (size of sizeGroups.freeSizes; track size.label) {

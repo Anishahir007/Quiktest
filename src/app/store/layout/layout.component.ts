@@ -154,6 +154,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
+      label: 'Customise',
+      icon: 'bi-palette',
+      isOpen: false,
+      allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
+      children: [
+        { label: 'T-Shirt Designer', route: '/customise/designer', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
+        { label: 'Saved Designs', route: '/customise/saved-designs', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] }
+      ]
+    },
+    {
       label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Purchases', route: '/purchase', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Purchase Returns', route: '/purchase/returns', allowedRoles: ['store-admin','inventory-manager','store-owner'] },

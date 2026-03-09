@@ -283,35 +283,36 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   }
 
   /* ---------- Sizes / sets ---------- */
+  /**
+   * Builds size groups for the product.
+   * - If product has explicit set config (setConfig.enabled and set sizes), show those as "Set Sizes".
+   * - Individual sizes are always shown as "Single Sizes" (one button per size).
+   * No auto-grouping of consecutive sizes into sets — only explicit sets are shown under Set Sizes.
+   */
   groupSizes(product: any) {
     const allSizes = ['XS','S','M','L','XL','2XL','3XL','4XL','5XL'];
     const labelIndex: Record<string, number> = {};
     allSizes.forEach((s, i) => (labelIndex[s] = i));
 
-    const sizes = (product.sizes || [])
+    const rawSizes = (product.sizes || [])
       .map((s: any) => ({ label: s.label, inventory: Number(s.inventory || 0), price: s.price ?? product.price }))
       .filter((s: any) => (s.inventory || 0) > 0)
       .sort((a: any, b: any) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
 
     const sets: any[][] = [];
-    const freeSizes: any[] = [];
-    let currentSet: any[] = [];
+    const freeSizes: any[] = [...rawSizes];
 
-    for (let i = 0; i < sizes.length; i++) {
-      const curr = sizes[i];
-      const prev = sizes[i - 1];
-      const currIdx = labelIndex[curr.label] ?? -1;
-      const prevIdx = prev ? labelIndex[prev.label] ?? -2 : -2;
-
-      if (currIdx === prevIdx + 1) currentSet.push(curr);
-      else {
-        if (currentSet.length >= 3) sets.push([...currentSet]);
-        else freeSizes.push(...currentSet);
-        currentSet = [curr];
+    // Only add to "Set Sizes" if product explicitly has set config (sold as set)
+    const setConfig = product.setConfig;
+    if (setConfig?.enabled && Array.isArray(setConfig?.setLabels) && setConfig.setLabels.length >= 2) {
+      const setLabels = setConfig.setLabels;
+      const setRows = setLabels
+        .map((label: string) => rawSizes.find((s: any) => s.label === label))
+        .filter(Boolean);
+      if (setRows.length === setLabels.length) {
+        sets.push(setRows);
       }
     }
-    if (currentSet.length >= 3) sets.push([...currentSet]);
-    else freeSizes.push(...currentSet);
 
     return { sets, freeSizes };
   }

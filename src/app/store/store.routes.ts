@@ -175,6 +175,11 @@ export const dashboardRoutes: Routes = [
         canActivate: [BoutiquePlanGuard]
       },
       {
+        path: 'customise',
+        loadChildren: () =>
+          import('./customise/index').then((m) => m.customiseRoutes)
+      },
+      {
         path: 'credit-management',
         loadChildren: () =>
           import('./credit-management').then((m) => m.creditManagementRoutes)
