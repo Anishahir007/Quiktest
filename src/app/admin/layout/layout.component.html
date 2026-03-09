@@ -10,8 +10,8 @@
       </div>
       <div class="header-actions">
         <!-- CRM Notifications -->
-        <div class="notification-wrapper" style="position: relative;">
-          <button class="icon-btn" (click)="toggleNotifications()" style="position: relative;">
+        <div #notificationWrapper class="notification-wrapper" style="position: relative;">
+          <button #notificationBellBtn class="icon-btn" (click)="toggleNotifications()" style="position: relative;">
             <i class="bi bi-bell"></i>
             @if (crmUnreadCount() > 0) {
               <span class="notification-badge" style="position: absolute; top: -4px; right: -4px; background: #ef4444; color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; display: flex; align-items: center; justify-content: center; font-weight: bold;">

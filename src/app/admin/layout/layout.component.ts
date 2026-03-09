@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { Router, NavigationEnd, ActivatedRoute, Data } from '@angular/router';
 import { filter, map, mergeMap } from 'rxjs/operators';
 import { NotificationService } from '../../services/notification.service';
@@ -46,6 +46,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   showNotifications = signal(false);
   private crmNotifSub?: Subscription;
 
+  @ViewChild('notificationWrapper') notificationWrapper?: ElementRef<HTMLElement>;
+  @ViewChild('notificationBellBtn') notificationBellBtn?: ElementRef<HTMLElement>;
+
   constructor(
     private router: Router,
     private route: ActivatedRoute,
@@ -84,12 +87,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     
     this.crmNotifSub = this.crmNotifSvc.notifications$.subscribe(notifications => {
       this.crmNotifications.set(notifications);
-      console.log('Notifications updated:', notifications.length);
     });
 
     this.crmNotifSvc.unreadCount$.subscribe(count => {
       this.crmUnreadCount.set(count);
-      console.log('Unread count:', count);
     });
 
     // Check for today's notifications on load
@@ -113,6 +114,16 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (this.showNotifications()) {
       this.crmNotifSvc.loadNotifications();
     }
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (!this.showNotifications()) return;
+    const target = event.target as Node;
+    const wrapper = this.notificationWrapper?.nativeElement;
+    const bell = this.notificationBellBtn?.nativeElement;
+    if (wrapper?.contains(target) || bell?.contains(target)) return;
+    this.showNotifications.set(false);
   }
 
   async onNotificationClick(notification: CrmNotification): Promise<void> {

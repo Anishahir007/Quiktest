@@ -120,22 +120,21 @@ export class CrmNotificationService {
   async markAsRead(notificationId: string): Promise<void> {
     try {
       const notificationRef = doc(this.firestore, 'crm-notifications', notificationId);
-      // Delete the notification instead of marking as read
-      await deleteDoc(notificationRef);
-      console.log('Notification deleted:', notificationId);
+      await updateDoc(notificationRef, { isRead: true });
+      // Listener queries isRead === false, so this notification will disappear from the list
+      // and checkAndCreateNotificationsForToday won't create a duplicate (doc still exists).
     } catch (error) {
-      console.error('Error deleting notification:', error);
+      console.error('Error marking notification as read:', error);
     }
   }
 
   async markAllAsRead(): Promise<void> {
     try {
       const notifications = this.notificationsSubject.value;
-      // Delete all notifications instead of marking as read
-      const deletePromises = notifications.map(n => this.markAsRead(n.id));
-      await Promise.all(deletePromises);
+      const updatePromises = notifications.map(n => this.markAsRead(n.id));
+      await Promise.all(updatePromises);
     } catch (error) {
-      console.error('Error deleting all notifications:', error);
+      console.error('Error marking all as read:', error);
     }
   }
 
