@@ -629,6 +629,11 @@ export class AddPurchaseComponent implements OnInit {
         total: Number(this.grandTotal || 0),
       };
 
+      // New purchases start in 'pending' status. GRN will later mark as received/completed.
+      if (!this.purchaseId) {
+        payload.status = 'pending';
+      }
+
       // Add vendor GSTIN if available (required for GSTR-2A reporting)
       if (vendorGstin) {
         payload.vendorGstin = vendorGstin;
@@ -651,78 +656,10 @@ export class AddPurchaseComponent implements OnInit {
       if (this.purchaseId) {
         const pRef = doc(this.firestore, `stores/${this.storeId}/purchases/${this.purchaseId}`);
         await updateDoc(pRef, { ...payload, updatedAt: new Date() });
-        this.toast.show('Purchase updated', 'success');
-        await this.handleLabelsAfterSave(payload);
+        this.toast.show('Purchase updated (pending GRN)', 'success');
       } else {
-        const batch = writeBatch(this.firestore);
-
-        // --- START: Size-Wise Inventory Update Logic ---
-        for (const line of this.lines) {
-          const pRef = doc(this.firestore, `stores/${this.storeId}/products/${line.productId}`);
-          const pSnap = await getDoc(pRef);
-          if (!pSnap.exists()) continue;
-
-          const prod = pSnap.data() as Product;
-          const addedQtyTotal = this.sumQty(line);
-          const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
-
-          // 1. Calculate New Cost (Applies to the whole product)
-          const currentTotalInventory = Number(prod.totalInventory || 0);
-          const newCost = this.costingMethod === 'average'
-            ? ((Number(prod.costPerItem || 0) * currentTotalInventory) + (Number(line.unitCost || 0) * addedQtyTotal)) / Math.max(currentTotalInventory + addedQtyTotal, 1)
-            : Number(line.unitCost || 0);
-
-          let updatedSizes: { label: string; inventory: number; price?: number }[] = [];
-
-          if (currentSizes.length > 0 || line.sizeQuantities.some(sq => sq.qty > 0)) {
-            // Product has existing sizes OR we are adding sizes -> must track sizes
-
-            // Initialize updatedSizes with existing sizes
-            updatedSizes = currentSizes.map(s => ({ ...s })); 
-
-            // Update/Add sizes based on purchase line
-            line.sizeQuantities.forEach(sq => {
-              const existingIndex = updatedSizes.findIndex(s => s.label === sq.label);
-              if (existingIndex !== -1) {
-                // Update existing size inventory
-                updatedSizes[existingIndex].inventory = Number(updatedSizes[existingIndex].inventory || 0) + Number(sq.qty || 0);
-              } else if (sq.qty > 0) {
-                // Add new size if it has inventory
-                updatedSizes.push({
-                  label: sq.label, 
-                  inventory: sq.qty,
-                  price: prod.price // Use current product price for new size
-                });
-              }
-            });
-            
-          } else {
-            // No size tracking, use simple total inventory update (e.g., product has no size field or only 'FS')
-            updatedSizes = []; 
-          }
-          
-          // 2. Calculate New Total Inventory
-          const newTotalInventory = (updatedSizes.length > 0)
-            ? updatedSizes.reduce((sum, s) => sum + (Number(s.inventory) || 0), 0)
-            : (currentTotalInventory + addedQtyTotal);
-
-          // 3. Update Batch
-          const updatePayload: any = {
-            totalInventory: newTotalInventory, 
-            costPerItem: Number(newCost.toFixed(2))
-          };
-          
-          if (updatedSizes.length > 0) {
-             updatePayload.sizes = updatedSizes; 
-          } 
-          
-          batch.update(pRef, updatePayload);
-        }
-        // --- END: Size-Wise Inventory Update Logic ---
-
         const purchaseCol = collection(this.firestore, `stores/${this.storeId}/purchases`);
         const purchaseRef = await addDoc(purchaseCol, { ...payload, createdAt: new Date() });
-        await batch.commit();
 
         // Create commission record and update agent stats if agent is selected
         if (this.selectedAgentId && commissionAmount > 0) {
@@ -758,14 +695,10 @@ export class AddPurchaseComponent implements OnInit {
             });
           }
 
-          this.toast.show(`Purchase saved! Agent commission: ₹${commissionAmount.toLocaleString('en-IN')} (${commissionDetails})`, 'success');
+          this.toast.show(`Purchase saved (pending GRN). Agent commission: ₹${commissionAmount.toLocaleString('en-IN')} (${commissionDetails})`, 'success');
         } else {
-          this.toast.show('Purchase saved & inventory updated', 'success');
+          this.toast.show('Purchase saved (pending GRN)', 'success');
         }
-        await this.handleLabelsAfterSave(payload);
-        
-        // Automatically send invoice email to vendor
-        await this.sendPurchaseInvoiceEmail(payload, purchaseRef.id, vendor);
       }
 
       this.router.navigate([`/stores/${this.storeId}/purchase`]);
@@ -802,7 +735,8 @@ export class AddPurchaseComponent implements OnInit {
     
     for (const it of payload.items || []) {
       // Base SKU comes from the payload item's 'sku' field, which is guaranteed to be the product SKU
-      const baseSku = it.sku; 
+      const baseSku = it.sku;
+      const unitPrice = Number(it.unitCost) || 0;
       
       for (const sq of it.sizeQuantities || []) {
         const count = Math.max(Number(sq.qty || 0), 0);
@@ -816,7 +750,7 @@ export class AddPurchaseComponent implements OnInit {
           textTop: undefined,
           textMid: undefined,
           textBottom: skuFull, // Use final SKU for display
-          price: undefined
+          price: unitPrice > 0 ? unitPrice : undefined
         };
 
         if (this.labelsPerUnit) {
@@ -934,7 +868,8 @@ export class AddPurchaseComponent implements OnInit {
 
     const canvas = document.createElement('canvas');
 
-    const skuRowY = label.h - 4; 
+    const skuRowY = label.h - 5.5;
+    const priceRowY = label.h - 2;
     const barcodeAreaHeight = skuRowY - 1; 
     const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
 
@@ -976,11 +911,21 @@ export class AddPurchaseComponent implements OnInit {
       // --- SKU Text (Bottom Row) ---
       doc.setFontSize(label.fBot); doc.setFont('helvetica', 'bold'); doc.setTextColor(20);
       const skuTxt = it.sku || '';
-      
       const skuTxtWidth = doc.getTextWidth(skuTxt);
       const skuXCenter = x + (label.w / 2) - (skuTxtWidth / 2);
-      
       doc.text(skuTxt, skuXCenter, y + skuRowY);
+
+      // --- Price Text (just below SKU) ---
+      const priceNum = typeof it.price === 'number' ? it.price : undefined;
+      if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
+        const priceTxt = `₹${priceNum.toFixed(2)}`;
+        doc.setFontSize(label.fBot - 1);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(55);
+        const priceTxtWidth = doc.getTextWidth(priceTxt);
+        const priceXCenter = x + (label.w / 2) - (priceTxtWidth / 2);
+        doc.text(priceTxt, priceXCenter, y + priceRowY);
+      }
 
       // Advance grid
       col++;

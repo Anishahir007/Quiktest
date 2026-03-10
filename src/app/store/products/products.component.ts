@@ -1285,7 +1285,10 @@ export class ProductsComponent implements OnInit {
       const total = Number(row.totalInventory) || 0;
       if (total > 0) {
         const skuFull = baseSku;
-        for (let i = 0; i < total; i++) items.push({ sku: skuFull, textBottom: skuFull });
+        const price = Number(row.price ?? 0) || 0;
+        for (let i = 0; i < total; i++) {
+          items.push({ sku: skuFull, textBottom: skuFull, price: price > 0 ? price : undefined });
+        }
       }
       return items;
     }
@@ -1295,7 +1298,8 @@ export class ProductsComponent implements OnInit {
       const sizePart = (label === 'FS' || label === 'Free Size' || label === '') ? '' : label;
       const skuFull = [baseSku, sizePart].filter(Boolean).join('-');
       for (let i = 0; i < inv; i++) {
-        items.push({ sku: skuFull, textBottom: skuFull });
+        const sizePrice = Number(s.price ?? row.price ?? 0) || 0;
+        items.push({ sku: skuFull, textBottom: skuFull, price: sizePrice > 0 ? sizePrice : undefined });
       }
     }
     return items;
@@ -1339,7 +1343,8 @@ export class ProductsComponent implements OnInit {
     const xStart = page.margin;
     let x = xStart, y = page.margin;
     const canvas = document.createElement('canvas');
-    const skuRowY = label.h - 4;
+    const skuRowY = label.h - 5.5;
+    const priceRowY = label.h - 2;
     const barcodeAreaHeight = skuRowY - 1;
     const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
     let col = 0;
@@ -1376,6 +1381,17 @@ export class ProductsComponent implements OnInit {
       const skuTxt = it.sku || '';
       const skuTxtWidth = doc.getTextWidth(skuTxt);
       doc.text(skuTxt, x + (label.w / 2) - (skuTxtWidth / 2), y + skuRowY);
+
+      const priceNum = typeof it.price === 'number' ? it.price : undefined;
+      if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
+        const priceTxt = `₹${priceNum.toFixed(2)}`;
+        doc.setFontSize(label.fBot - 1);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(55);
+        const priceTxtWidth = doc.getTextWidth(priceTxt);
+        const priceXCenter = x + (label.w / 2) - (priceTxtWidth / 2);
+        doc.text(priceTxt, priceXCenter, y + priceRowY);
+      }
       col++;
       if (col >= cols) {
         col = 0;

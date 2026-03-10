@@ -8,6 +8,7 @@ import { AddAgentComponent } from './add-agent/add-agent.component';
 import { PurchaseReturnsComponent } from './purchase-returns/purchase-returns.component';
 import { AddPurchaseReturnComponent } from './add-purchase-return/add-purchase-return.component';
 import { ViewPurchaseReturnComponent } from './purchase-returns/view-purchase-return/view-purchase-return.component';
+import { GrnComponent } from './grn/grn.component';
 
 
 export const purchaseRoutes: Routes = [
@@ -40,6 +41,17 @@ export const purchaseRoutes: Routes = [
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'grn/:id',
+    component: GrnComponent,
+    data: {
+      title: 'Goods Receipt',
+      breadcrumb: [
+        { label: 'Purchase', link: '/purchase' },
+        { label: 'GRN', link: '' }
       ]
     }
   },

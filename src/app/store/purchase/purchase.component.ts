@@ -67,8 +67,21 @@ export class PurchaseComponent implements OnInit {
     { label: 'Total', field: 'totalStr' }
   ];
 
-  // Custom actions for download invoice, email, and return
+  // Custom actions for GRN, barcode labels, download invoice, email, and return
   customActions = [
+    {
+      label: 'GRN',
+      icon: 'bi-box-arrow-in-down',
+      click: (row: any) => this.openGrn(row),
+      class: 'btn-sm btn-outline-success',
+      visible: (row: any) => !row.grn && (row.statusNormalized === 'pending' || !row.statusNormalized)
+    },
+    {
+      label: 'Barcode Labels',
+      icon: 'bi-upc-scan',
+      click: (row: any) => this.downloadLabelsForPurchase(row),
+      class: 'btn-sm btn-outline-success'
+    },
     {
       label: 'Create Return',
       icon: 'bi-arrow-return-left',
@@ -125,12 +138,18 @@ export class PurchaseComponent implements OnInit {
   }
 
   private mapRow(p: PurchaseDoc) {
-    // 🧮 Count total quantity (sum of all size quantities)
-    const totalQty = (p.items || []).reduce(
+    // 🧮 Count total quantity:
+    // - if GRN exists, use totalReceived (actual received into stock)
+    // - otherwise, show ordered quantity (sum of all size quantities)
+    const orderedQty = (p.items || []).reduce(
       (sum, it) =>
         sum + (it.sizeQuantities || []).reduce((s, sq) => s + (Number(sq.qty) || 0), 0),
       0
     );
+    const grnTotalReceived = (p as any)?.grn?.totalReceived;
+    const totalQty = typeof grnTotalReceived === 'number' && grnTotalReceived >= 0
+      ? grnTotalReceived
+      : orderedQty;
 
     // 🧮 Count number of distinct products in this purchase
     const totalProducts = (p.items || []).length;
@@ -168,6 +187,55 @@ export class PurchaseComponent implements OnInit {
     };
   }
 
+  /** Build invoice items & totals, preferring GRN quantities if available. */
+  private buildInvoiceItemsFromPurchase(purchase: any) {
+    const hasGrn = !!purchase?.grn?.items?.length;
+
+    if (hasGrn) {
+      const grnItems: any[] = purchase.grn.items || [];
+      const items = grnItems.map(it => {
+        const qty = Number(it.receivedQty || 0);
+        const unitPrice = Number(it.unitCost || 0);
+        return {
+          name: it.productName,
+          sku: it.sku || '',
+          size: it.sizeLabel || '',
+          quantity: qty,
+          unitPrice,
+          total: qty * unitPrice
+        };
+      }).filter(it => it.quantity > 0);
+
+      const subtotal = items.reduce((s, it) => s + it.total, 0);
+      return { items, subtotal };
+    }
+
+    // Fallback: original ordered quantities
+    const items = (purchase.items || []).flatMap((item: any) => {
+      if (item.sizeQuantities && item.sizeQuantities.length > 0) {
+        return item.sizeQuantities.map((sq: any) => ({
+          name: item.productName,
+          sku: item.sku || '',
+          size: sq.label,
+          quantity: Number(sq.qty) || 0,
+          unitPrice: Number(item.unitCost) || 0,
+          total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
+        }));
+      } else {
+        return [{
+          name: item.productName,
+          sku: item.sku || '',
+          size: '',
+          quantity: 1,
+          unitPrice: Number(item.unitCost) || 0,
+          total: Number(item.lineTotal) || 0
+        }];
+      }
+    });
+    const subtotal = items.reduce((s: number, it: { total: number }) => s + it.total, 0);
+    return { items, subtotal };
+  }
+
   private toDate(v: any): Date | null {
     // supports Firestore Timestamp, string, or Date
     // @ts-ignore
@@ -184,6 +252,15 @@ export class PurchaseComponent implements OnInit {
     }
     if (v instanceof Date) return v;
     return null;
+  }
+
+  // Navigate to GRN screen for this purchase
+  openGrn(row: any) {
+    if (!row?.id) {
+      this.toast.show('Invalid purchase selected', 'error');
+      return;
+    }
+    this.router.navigate([`/stores/${this.storeId}/purchase/grn`, row.id]);
   }
 
   private currency(n: number) {
@@ -255,6 +332,10 @@ export class PurchaseComponent implements OnInit {
     return date >= threshold;
   }
 
+  private round2(n: number): number {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
   async downloadInvoice(purchase: any) {
     try {
       this.toast.show('Generating invoice...', 'info');
@@ -278,28 +359,17 @@ export class PurchaseComponent implements OnInit {
         }
       }
 
-      // Prepare invoice items
-      const invoiceItems = (purchase.items || []).flatMap((item: any) => {
-        if (item.sizeQuantities && item.sizeQuantities.length > 0) {
-          return item.sizeQuantities.map((sq: any) => ({
-            name: item.productName,
-            sku: item.sku || '',
-            size: sq.label,
-            quantity: Number(sq.qty) || 0,
-            unitPrice: Number(item.unitCost) || 0,
-            total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
-          }));
-        } else {
-          return [{
-            name: item.productName,
-            sku: item.sku || '',
-            size: '',
-            quantity: 1,
-            unitPrice: Number(item.unitCost) || 0,
-            total: Number(item.lineTotal) || 0
-          }];
-        }
-      });
+      // Prepare invoice items (prefer GRN received quantities)
+      const { items: invoiceItems, subtotal } = this.buildInvoiceItemsFromPurchase(purchase);
+
+      // Recalculate GST based on original tax rate but using received subtotal
+      const originalSubtotal = Number(purchase.subtotal || 0);
+      const originalTaxTotal = Number(purchase.tax?.total || 0);
+      let taxTotal = 0;
+      if (originalSubtotal > 0 && originalTaxTotal > 0) {
+        const rate = originalTaxTotal / originalSubtotal;
+        taxTotal = this.round2(subtotal * rate);
+      }
 
       // Prepare invoice data
       const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
@@ -316,11 +386,16 @@ export class PurchaseComponent implements OnInit {
         },
         agent: purchase.agentName ? { name: purchase.agentName } : undefined,
         items: invoiceItems,
-        subtotal: Number(purchase.subtotal || 0),
+        subtotal: subtotal,
         shipping: Number(purchase.charges?.shipping || 0),
         other: Number(purchase.charges?.other || 0),
         discount: Number(purchase.charges?.discount || 0),
-        total: Number(purchase.total || 0),
+        total:
+          subtotal +
+          taxTotal +
+          Number(purchase.charges?.shipping || 0) +
+          Number(purchase.charges?.other || 0) -
+          Number(purchase.charges?.discount || 0),
         storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
         storeAddress: (storeProfile as any)?.address || '',
         storePhone: (storeProfile as any)?.contactNo || '',
@@ -345,6 +420,188 @@ export class PurchaseComponent implements OnInit {
       return;
     }
     this.router.navigate([`/stores/${this.storeId}/purchase/return/${purchase.id}`]);
+  }
+
+  // ================= Barcode labels from purchase (prefer GRN received qty) =================
+  async downloadLabelsForPurchase(purchase: any): Promise<void> {
+    try {
+      // Reuse AddPurchase label builder by mimicking its payload shape
+      const hasGrn = !!purchase?.grn?.items?.length;
+
+      let labelSourceItems: any[] = [];
+      if (hasGrn) {
+        // Build items from GRN received quantities
+        labelSourceItems = (purchase.grn.items || []).map((it: any) => ({
+          productId: it.productId,
+          productName: it.productName,
+          sku: it.sku,
+          unitCost: it.unitCost,
+          sizeQuantities: [{ label: it.sizeLabel, qty: it.receivedQty }]
+        }));
+      } else {
+        // Fallback: ordered quantities
+        labelSourceItems = (purchase.items || []).map((it: any) => ({
+          productId: it.productId,
+          productName: it.productName,
+          sku: it.sku,
+          unitCost: it.unitCost,
+          sizeQuantities: (it.sizeQuantities || []).map((sq: any) => ({ label: sq.label, qty: sq.qty }))
+        }));
+      }
+
+      // Build a payload compatible with AddPurchaseComponent.buildLabelItemsFromPayload
+      const payload: any = {
+        vendorName: purchase.vendorName,
+        invoiceNo: purchase.invoiceNo,
+        invoiceDate: this.toDate(purchase.invoiceDate) || new Date(),
+        items: labelSourceItems
+      };
+
+      // Inline minimal version of buildLabelItemsFromPayload just for label generation
+      type LabelItem = {
+        sku: string;
+        textTop?: string;
+        textMid?: string;
+        textBottom?: string;
+        price?: number;
+      };
+
+      const labelItems: LabelItem[] = [];
+      for (const it of payload.items || []) {
+        const baseSku = it.sku;
+        const unitPrice = Number(it.unitCost) || 0;
+        for (const sq of it.sizeQuantities || []) {
+          const count = Math.max(Number(sq.qty || 0), 0);
+          const sizeComponent =
+            sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '' ? '' : sq.label;
+          const skuFull = [baseSku, sizeComponent].filter(Boolean).join('-');
+          const one: LabelItem = {
+            sku: skuFull,
+            textTop: undefined,
+            textMid: undefined,
+            textBottom: skuFull,
+            price: unitPrice > 0 ? unitPrice : undefined
+          };
+          if (count <= 0) continue;
+          for (let i = 0; i < count; i++) {
+            labelItems.push({ ...one });
+          }
+        }
+      }
+
+      if (!labelItems.length) {
+        this.toast.show('No labels to generate for this purchase.', 'info');
+        return;
+      }
+
+      // Use the same PDF layout as AddPurchase labels (small size, PDF)
+      // We recreate only the PDF render part here to avoid coupling to AddPurchase component.
+      this.toast.show('Generating barcode labels...', 'info');
+
+      // Load libs
+      const ensureLib = (globalName: string, src: string): Promise<void> =>
+        new Promise((resolve, reject) => {
+          if ((window as any)[globalName]) return resolve();
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error(`Failed to load ${src}`));
+          document.head.appendChild(s);
+        });
+
+      await ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
+      await ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+
+      const { jsPDF } = (window as any).jspdf;
+      const docPdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+      const label = { w: 38, h: 21, fBot: 7, barH: 12 };
+      const page = { w: 210, h: 297, margin: 6, gap: 3 };
+      const innerW = page.w - page.margin * 2;
+      const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
+      const xStart = page.margin;
+      let x = xStart,
+        y = page.margin;
+      const canvas = document.createElement('canvas');
+      const skuRowY = label.h - 5.5;
+      const priceRowY = label.h - 2;
+      const barcodeAreaHeight = skuRowY - 1;
+      const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
+      let col = 0;
+
+      for (let i = 0; i < labelItems.length; i++) {
+        if (y + label.h + page.margin > page.h) {
+          docPdf.addPage();
+          y = page.margin;
+          x = xStart;
+          col = 0;
+        }
+        const it = labelItems[i];
+        docPdf.setDrawColor(225);
+        docPdf.setLineWidth(0.2);
+        docPdf.roundedRect(x, y, label.w, label.h, 2, 2);
+        try {
+          const barcodeText = it.sku || 'N/A';
+          (window as any).JsBarcode(canvas, barcodeText, {
+            format: 'CODE128',
+            displayValue: false,
+            width: 1.3,
+            height: barcodeDrawHeight,
+            margin: 0,
+            textMargin: 0
+          });
+          const dataUrl = canvas.toDataURL('image/png');
+          const barcodeYCenter = y + barcodeAreaHeight / 2;
+          docPdf.addImage(
+            dataUrl,
+            'PNG',
+            x + 2,
+            barcodeYCenter - barcodeDrawHeight / 2,
+            label.w - 4,
+            barcodeDrawHeight,
+            undefined,
+            'FAST'
+          );
+        } catch (err) {
+          console.warn('Barcode fail', it.sku, err);
+        }
+
+        docPdf.setFontSize(label.fBot);
+        docPdf.setFont('helvetica', 'bold');
+        docPdf.setTextColor(20);
+        const skuTxt = it.sku || '';
+        const skuTxtWidth = docPdf.getTextWidth(skuTxt);
+        docPdf.text(skuTxt, x + label.w / 2 - skuTxtWidth / 2, y + skuRowY);
+
+        const priceNum = typeof it.price === 'number' ? it.price : undefined;
+        if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
+          const priceTxt = `₹${priceNum.toFixed(2)}`;
+          docPdf.setFontSize(label.fBot - 1);
+          docPdf.setFont('helvetica', 'normal');
+          docPdf.setTextColor(55);
+          const priceTxtWidth = docPdf.getTextWidth(priceTxt);
+          docPdf.text(priceTxt, x + label.w / 2 - priceTxtWidth / 2, y + priceRowY);
+        }
+
+        col++;
+        if (col >= cols) {
+          col = 0;
+          x = xStart;
+          y += label.h + page.gap;
+        } else {
+          x += label.w + page.gap;
+        }
+      }
+
+      const fname = `purchase_labels_${purchase.invoiceNo || purchase.id || ''}_${new Date()
+        .toISOString()
+        .slice(0, 10)}.pdf`;
+      docPdf.save(fname);
+      this.toast.show('Barcode labels downloaded', 'success');
+    } catch (err: any) {
+      console.error('Failed to generate labels for purchase', err);
+      this.toast.show('Failed to generate labels: ' + (err.message || 'Unknown error'), 'error');
+    }
   }
 
   // ================= Migration: Add Vendor GSTIN to Old Purchases =================
@@ -444,28 +701,17 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
         return;
       }
 
-      // Prepare invoice items
-      const invoiceItems = (purchase.items || []).flatMap((item: any) => {
-        if (item.sizeQuantities && item.sizeQuantities.length > 0) {
-          return item.sizeQuantities.map((sq: any) => ({
-            name: item.productName,
-            sku: item.sku || '',
-            size: sq.label,
-            quantity: Number(sq.qty) || 0,
-            unitPrice: Number(item.unitCost) || 0,
-            total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
-          }));
-        } else {
-          return [{
-            name: item.productName,
-            sku: item.sku || '',
-            size: '',
-            quantity: 1,
-            unitPrice: Number(item.unitCost) || 0,
-            total: Number(item.lineTotal) || 0
-          }];
-        }
-      });
+      // Prepare invoice items (prefer GRN received quantities)
+      const { items: invoiceItems, subtotal } = this.buildInvoiceItemsFromPurchase(purchase);
+
+      // Recalculate GST based on original tax rate but using received subtotal
+      const originalSubtotal = Number(purchase.subtotal || 0);
+      const originalTaxTotal = Number(purchase.tax?.total || 0);
+      let taxTotal = 0;
+      if (originalSubtotal > 0 && originalTaxTotal > 0) {
+        const rate = originalTaxTotal / originalSubtotal;
+        taxTotal = this.round2(subtotal * rate);
+      }
 
       // Prepare invoice data
       const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
@@ -482,11 +728,16 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
         },
         agent: purchase.agentName ? { name: purchase.agentName } : undefined,
         items: invoiceItems,
-        subtotal: Number(purchase.subtotal || 0),
+        subtotal: subtotal,
         shipping: Number(purchase.charges?.shipping || 0),
         other: Number(purchase.charges?.other || 0),
         discount: Number(purchase.charges?.discount || 0),
-        total: Number(purchase.total || 0),
+        total:
+          subtotal +
+          taxTotal +
+          Number(purchase.charges?.shipping || 0) +
+          Number(purchase.charges?.other || 0) -
+          Number(purchase.charges?.discount || 0),
         storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
         storeAddress: (storeProfile as any)?.address || '',
         storePhone: (storeProfile as any)?.contactNo || '',
