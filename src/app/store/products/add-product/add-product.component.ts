@@ -11,6 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { environment } from '../../../../environments/environment';
 import { buildKeywords, slugify } from '../search-keywords.util';
 import { PlanService } from '../../../services/plan.service';
 
@@ -85,9 +86,8 @@ export class AddProductComponent implements OnInit {
   uploadProgress = 0;
   isDragOver = false;
 
-  // ---------- AI ----------
-  API_KEY = 'AIzaSyBOfMr3XvM71sy7XnGl7ecXrLeMouROm70';
-  genAI = new GoogleGenerativeAI(this.API_KEY);
+  // ---------- AI (Gemini key from environment) ----------
+  genAI = new GoogleGenerativeAI(environment.gemini ?? '');
   isGenerating = false;
   attrSuggestions: Partial<Record<AttributeKey, AttrSuggestion[]>> = {};
   titleVariants: string[] = [];

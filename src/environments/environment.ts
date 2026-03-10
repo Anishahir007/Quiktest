@@ -9,5 +9,5 @@ export const environment = {
   appId: "1:744606274496:web:ce11fc6d7b7bc885d1ae25",
   measurementId: "G-1XBJ9HZRYP"
     },
-    gemini: 'AIzaSyBOfMr3XvM71sy7XnGl7ecXrLeMouROm70'
+    gemini: 'AIzaSyBnpWpyPD9UCywWlAezDfZBWzilsFVwb2k'
   };
