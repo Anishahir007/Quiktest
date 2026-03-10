@@ -422,7 +422,8 @@ export class DynamicTableComponent implements OnInit, OnChanges {
 
   onRowClick(row: any): void {
     if (this.rowRouteBase && this.rowIdField && row[this.rowIdField]) {
-      const path = `/${this.rowRouteBase}/${row[this.rowIdField]}`;
+      const base = this.rowRouteBase.startsWith('/') ? this.rowRouteBase : `/${this.rowRouteBase}`;
+      const path = `${base}/${row[this.rowIdField]}`.replace(/\/+/g, '/');
       this.router.navigateByUrl(path);
     } else {
       this.rowClick.emit(row);

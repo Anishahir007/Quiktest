@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, CanMatchFn, ActivatedRouteSnapshot, Router, UrlSegment } from '@angular/router';
+import { CanActivateFn, CanMatchFn, ActivatedRouteSnapshot, Router } from '@angular/router';
 import { PlanService } from '../../services/plan.service';
 
 function getSlugFromRoute(route: ActivatedRouteSnapshot): string | null {
@@ -13,10 +13,13 @@ function getSlugFromRoute(route: ActivatedRouteSnapshot): string | null {
   return slug || null;
 }
 
-function getSlugFromSegments(segments: UrlSegment[]): string | null {
-  // URL is /stores/:slug/..., segments: ['stores', ':slug', '...']
-  if (segments.length >= 2) {
-    return segments[1].path || null;
+/** Get store slug from current URL. CanMatch receives only remaining segments (e.g. ['crm','view',id]), not the full path, so we must parse the URL. */
+function getSlugFromUrl(router: Router): string | null {
+  const url = router.url.split('?')[0];
+  const parts = url.split('/').filter(Boolean);
+  const idx = parts.indexOf('stores');
+  if (idx !== -1 && parts[idx + 1]) {
+    return parts[idx + 1];
   }
   return null;
 }
@@ -50,10 +53,10 @@ export const CrmPlanGuard: CanActivateFn = (route: ActivatedRouteSnapshot) => {
   });
 };
 
-export const CrmPlanCanMatch: CanMatchFn = (route, segments) => {
+export const CrmPlanCanMatch: CanMatchFn = () => {
   const router = inject(Router);
   const planService = inject(PlanService);
-  const slug = getSlugFromSegments(segments) || null;
+  const slug = getSlugFromUrl(router) || null;
   if (!slug) return true;
   return new Promise<boolean>((resolve) => {
     canUseCrm(slug, planService, router)

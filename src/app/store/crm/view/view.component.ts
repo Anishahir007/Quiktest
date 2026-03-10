@@ -167,7 +167,14 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
+    // CRM is under loadChildren so slug may be one level higher; also fallback to URL parse
+    let slug = this.route.parent?.parent?.parent?.snapshot?.paramMap?.get('slug') ?? null;
+    if (!slug) slug = this.getSlugFromRouteTree(this.route);
+    if (!slug && typeof window !== 'undefined') {
+      const pathParts = window.location.pathname.split('/').filter(Boolean);
+      const idx = pathParts.indexOf('stores');
+      if (idx !== -1 && pathParts[idx + 1]) slug = pathParts[idx + 1];
+    }
     const customerId = this.route.snapshot.paramMap.get('id');
 
     if (!slug || !customerId) {
@@ -179,6 +186,16 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.customerId = customerId;
     this.loadTeam();        // load users for lead assignment
     this.loadCustomerData();
+  }
+
+  private getSlugFromRouteTree(route: ActivatedRoute): string | null {
+    let r: ActivatedRoute | null = route;
+    while (r) {
+      const slug = r.snapshot?.paramMap?.get('slug');
+      if (slug) return slug;
+      r = r.parent;
+    }
+    return null;
   }
 
   ngAfterViewInit(): void {
