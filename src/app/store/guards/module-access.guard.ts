@@ -1,0 +1,78 @@
+import { inject } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
+import { Auth, onAuthStateChanged } from '@angular/fire/auth';
+import { Firestore, doc, getDoc } from '@angular/fire/firestore';
+
+/**
+ * Route guard for dynamic role modules.
+ *
+ * Usage:
+ *   canActivate: [moduleAccessGuard],
+ *   data: { moduleKey: 'products.edit' }
+ */
+export const moduleAccessGuard: CanActivateFn = (route) => {
+  const auth = inject(Auth);
+  const firestore = inject(Firestore);
+  const router = inject(Router);
+
+  const requiredKey = (route.data?.['moduleKey'] as string | undefined) || '';
+
+  return new Promise<boolean>((resolve) => {
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        router.navigate(['/login']);
+        return resolve(false);
+      }
+
+      try {
+        const userSnap = await getDoc(doc(firestore, 'Users', user.uid));
+        if (!userSnap.exists()) {
+          router.navigate(['/login']);
+          return resolve(false);
+        }
+
+        const userData = userSnap.data() as any;
+        const userRole = (userData?.userRole || '').toLowerCase();
+        const storeSlug = (route.paramMap.get('slug') || userData?.slug || '').toString();
+        const roleProfileId = (userData?.roleProfileId || '').toString();
+
+        // Static store-admin: full access
+        if (userRole === 'store-admin') {
+          return resolve(true);
+        }
+
+        // If route doesn't declare required module, allow
+        if (!requiredKey) {
+          return resolve(true);
+        }
+
+        // If no dynamic role assigned, deny
+        if (!storeSlug || !roleProfileId) {
+          router.navigate(['/stores', storeSlug || route.paramMap.get('slug') || '', 'no-access']);
+          return resolve(false);
+        }
+
+        const roleSnap = await getDoc(doc(firestore, `stores/${storeSlug}/roles/${roleProfileId}`));
+        if (!roleSnap.exists()) {
+          router.navigate(['/stores', storeSlug, 'no-access']);
+          return resolve(false);
+        }
+
+        const modules = (roleSnap.data() as any)?.modules as string[] | undefined;
+        const allowed = Array.isArray(modules) && modules.includes(requiredKey);
+        if (!allowed) {
+          router.navigate(['/stores', storeSlug, 'no-access']);
+          return resolve(false);
+        }
+
+        resolve(true);
+      } catch (e) {
+        console.error('moduleAccessGuard error', e);
+        const slug = route.paramMap.get('slug') || '';
+        router.navigate(['/stores', slug, 'no-access']);
+        resolve(false);
+      }
+    });
+  });
+};
+

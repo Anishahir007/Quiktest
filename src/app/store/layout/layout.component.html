@@ -53,15 +53,17 @@
 
     <div class="header-right">
       <div class="view-store-actions">
-        <a
-          [routerLink]="'/stores/' + slug + '/pos'"
-          class="btn btn-primary"
-          style="text-decoration: none; background-color: green; color: white; margin-right: 8px;"
-          title="Point of Sale"
-        >
-          <i class="bi bi-cash-register me-1"></i>
-          <span>POS</span>
-        </a>
+        @if (hasModuleAccess('pos')) {
+          <a
+            [routerLink]="'/stores/' + slug + '/pos'"
+            class="btn btn-primary"
+            style="text-decoration: none; background-color: green; color: white; margin-right: 8px;"
+            title="Point of Sale"
+          >
+            <i class="bi bi-cash-register me-1"></i>
+            <span>POS</span>
+          </a>
+        }
         @if (currentPlan === 'pro' && !isManufacturer) {
           <a
             [routerLink]="'/stores/' + slug + '/boutique/pos'"

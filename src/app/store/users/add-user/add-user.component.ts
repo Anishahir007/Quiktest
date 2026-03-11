@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 import {
   Firestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs
@@ -15,29 +15,36 @@ import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut
 
 import { ToastService } from '../../../services/toast.service';
 import { PlanService } from '../../../services/plan.service';
+import { RoleService, RoleWithId } from '../../../services/role.service';
 
-/** Store roles only */
+/** Static role id for Store Admin – full access, no role doc in Firestore */
+export const STORE_ADMIN_ROLE_ID = 'store-admin';
+
+/** Store roles only – deprecated in favour of dynamic roleProfileId (except store-admin) */
 type Role = 'store-admin' | 'sales-person' | 'inventory-manager';
 
 interface UserDoc {
   name: string;
   email: string;
   phone?: string;
-  role: Role;
+  role?: Role;
+  /** Dynamic role: id from stores/{slug}/roles */
+  roleProfileId?: string;
+  /** Dynamic role: display name */
+  roleProfileName?: string;
   active: boolean;
   authUid?: string;
   createdAt?: any;
   updatedAt?: any;
-  /** Sales person commission: type and value */
   commissionType?: 'percentage' | 'fixed';
-  commissionRate?: number;       // e.g. 5 for 5%
-  fixedCommissionAmount?: number; // ₹ per order
+  commissionRate?: number;
+  fixedCommissionAmount?: number;
 }
 
 @Component({
   selector: 'app-add-user',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './add-user.component.html',
   styleUrls: ['./add-user.component.css'],
   encapsulation: ViewEncapsulation.None,
@@ -49,6 +56,7 @@ export class AddUserComponent implements OnInit {
   private toast = inject(ToastService);
   private ngApp = inject(FirebaseApp);
   private planService = inject(PlanService);
+  private roleService = inject(RoleService);
 
   storeSlug = '';
   userId: string | null = null;
@@ -57,13 +65,16 @@ export class AddUserComponent implements OnInit {
   saving = false;
   isEdit = computed(() => !!this.userId);
 
-  roles: Role[] = ['store-admin', 'sales-person', 'inventory-manager'];
+  /** Dynamic roles from stores/{slug}/roles */
+  rolesList: RoleWithId[] = [];
 
   model = {
     name: '',
     email: '',
     phone: '',
     role: 'sales-person' as Role,
+    roleProfileId: null as string | null,
+    roleProfileName: null as string | null,
     active: true,
     password: '',
     commissionType: 'percentage' as 'percentage' | 'fixed',
@@ -82,6 +93,11 @@ export class AddUserComponent implements OnInit {
       this.router.navigate(['/not-found']);
       return;
     }
+
+    this.roleService.getRoles$(this.storeSlug).subscribe({
+      next: (list) => { this.rolesList = list || []; },
+      error: () => { this.rolesList = []; }
+    });
 
     this.userId = this.route.snapshot.paramMap.get('id');
     if (this.userId) {
@@ -105,6 +121,13 @@ export class AddUserComponent implements OnInit {
       this.model.email = data.email || '';
       this.model.phone = data.phone || '';
       this.model.role = (data.role as Role) || 'sales-person';
+      if (data.role === 'store-admin' && !data.roleProfileId) {
+        this.model.roleProfileId = STORE_ADMIN_ROLE_ID;
+        this.model.roleProfileName = 'Store Admin';
+      } else {
+        this.model.roleProfileId = data.roleProfileId || null;
+        this.model.roleProfileName = data.roleProfileName || null;
+      }
       this.model.active = data.active ?? true;
       this.model.commissionType = data.commissionType === 'fixed' ? 'fixed' : 'percentage';
       this.model.commissionRate = Number(data.commissionRate) || 0;
@@ -177,17 +200,20 @@ export class AddUserComponent implements OnInit {
       name: this.model.name.trim(),
       email: this.model.email.trim().toLowerCase(),
       phone: (this.model.phone || '').trim(),
-      role: this.model.role,
       active: !!this.model.active,
       authUid: uid,
       updatedAt: serverTimestamp(),
     };
+    if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) {
+      payload.roleProfileId = this.model.roleProfileId;
+      payload.roleProfileName = this.model.roleProfileName;
+    }
+    payload.role = this.model.role ?? (this.showCommissionSection ? 'sales-person' : 'store-admin');
     if (!this.isEdit()) {
       payload.createdAt = serverTimestamp();
     }
     if (this.model.role === 'sales-person') {
       payload.commissionType = this.model.commissionType;
-      // Firestore does not allow undefined; use 0 for the unused field
       payload.commissionRate = this.model.commissionType === 'percentage' ? (Number(this.model.commissionRate) || 0) : 0;
       payload.fixedCommissionAmount = this.model.commissionType === 'fixed' ? (Number(this.model.fixedCommissionAmount) || 0) : 0;
     }
@@ -195,7 +221,7 @@ export class AddUserComponent implements OnInit {
     // store-level doc
     await setDoc(doc(this.firestore, `stores/${this.storeSlug}/users/${uid}`), payload, { merge: true });
 
-    // root mirror (no undefined – Firestore rejects it)
+    // root mirror (for layout: roleProfileId + roleProfileName for nav filtering)
     const rootPayload: Record<string, unknown> = {
       uid,
       name: this.model.name.trim(),
@@ -206,6 +232,8 @@ export class AddUserComponent implements OnInit {
       active: !!this.model.active,
       updatedAt: serverTimestamp(),
     };
+    if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID) rootPayload['roleProfileId'] = this.model.roleProfileId;
+    if (this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) rootPayload['roleProfileName'] = this.model.roleProfileName;
     if (this.model.role === 'sales-person') {
       rootPayload['commissionType'] = payload.commissionType;
       rootPayload['commissionRate'] = payload.commissionRate;
@@ -238,4 +266,40 @@ export class AddUserComponent implements OnInit {
       case 'inventory-manager': return 'Inventory Manager';
     }
   }
+
+  onRoleSelect(roleId: string | null): void {
+    if (!roleId) {
+      this.model.roleProfileName = null;
+      this.model.role = 'sales-person';
+      return;
+    }
+    if (roleId === STORE_ADMIN_ROLE_ID) {
+      this.model.roleProfileName = 'Store Admin';
+      this.model.role = 'store-admin';
+      return;
+    }
+    const r = this.rolesList.find((x) => x.id === roleId);
+    this.model.roleProfileName = r ? r.name : null;
+    this.model.role = r ? 'sales-person' : (this.model.role as Role);
+  }
+
+  get showCommissionSection(): boolean {
+    if (this.model.role === 'sales-person') return true;
+    const name = (this.model.roleProfileName || '').toLowerCase();
+    return name.includes('sales');
+  }
+
+  /** Display label for selected role (Store Admin static or dynamic) */
+  get roleDisplayLabel(): string {
+    if (this.model.roleProfileId === STORE_ADMIN_ROLE_ID) return 'Store Admin';
+    if (this.model.roleProfileName) return this.model.roleProfileName;
+    return this.labelFor(this.model.role);
+  }
+
+  get isStoreAdmin(): boolean {
+    return this.model.roleProfileId === STORE_ADMIN_ROLE_ID;
+  }
+
+  /** Expose for template (Store Admin option value) */
+  readonly storeAdminRoleId = STORE_ADMIN_ROLE_ID;
 }

@@ -12,12 +12,15 @@ import { InstagramPostsComponent } from './instagram-posts/instagram-posts.compo
 import { BlogComponent } from './blog/blog.component';
 import { EmailBroadcastComponent } from './email-broadcast/email-broadcast.component';
 import { BoutiqueInvoiceComponent } from './boutique-invoice/boutique-invoice.component';
+import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const settingsRoutes: Routes = [
   {
     path: 'profile',
     component: ProfileComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Store Profile',
       breadcrumb: [
         { label: 'Settings', link: 'settings/profile' },
@@ -28,7 +31,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'locations',
     component: LocationsComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Store Locations',
       breadcrumb: [
         { label: 'Settings', link: 'settings/locations' },
@@ -39,7 +44,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'customisation',
     component: CustomisationComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Store Customisation',
       breadcrumb: [
         { label: 'Settings', link: 'settings/customisation' },
@@ -50,7 +57,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'theme',
     component: ThemeComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Store Theme',
       breadcrumb: [
         { label: 'Settings', link: 'settings/theme' },
@@ -61,7 +70,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'domain',
     component: DomainComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Domain Connection',
       breadcrumb: [
         { label: 'Settings', link: 'settings/domain' },
@@ -72,7 +83,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'taxation',
     component: TaxationComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Taxation Settings',
       breadcrumb: [
         { label: 'Settings', link: 'settings/taxation' },
@@ -83,7 +96,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'shipping',
     component: ShippingComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Shipping Settings',
       breadcrumb: [
         { label: 'Settings', link: 'settings/shipping' },
@@ -94,7 +109,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'invoices',
     component: InvoicesComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Invoice Customization',
       breadcrumb: [
         { label: 'Settings', link: 'settings/invoices' },
@@ -105,7 +122,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'boutique-invoice',
     component: BoutiqueInvoiceComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Boutique Invoice',
       breadcrumb: [
         { label: 'Settings', link: 'settings/boutique-invoice' },
@@ -116,7 +135,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'email-broadcast',
     component: EmailBroadcastComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Email Marketing & Broadcast',
       breadcrumb: [
         { label: 'Settings', link: 'settings/email-broadcast' },
@@ -127,7 +148,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'instagram-posts',
     component: InstagramPostsComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Instagram Posts & Reels',
       breadcrumb: [
         { label: 'Settings', link: 'settings/instagram-posts' },
@@ -138,7 +161,9 @@ export const settingsRoutes: Routes = [
   {
     path: 'blog',
     component: BlogComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'settings',
       title: 'Blog Management',
       breadcrumb: [
         { label: 'Settings', link: 'settings/blog' },

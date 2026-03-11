@@ -6,13 +6,16 @@ import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-or
 import { DraftOrdersComponent } from './orders/draft-orders/draft-orders.component';
 import { ReturnOrderComponent } from './orders/return-order/return-order.component';
 import { CreditNotesComponent } from './credit-notes/credit-notes.component';
+import { moduleAccessGuard } from '../guards/module-access.guard';
 
 
 export const orderRoutes: Routes = [
   {
     path: '',
     component: OrdersComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.view',
       title: 'Orders',
       breadcrumb: [
         { label: 'Orders', link: '' }
@@ -22,7 +25,9 @@ export const orderRoutes: Routes = [
   {
     path: 'add',
     component: UpsertOrderComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.edit',
       title: 'Add Order',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
@@ -33,7 +38,9 @@ export const orderRoutes: Routes = [
   {
     path: 'view/:id',
     component: ViewOrderComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.view',
       title: 'Order Details',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
@@ -44,7 +51,9 @@ export const orderRoutes: Routes = [
   {
     path: 'return/:id',
     component: ReturnOrderComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.edit',
       title: 'Return Order',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
@@ -55,7 +64,9 @@ export const orderRoutes: Routes = [
   {
     path: 'abandoned',
     component: AbandonedOrdersComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.view',
       title: 'Abandoned Orders',
       breadcrumb: [
         { label: 'Abandoned Orders', link: '' }
@@ -65,7 +76,9 @@ export const orderRoutes: Routes = [
   {
     path: 'credit-notes',
     component: CreditNotesComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.creditNotes',
       title: 'Credit notes',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
@@ -76,7 +89,9 @@ export const orderRoutes: Routes = [
   {
     path: 'draft-orders',
     component: DraftOrdersComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'orders.draft',
       title: 'Draft Orders',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },

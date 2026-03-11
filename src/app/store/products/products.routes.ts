@@ -9,6 +9,7 @@ import { SizeChartListComponent } from './size-chart-list/size-chart-list.compon
 import { AddSizeChartComponent } from './add-size-chart/add-size-chart.component';
 import { RackRowPositionComponent } from './rack-row-position/rack-row-position.component';
 import { RackRowPlanGuard } from '../guards/rackrow-plan.guard';
+import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const productRoutes: Routes = [
   {
@@ -24,7 +25,9 @@ export const productRoutes: Routes = [
   {
     path: 'add',
     component: AddProductComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Add Product',
       breadcrumb: [
         { label: 'Products', link: '/products' },
@@ -35,7 +38,9 @@ export const productRoutes: Routes = [
   {
     path: 'edit/:id',
     component: AddProductComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Edit Product',
       breadcrumb: [
         { label: 'Products', link: '/products' },
@@ -56,7 +61,9 @@ export const productRoutes: Routes = [
   {
     path: 'collections/add',
     component: AddCollectionComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Add Collection',
       breadcrumb: [
         { label: 'Collections', link: '/products/collections' },
@@ -67,7 +74,9 @@ export const productRoutes: Routes = [
   {
     path: 'collections/edit/:id',
     component: AddCollectionComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Edit Collection',
       breadcrumb: [
         { label: 'Collections', link: '/products/collections' },
@@ -88,7 +97,9 @@ export const productRoutes: Routes = [
   {
     path: 'categories/add',
     component: AddCategoryComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Add Category',
       breadcrumb: [
         { label: 'Categories', link: '/products/categories' },
@@ -99,7 +110,9 @@ export const productRoutes: Routes = [
   {
     path: 'categories/edit/:id',
     component: AddCategoryComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Edit Category',
       breadcrumb: [
         { label: 'Categories', link: '/products/categories' },
@@ -120,7 +133,9 @@ export const productRoutes: Routes = [
   {
     path: 'size-charts/add',
     component: AddSizeChartComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Add Size Chart',
       breadcrumb: [
         { label: 'Size Charts', link: '/products/size-charts' },
@@ -131,7 +146,9 @@ export const productRoutes: Routes = [
   {
     path: 'size-charts/edit/:id',
     component: AddSizeChartComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.edit',
       title: 'Edit Size Chart',
       breadcrumb: [
         { label: 'Size Charts', link: '/products/size-charts' },

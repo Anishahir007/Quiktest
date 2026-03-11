@@ -1,0 +1,68 @@
+@if (storeSlug) {
+  <div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">Roles</h5>
+      <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> Create Role
+      </a>
+    </div>
+
+    @if (loading) {
+      <div class="text-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p class="mt-2 text-muted">Loading roles…</p>
+      </div>
+    } @else if (roles.length === 0) {
+      <div class="shopify-card text-center py-5">
+        <i class="bi bi-person-badge text-muted" style="font-size: 2.5rem;"></i>
+        <p class="mt-2 text-muted mb-0">No roles yet. Create a role to assign module access to users.</p>
+        <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'" class="btn btn-primary mt-3">Create Role</a>
+      </div>
+    } @else {
+      <div class="shopify-card">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Role Name</th>
+                <th>Modules</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of roles; track trackById($index, r)) {
+                <tr>
+                  <td class="fw-medium">{{ r.name }}</td>
+                  <td>
+                    <span class="text-muted small">{{ (r.modules || []).length }} module(s)</span>
+                  </td>
+                  <td class="text-end">
+                    <a [routerLink]="['/stores', storeSlug, 'users', 'roles', r.id]" class="btn btn-sm btn-outline-secondary me-1" title="View">
+                      <i class="bi bi-eye"></i>
+                    </a>
+                    <a [routerLink]="['/stores', storeSlug, 'users', 'roles', 'edit', r.id]" class="btn btn-sm btn-outline-primary me-1" title="Edit">
+                      <i class="bi bi-pencil"></i>
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      title="Delete"
+                      [disabled]="deletingId === r.id"
+                      (click)="deleteRole(r)"
+                    >
+                      @if (deletingId === r.id) {
+                        <span class="spinner-border spinner-border-sm"></span>
+                      } @else {
+                        <i class="bi bi-trash"></i>
+                      }
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  </div>
+}

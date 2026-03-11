@@ -1,0 +1,68 @@
+<div class="container-fluid">
+  @if (loading) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2 text-muted">Loading…</p>
+    </div>
+  } @else {
+    <form (ngSubmit)="onSubmit(f)" #f="ngForm" class="row gy-4">
+      <div class="col-lg-8">
+        <div class="shopify-card">
+          <h6 class="mb-3">Role name</h6>
+          <input
+            type="text"
+            class="form-control form-control-sm"
+            placeholder="e.g. Sales Manager, Inventory Clerk"
+            [(ngModel)]="name"
+            name="name"
+            required
+            minlength="2"
+          />
+          @if (f.submitted && (!f.controls['name'] || f.controls['name'].invalid)) {
+            <small class="text-danger">Enter a valid role name (min 2 characters).</small>
+          }
+        </div>
+
+        <div class="shopify-card mt-3">
+          <h6 class="mb-3">Module access</h6>
+          <p class="text-muted small mb-3">Select which modules this role can access. Options depend on your store plan (Starter / Classic / Pro).</p>
+          @for (group of groupedModules; track trackGroup($index, group)) {
+            <div class="mb-4">
+              <h6 class="text-secondary small text-uppercase mb-2">{{ group.group }}</h6>
+              <div class="d-flex flex-wrap gap-3">
+                @for (m of group.modules; track trackModuleKey($index, m)) {
+                  <label class="d-flex align-items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      [checked]="isChecked(m.key)"
+                      (change)="toggleModule(m.key)"
+                    />
+                    <span class="small">{{ m.label }}</span>
+                  </label>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="shopify-card">
+          <div class="d-flex justify-content-between small mb-2">
+            <span>Selected modules</span>
+            <span class="fw-semibold">{{ selectedModules.size }}</span>
+          </div>
+          <hr class="my-2" />
+          <button
+            type="submit"
+            class="btn btn-primary w-100"
+            [disabled]="saving || !name.trim()"
+          >
+            @if (saving) { Saving… } @else { {{ isEdit() ? 'Update Role' : 'Create Role' }} }
+          </button>
+          <a [routerLink]="['../']" class="btn btn-outline-secondary w-100 mt-2">Cancel</a>
+        </div>
+      </div>
+    </form>
+  }
+</div>

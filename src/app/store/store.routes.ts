@@ -18,6 +18,8 @@ import { DashboardRedirectGuard } from './guards/dashboard-redirect.guard';
 import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/retailer-wholesaler.guard';
 import { CrmPlanGuard, CrmPlanCanMatch } from './guards/crm-plan.guard';
 import { BoutiquePlanGuard, BoutiquePlanCanMatch } from './guards/boutique-plan.guard';
+import { moduleAccessGuard } from './guards/module-access.guard';
+import { NoAccessComponent } from './no-access/no-access.component';
 
 
 
@@ -50,6 +52,16 @@ export const dashboardRoutes: Routes = [
         path: 'products',
         loadChildren: () =>
           import('./products/products.routes').then((m) => m.productRoutes)
+      },
+      {
+        path: 'no-access',
+        component: NoAccessComponent,
+        data: {
+          title: 'No access',
+          breadcrumb: [
+            { label: 'No access', link: '' }
+          ]
+        }
       },
       {
         path: 'orders',
@@ -143,19 +155,27 @@ export const dashboardRoutes: Routes = [
       },
       {
         path: 'reports',
-        component: ReportsIndexComponent
+        component: ReportsIndexComponent,
+        canActivate: [moduleAccessGuard],
+        data: { moduleKey: 'reports', title: 'Reports', breadcrumb: [{ label: 'Reports', link: '' }] }
       },
        {
         path: 'report',
-        component: ReportComponent
+        component: ReportComponent,
+        canActivate: [moduleAccessGuard],
+        data: { moduleKey: 'report', title: 'Analytics Report', breadcrumb: [{ label: 'Analytics Report', link: '' }] }
       },
       {
         path: 'store-wise-report',
-        component: StoreWiseReportComponent
+        component: StoreWiseReportComponent,
+        canActivate: [moduleAccessGuard],
+        data: { moduleKey: 'store-wise-report', title: 'Store Wise Report', breadcrumb: [{ label: 'Store Wise Report', link: '' }] }
       },
       {
         path: 'sales-person-report',
-        component: SalesPersonReportComponent
+        component: SalesPersonReportComponent,
+        canActivate: [moduleAccessGuard],
+        data: { moduleKey: 'sales-person-report', title: 'Sales Person Report', breadcrumb: [{ label: 'Sales Person Report', link: '' }] }
       },
       {
         path: 'gst-report',

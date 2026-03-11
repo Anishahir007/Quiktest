@@ -1,0 +1,28 @@
+<div class="container-fluid">
+  @if (loading) {
+    <div class="text-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2 text-muted">Loading…</p>
+    </div>
+  } @else {
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h5 class="mb-0">Role: {{ roleName }}</h5>
+      <a [routerLink]="['/stores', storeSlug, 'users', 'roles', 'edit', roleId]" class="btn btn-primary btn-sm">
+        <i class="bi bi-pencil"></i> Edit
+      </a>
+    </div>
+    <div class="shopify-card">
+      <h6 class="text-secondary mb-2">Module access</h6>
+      @if (moduleLabels.length === 0) {
+        <p class="text-muted small mb-0">No modules assigned.</p>
+      } @else {
+        <ul class="list-unstyled mb-0">
+          @for (m of moduleLabels; track m.key) {
+            <li class="py-1"><i class="bi bi-check2 text-success me-2"></i>{{ m.label }}</li>
+          }
+        </ul>
+      }
+    </div>
+    <a [routerLink]="['/stores', storeSlug, 'users', 'roles']" class="btn btn-outline-secondary mt-3">Back to Roles</a>
+  }
+</div>

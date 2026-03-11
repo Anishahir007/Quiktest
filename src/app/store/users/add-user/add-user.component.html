@@ -69,15 +69,22 @@
 
           <div class="col-md-6 mb-3">
             <label class="form-label">Role <span class="text-danger">*</span></label>
-            <select class="form-select form-select-sm" name="role" [(ngModel)]="model.role" required>
-              @for (r of roles; track r) { <option [value]="r">{{ labelFor(r) }}</option> }
+            <select class="form-select form-select-sm" name="roleProfileId" [(ngModel)]="model.roleProfileId" (ngModelChange)="onRoleSelect($event)" required>
+              <option value="" disabled>Select role</option>
+              <option [value]="storeAdminRoleId">Store Admin (full access)</option>
+              @for (r of rolesList; track r.id) {
+                <option [value]="r.id">{{ r.name }}</option>
+              }
             </select>
-            @if (f.submitted && (!f.controls['role'] || f.controls['role'].invalid)) {
+            @if (f.submitted && (!f.controls['roleProfileId'] || f.controls['roleProfileId'].invalid)) {
               <small class="text-danger">Select a role.</small>
+            }
+            @if (rolesList.length === 0) {
+              <small class="text-muted d-block mt-1">Or <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'">create a custom role</a> with limited access.</small>
             }
           </div>
 
-          @if (model.role === 'sales-person') {
+          @if (showCommissionSection) {
             <div class="col-12 mb-2 mt-1">
               <span class="form-label d-block small text-muted">Commission (used in POS &amp; reports)</span>
             </div>
@@ -123,9 +130,9 @@
         </div>
 
         <div class="d-flex justify-content-between small mb-1">
-          <span>Role</span><span class="fw-semibold">{{ labelFor(model.role) }}</span>
+          <span>Role</span><span class="fw-semibold">{{ roleDisplayLabel }}</span>
         </div>
-        @if (model.role === 'sales-person' && (model.commissionRate > 0 || model.fixedCommissionAmount > 0)) {
+        @if (showCommissionSection && (model.commissionRate > 0 || model.fixedCommissionAmount > 0)) {
           <div class="d-flex justify-content-between small mb-1">
             <span>Commission</span>
             <span class="text-muted">
@@ -146,7 +153,7 @@
         <button
           type="submit"
           class="btn btn-primary w-100"
-          [disabled]="loading || saving || (!isEdit() && (!model.email || !model.password || !model.name))"
+          [disabled]="loading || saving || (!isEdit() && (!model.email || !model.password || !model.name)) || !model.roleProfileId"
         >
           @if (saving) {
             {{ isEdit() ? 'Saving…' : 'Creating…' }}

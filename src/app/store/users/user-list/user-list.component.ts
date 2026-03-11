@@ -15,6 +15,8 @@ type UserDoc = {
   email: string;
   phone?: string;
   role: Role;
+  roleProfileId?: string;
+  roleProfileName?: string;
   active: boolean;
   createdAt?: any; // Timestamp | Date | string
 };
@@ -111,7 +113,7 @@ export class UserListComponent implements OnInit {
       ? created.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
       : '—';
 
-    const roleLabel = this.roleLabel(u.role);
+    const roleLabel = u.roleProfileName || this.roleLabel(u.role);
     const status = u.active ? 'Active' : 'Inactive';
 
     return {

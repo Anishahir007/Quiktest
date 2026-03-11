@@ -40,6 +40,8 @@ interface NavItem {
   children?: NavItem[];
   isOpen?: boolean;
   allowedRoles?: string[];
+  /** When using dynamic roles, nav is filtered by this key (must be in role.modules) */
+  moduleKey?: string;
   manufacturerOnly?: boolean;
   retailerWholesalerOnly?: boolean;
   /** Show only when store type is wholesaler */
@@ -114,6 +116,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   /** ===== User role info ===== */
   userRole: string | null = null;   // normalized e.g. 'store-admin'
+  /** When set, nav is filtered by role's modules (dynamic roles) */
+  roleProfileId: string | null = null;
+  allowedModules: Set<string> | null = null;
   userSlug: string | null = null;
   isManufacturer = false;
   /** Store type from store doc: retailer, wholesaler, manufacturer */
@@ -123,116 +128,101 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   /** ===== Nav items ===== */
   navItems: NavItem[] = [
-    { label: 'Dashboard', icon: 'bi-speedometer2', route: '/', allowedRoles: ['store-admin','sales-person','inventory-manager','store-owner'] },
+    { label: 'Dashboard', icon: 'bi-speedometer2', route: '/', moduleKey: 'dashboard', allowedRoles: ['store-admin','sales-person','inventory-manager','store-owner'] },
     {
       label: 'Products', icon: 'bi-box-seam', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
-        { label: 'All Products', route: '/products', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Collections', route: '/products/collections', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Categories', route: '/products/categories', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Size Charts', route: '/products/size-charts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        // Rack & Row Position: Classic & Pro only (starter/free-trial hide)
-        { label: 'Rack & Row Position', route: '/products/rack-row-position', allowedRoles: ['store-admin','inventory-manager','store-owner'], minPlan: 'classic' },
+        { label: 'All Products', route: '/products', moduleKey: 'products.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Size Charts', route: '/products/size-charts', moduleKey: 'products.sizeCharts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Rack & Row Position', route: '/products/rack-row-position', moduleKey: 'products.rackRow', allowedRoles: ['store-admin','inventory-manager','store-owner'], minPlan: 'classic' },
       ]
     },
     {
       label: 'Orders', icon: 'bi-bag-check', isOpen: false, allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'], children: [
-        { label: 'All Orders', route: '/orders', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Draft Orders', route: '/orders/draft-orders', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Credit Notes', route: '/orders/credit-notes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] }
+        { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Draft Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] }
       ]
     },
     {
-      // Boutique POS & Orders: only for retailer/wholesaler on Pro plan (hidden for starter/classic/free-trial)
       label: 'Boutique',
       icon: 'bi-scissors',
       isOpen: false,
+      moduleKey: 'boutique',
       allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
       minPlan: 'pro',
       children: [
-        { label: 'Boutique POS', route: '/boutique/pos', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' },
-        { label: 'Boutique Orders', route: '/boutique/orders', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' }
+        { label: 'Boutique POS', route: '/boutique/pos', moduleKey: 'boutique', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' },
+        { label: 'Boutique Orders', route: '/boutique/orders', moduleKey: 'boutique', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'], minPlan: 'pro' }
       ]
     },
     {
       label: 'Customise',
       icon: 'bi-palette',
       isOpen: false,
+      moduleKey: 'customise',
       allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
       children: [
-        { label: 'T-Shirt Designer', route: '/customise/designer', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
-        { label: 'Saved Designs', route: '/customise/saved-designs', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] }
+        { label: 'T-Shirt Designer', route: '/customise/designer', moduleKey: 'customise', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
+        { label: 'Saved Designs', route: '/customise/saved-designs', moduleKey: 'customise', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] }
       ]
     },
     {
       label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
-        { label: 'All Purchases', route: '/purchase', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Purchase Returns', route: '/purchase/returns', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Vendors', route: '/purchase/vendor', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Agents', route: '/purchase/agent', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
     {
-      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
-        { label: 'All Purchases', route: '/manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Vendors', route: '/manufacture-purchase/vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, moduleKey: 'manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
+        { label: 'All Purchases', route: '/manufacture-purchase', moduleKey: 'manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
       ]
     },
-    {
-      label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'Manufacture Master', icon: 'bi-rulers', route: '/manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'Sampling', icon: 'bi-clipboard-data', route: '/manufacture-sampling', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'Sales Order', icon: 'bi-file-earmark-text', route: '/manufacture-sales-order', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'Requirement Sheets & BOM', icon: 'bi-diagram-3', route: '/manufacture-requirement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    {
-      label: 'Procurement & Sourcing', icon: 'bi-truck', route: '/manufacture-procurement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true
-    },
-    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    // CRM: only classic/pro plans; hidden for starter/free-trial
-    { label: 'CRM', icon: 'bi-people', route: '/crm', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
-    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
+    { label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', moduleKey: 'manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Manufacture Master', icon: 'bi-rulers', route: '/manufacture-size-master', moduleKey: 'manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Sampling', icon: 'bi-clipboard-data', route: '/manufacture-sampling', moduleKey: 'manufacture-sampling', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Sales Order', icon: 'bi-file-earmark-text', route: '/manufacture-sales-order', moduleKey: 'manufacture-sales-order', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', moduleKey: 'manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Requirement Sheets & BOM', icon: 'bi-diagram-3', route: '/manufacture-requirement', moduleKey: 'manufacture-requirement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Procurement & Sourcing', icon: 'bi-truck', route: '/manufacture-procurement', moduleKey: 'manufacture-procurement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
+    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
-        { label: 'All Reports', route: '/reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Analytics Report', route: '/report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Store Wise Report', route: '/store-wise-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Sales Person Report', route: '/sales-person-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'GST Report', route: '/gst-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Reports', route: '/reports', moduleKey: 'reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Analytics Report', route: '/report', moduleKey: 'report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Store Wise Report', route: '/store-wise-report', moduleKey: 'store-wise-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Sales Person Report', route: '/sales-person-report', moduleKey: 'sales-person-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'GST Report', route: '/gst-report', moduleKey: 'gst-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
     {
       label: 'Users', icon: 'bi-bag-user', isOpen: false, allowedRoles: ['store-admin','store-owner'], children: [
-        { label: 'All Users', route: '/users', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Coupons', route: '/users/coupons', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'All Users', route: '/users', moduleKey: 'users.view', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Roles', route: '/users/roles', moduleKey: 'users.edit', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Coupons', route: '/users/coupons', moduleKey: 'users.coupons', allowedRoles: ['store-admin','store-owner'] },
       ]
     },
     {
-      label: 'Store Settings', icon: 'bi-gear', isOpen: false, allowedRoles: ['store-admin','store-owner'], children: [
-        { label: 'Profile', route: '/settings/profile', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Theme', route: '/settings/theme', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Customisation', route: '/settings/customisation', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Domain Connection', route: '/settings/domain', allowedRoles: ['store-admin','store-owner'] },
-        // { label: 'Taxation', route: '/settings/taxation', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Shipping', route: '/settings/shipping', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Invoices', route: '/settings/invoices', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Boutique Invoice', route: '/settings/boutique-invoice', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Locations', route: '/settings/locations', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Instagram Posts', route: '/settings/instagram-posts', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Email Broadcast', route: '/settings/email-broadcast', allowedRoles: ['store-admin','store-owner'] },
-        { label: 'Blog', route: '/settings/blog', allowedRoles: ['store-admin','store-owner'] },
+      label: 'Store Settings', icon: 'bi-gear', isOpen: false, moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'], children: [
+        { label: 'Profile', route: '/settings/profile', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Theme', route: '/settings/theme', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Customisation', route: '/settings/customisation', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Domain Connection', route: '/settings/domain', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Shipping', route: '/settings/shipping', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Invoices', route: '/settings/invoices', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Boutique Invoice', route: '/settings/boutique-invoice', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Locations', route: '/settings/locations', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Instagram Posts', route: '/settings/instagram-posts', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Email Broadcast', route: '/settings/email-broadcast', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
+        { label: 'Blog', route: '/settings/blog', moduleKey: 'settings', allowedRoles: ['store-admin','store-owner'] },
       ]
     }
   ];
@@ -269,6 +259,17 @@ export class LayoutComponent implements OnInit, OnDestroy {
         localStorage.setItem('storeSlug', slug);
         this.slug = slug;
         this.buildPublicLinks();
+        if (this.roleProfileId) {
+          getDoc(doc(this.firestore, `stores/${slug}/roles/${this.roleProfileId}`)).then(roleSnap => {
+            if (roleSnap.exists()) {
+              const mods = roleSnap.data()['modules'] as string[] | undefined;
+              this.allowedModules = new Set(mods || []);
+            } else {
+              this.allowedModules = null;
+            }
+            this.ngZone.run(() => this.applyRoleToNav());
+          });
+        }
       }
       this.breadcrumbs = (data['breadcrumb'] || []).map((bc: any) => ({
         label: bc.label,
@@ -424,6 +425,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (!user) {
         this.userRole = null;
         this.userSlug = null;
+        this.roleProfileId = null;
+        this.allowedModules = null;
         this.applyRoleToNav();
         return;
       }
@@ -431,17 +434,33 @@ export class LayoutComponent implements OnInit, OnDestroy {
         const snap = await getDoc(doc(this.firestore, 'Users', user.uid));
         if (snap.exists()) {
           const data = snap.data() as any;
-          this.userRole = (data?.userRole ?? '').toLowerCase(); // ✅ normalize
+          this.userRole = (data?.userRole ?? '').toLowerCase();
           this.userSlug = data?.slug ?? null;
+          this.roleProfileId = data?.roleProfileId ?? null;
+          if (this.roleProfileId && this.slug) {
+            const roleSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/roles/${this.roleProfileId}`));
+            if (roleSnap.exists()) {
+              const mods = roleSnap.data()['modules'] as string[] | undefined;
+              this.allowedModules = new Set(mods || []);
+            } else {
+              this.allowedModules = null;
+            }
+          } else {
+            this.allowedModules = null;
+          }
         } else {
           this.userRole = null;
           this.userSlug = null;
+          this.roleProfileId = null;
+          this.allowedModules = null;
         }
       } catch (e) {
         console.error('Failed to read user root mirror', e);
         this.userRole = null;
+        this.roleProfileId = null;
+        this.allowedModules = null;
       } finally {
-        this.ngZone.run(() => this.applyRoleToNav()); // ✅ trigger Angular change
+        this.ngZone.run(() => this.applyRoleToNav());
       }
     });
   }
@@ -509,7 +528,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** Apply role filter */
   applyRoleToNav() {
     const role = this.userRole;
-    if (!role) {
+    if (!role && !this.roleProfileId) {
       this.visibleNavItems = [];
       return;
     }
@@ -520,8 +539,6 @@ export class LayoutComponent implements OnInit, OnDestroy {
         return false;
       }
       // Karigar Khata & Job Slips:
-      // - Manufacturer: always visible
-      // - Retailer/Wholesaler: only visible on Pro plan
       if (it.retailerWholesalerOnly) {
         if (!this.isManufacturer) {
           const isWholesaler = this.storeType.includes('wholesal');
@@ -529,24 +546,29 @@ export class LayoutComponent implements OnInit, OnDestroy {
           if ((isRetailer || isWholesaler) && this.currentPlan !== 'pro') return false;
         }
       }
-      // Check if manufacturer-only and store is not manufacturer
       if (it.manufacturerOnly && !this.isManufacturer) {
         return false;
       }
-      // Credit Management: only for wholesaler stores
       if (it.wholesalerOnly && !this.storeType.includes('wholesal')) {
         return false;
       }
-      // Plan-based visibility: if minPlan is set, hide for lower plans (starter/free-trial)
       if (it.minPlan && this.currentPlan) {
         const order: Record<string, number> = { 'free-trial': 0, starter: 1, classic: 2, pro: 3 };
         const current = order[this.currentPlan as keyof typeof order] ?? 0;
         const required = order[it.minPlan];
         if (current < required) return false;
       }
-      // Check role-based access
+      // Dynamic role: filter by module key
+      if (this.allowedModules && this.allowedModules.size > 0) {
+        if (it.children && it.children.length > 0) {
+          return it.children.some(c => filterItem(c));
+        }
+        if (it.moduleKey) return this.allowedModules.has(it.moduleKey);
+        return true;
+      }
+      // Legacy: allowedRoles
       if (!it.allowedRoles || it.allowedRoles.length === 0) return true;
-      return it.allowedRoles.includes(role);
+      return it.allowedRoles.includes(role!);
     };
 
     this.visibleNavItems = this.navItems
@@ -574,6 +596,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
         return { ...it, children };
       })
       .filter(it => filterItem(it) || (it.children && it.children.length > 0));
+  }
+
+  /** For header buttons like POS (not in sidebar) */
+  hasModuleAccess(moduleKey: string): boolean {
+    if ((this.userRole || '').toLowerCase() === 'store-admin') return true;
+    if (this.allowedModules && this.allowedModules.size > 0) return this.allowedModules.has(moduleKey);
+    return true; // legacy mode: keep existing behavior
   }
 
   /** ===== Search handlers ===== */
