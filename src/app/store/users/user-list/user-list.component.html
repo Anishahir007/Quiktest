@@ -58,8 +58,13 @@
     </div>
   </div>
 
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h5 class="mb-0">Users</h5>
+  <div class="user-list-header d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h5 class="mb-0">Team members</h5>
+      <p class="user-list-subtitle mb-0 text-muted">
+        Manage access for your store staff and partners.
+      </p>
+    </div>
     @if (planLimit() && !planLimit()!.canAddMore) {
       <button class="btn btn-secondary" disabled title="User limit reached. Please upgrade your plan.">
         <i class="bi bi-plus-lg"></i> Add User (Limit Reached)

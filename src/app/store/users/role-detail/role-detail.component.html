@@ -5,24 +5,56 @@
       <p class="mt-2 text-muted">Loading…</p>
     </div>
   } @else {
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h5 class="mb-0">Role: {{ roleName }}</h5>
-      <a [routerLink]="['/stores', storeSlug, 'users', 'roles', 'edit', roleId]" class="btn btn-primary btn-sm">
-        <i class="bi bi-pencil"></i> Edit
-      </a>
-    </div>
-    <div class="shopify-card">
-      <h6 class="text-secondary mb-2">Module access</h6>
-      @if (moduleLabels.length === 0) {
-        <p class="text-muted small mb-0">No modules assigned.</p>
-      } @else {
-        <ul class="list-unstyled mb-0">
-          @for (m of moduleLabels; track m.key) {
-            <li class="py-1"><i class="bi bi-check2 text-success me-2"></i>{{ m.label }}</li>
+    <div class="role-detail-hero">
+      <div class="role-detail-orb"></div>
+
+      <div class="role-detail-head d-flex justify-content-between align-items-start gap-3 mb-3">
+        <div>
+          <div class="role-detail-kicker">Role</div>
+          <h5 class="mb-1 role-detail-title">{{ roleName }}</h5>
+          <div class="text-muted small">Module access & permissions overview</div>
+        </div>
+        <div class="d-flex gap-2">
+          <a [routerLink]="['/stores', storeSlug, 'users', 'roles']" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Back
+          </a>
+          <a [routerLink]="['/stores', storeSlug, 'users', 'roles', 'edit', roleId]" class="btn btn-primary btn-sm">
+            <i class="bi bi-pencil"></i> Edit
+          </a>
+        </div>
+      </div>
+
+      <div class="role-detail-surface">
+        <div class="role-detail-glow"></div>
+        <div class="role-detail-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="mb-0 text-secondary">Module access</h6>
+            <span class="role-detail-count">
+              <i class="bi bi-grid-3x3-gap me-1"></i>
+              {{ moduleLabels.length }} selected
+            </span>
+          </div>
+
+          @if (moduleLabels.length === 0) {
+            <div class="role-detail-empty">
+              <div class="role-detail-empty-icon"><i class="bi bi-slash-circle"></i></div>
+              <div>
+                <div class="fw-semibold">No modules assigned</div>
+                <div class="text-muted small">Edit this role to grant access to modules.</div>
+              </div>
+            </div>
+          } @else {
+            <div class="role-detail-chips">
+              @for (m of moduleLabels; track m.key) {
+                <div class="role-chip" title="{{ m.key }}">
+                  <i class="bi bi-check2-circle"></i>
+                  <span>{{ m.label }}</span>
+                </div>
+              }
+            </div>
           }
-        </ul>
-      }
+        </div>
+      </div>
     </div>
-    <a [routerLink]="['/stores', storeSlug, 'users', 'roles']" class="btn btn-outline-secondary mt-3">Back to Roles</a>
   }
 </div>

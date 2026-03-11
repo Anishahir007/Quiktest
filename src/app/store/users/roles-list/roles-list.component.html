@@ -1,7 +1,10 @@
 @if (storeSlug) {
   <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h5 class="mb-0">Roles</h5>
+    <div class="roles-header d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h5 class="mb-0">Roles</h5>
+        <p class="roles-subtitle mb-0 text-muted">Create roles and control which modules each role can access.</p>
+      </div>
       <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'" class="btn btn-primary">
         <i class="bi bi-plus-lg"></i> Create Role
       </a>
@@ -13,15 +16,22 @@
         <p class="mt-2 text-muted">Loading roles…</p>
       </div>
     } @else if (roles.length === 0) {
-      <div class="shopify-card text-center py-5">
-        <i class="bi bi-person-badge text-muted" style="font-size: 2.5rem;"></i>
-        <p class="mt-2 text-muted mb-0">No roles yet. Create a role to assign module access to users.</p>
-        <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'" class="btn btn-primary mt-3">Create Role</a>
+      <div class="roles-empty">
+        <div class="roles-empty-orb"></div>
+        <div class="roles-empty-card">
+          <div class="roles-empty-icon">
+            <i class="bi bi-person-badge"></i>
+          </div>
+          <h6 class="mb-1">No roles yet</h6>
+          <p class="text-muted mb-0">Create a role to assign module access to users.</p>
+          <a [routerLink]="'/stores/' + storeSlug + '/users/roles/add'" class="btn btn-primary mt-3">Create Role</a>
+        </div>
       </div>
     } @else {
-      <div class="shopify-card">
+      <div class="roles-surface">
+        <div class="roles-glow"></div>
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0">
+          <table class="table table-hover align-middle mb-0 roles-table">
             <thead>
               <tr>
                 <th>Role Name</th>
@@ -31,10 +41,13 @@
             </thead>
             <tbody>
               @for (r of roles; track trackById($index, r)) {
-                <tr>
+                <tr class="roles-row">
                   <td class="fw-medium">{{ r.name }}</td>
                   <td>
-                    <span class="text-muted small">{{ (r.modules || []).length }} module(s)</span>
+                    <span class="roles-pill">
+                      <i class="bi bi-grid-3x3-gap me-1"></i>
+                      {{ (r.modules || []).length }} module(s)
+                    </span>
                   </td>
                   <td class="text-end">
                     <a [routerLink]="['/stores', storeSlug, 'users', 'roles', r.id]" class="btn btn-sm btn-outline-secondary me-1" title="View">
