@@ -7,7 +7,7 @@
       </button>
       
       <div style="cursor: pointer;" [routerLink]="'/stores/' + slug" class="logo-area">
-        <span  class="store-title cursive">{{ storeName }}</span>
+        <span class="store-title cursive">{{ displayStoreLabel }}</span>
       </div>
     </div>
 
@@ -153,8 +153,8 @@
                 {{ avatarText }}
               </div>
               <div class="pm-meta">
-                <div class="pm-name">{{ storeName }}</div>
-                <div class="pm-sub">Store</div>
+                <div class="pm-name">{{ displayStoreLabel }}</div>
+                <div class="pm-sub">{{ userLocationId ? 'Location' : 'Store' }}</div>
               </div>
             </div>
             <div class="pm-divider"></div>

@@ -87,6 +87,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
   slug: string = '';
   currentTheme: string = 'classic'; // Track current store theme
 
+  /** When set, user is a branch/location admin; show "LocationName (Main store name)" */
+  userLocationId: string | null = null;
+  /** Branch location name (from stores/{slug}/locations) when userLocationId is set */
+  locationName: string = '';
+  /** Display label for header/profile: branch → "LocationName (StoreName)", else StoreName */
+  get displayStoreLabel(): string {
+    if (this.userLocationId && this.locationName) {
+      return `${this.locationName} (${this.storeName})`;
+    }
+    return this.storeName;
+  }
+
   /** ===== Store public links ===== */
   readonly baseStoreDomain = 'https://quiklog.co';
   storeLinkBySlug: string = '';
@@ -419,7 +431,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Load current user's role */
+  /** Load current user's role and location (for branch admin display) */
   loadCurrentUserRole() {
     onAuthStateChanged(this.auth, async (user) => {
       if (!user) {
@@ -427,6 +439,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.userSlug = null;
         this.roleProfileId = null;
         this.allowedModules = null;
+        this.userLocationId = null;
+        this.locationName = '';
         this.applyRoleToNav();
         return;
       }
@@ -437,6 +451,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.userRole = (data?.userRole ?? '').toLowerCase();
           this.userSlug = data?.slug ?? null;
           this.roleProfileId = data?.roleProfileId ?? null;
+          this.userLocationId = data?.locationId ?? null;
           if (this.roleProfileId && this.slug) {
             const roleSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/roles/${this.roleProfileId}`));
             if (roleSnap.exists()) {
@@ -448,21 +463,46 @@ export class LayoutComponent implements OnInit, OnDestroy {
           } else {
             this.allowedModules = null;
           }
+          await this.loadLocationNameIfNeeded();
         } else {
           this.userRole = null;
           this.userSlug = null;
           this.roleProfileId = null;
           this.allowedModules = null;
+          this.userLocationId = null;
+          this.locationName = '';
         }
       } catch (e) {
         console.error('Failed to read user root mirror', e);
         this.userRole = null;
         this.roleProfileId = null;
         this.allowedModules = null;
+        this.userLocationId = null;
+        this.locationName = '';
       } finally {
         this.ngZone.run(() => this.applyRoleToNav());
       }
     });
+  }
+
+  /** Load branch location name when user has userLocationId (for "Location (Main)" display) */
+  private async loadLocationNameIfNeeded(): Promise<void> {
+    if (!this.slug || !this.userLocationId) {
+      this.locationName = '';
+      return;
+    }
+    try {
+      const locSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/locations/${this.userLocationId}`));
+      const name = locSnap.exists() ? (locSnap.data() as any).name : null;
+      this.ngZone.run(() => {
+        this.locationName = (name || '').trim() || this.userLocationId || '';
+      });
+    } catch (e) {
+      console.error('Failed to load location name', e);
+      this.ngZone.run(() => {
+        this.locationName = this.userLocationId || '';
+      });
+    }
   }
 
   /** Load current store theme with real-time updates */

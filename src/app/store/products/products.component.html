@@ -27,6 +27,22 @@
         <span class="text-muted small">You don’t have permission to bulk upload.</span>
       }
     </div>
+    @if ((userRole || '') === 'store-admin') {
+      <div class="d-flex gap-2">
+        <button
+          type="button"
+          class="btn btn-outline-primary"
+          style="font-size: 12px !important;"
+          [disabled]="selectedProducts.length === 0"
+          (click)="openStockTransferModal()"
+          title="Select one or more products to transfer stock"
+        >
+          <i class="bi bi-arrow-left-right"></i>
+          Stock Transfer
+          @if (selectedProducts.length > 0) { <span>({{ selectedProducts.length }})</span> }
+        </button>
+      </div>
+    }
   </div>
 
 <div class="product-summary-grid mb-3">
@@ -119,6 +135,220 @@
 >
 </app-dynamic-table>
 </div>
+
+@if (showInventoryModal && inventoryModalProduct) {
+  <div class="inventory-modal-backdrop" (click)="closeInventoryModal()"></div>
+  <div class="inventory-modal">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Inventory by location</h5>
+      <button type="button" class="btn-close" (click)="closeInventoryModal()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <p class="text-muted small mb-2">{{ inventoryModalProduct.name }} ({{ inventoryModalProduct.sku || '—' }})</p>
+      <table class="table table-sm table-bordered">
+        <thead class="table-light">
+          <tr>
+            <th>Location</th>
+            <th class="text-end">Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="main-store-row">
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <span class="main-store-badge">Main store</span>
+                <span class="text-muted small">Inventory lives here</span>
+              </div>
+            </td>
+            <td class="text-end fw-semibold">{{ getInventoryTotalForLocation(inventoryModalProduct, 'main') }}</td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-primary" (click)="toggleLocationExpand('main')">
+                <i class="bi bi-list-ul me-1"></i>
+                {{ expandedLocationInModal === 'main' ? 'Hide' : 'Size-wise' }}
+              </button>
+            </td>
+          </tr>
+          @if (expandedLocationInModal === 'main') {
+            <tr class="size-wise-row">
+              <td colspan="3" class="bg-light pt-2 pb-2">
+                <table class="table table-sm mb-0 ms-3">
+                  <thead><tr><th>Size</th><th class="text-end">Qty</th></tr></thead>
+                  <tbody>
+                    @for (s of getSizeWiseForLocation(inventoryModalProduct, 'main'); track s.label) {
+                      <tr><td>{{ s.label }}</td><td class="text-end">{{ s.inventory }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          }
+          @for (locId of getInventoryModalBranchLocationIds(); track locId) {
+            <tr>
+              <td>{{ locationIdToName[locId] || locId }}</td>
+              <td class="text-end">{{ getInventoryTotalForLocation(inventoryModalProduct, locId) }}</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleLocationExpand(locId)">
+                  {{ expandedLocationInModal === locId ? 'Hide' : 'Size-wise' }}
+                </button>
+              </td>
+            </tr>
+            @if (expandedLocationInModal === locId) {
+              <tr class="size-wise-row">
+                <td colspan="3" class="bg-light pt-1 pb-2">
+                  <table class="table table-sm mb-0 ms-3">
+                    <thead><tr><th>Size</th><th class="text-end">Qty</th></tr></thead>
+                    <tbody>
+                      @for (s of getSizeWiseForLocation(inventoryModalProduct, locId); track s.label) {
+                        <tr><td>{{ s.label }}</td><td class="text-end">{{ s.inventory }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      <div class="inventory-modal-footnote">
+        <i class="bi bi-info-circle me-1"></i>
+        Branch inventory will remain <strong>0</strong> until you add the stock transfer feature.
+      </div>
+    </div>
+  </div>
+}
+
+@if (showStockTransferModal && transferProducts?.length) {
+  <div class="inventory-modal-backdrop" (click)="closeStockTransferModal()"></div>
+  <div class="inventory-modal">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Stock transfer ({{ transferProducts.length }} products)</h5>
+      <button type="button" class="btn-close" (click)="closeStockTransferModal()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <div class="mb-3">
+        <label class="form-label small">Target location</label>
+        <select class="form-select form-select-sm" [(ngModel)]="transferTargetLocationId" name="transferTargetLocationId">
+          <option value="" disabled>Select target</option>
+          @for (opt of getTransferTargetOptions(); track opt.id) {
+            <option [value]="opt.id">{{ opt.name }}</option>
+          }
+        </select>
+        <small class="text-muted d-block mt-1">Only branch locations selected on this product are available.</small>
+      </div>
+
+      <div class="mb-2 d-flex justify-content-between align-items-center">
+        <strong>Size-wise quantities</strong>
+        <span class="text-muted small">Main → branch (applied to all selected products)</span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Size</th>
+              <th class="text-end">Main available</th>
+              <th class="text-end" style="width: 160px;">Send qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of transferProducts; track p.id) {
+              <tr class="table-secondary">
+                <td colspan="3">
+                  <strong>{{ p.name }}</strong>
+                  <span class="text-muted small ms-2">({{ p.sku || p.id }})</span>
+                </td>
+              </tr>
+              @for (s of (p.sizes || []); track s.label) {
+                <tr>
+                  <td>{{ s.label }}</td>
+                  <td class="text-end">{{ s.inventory }}</td>
+                  <td class="text-end">
+                    <input
+                      type="number"
+                      class="form-control form-control-sm text-end"
+                      min="0"
+                      [max]="s.inventory"
+                      [ngModel]="transferQtyBySize[p.id]?.[s.label] || 0"
+                      (ngModelChange)="setTransferQty(p.id, s.label, $event)"
+                      [name]="'send_' + p.id + '_' + s.label"
+                    />
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="closeStockTransferModal()" [disabled]="transferringStock">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="confirmStockTransfer()" [disabled]="transferringStock">
+          @if (transferringStock) { Sending… } @else { Send stock }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showDeliveryNoteModal && transferProducts?.length) {
+  <div class="inventory-modal-backdrop" (click)="cancelDeliveryNote()"></div>
+  <div class="inventory-modal" (click)="$event.stopPropagation()">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Delivery Note details</h5>
+      <button type="button" class="btn-close" (click)="cancelDeliveryNote()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <p class="text-muted small mb-2">
+        This form will be used only to generate the delivery note PDF. It will not be saved in reports.
+      </p>
+
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label small">Delivery Note No. (auto)</label>
+          <input class="form-control form-control-sm" [readOnly]="true" [(ngModel)]="deliveryForm.deliveryNoteNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Dispatch Doc No. (auto, editable)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchDocNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">e-Way Bill No. (GST portal)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.eWayBillNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Reference No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.referenceNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Dispatched Through</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchedThrough" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Destination</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.destination" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">LR No. (from transport)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.lrNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Vehicle No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.vehicleNo" />
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelDeliveryNote()" [disabled]="transferringStock">
+          Back
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="submitDeliveryNoteAndTransfer()" [disabled]="transferringStock">
+          @if (transferringStock) { Processing… } @else { Confirm & generate note }
+        </button>
+      </div>
+    </div>
+  </div>
+}
 
 @if (showCsvModal && ['store-admin','inventory-manager', 'sales-person'].includes(userRole || '')) {
   <div class="csv-modal">

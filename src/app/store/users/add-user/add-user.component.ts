@@ -32,6 +32,9 @@ interface UserDoc {
   roleProfileId?: string;
   /** Dynamic role: display name */
   roleProfileName?: string;
+  /** Business location (from Store Settings → Locations); if not set, treated as main/default */
+  locationId?: string;
+  locationName?: string;
   active: boolean;
   authUid?: string;
   createdAt?: any;
@@ -67,6 +70,8 @@ export class AddUserComponent implements OnInit {
 
   /** Dynamic roles from stores/{slug}/roles */
   rolesList: RoleWithId[] = [];
+  /** Business locations from stores/{slug}/locations (same as Settings → Locations) */
+  locations: { id: string; name: string; isDefault?: boolean }[] = [];
 
   model = {
     name: '',
@@ -75,6 +80,8 @@ export class AddUserComponent implements OnInit {
     role: 'sales-person' as Role,
     roleProfileId: null as string | null,
     roleProfileName: null as string | null,
+    locationId: null as string | null,
+    locationName: null as string | null,
     active: true,
     password: '',
     commissionType: 'percentage' as 'percentage' | 'fixed',
@@ -99,11 +106,33 @@ export class AddUserComponent implements OnInit {
       error: () => { this.rolesList = []; }
     });
 
+    await this.loadLocations();
+
     this.userId = this.route.snapshot.paramMap.get('id');
     if (this.userId) {
       await this.loadForEdit(this.userId);
     } else {
+      if (this.defaultLocation) {
+        this.model.locationId = this.defaultLocation.id;
+        this.model.locationName = this.defaultLocation.name;
+      }
       this.loading = false;
+    }
+  }
+
+  /** Load business locations from Store Settings → Locations (stores/{slug}/locations) */
+  private async loadLocations(): Promise<void> {
+    try {
+      const colRef = collection(this.firestore, `stores/${this.storeSlug}/locations`);
+      const snap = await getDocs(colRef);
+      this.locations = snap.docs.map(d => {
+        const data = d.data() as { name?: string; isDefault?: boolean };
+        const name = (data.name || '').trim() || d.id;
+        return { id: d.id, name, isDefault: !!data.isDefault };
+      });
+    } catch (e) {
+      console.error('Failed to load locations', e);
+      this.locations = [];
     }
   }
 
@@ -128,6 +157,8 @@ export class AddUserComponent implements OnInit {
         this.model.roleProfileId = data.roleProfileId || null;
         this.model.roleProfileName = data.roleProfileName || null;
       }
+      this.model.locationId = data.locationId ?? null;
+      this.model.locationName = data.locationName ?? null;
       this.model.active = data.active ?? true;
       this.model.commissionType = data.commissionType === 'fixed' ? 'fixed' : 'percentage';
       this.model.commissionRate = Number(data.commissionRate) || 0;
@@ -147,27 +178,29 @@ export class AddUserComponent implements OnInit {
       return;
     }
     
-    // Check user limit for new users only
-    if (!this.isEdit()) {
+    // Check user limit for new users only (when no userId = creating new user)
+    if (!this.userId) {
       const canAdd = await this.checkUserLimit();
       if (!canAdd.allowed) {
         this.toast.show(canAdd.reason || 'User limit reached', 'error');
         return;
       }
     }
-    
+
     this.saving = true;
 
     try {
-      if (this.isEdit()) {
-        await this.saveOrUpdateUser(this.userId!);  // 🔹 sync both docs
+      if (this.userId) {
+        // Edit: update existing user (Firestore only; do not create/auth change)
+        await this.saveOrUpdateUser(this.userId);
         this.toast.show('User updated', 'success');
       } else {
+        // Create: new auth user + Firestore docs
         const uid = await this.createAuthUserSafely(this.model.email.trim(), this.model.password);
-        await this.saveOrUpdateUser(uid);           // 🔹 sync both docs
+        await this.saveOrUpdateUser(uid);
         this.toast.show('User created', 'success');
       }
-      this.router.navigate(['../'], { relativeTo: this.route });
+      this.router.navigate(['/stores', this.storeSlug, 'users']);
     } catch (e: any) {
       console.error(e);
       const msg = e?.message?.includes('email-already-in-use')
@@ -196,6 +229,15 @@ export class AddUserComponent implements OnInit {
 
   /** 🔹 Save/Update BOTH store user doc and root mirror */
   private async saveOrUpdateUser(uid: string) {
+    // Resolve business location: if none selected, use main (default) location
+    let locationId = this.model.locationId || null;
+    let locationName = this.model.locationName || null;
+    if (!locationId && this.locations.length > 0) {
+      const main = this.locations.find(l => l.isDefault) ?? this.locations[0];
+      locationId = main.id;
+      locationName = main.name;
+    }
+
     const payload: UserDoc = {
       name: this.model.name.trim(),
       email: this.model.email.trim().toLowerCase(),
@@ -204,12 +246,14 @@ export class AddUserComponent implements OnInit {
       authUid: uid,
       updatedAt: serverTimestamp(),
     };
+    if (locationId) payload.locationId = locationId;
+    if (locationName) payload.locationName = locationName;
     if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) {
       payload.roleProfileId = this.model.roleProfileId;
       payload.roleProfileName = this.model.roleProfileName;
     }
     payload.role = this.model.role ?? (this.showCommissionSection ? 'sales-person' : 'store-admin');
-    if (!this.isEdit()) {
+    if (!this.userId) {
       payload.createdAt = serverTimestamp();
     }
     if (this.model.role === 'sales-person') {
@@ -234,6 +278,8 @@ export class AddUserComponent implements OnInit {
     };
     if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID) rootPayload['roleProfileId'] = this.model.roleProfileId;
     if (this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) rootPayload['roleProfileName'] = this.model.roleProfileName;
+    if (locationId) rootPayload['locationId'] = locationId;
+    if (locationName) rootPayload['locationName'] = locationName;
     if (this.model.role === 'sales-person') {
       rootPayload['commissionType'] = payload.commissionType;
       rootPayload['commissionRate'] = payload.commissionRate;
@@ -283,6 +329,16 @@ export class AddUserComponent implements OnInit {
     this.model.role = r ? 'sales-person' : (this.model.role as Role);
   }
 
+  onLocationSelect(locationId: string | null): void {
+    if (!locationId) {
+      this.model.locationName = null;
+      return;
+    }
+    const loc = this.locations.find(l => l.id === locationId);
+    this.model.locationId = locationId;
+    this.model.locationName = loc ? loc.name : null;
+  }
+
   get showCommissionSection(): boolean {
     if (this.model.role === 'sales-person') return true;
     const name = (this.model.roleProfileName || '').toLowerCase();
@@ -302,4 +358,9 @@ export class AddUserComponent implements OnInit {
 
   /** Expose for template (Store Admin option value) */
   readonly storeAdminRoleId = STORE_ADMIN_ROLE_ID;
+
+  /** Default (main) location for "no selection" fallback and dropdown label */
+  get defaultLocation(): { id: string; name: string; isDefault?: boolean } | null {
+    return this.locations.find(l => l.isDefault) ?? this.locations[0] ?? null;
+  }
 }

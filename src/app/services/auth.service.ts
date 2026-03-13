@@ -41,4 +41,19 @@ export class AuthService {
     }
     return null;
   }
+
+  /** 🔹 Fetch current user's assigned business location id (from Users/{uid}) */
+  async getCurrentUserLocationId(): Promise<string | null> {
+    const u = this.auth.currentUser;
+    if (!u) return null;
+    try {
+      const snap = await getDoc(doc(this.firestore, 'Users', u.uid));
+      if (snap.exists()) {
+        return (snap.data() as any).locationId || null;
+      }
+    } catch (err) {
+      console.error('Failed to fetch user location', err);
+    }
+    return null;
+  }
 }

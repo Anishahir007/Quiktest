@@ -84,6 +84,27 @@
             }
           </div>
 
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Business Location</label>
+            <select
+              class="form-select form-select-sm"
+              name="locationId"
+              [(ngModel)]="model.locationId"
+              (ngModelChange)="onLocationSelect($event)"
+            >
+              <option [value]="defaultLocation?.id ?? ''">Main store</option>
+              @for (loc of locations; track loc.id) {
+                @if (!loc.isDefault) {
+                  <option [value]="loc.id">{{ loc.name }}</option>
+                }
+              }
+            </select>
+            <small class="text-muted d-block mt-1">Main store is always this store. Select a branch location to assign the user there.</small>
+            @if (locations.length === 0) {
+              <small class="text-muted d-block mt-1">Add locations in <strong>Store Settings → Locations</strong>.</small>
+            }
+          </div>
+
           @if (showCommissionSection) {
             <div class="col-12 mb-2 mt-1">
               <span class="form-label d-block small text-muted">Commission (used in POS &amp; reports)</span>
@@ -132,6 +153,9 @@
         <div class="d-flex justify-content-between small mb-1">
           <span>Role</span><span class="fw-semibold">{{ roleDisplayLabel }}</span>
         </div>
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Location</span><span class="fw-semibold">{{ model.locationName || 'Main (default)' }}</span>
+        </div>
         @if (showCommissionSection && (model.commissionRate > 0 || model.fixedCommissionAmount > 0)) {
           <div class="d-flex justify-content-between small mb-1">
             <span>Commission</span>
@@ -153,12 +177,12 @@
         <button
           type="submit"
           class="btn btn-primary w-100"
-          [disabled]="loading || saving || (!isEdit() && (!model.email || !model.password || !model.name)) || !model.roleProfileId"
+          [disabled]="loading || saving || (!userId && (!model.email || !model.password || !model.name)) || !model.roleProfileId"
         >
           @if (saving) {
-            {{ isEdit() ? 'Saving…' : 'Creating…' }}
+            {{ userId ? 'Saving…' : 'Creating…' }}
           } @else {
-            {{ isEdit() ? 'Save Changes' : 'Create User' }}
+            {{ userId ? 'Update User' : 'Create User' }}
           }
         </button>
       </div>

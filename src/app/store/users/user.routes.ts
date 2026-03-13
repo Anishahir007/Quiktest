@@ -37,7 +37,7 @@ export const userRoute: Routes = [
     }
   },
   {
-    path: 'add/:id',
+    path: 'edit/:id',
     component: AddUserComponent,
     canActivate: [moduleAccessGuard],
     data: {

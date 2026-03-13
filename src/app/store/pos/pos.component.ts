@@ -139,6 +139,7 @@ export class PosComponent implements OnInit {
   // Store Locations
   locations: any[] = [];
   selectedLocation: any = null;
+  userLocationId: string | null = null;
 
   // Sales Person (for POS order assignment)
   salesPersonsList: SalesPersonEntry[] = [];
@@ -263,6 +264,7 @@ export class PosComponent implements OnInit {
 
     // Load store info first to get store type
     await this.loadStoreInfo();
+    this.userLocationId = await this.authService.getCurrentUserLocationId();
 
     // Then load everything else
     await Promise.all([
@@ -447,7 +449,11 @@ export class PosComponent implements OnInit {
       this.locations = [primaryLocation, ...subLocations];
       
       // 3. Set default selection
-      this.selectedLocation = this.locations.find(l => l.isDefault) || this.locations[0] || null;
+      // If user is assigned to a branch location, lock POS to that branch
+      if (this.userLocationId) {
+        this.selectedLocation = this.locations.find((l: any) => l.id === this.userLocationId) || this.selectedLocation;
+      }
+      this.selectedLocation = this.selectedLocation || this.locations.find(l => l.isDefault) || this.locations[0] || null;
     } catch (error) {
       console.error('Error loading locations:', error);
     }
@@ -700,6 +706,10 @@ export class PosComponent implements OnInit {
         id: d.id,
         ...d.data()
       }));
+      // If user is assigned to a branch location, only show products visible at that branch
+      if (this.userLocationId) {
+        this.allProducts = this.allProducts.filter((p: any) => Array.isArray(p.businessLocationIds) && p.businessLocationIds.includes(this.userLocationId));
+      }
       this.filteredProducts = this.allProducts;
     } catch (error) {
       console.error('Error loading products:', error);
@@ -1148,14 +1158,18 @@ export class PosComponent implements OnInit {
     if (!product.sizes || !Array.isArray(product.sizes)) {
       return undefined; // No inventory tracking
     }
+    const locId = this.userLocationId || this.selectedLocation?.id || 'primary';
+    const isMain = locId === 'primary';
+    const locStock = (!isMain && product.locationStock && typeof product.locationStock === 'object') ? (product.locationStock[locId] || {}) : {};
 
     if (option.type === 'set') {
       // For sets, take minimum inventory of all sizes in the set
       let minInventory: number | undefined = undefined;
       for (const sizeLabel of option.sizes) {
-        const size = product.sizes.find((s: any) => s.label === sizeLabel);
-        if (size && size.inventory !== undefined) {
-          const inv = Number(size.inventory || 0);
+        const inv = isMain
+          ? Number((product.sizes.find((s: any) => s.label === sizeLabel)?.inventory) || 0)
+          : Number(locStock[sizeLabel] || 0);
+        if (!isNaN(inv)) {
           if (minInventory === undefined || inv < minInventory) {
             minInventory = inv;
           }
@@ -1164,10 +1178,10 @@ export class PosComponent implements OnInit {
       return minInventory;
     } else {
       // For single size
-      const size = product.sizes.find((s: any) => s.label === option.label || (option.sizes && option.sizes[0] === s.label));
-      if (size && size.inventory !== undefined) {
-        return Number(size.inventory || 0);
-      }
+      const label = option.label || (option.sizes && option.sizes[0]) || '';
+      return isMain
+        ? Number((product.sizes.find((s: any) => s.label === label)?.inventory) || 0)
+        : Number(locStock[label] || 0);
     }
 
     return undefined; // No inventory tracking for this size
@@ -2113,13 +2127,27 @@ export class PosComponent implements OnInit {
             const product = productSnap.data();
             const sizes = product?.['sizes'] || [];
             const option = this.getSelectedOption(item);
-            const updatedSizes = sizes.map((s: any) => {
-              if (option?.sizes?.includes(s.label)) {
-                return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+            const locId = this.userLocationId || this.selectedLocation?.id || 'primary';
+            const isMain = locId === 'primary';
+            if (isMain) {
+              const updatedSizes = sizes.map((s: any) => {
+                if (option?.sizes?.includes(s.label)) {
+                  return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+                }
+                return s;
+              });
+              t.update(productRef, { sizes: updatedSizes });
+            } else {
+              const locationStock: Record<string, Record<string, number>> =
+                (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
+              const branch = { ...(locationStock[locId] || {}) };
+              for (const sizeLabel of (option?.sizes || [])) {
+                const current = Math.max(0, Number(branch[sizeLabel] || 0) || 0);
+                branch[sizeLabel] = Math.max(0, current - item.qty);
               }
-              return s;
-            });
-            t.update(productRef, { sizes: updatedSizes });
+              locationStock[locId] = branch;
+              t.update(productRef, { locationStock });
+            }
           }
         }
 

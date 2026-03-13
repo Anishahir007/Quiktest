@@ -20,6 +20,11 @@ import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component'
 import { slugify, buildKeywords } from '../../search-keywords.util';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
+import {
+  StockTransferDeliveryNoteData,
+  StockTransferDeliveryNoteItem,
+  StockTransferDeliveryNoteService
+} from './stock-transfer-delivery-note.service';
 import { v4 as uuidv4 } from 'uuid';
 
 type ProductRow = {
@@ -37,12 +42,14 @@ type ProductRow = {
   sleeveType?: string;
   price?: number;
   discount?: number;
-  selectedSizes?: string[]; // Kept for display/filtering purposes
+  selectedSizes?: string[];
   sizes?: { label: string; inventory: number; price?: number }[];
   sizeInventory?: string;
   tags?: string[];
   trackInventory?: boolean;
   totalInventory?: number;
+  /** Inventory shown for current user location context */
+  inventoryAtLocation?: number;
   activeStatus?: boolean;
   costPerItem?: number;
   setConfig?: any;
@@ -51,10 +58,11 @@ type ProductRow = {
   createdAt?: Date | null;
   rack?: string;
   row?: string;
-  
-  rowHighlightClass?: string; // Field to hold the conditional CSS class
-  
-  // NEW Status fields
+  businessLocationIds?: string[];
+  locationNames?: string; // Display: which locations this product is in
+  /** Per-branch stock map. Example: { "loc123": { "S": 2, "M": 1 } } */
+  locationStock?: Record<string, Record<string, number>>;
+  rowHighlightClass?: string;
   inventoryStatusText: string;
   inventoryStatusClass: string;
 };
@@ -102,7 +110,49 @@ export class ProductsComponent implements OnInit {
   imagePreviews: { [key: string]: string[] } = {}; // Track preview URLs per row:column
 
   userRole: string | null = null;
+  userLocationId: string | null = null;
+  locationIdToName: Record<string, string> = {};
+  locationIdToAddress: Record<string, string> = {};
+  locationIdToState: Record<string, string> = {};
+  locationIdToCity: Record<string, string> = {};
+  locationIdToPinCode: Record<string, string> = {};
+  locationIdToPhone: Record<string, string> = {};
+  locationIdToEmail: Record<string, string> = {};
+  locationIdToGstin: Record<string, string> = {};
   db: Firestore;
+
+  // Store profile/doc for delivery note header (address, GSTIN etc.)
+  storeProfile: any | null = null;
+  storeDoc: any | null = null;
+
+  inventoryModalProduct: ProductRow | null = null;
+  showInventoryModal = false;
+  expandedLocationInModal: string | null = null;
+
+  // Stock transfer modal (supports multiple selected products)
+  showStockTransferModal = false;
+  transferProducts: ProductRow[] = [];
+  transferTargetLocationId: string | null = null;
+  /** Qty map: productId -> sizeLabel -> qty */
+  transferQtyBySize: Record<string, Record<string, number>> = {};
+  transferringStock = false;
+
+  // Delivery note modal (step 2 for stock transfer)
+  showDeliveryNoteModal = false;
+  /** Pending qty map carried into delivery-note step (same shape as transferQtyBySize) */
+  pendingTransferQtyBySize: Record<string, Record<string, number>> = {};
+  pendingTransferProducts: ProductRow[] = [];
+  pendingTargetLocationId: string | null = null;
+  deliveryForm = {
+    deliveryNoteNo: '',
+    eWayBillNo: '',
+    dispatchDocNo: '',
+    referenceNo: '',
+    dispatchedThrough: '',
+    destination: '',
+    lrNo: '',
+    vehicleNo: ''
+  };
 
   // Bulk price update state
   selectedProducts: ProductRow[] = [];
@@ -128,7 +178,9 @@ export class ProductsComponent implements OnInit {
     { field: 'name', label: 'Name' },
     { field: 'sku', label: 'SKU' },
     { field: 'category', label: 'Category' },
-    { field: 'inventoryStatusText', label: 'Stock Status' }, // 👈 MODIFIED FIELD
+    { field: 'locationNames', label: 'Locations' },
+    { field: 'inventoryAtLocation', label: 'Inventory' },
+    { field: 'inventoryStatusText', label: 'Stock Status' },
     { field: 'rack', label: 'Rack' },
     { field: 'row', label: 'Row' },
     { field: 'description', label: 'Description' },
@@ -160,7 +212,8 @@ export class ProductsComponent implements OnInit {
     private route: ActivatedRoute,
     private authSvc: AuthService,
     private storage: Storage,
-    private planService: PlanService
+    private planService: PlanService,
+    private deliveryNoteService: StockTransferDeliveryNoteService
   ) {
     this.db = getFirestore();
   }
@@ -178,8 +231,10 @@ export class ProductsComponent implements OnInit {
 
     await this.loadPlan();
     await this.loadCategories();
+    await this.loadStoreProfileForDeliveryNote();
+    await this.loadLocationMap();
+    await this.loadUserContext();
     this.loadProducts();
-    this.loadUserRole();
   }
 
   private async loadPlan(): Promise<void> {
@@ -208,9 +263,58 @@ export class ProductsComponent implements OnInit {
     }
   }
 
-  private async loadUserRole() {
+  private async loadUserContext() {
     this.userRole = await this.authSvc.getCurrentUserRole();
-    console.log(this.userRole);
+    this.userLocationId = await this.authSvc.getCurrentUserLocationId();
+  }
+
+  private async loadLocationMap() {
+    try {
+      const snap = await getDocs(collection(this.db, 'stores', this.storeId, 'locations'));
+      this.locationIdToName = {};
+      this.locationIdToAddress = {};
+      this.locationIdToState = {};
+      this.locationIdToCity = {};
+      this.locationIdToPinCode = {};
+      this.locationIdToPhone = {};
+      this.locationIdToEmail = {};
+      this.locationIdToGstin = {};
+      snap.docs.forEach(d => {
+        const data = d.data() as any;
+        const name = (data.name || '').trim() || d.id;
+        this.locationIdToName[d.id] = name;
+        this.locationIdToAddress[d.id] = (data.address || '').toString();
+        this.locationIdToState[d.id] = (data.state || '').toString();
+        this.locationIdToCity[d.id] = (data.city || '').toString();
+        this.locationIdToPinCode[d.id] = (data.pinCode || data.pincode || '').toString();
+        this.locationIdToPhone[d.id] = (data.phone || '').toString();
+        this.locationIdToEmail[d.id] = (data.email || '').toString();
+        this.locationIdToGstin[d.id] = (data.gstin || '').toString();
+      });
+    } catch (e) {
+      console.error('Failed to load locations for product list', e);
+    }
+  }
+
+  private async loadStoreProfileForDeliveryNote(): Promise<void> {
+    try {
+      const profileRef = doc(this.db, `stores/${this.storeId}/settings/profile`);
+      const profileSnap = await getDoc(profileRef);
+      if (profileSnap.exists()) {
+        this.storeProfile = profileSnap.data();
+      }
+    } catch (e) {
+      console.error('Failed to load store profile for delivery note', e);
+    }
+    try {
+      const storeRef = doc(this.db, 'stores', this.storeId);
+      const storeSnap = await getDoc(storeRef);
+      if (storeSnap.exists()) {
+        this.storeDoc = storeSnap.data();
+      }
+    } catch (e) {
+      console.error('Failed to load store doc for delivery note', e);
+    }
   }
 
   async loadProducts() {
@@ -235,21 +339,34 @@ export class ProductsComponent implements OnInit {
         // if (totalInventory < 10) { highlightClass = 'low-stock-highlight'; } // REMOVED INVENTORY CHECK
         // -----------------------------------------
 
-        // === NEW CELL STATUS GENERATION LOGIC ===
+        // === INVENTORY STATUS (location-aware) ===
         let inventoryStatusText: string;
         let inventoryStatusClass: string;
+        
+        const locationStock = (data.locationStock && typeof data.locationStock === 'object') ? data.locationStock as Record<string, Record<string, number>> : {};
+        const businessLocationIds = Array.isArray(data.businessLocationIds) ? data.businessLocationIds : [];
+        
+        // If logged-in user is assigned to a location, show inventory for that location; otherwise show main inventory
+        let displayInventory = totalInventory;
+        if (this.userLocationId) {
+          const stock = locationStock?.[this.userLocationId] || {};
+          displayInventory = Object.values(stock).reduce((sum, v) => sum + (Number(v) || 0), 0);
+        }
 
-        if (totalInventory === 0) {
+        if (displayInventory === 0) {
           inventoryStatusText = `CRITICAL (${totalInventory})`;
           inventoryStatusClass = 'inventory-critical'; // Red
-        } else if (totalInventory < lowStockThreshold) {
-          inventoryStatusText = `LOW (${totalInventory})`;
+        } else if (displayInventory < lowStockThreshold) {
+          inventoryStatusText = `LOW (${displayInventory})`;
           inventoryStatusClass = 'inventory-low'; // Yellow
         } else {
-          inventoryStatusText = `OK (${totalInventory})`;
+          inventoryStatusText = `OK (${displayInventory})`;
           inventoryStatusClass = 'inventory-ok'; // Green
         }
         // ========================================
+        const locationNames = businessLocationIds
+          .map((lid: string) => this.locationIdToName[lid] || lid)
+          .join(', ') || 'Main store';
 
         return {
           id: snap.id,
@@ -262,13 +379,23 @@ export class ProductsComponent implements OnInit {
           photos: Array.isArray(data.photos) ? data.photos : [],
           rowHighlightClass: highlightClass,
           totalInventory: totalInventory,
-          
+          // Inventory to show in the table for current user context
+          inventoryAtLocation: displayInventory,
+          businessLocationIds,
+          locationNames,
+          locationStock,
           inventoryStatusText: inventoryStatusText,
           inventoryStatusClass: inventoryStatusClass
-
         } as ProductRow;
       });
-      this.allProducts = [...this.products]; // Store all products
+      // When user is assigned to a location, show only products visible at that location (for all roles including location admins)
+      if (this.userLocationId) {
+        this.products = this.products.filter(p => {
+          const ids = p.businessLocationIds;
+          return Array.isArray(ids) && ids.includes(this.userLocationId!);
+        });
+      }
+      this.allProducts = [...this.products];
       this.applyFilter(); // Apply current filter
       this.generateFilterOptions();
       this.computeInventorySummary();
@@ -384,6 +511,8 @@ export class ProductsComponent implements OnInit {
     let inactiveDelta = 0;
     let lowStockDelta = 0;
     const weekAgo = this.daysAgo(7);
+    // For branch users (assigned to a location), inventory at that location is 0 (until stock transfer); so Low Stock = 0
+    const isBranchUser = !!this.userLocationId;
 
     for (const product of this.allProducts) {
       const createdAt = product.createdAt instanceof Date ? product.createdAt : product.createdAt ? new Date(product.createdAt) : null;
@@ -397,10 +526,12 @@ export class ProductsComponent implements OnInit {
         if (isRecent) inactiveDelta++;
       }
 
-      const inventoryCount = Number(product.totalInventory) || 0;
-      if (inventoryCount < this.LOW_STOCK_THRESHOLD) {
-        lowStock++;
-        if (isRecent) lowStockDelta++;
+      if (!isBranchUser) {
+        const inventoryCount = Number(product.totalInventory) || 0;
+        if (inventoryCount < this.LOW_STOCK_THRESHOLD) {
+          lowStock++;
+          if (isRecent) lowStockDelta++;
+        }
       }
 
       if (isRecent) totalDelta++;
@@ -1247,6 +1378,306 @@ export class ProductsComponent implements OnInit {
     this.selectedProducts = selectedRows as ProductRow[];
   }
 
+  openStockTransferModal(): void {
+    if ((this.userRole || '') !== 'store-admin') return;
+    if (this.selectedProducts.length === 0) {
+      alert('Please select at least 1 product to transfer stock.');
+      return;
+    }
+    this.transferProducts = [...this.selectedProducts];
+    this.transferQtyBySize = {};
+
+    // Compute intersection of branch locations across selected products
+    const locArrays: string[][] = this.transferProducts.map(p =>
+      Array.isArray(p.businessLocationIds) ? (p.businessLocationIds as string[]) : []
+    );
+    let commonIds = new Set<string>(locArrays[0] || []);
+    for (let i = 1; i < locArrays.length; i++) {
+      const current = new Set(locArrays[i] || []);
+      commonIds = new Set(Array.from(commonIds).filter(id => current.has(id)));
+    }
+    if (commonIds.size === 0) {
+      alert('Selected products do not share a common branch location. Please select products that all have the same target branch.');
+      this.transferProducts = [];
+      return;
+    }
+
+    // Default target = first common branch id
+    const [firstCommon] = Array.from(commonIds);
+    this.transferTargetLocationId = firstCommon || null;
+
+    // Initialise qty map per product/size
+    for (const p of this.transferProducts) {
+      const pid = p.id;
+      this.transferQtyBySize[pid] = {};
+      const sizes = Array.isArray(p.sizes) ? p.sizes : [];
+      for (const s of sizes) {
+        const label = (s.label || '').toString();
+        if (!label) continue;
+        this.transferQtyBySize[pid][label] = 0;
+      }
+    }
+
+    this.showStockTransferModal = true;
+  }
+
+  closeStockTransferModal(): void {
+    this.showStockTransferModal = false;
+    this.transferProducts = [];
+    this.transferTargetLocationId = null;
+    this.transferQtyBySize = {};
+    this.transferringStock = false;
+  }
+
+  getTransferTargetOptions(): { id: string; name: string }[] {
+    if (!this.transferProducts || this.transferProducts.length === 0) return [];
+    const locArrays: string[][] = this.transferProducts.map(p =>
+      Array.isArray(p.businessLocationIds) ? (p.businessLocationIds as string[]) : []
+    );
+    if (locArrays.length === 0) return [];
+    let commonIds = new Set<string>(locArrays[0] || []);
+    for (let i = 1; i < locArrays.length; i++) {
+      const current = new Set(locArrays[i] || []);
+      commonIds = new Set(Array.from(commonIds).filter(id => current.has(id)));
+    }
+    return Array.from(commonIds).map(id => ({ id, name: this.locationIdToName[id] || id }));
+  }
+
+  async confirmStockTransfer(): Promise<void> {
+    if (!this.transferProducts || this.transferProducts.length === 0) return;
+    if (!this.transferTargetLocationId) {
+      alert('Select a target location.');
+      return;
+    }
+    const targetLocId = this.transferTargetLocationId;
+    const qtyBySize = { ...this.transferQtyBySize };
+    const anyQty = Object.values(qtyBySize).some(map =>
+      map && Object.values(map).some(v => Number(v) > 0)
+    );
+    if (!anyQty) {
+      alert('Enter quantity to transfer (size-wise).');
+      return;
+    }
+
+    // Step 1: open delivery note form before actually transferring stock
+    this.pendingTransferQtyBySize = qtyBySize;
+    this.pendingTransferProducts = [...this.transferProducts];
+    this.pendingTargetLocationId = targetLocId;
+    this.prepareDeliveryForm();
+    this.showDeliveryNoteModal = true;
+  }
+
+  private prepareDeliveryForm(): void {
+    const now = new Date();
+    const datePart = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0')
+    ].join('');
+    const timePart = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+    const autoNo = `DN-${datePart}-${timePart}`;
+
+    this.deliveryForm.deliveryNoteNo = autoNo;
+    this.deliveryForm.dispatchDocNo = autoNo;
+    // Keep other fields as user-editable and blank by default
+  }
+
+  cancelDeliveryNote(): void {
+    this.showDeliveryNoteModal = false;
+    this.pendingTransferQtyBySize = {};
+    this.pendingTargetLocationId = null;
+    this.pendingTransferProducts = [];
+  }
+
+  /** Helper getter/setter for nested qty binding in template */
+  setTransferQty(productId: string, sizeLabel: string, value: any): void {
+    const q = Math.max(0, Number(value) || 0);
+    if (!this.transferQtyBySize[productId]) {
+      this.transferQtyBySize[productId] = {};
+    }
+    this.transferQtyBySize[productId][sizeLabel] = q;
+  }
+
+  async submitDeliveryNoteAndTransfer(): Promise<void> {
+    if (!this.pendingTransferProducts || this.pendingTransferProducts.length === 0 || !this.pendingTargetLocationId) {
+      alert('Something went wrong. Please reopen stock transfer.');
+      return;
+    }
+
+    const targetLocId = this.pendingTargetLocationId;
+    const qtyBySize = { ...this.pendingTransferQtyBySize };
+    const anyQty = Object.values(qtyBySize).some(map =>
+      map && Object.values(map).some(v => Number(v) > 0)
+    );
+    if (!anyQty) {
+      alert('Enter quantity to transfer (size-wise).');
+      return;
+    }
+
+    this.transferringStock = true;
+    try {
+      // === 1) Apply stock transfer for each selected product (per-product transaction) ===
+      for (const p of this.pendingTransferProducts) {
+        const productId = p.id;
+        const perProductQty = qtyBySize[productId] || {};
+        const hasQty = perProductQty && Object.values(perProductQty).some(v => Number(v) > 0);
+        if (!hasQty) continue;
+
+        const ref = doc(this.db, 'stores', this.storeId, 'products', productId);
+        await runTransaction(this.db, async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new Error('Product not found.');
+          const data: any = snap.data();
+          const sizes: any[] = Array.isArray(data.sizes) ? data.sizes.map((s: any) => ({ ...s })) : [];
+          if (sizes.length === 0) throw new Error('No sizes found on this product.');
+
+          const locationStock: Record<string, Record<string, number>> =
+            (data.locationStock && typeof data.locationStock === 'object') ? { ...data.locationStock } : {};
+          const targetStock = { ...(locationStock[targetLocId] || {}) };
+
+          // Apply transfer: deduct from main sizes, add to branch map
+          for (const s of sizes) {
+            const label = (s.label || '').toString();
+            const sendQty = Math.max(0, Number(perProductQty[label] || 0) || 0);
+            if (sendQty <= 0) continue;
+            const currentMain = Math.max(0, Number(s.inventory || 0) || 0);
+            if (sendQty > currentMain) {
+              throw new Error(`Not enough stock in Main for product "${p.name || p.sku || p.id}", size "${label}". Available: ${currentMain}, requested: ${sendQty}`);
+            }
+            s.inventory = currentMain - sendQty;
+            const existing = Math.max(0, Number(targetStock[label] || 0) || 0);
+            targetStock[label] = existing + sendQty;
+          }
+
+          // Recompute totalInventory from sizes (main only)
+          const totalInventory = sizes.reduce((sum, s) => sum + (Math.max(0, Number(s.inventory || 0) || 0)), 0);
+          locationStock[targetLocId] = targetStock;
+          tx.update(ref, { sizes, totalInventory, locationStock });
+        });
+      }
+
+      // === 2) Build combined delivery note (no DB persistence) ===
+      const items: StockTransferDeliveryNoteItem[] = [];
+      let totalQty = 0;
+      let subTotal = 0;
+      const hsnDefault = '62114210';
+
+      for (const p of this.pendingTransferProducts) {
+        const perProductQty = qtyBySize[p.id] || {};
+        const hasQty = perProductQty && Object.values(perProductQty).some(v => Number(v) > 0);
+        if (!hasQty) continue;
+
+        const productName = p.name || '';
+        const sizePriceMap: Record<string, number> = {};
+        const sizesArr: any[] = Array.isArray(p.sizes) ? (p as any).sizes : [];
+        const fallbackPrice = Number((p as any)?.price || 0) || 0;
+        for (const s of sizesArr) {
+          const label = (s.label || '').toString();
+          const rate = Number(s.price || fallbackPrice || 0) || 0;
+          if (label) sizePriceMap[label] = rate;
+        }
+
+        for (const [sizeLabel, qty] of Object.entries(perProductQty)) {
+          const q = Math.max(0, Number(qty) || 0);
+          if (q <= 0) continue;
+          const rate = sizePriceMap[sizeLabel] ?? fallbackPrice;
+          const amount = Math.round(q * rate * 100) / 100;
+          totalQty += q;
+          subTotal += amount;
+          items.push({
+            description: productName,
+            hsn: hsnDefault,
+            size: sizeLabel,
+            quantity: q,
+            rate,
+            unit: 'Pcs',
+            discountPercent: 0,
+            amount
+          });
+        }
+      }
+
+      const fromName = this.storeProfile?.brandName || this.storeDoc?.name || 'Main Store';
+      const storeAddress = (this.storeProfile?.address || this.storeDoc?.address || '') as string;
+      const storeGstin = (this.storeProfile?.gstin || this.storeProfile?.gstNo || '') as string;
+      const storeContactParts: string[] = [];
+      if (this.storeProfile?.phone) storeContactParts.push(`Phone: ${this.storeProfile.phone}`);
+      if (this.storeProfile?.email) storeContactParts.push(`Email: ${this.storeProfile.email}`);
+      const storeContact = storeContactParts.join(' | ');
+
+      const toName = this.locationIdToName[targetLocId] || targetLocId;
+      const toAddress = this.locationIdToAddress[targetLocId] || '';
+      const toStateName = this.locationIdToState[targetLocId] || '';
+      const toCity = this.locationIdToCity[targetLocId] || '';
+      const toPinCode = this.locationIdToPinCode[targetLocId] || '';
+      const toPhone = this.locationIdToPhone[targetLocId] || '';
+      const toEmail = this.locationIdToEmail[targetLocId] || '';
+      const toGstin = this.locationIdToGstin[targetLocId] || '';
+
+      const cgstPercent = 2.5;
+      const sgstPercent = 2.5;
+      const cgstAmount = Math.round(subTotal * (cgstPercent / 100) * 100) / 100;
+      const sgstAmount = Math.round(subTotal * (sgstPercent / 100) * 100) / 100;
+      const rawTotal = subTotal + cgstAmount + sgstAmount;
+      const grandTotal = Math.round(rawTotal);
+      const roundOff = Math.round((grandTotal - rawTotal) * 100) / 100;
+
+      const payload: StockTransferDeliveryNoteData = {
+        storeName: fromName,
+        storeAddress,
+        storeGstin,
+        storeContact,
+        storeStateName: (this.storeProfile?.state || this.storeDoc?.state || '') as string,
+        storeStateCode: (this.storeProfile?.stateCode || '') as string,
+        fromLocationName: fromName,
+        fromAddress: storeAddress,
+        toLocationName: toName,
+        toAddress,
+        toStateName,
+        // If you later store specific state code per location, plug that here
+        toStateCode: undefined,
+        toCity,
+        toPinCode,
+        toPhone,
+        toEmail,
+        toGstin,
+        placeOfSupply: toStateName || undefined,
+        deliveryNoteNo: this.deliveryForm.deliveryNoteNo,
+        eWayBillNo: this.deliveryForm.eWayBillNo || undefined,
+        dispatchDocNo: this.deliveryForm.dispatchDocNo,
+        referenceNo: this.deliveryForm.referenceNo || undefined,
+        dispatchedThrough: this.deliveryForm.dispatchedThrough || undefined,
+        destination: this.deliveryForm.destination || undefined,
+        lrNo: this.deliveryForm.lrNo || undefined,
+        vehicleNo: this.deliveryForm.vehicleNo || undefined,
+        printedAt: new Date(),
+        items,
+        totalQty,
+        subTotal,
+        cgstPercent,
+        sgstPercent,
+        cgstAmount,
+        sgstAmount,
+        roundOff,
+        grandTotal
+      };
+
+      await this.deliveryNoteService.downloadDeliveryNote(payload);
+
+      this.closeStockTransferModal();
+      this.cancelDeliveryNote();
+      await this.loadLocationMap();
+      await this.loadUserContext();
+      await this.loadProducts();
+      alert('Stock transferred and delivery note generated.');
+    } catch (e: any) {
+      console.error(e);
+      alert(e?.message || 'Stock transfer failed.');
+    } finally {
+      this.transferringStock = false;
+    }
+  }
+
   getPriceMarkdownButton() {
     // Only show for Pro plan and permitted roles
     if (
@@ -1268,6 +1699,13 @@ export class ProductsComponent implements OnInit {
   get productCustomActions() {
     return [
       {
+        label: 'Location & size-wise inventory',
+        icon: 'bi bi-box-seam me-1',
+        class: 'text-primary',
+        click: (row: ProductRow) => this.openInventoryModal(row),
+        visible: () => true
+      },
+      {
         label: 'Download Labels',
         icon: 'bi bi-tag-fill me-1',
         class: 'text-success',
@@ -1275,6 +1713,45 @@ export class ProductsComponent implements OnInit {
         visible: () => ['store-admin', 'inventory-manager', 'sales-person'].includes(this.userRole || '')
       }
     ];
+  }
+
+  openInventoryModal(row: ProductRow): void {
+    this.inventoryModalProduct = row;
+    this.showInventoryModal = true;
+    this.expandedLocationInModal = null;
+  }
+
+  closeInventoryModal(): void {
+    this.showInventoryModal = false;
+    this.inventoryModalProduct = null;
+    this.expandedLocationInModal = null;
+  }
+
+  getInventoryTotalForLocation(row: ProductRow, locId: string): number {
+    if (locId === 'main') return Number(row.totalInventory) || 0;
+    const stock = row.locationStock?.[locId];
+    if (!stock) return 0;
+    return Object.values(stock).reduce((sum, v) => sum + (Number(v) || 0), 0);
+  }
+
+  getSizeWiseForLocation(row: ProductRow, locId: string): { label: string; inventory: number }[] {
+    const sizes = Array.isArray(row.sizes) ? row.sizes : [];
+    const isMain = locId === 'main';
+    if (sizes.length === 0) return [];
+    if (isMain) {
+      return sizes.map(s => ({ label: s.label || '—', inventory: Number(s.inventory) || 0 }));
+    }
+    const stock = row.locationStock?.[locId] || {};
+    return sizes.map(s => ({ label: s.label || '—', inventory: Number(stock[s.label || '']) || 0 }));
+  }
+
+  toggleLocationExpand(locId: string): void {
+    this.expandedLocationInModal = this.expandedLocationInModal === locId ? null : locId;
+  }
+
+  /** Branch locations only (exclude main) for inventory modal list */
+  getInventoryModalBranchLocationIds(): string[] {
+    return this.inventoryModalProduct?.businessLocationIds || [];
   }
 
   private buildLabelItemsFromProduct(row: ProductRow): ProductLabelItem[] {

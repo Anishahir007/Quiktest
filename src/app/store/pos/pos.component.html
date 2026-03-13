@@ -111,11 +111,14 @@
 
         <div class="form-group">
           <label>Store Location</label>
-          <select class="form-control" [(ngModel)]="selectedLocation">
+          <select class="form-control" [(ngModel)]="selectedLocation" [disabled]="!!userLocationId">
             @for (loc of locations; track loc.id) {
               <option [ngValue]="loc">{{ loc.name }}</option>
             }
           </select>
+          @if (userLocationId) {
+            <small class="text-muted d-block mt-1">Location is locked to your assigned branch.</small>
+          }
         </div>
 
         <div class="form-group">

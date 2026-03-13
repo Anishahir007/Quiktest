@@ -40,6 +40,46 @@
     color: #0f5132; /* Dark Green */
 }
 
+/* Inventory by location modal */
+.inventory-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 1040;
+}
+.inventory-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  z-index: 1050;
+  min-width: 360px;
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+}
+.inventory-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+.inventory-modal-body {
+  padding: 1.25rem;
+  overflow-y: auto;
+}
+.inventory-modal-body .table { font-size: 0.9rem; }
+.inventory-modal-body .size-wise-row td { border-top: none; }
+.inventory-modal-body .table.mb-0 { font-size: 0.85rem; }
+
 .product-summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, setDoc, updateDoc, getDoc } from '@angular/fire/firestore';
+import { Firestore, doc, setDoc, updateDoc, getDoc, collection, getDocs } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { ToastService } from '../../../services/toast.service';
@@ -24,9 +24,13 @@ export class AddCategoryComponent implements OnInit {
     name: '',
     description: '',
     photos: [] as string[],
-    priority: 0, 
-    activeStatus: true, // 💥 FIX: Added activeStatus default
+    priority: 0,
+    activeStatus: true,
+    /** Business locations where this category is visible. Default: main only. */
+    businessLocationIds: [] as string[],
   };
+
+  locations: { id: string; name: string; isDefault?: boolean }[] = [];
 
   previewUrls: string[] = [];
   imageFiles: File[] = [];
@@ -56,6 +60,22 @@ export class AddCategoryComponent implements OnInit {
         this.loadCategory(id);
       }
     });
+    this.loadLocations();
+  }
+
+  private async loadLocations(): Promise<void> {
+    try {
+      const snap = await getDocs(collection(this.firestore, `stores/${this.storeId}/locations`));
+      this.locations = snap.docs.map(d => {
+        const data = d.data() as { name?: string; isDefault?: boolean };
+        return { id: d.id, name: (data.name || '').trim() || d.id, isDefault: !!data.isDefault };
+      });
+      // Branch-only; main store is always included implicitly. Default: no branches.
+      if (!Array.isArray(this.category.businessLocationIds)) this.category.businessLocationIds = [];
+    } catch (e) {
+      console.error('Failed to load locations', e);
+      this.locations = [];
+    }
   }
 
   async loadCategory(id: string) {
@@ -69,7 +89,11 @@ export class AddCategoryComponent implements OnInit {
         description: data.description || '',
         photos: data.photos || [],
         priority: Number(data.priority) || 0,
-        activeStatus: data.activeStatus ?? true, // 💥 FIX: Load activeStatus, default true
+        activeStatus: data.activeStatus ?? true,
+        // Branch-only. If old data had main/default location stored, drop it.
+        businessLocationIds: Array.isArray(data.businessLocationIds)
+          ? data.businessLocationIds.filter((id: string) => !this.locations.some(l => l.isDefault && l.id === id))
+          : [],
       };
       this.previewUrls = [...(this.category.photos || [])];
     }
@@ -149,6 +173,22 @@ export class AddCategoryComponent implements OnInit {
     this.previewUrls = [];
   }
 
+  isCategoryLocationSelected(locId: string): boolean {
+    const ids = this.category.businessLocationIds;
+    return Array.isArray(ids) && ids.includes(locId);
+  }
+
+  toggleCategoryLocation(locId: string, checked: boolean): void {
+    const ids = Array.isArray(this.category.businessLocationIds) ? [...this.category.businessLocationIds] : [];
+    if (checked) {
+      if (!ids.includes(locId)) ids.push(locId);
+    } else {
+      this.category.businessLocationIds = ids.filter(id => id !== locId);
+      return;
+    }
+    this.category.businessLocationIds = ids;
+  }
+
   onDragOver(event: DragEvent) {
     event.preventDefault();
     this.isDragOver = true;
@@ -179,7 +219,8 @@ export class AddCategoryComponent implements OnInit {
         description: this.category.description,
         photos: this.category.photos || [],
         priority: this.category.priority,
-        activeStatus: this.category.activeStatus, // 💥 FIX: Save activeStatus
+        activeStatus: this.category.activeStatus,
+        businessLocationIds: Array.isArray(this.category.businessLocationIds) ? this.category.businessLocationIds : [],
       };
 
       if (this.categoryId) {

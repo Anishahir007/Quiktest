@@ -14,6 +14,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { environment } from '../../../../environments/environment';
 import { buildKeywords, slugify } from '../search-keywords.util';
 import { PlanService } from '../../../services/plan.service';
+import { AuthService } from '../../../services/auth.service';
 
 type AttributeKey = 'category'|'color'|'fabric'|'fit'|'neckline'|'sleeveType'|'pattern';
 type AttrSuggestion = { value: string; score: number };
@@ -37,7 +38,7 @@ type LocationRack = { name: string; rows: string[] };
 type LocationRoom = { name: string; racks: LocationRack[] };
 type LocationFloor = { name: string; rooms: LocationRoom[] };
 type LocationStructure = { floors: LocationFloor[] };
-type StoreLocationWithStructure = { id: string; name: string; structure?: LocationStructure };
+type StoreLocationWithStructure = { id: string; name: string; structure?: LocationStructure; isDefault?: boolean };
 
 @Component({
   selector: 'app-add-product',
@@ -107,6 +108,10 @@ export class AddProductComponent implements OnInit {
   trackInventory = true;
   selectedSetIndex = 0;
   manualSkuEntered = false; // Track if user manually entered SKU
+  /** Logged‑in user's assigned branch location (if any). */
+  userLocationId: string | null = null;
+  /** Current branch stock per size when editing as branch user. */
+  branchStock: Record<string, number> = {};
   
   // Track custom input fields
   showCustomColor = false;
@@ -152,7 +157,9 @@ export class AddProductComponent implements OnInit {
     floorName: '',
     roomName: '',
     rack: '',
-    row: ''
+    row: '',
+    /** Business locations where this product is visible (store branches). Default: main only. */
+    businessLocationIds: [] as string[]
   };
 
   currentPlan: string | null = null;
@@ -161,7 +168,8 @@ export class AddProductComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private router: Router,
-    private planService: PlanService
+    private planService: PlanService,
+    private authSvc: AuthService
   ) {}
 
   // Handle select change for custom option
@@ -290,6 +298,9 @@ export class AddProductComponent implements OnInit {
     if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
 
+    // For branch-aware views (e.g. show 9 instead of 91 when logged in as test location)
+    this.userLocationId = await this.authSvc.getCurrentUserLocationId();
+
     // Load plan first to drive UI visibility
     await this.loadPlan();
 
@@ -318,13 +329,17 @@ export class AddProductComponent implements OnInit {
     try {
       const snap = await getDocs(collection(this.firestore, `stores/${this.storeId}/locations`));
       this.locationsList = snap.docs.map(d => {
-        const data = d.data() as { name?: string; structure?: LocationStructure };
+        const data = d.data() as { name?: string; structure?: LocationStructure; isDefault?: boolean };
         return {
           id: d.id,
           name: (data.name || '').trim() || d.id,
-          structure: data.structure && Array.isArray(data.structure?.floors) ? data.structure : undefined
+          structure: data.structure && Array.isArray(data.structure?.floors) ? data.structure : undefined,
+          isDefault: !!data.isDefault
         };
       });
+      // Business locations are branch-only; main store is always included implicitly.
+      // For new products: default to no branches selected.
+      if (!Array.isArray(this.product.businessLocationIds)) this.product.businessLocationIds = [];
     } catch (e) {
       console.error('Failed to load locations', e);
       this.locationsList = [];
@@ -378,6 +393,29 @@ export class AddProductComponent implements OnInit {
 
   onRackChange() {
     this.product.row = '';
+  }
+
+  /** Branch user ke liye: current location ka available stock (per size) */
+  getBranchAvailableForSize(label: string): number | undefined {
+    if (!this.userLocationId) return undefined;
+    const key = (label || '').toString();
+    return this.branchStock[key];
+  }
+
+  isBusinessLocationSelected(locId: string): boolean {
+    const ids = this.product.businessLocationIds;
+    return Array.isArray(ids) && ids.includes(locId);
+  }
+
+  toggleBusinessLocation(locId: string, checked: boolean): void {
+    const ids = Array.isArray(this.product.businessLocationIds) ? [...this.product.businessLocationIds] : [];
+    if (checked) {
+      if (!ids.includes(locId)) ids.push(locId);
+    } else {
+      this.product.businessLocationIds = ids.filter(id => id !== locId);
+      return;
+    }
+    this.product.businessLocationIds = ids;
   }
 
   // ----------------- Loaders -----------------
@@ -538,8 +576,22 @@ export class AddProductComponent implements OnInit {
         floorName: data.floorName ?? '',
         roomName: data.roomName ?? '',
         rack: data.rack ?? '',
-        row: data.row ?? ''
+        row: data.row ?? '',
+        // Branch-only. If old data had main/default location stored, drop it.
+        businessLocationIds: Array.isArray(data.businessLocationIds)
+          ? data.businessLocationIds.filter((id: string) => !this.locationsList.some(l => l.isDefault && l.id === id))
+          : []
       };
+      const locStock = (data.locationStock && typeof data.locationStock === 'object') ? data.locationStock as Record<string, Record<string, number>> : {};
+      if (this.userLocationId && locStock[this.userLocationId]) {
+        const stockMap = locStock[this.userLocationId];
+        this.branchStock = {};
+        for (const s of sizes) {
+          this.branchStock[s.label] = Number(stockMap[s.label] || 0);
+        }
+      } else {
+        this.branchStock = {};
+      }
       
       // Reset manual SKU flag when loading existing product
       this.manualSkuEntered = !!data.sku;
@@ -669,6 +721,15 @@ export class AddProductComponent implements OnInit {
 
       // 💡 SKU GENERATION VIA TRANSACTION (ensures no race condition for auto-generation)
       await runTransaction(this.firestore, async (transaction) => {
+        // Ensure branch-only business locations (main store is implicit)
+        const mainId = this.locationsList.find(l => l.isDefault)?.id;
+        if (Array.isArray(this.product.businessLocationIds)) {
+          this.product.businessLocationIds = mainId
+            ? this.product.businessLocationIds.filter((id: string) => id !== mainId)
+            : this.product.businessLocationIds;
+        } else {
+          this.product.businessLocationIds = [];
+        }
         
         // 1. For new products: generate SKU if not manually entered
         if (isNew) {

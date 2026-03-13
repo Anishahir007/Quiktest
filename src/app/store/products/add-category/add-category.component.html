@@ -56,6 +56,32 @@
           <small class="text-muted d-block mt-2">Set a number (e.g., 1 for highest priority, 0 for default/low).</small>
         </div>
 
+        <div class="shopify-card">
+          <label class="form-label">Business Locations</label>
+          <small class="text-muted d-block mb-2">Main store is always included. Select additional branch locations where this category should be visible.</small>
+          @if (locations.length === 0) {
+            <p class="small text-muted mb-0">No locations found. Create locations in <strong>Store Settings → Locations</strong>.</p>
+          } @else {
+            <p class="small text-muted mb-1">Main store — always included</p>
+            <div class="d-flex flex-wrap gap-2">
+              @for (loc of locations; track loc.id) {
+                @if (!loc.isDefault) {
+                  <label class="badge bg-light text-dark border small px-2 py-1" style="cursor:pointer;">
+                    <input
+                      type="checkbox"
+                      class="form-check-input me-1"
+                      [ngModel]="isCategoryLocationSelected(loc.id)"
+                      (ngModelChange)="toggleCategoryLocation(loc.id, $event)"
+                      [name]="'cloc_' + loc.id"
+                    />
+                    {{ loc.name }}
+                  </label>
+                }
+              }
+            </div>
+          }
+        </div>
+
         <div class="shopify-card text-end mt-3">
           <button type="submit" class="btn btn-primary px-4 w-100" [disabled]="loading">
             {{ categoryId ? (loading ? 'Updating...' : 'Update Category') : (loading ? 'Saving...' : 'Add Category') }}
