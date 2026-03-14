@@ -81,6 +81,9 @@ export class TshirtCustomizerComponent implements OnInit, AfterViewInit, OnDestr
   readonly view360Width = 200;
   readonly view360Height = 240;
 
+  /** When true, 360° preview is shown in a modal (opened via Preview button) */
+  showPreviewModal = false;
+
   private frontCtx: CanvasRenderingContext2D | null = null;
   private backCtx: CanvasRenderingContext2D | null = null;
 
@@ -274,6 +277,17 @@ export class TshirtCustomizerComponent implements OnInit, AfterViewInit, OnDestr
 
   on360SliderChange(deg: number): void {
     this.view360Angle = deg;
+  }
+
+  openPreviewModal(): void {
+    this.showPreviewModal = true;
+    this.cdr.markForCheck();
+    setTimeout(() => this.update360Canvases(), 80);
+  }
+
+  closePreviewModal(): void {
+    this.showPreviewModal = false;
+    this.cdr.markForCheck();
   }
 
   get360Label(): string {

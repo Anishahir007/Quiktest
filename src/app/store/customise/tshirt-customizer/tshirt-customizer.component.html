@@ -254,35 +254,54 @@
         }
       </div>
 
-      <section class="view360-section">
-        <h3>360° view</h3>
-        <p class="hint">Rotate with the slider; zoom in/out to see detail.</p>
-        <div class="view360-wrapper">
-          <div class="slider-row">
-            <button type="button" class="btn-angle" (click)="view360Angle = 0; on360SliderChange(0)" title="Front">0°</button>
-            <input type="range" min="0" max="360" [(ngModel)]="view360Angle" (input)="on360SliderChange(view360Angle)" class="slider360" />
-            <button type="button" class="btn-angle" (click)="view360Angle = 180; on360SliderChange(180)" title="Back">180°</button>
-          </div>
-          <div class="zoom-row">
-            <span class="zoom-label">Zoom</span>
-            <button type="button" class="btn-zoom" (click)="view360ZoomOut()" title="Zoom out">−</button>
-            <input type="range" min="50" max="200" [ngModel]="view360Zoom * 100" (ngModelChange)="on360ZoomChange($event)" class="zoom-slider" />
-            <button type="button" class="btn-zoom" (click)="view360ZoomIn()" title="Zoom in">+</button>
-            <span class="zoom-value">{{ (view360Zoom * 100) | number:'1.0-0' }}%</span>
-          </div>
-          <div class="view360-zoom-wrap" [style.--zoom]="view360Zoom">
-            <div class="view360-container" [style.--angle]="view360Angle + 'deg'">
-              <div class="view360-inner">
-                <div class="face face-front"><canvas #view360Front class="view360-canvas"></canvas></div>
-                <div class="face face-right"><canvas #view360Right class="view360-canvas"></canvas></div>
-                <div class="face face-back"><canvas #view360Back class="view360-canvas"></canvas></div>
-                <div class="face face-left"><canvas #view360Left class="view360-canvas"></canvas></div>
-              </div>
-            </div>
-          </div>
-          <p class="angle-label">{{ view360Angle }}° — {{ get360Label() }}</p>
-        </div>
-      </section>
+      <div class="preview-actions">
+        <button type="button" class="btn-preview-360" (click)="openPreviewModal()">Preview 360°</button>
+      </div>
     </main>
   </div>
 </div>
+
+@if (showPreviewModal) {
+  <div class="preview-modal-backdrop" (click)="closePreviewModal()" role="presentation">
+    <div class="preview-modal" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="preview-modal-title">
+      <header class="preview-modal-header">
+        <h2 id="preview-modal-title">360° Preview</h2>
+        <button type="button" class="preview-modal-close" (click)="closePreviewModal()" aria-label="Close">×</button>
+      </header>
+      <div class="preview-modal-body">
+        <div class="view360-in-modal">
+          <div class="view360-col view360-col-left">
+            <span class="control-col-label">360°</span>
+            <span class="degree-end">0°</span>
+            <div class="slider-vertical-wrap">
+              <input type="range" min="0" max="360" [(ngModel)]="view360Angle" (input)="on360SliderChange(view360Angle)" class="slider360-vertical" />
+            </div>
+            <span class="degree-end">180°</span>
+            <span class="angle-label">{{ view360Angle }}° — {{ get360Label() }}</span>
+          </div>
+          <div class="view360-viewport">
+            <div class="view360-zoom-wrap" [style.--zoom]="view360Zoom">
+              <div class="view360-container" [style.--angle]="view360Angle + 'deg'">
+                <div class="view360-inner">
+                  <div class="face face-front"><canvas #view360Front class="view360-canvas"></canvas></div>
+                  <div class="face face-right"><canvas #view360Right class="view360-canvas"></canvas></div>
+                  <div class="face face-back"><canvas #view360Back class="view360-canvas"></canvas></div>
+                  <div class="face face-left"><canvas #view360Left class="view360-canvas"></canvas></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="view360-col view360-col-right">
+            <span class="control-col-label">Zoom</span>
+            <button type="button" class="btn-zoom" (click)="view360ZoomOut()" title="Zoom out">−</button>
+            <div class="slider-vertical-wrap">
+              <input type="range" min="50" max="200" [ngModel]="view360Zoom * 100" (ngModelChange)="on360ZoomChange($event)" class="zoom-slider-vertical" />
+            </div>
+            <button type="button" class="btn-zoom" (click)="view360ZoomIn()" title="Zoom in">+</button>
+            <span class="zoom-value">{{ (view360Zoom * 100) | number:'1.0-0' }}%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+}
