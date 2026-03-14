@@ -122,6 +122,38 @@
 .badge-success { background: #10b981; }
 .badge-danger  { background: #ef4444; }
 
+/* Product list: photo column – fixed size so table doesn't flip when no image */
+.product-photo-thumb {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  object-fit: cover;
+  vertical-align: middle;
+}
+.product-photo-placeholder {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  background: var(--theme-border, #e5e7eb);
+  border-radius: 4px;
+  color: var(--theme-muted, #6c757d);
+  font-size: 10px;
+}
+.product-photo-placeholder .bi-image {
+  font-size: 18px;
+  margin-bottom: 2px;
+}
+.product-photo-placeholder .placeholder-label {
+  line-height: 1;
+  white-space: nowrap;
+}
+
 /* Table scroll area */
 .table-scroll-wrapper {
   display: flex;

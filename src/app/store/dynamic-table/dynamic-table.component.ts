@@ -1,5 +1,5 @@
 import {
-  Component, Input, OnInit, Output, EventEmitter, OnChanges, SimpleChanges
+  Component, Input, OnInit, Output, EventEmitter, OnChanges, SimpleChanges, ChangeDetectorRef
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -86,7 +86,10 @@ export class DynamicTableComponent implements OnInit, OnChanges {
 
   private STORAGE_KEY = 'dynamicTable';
 
-  constructor(private router: Router) {}
+  /** Row ids where product photo failed to load – show placeholder to avoid broken icon and blink */
+  photoErrorRowIds = new Set<string>();
+
+  constructor(private router: Router, private cdr: ChangeDetectorRef) {}
 
   ngOnInit(): void {
     this.initializeFilters();
@@ -116,6 +119,7 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['data'] && !this.serverMode) {
       this.applyFilter();
+      this.photoErrorRowIds.clear();
     }
   }
 
@@ -498,9 +502,17 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     return palette[index];
   }
 
-  onImageError(event: Event) {
-    const img = event.target as HTMLImageElement;
-    img.src = 'logo.png';
+  hasPhotoError(row: any): boolean {
+    const id = row?.[this.rowIdField] ?? row?.id;
+    return id != null && this.photoErrorRowIds.has(String(id));
+  }
+
+  onImageError(event: Event, row: any) {
+    const id = row?.[this.rowIdField] ?? row?.id;
+    if (id != null) {
+      this.photoErrorRowIds.add(String(id));
+      this.cdr.markForCheck();
+    }
   }
 
   getTooltipValue(value: any): string {

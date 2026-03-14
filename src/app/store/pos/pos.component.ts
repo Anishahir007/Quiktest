@@ -1988,8 +1988,9 @@ export class PosComponent implements OnInit {
         }),
         subtotal: this.totals.subtotal,
         discount: this.totals.discount || 0,
-        discountType: this.discountType || undefined,
-        discountValue: this.discountValue ?? undefined,
+        // Store null when no discountType/value instead of undefined (Firestore does not allow undefined)
+        discountType: this.discountType ?? null,
+        discountValue: this.discountValue ?? null,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -2371,8 +2372,9 @@ export class PosComponent implements OnInit {
         }),
         subtotal: this.totals.subtotal,
         discount: this.totals.discount || 0,
-        discountType: this.discountType || undefined,
-        discountValue: this.discountValue ?? undefined,
+        // Store null when discount is "None" so Firestore accepts the value
+        discountType: this.discountType ?? null,
+        discountValue: this.discountValue ?? null,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,

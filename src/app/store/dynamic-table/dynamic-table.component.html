@@ -280,16 +280,19 @@
                           </span>
                         } 
                         @else if (col.field === 'photos') {
-                          @if (row[col.field]?.length > 0) {
+                          @if (hasPhotoError(row) || !(row[col.field]?.length > 0 && row[col.field][0])) {
+                            <span class="product-photo-placeholder" title="No image">
+                              <i class="bi bi-image"></i>
+                              <span class="placeholder-label">No image</span>
+                            </span>
+                          } @else {
                             <img
                               [src]="row[col.field][0]"
-                              alt="Product"
-                              class="img-thumbnail"
+                              alt=""
+                              class="img-thumbnail product-photo-thumb"
                               width="40"
                               height="40"
-                              (error)="onImageError($event)" />
-                          } @else {
-                            <span class="text-muted">No Image</span>
+                              (error)="onImageError($event, row)" />
                           }
                         } @else if (col.field === 'activeStatus') {
                           <span
