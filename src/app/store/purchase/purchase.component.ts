@@ -52,29 +52,39 @@ export class PurchaseComponent implements OnInit {
   };
   readonly HIGH_VALUE_THRESHOLD = 50000;
 
-  // ✅ Added "Products" column beside "Items (qty)"
   tableColumns = [
     { label: 'Date', field: 'invoiceDateStr' },
     { label: 'Vendor', field: 'vendorName' },
     { label: 'Agent', field: 'agentName' },
     { label: 'Invoice #', field: 'invoiceNo' },
     { label: 'Products', field: 'totalProducts' },
-    { label: 'Items (qty)', field: 'totalQty' },
+    { label: 'Ordered (qty)', field: 'totalOrderedQty' },
+    { label: 'Received (qty)', field: 'totalReceivedQty' },
+    { label: 'Rejected (qty)', field: 'totalRejectedQty' },
+    { label: 'Pending (qty)', field: 'totalPendingQty' },
+    { label: 'Receive status', field: 'receiveStatus' },
+    { label: 'Total', field: 'totalStr' },
+    { label: 'Paid', field: 'paidStr' },
+    { label: 'Pending (balance)', field: 'pendingStr' },
     { label: 'Subtotal', field: 'subtotalStr' },
     { label: 'Shipping', field: 'shippingStr' },
     { label: 'Other', field: 'otherStr' },
-    { label: 'Discount', field: 'discountStr' },
-    { label: 'Total', field: 'totalStr' }
+    { label: 'Discount', field: 'discountStr' }
   ];
 
-  // Custom actions for GRN, barcode labels, download invoice, email, and return
   customActions = [
+    {
+      label: 'View',
+      icon: 'bi-eye',
+      click: (row: any) => this.viewPurchase(row),
+      class: 'btn-sm btn-outline-secondary'
+    },
     {
       label: 'GRN',
       icon: 'bi-box-arrow-in-down',
       click: (row: any) => this.openGrn(row),
       class: 'btn-sm btn-outline-success',
-      visible: (row: any) => !row.grn && (row.statusNormalized === 'pending' || !row.statusNormalized)
+      visible: (row: any) => row.totalPendingQty > 0 && !row.cancelled
     },
     {
       label: 'Barcode Labels',
@@ -138,20 +148,24 @@ export class PurchaseComponent implements OnInit {
   }
 
   private mapRow(p: PurchaseDoc) {
-    // 🧮 Count total quantity:
-    // - if GRN exists, use totalReceived (actual received into stock)
-    // - otherwise, show ordered quantity (sum of all size quantities)
-    const orderedQty = (p.items || []).reduce(
+    const totalOrderedQty = (p.items || []).reduce(
       (sum, it) =>
         sum + (it.sizeQuantities || []).reduce((s, sq) => s + (Number(sq.qty) || 0), 0),
       0
     );
-    const grnTotalReceived = (p as any)?.grn?.totalReceived;
-    const totalQty = typeof grnTotalReceived === 'number' && grnTotalReceived >= 0
-      ? grnTotalReceived
-      : orderedQty;
+    const totalReceivedQty = typeof (p as any)?.grn?.totalReceived === 'number' && (p as any).grn.totalReceived >= 0
+      ? (p as any).grn.totalReceived
+      : 0;
+    const totalRejectedQty = typeof (p as any)?.grn?.totalRejected === 'number' && (p as any).grn.totalRejected >= 0
+      ? (p as any).grn.totalRejected
+      : 0;
+    const totalPendingQty = Math.max(0, totalOrderedQty - totalReceivedQty - totalRejectedQty);
+    const receiveStatus = totalReceivedQty <= 0 && totalRejectedQty <= 0
+      ? 'Pending'
+      : totalPendingQty <= 0
+        ? 'Complete'
+        : 'Partial Received';
 
-    // 🧮 Count number of distinct products in this purchase
     const totalProducts = (p.items || []).length;
 
     const invDate = this.toDate(p.invoiceDate) || this.toDate(p.createdAt) || new Date();
@@ -162,6 +176,10 @@ export class PurchaseComponent implements OnInit {
     const other = Number(p.charges?.other || 0);
     const discount = Number(p.charges?.discount || 0);
     const total = Number(p.total || subtotal + shipping + other - discount);
+    const paidAmount = typeof (p as any)?.paidAmount === 'number'
+      ? (p as any).paidAmount
+      : (Array.isArray((p as any)?.payments) ? (p as any).payments.reduce((s: number, x: any) => s + Number(x?.amount || 0), 0) : 0);
+    const balancePending = Math.max(0, total - paidAmount);
 
     const createdAtDate = this.toDate(p.createdAt) || invDate;
     const statusRaw = (p as any)?.status || (p as any)?.purchaseStatus || '';
@@ -171,7 +189,13 @@ export class PurchaseComponent implements OnInit {
     return {
       ...p,
       totalProducts,
-      totalQty,
+      totalOrderedQty,
+      totalReceivedQty,
+      totalRejectedQty,
+      totalPendingQty,
+      receiveStatus,
+      paidStr: this.currency(paidAmount),
+      pendingStr: this.currency(balancePending),
       invoiceDateStr,
       agentName: (p as any)?.agentName || '—',
       vendorEmail: (p as any)?.vendorEmail || '', // Store vendor email for email functionality
@@ -254,7 +278,14 @@ export class PurchaseComponent implements OnInit {
     return null;
   }
 
-  // Navigate to GRN screen for this purchase
+  viewPurchase(row: any) {
+    if (!row?.id) {
+      this.toast.show('Invalid purchase selected', 'error');
+      return;
+    }
+    this.router.navigate([`/stores/${this.storeId}/purchase/view`, row.id]);
+  }
+
   openGrn(row: any) {
     if (!row?.id) {
       this.toast.show('Invalid purchase selected', 'error');
@@ -265,6 +296,12 @@ export class PurchaseComponent implements OnInit {
 
   private currency(n: number) {
     return `₹${(Number(n) || 0).toFixed(2)}`;
+  }
+
+  private getPurchasePaidAmount(purchase: any): number {
+    if (typeof purchase?.paidAmount === 'number') return purchase.paidAmount;
+    if (!Array.isArray(purchase?.payments)) return 0;
+    return purchase.payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0);
   }
 
   private getStatusFlags(p: any, statusNormalized: string) {
@@ -402,7 +439,9 @@ export class PurchaseComponent implements OnInit {
         storeEmail: (storeProfile as any)?.email || '',
         storeGstin: (storeProfile as any)?.gstNo || '',
         storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || ''
+        storeStateCode: (storeProfile as any)?.stateCode || '',
+        paidAmount: this.getPurchasePaidAmount(purchase),
+        balancePending: Math.max(0, (subtotal + taxTotal + Number(purchase.charges?.shipping || 0) + Number(purchase.charges?.other || 0) - Number(purchase.charges?.discount || 0)) - this.getPurchasePaidAmount(purchase))
       };
 
       await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
@@ -744,7 +783,12 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
         storeEmail: (storeProfile as any)?.email || '',
         storeGstin: (storeProfile as any)?.gstNo || '',
         storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || ''
+        storeStateCode: (storeProfile as any)?.stateCode || '',
+        paidAmount: this.getPurchasePaidAmount(purchase),
+        balancePending: Math.max(
+          0,
+          subtotal + taxTotal + Number(purchase.charges?.shipping || 0) + Number(purchase.charges?.other || 0) - Number(purchase.charges?.discount || 0) - this.getPurchasePaidAmount(purchase)
+        )
       };
 
       // Generate invoice PDF as blob

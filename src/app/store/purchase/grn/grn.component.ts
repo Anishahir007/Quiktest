@@ -12,7 +12,10 @@ type GrnRow = {
   sku: string;
   sizeLabel: string;
   orderedQty: number;
-  receivedQty: number;
+  /** Already received in previous GRN(s) */
+  receivedSoFar: number;
+  /** Quantity to receive in this batch (editable) */
+  receiveNow: number;
   rejectedQty: number;
   unitCost: number;
 };
@@ -77,11 +80,28 @@ export class GrnComponent implements OnInit {
       const invDate = (data.invoiceDate?.toDate?.() ?? (data.invoiceDate ? new Date(data.invoiceDate) : new Date()));
       this.invoiceDateStr = invDate.toLocaleDateString('en-IN');
 
+      const existingGrn = data.grn;
+      const grnItemsByKey = new Map<string, { receivedQty: number; rejectedQty: number }>();
+      if (existingGrn?.items?.length) {
+        (existingGrn.items as any[]).forEach((gi: any) => {
+          const key = `${gi.productId}|${gi.sizeLabel || ''}`;
+          grnItemsByKey.set(key, {
+            receivedQty: Number(gi.receivedQty || 0),
+            rejectedQty: Number(gi.rejectedQty || 0)
+          });
+        });
+      }
+
       const rows: GrnRow[] = [];
       (data.items || []).forEach((it: any, lineIndex: number) => {
         (it.sizeQuantities || []).forEach((sq: any) => {
           const ordered = Number(sq.qty || 0);
           if (ordered <= 0) return;
+          const key = `${it.productId}|${sq.label || ''}`;
+          const existing = grnItemsByKey.get(key);
+          const receivedSoFar = existing ? existing.receivedQty : 0;
+          const rejectedQty = existing ? existing.rejectedQty : 0;
+          const pending = Math.max(0, ordered - receivedSoFar);
           rows.push({
             lineIndex,
             productId: it.productId,
@@ -89,8 +109,9 @@ export class GrnComponent implements OnInit {
             sku: it.sku || '',
             sizeLabel: sq.label || '',
             orderedQty: ordered,
-            receivedQty: ordered,
-            rejectedQty: 0,
+            receivedSoFar,
+            receiveNow: existing ? 0 : ordered,
+            rejectedQty,
             unitCost: Number(it.unitCost || 0)
           });
         });
@@ -105,29 +126,65 @@ export class GrnComponent implements OnInit {
     return this.rows.reduce((s, r) => s + r.orderedQty, 0);
   }
 
+  get totalReceivedSoFar(): number {
+    return this.rows.reduce((s, r) => s + r.receivedSoFar, 0);
+  }
+
+  get totalReceiveNow(): number {
+    return this.rows.reduce((s, r) => s + r.receiveNow, 0);
+  }
+
   get totalReceived(): number {
-    return this.rows.reduce((s, r) => s + r.receivedQty, 0);
+    return this.totalReceivedSoFar + this.totalReceiveNow;
   }
 
   get totalRejected(): number {
     return this.rows.reduce((s, r) => s + r.rejectedQty, 0);
   }
 
+  get hasExistingGrn(): boolean {
+    return !!this.purchaseData?.grn?.items?.length;
+  }
+
   goBack(): void {
     this.router.navigate([`/stores/${this.storeId}/purchase`]);
   }
 
-  onQtyChange(row: GrnRow): void {
-    if (row.receivedQty < 0) row.receivedQty = 0;
+  /** Pending to receive = Ordered - Received - Rejected (rejected are already gone) */
+  getPending(row: GrnRow): number {
+    return Math.max(0, row.orderedQty - row.receivedSoFar - row.rejectedQty);
+  }
+
+  get totalPendingToReceive(): number {
+    return Math.max(0, this.totalOrdered - this.totalReceivedSoFar - this.totalRejected);
+  }
+
+  onReceiveNowChange(row: GrnRow): void {
+    if (row.receiveNow < 0) row.receiveNow = 0;
+    const pending = this.getPending(row);
+    if (row.receiveNow > pending) row.receiveNow = pending;
+  }
+
+  onRejectedChange(row: GrnRow): void {
     if (row.rejectedQty < 0) row.rejectedQty = 0;
-    if (row.receivedQty + row.rejectedQty > row.orderedQty) {
-      row.rejectedQty = Math.max(0, row.orderedQty - row.receivedQty);
-    }
+    if (row.rejectedQty > row.orderedQty) row.rejectedQty = row.orderedQty;
+    const maxRejected = row.orderedQty - row.receivedSoFar;
+    if (row.rejectedQty > maxRejected) row.rejectedQty = maxRejected;
+    this.onReceiveNowChange(row);
   }
 
   async saveGrn(): Promise<void> {
     if (!this.rows.length) {
       this.toast.show('Nothing to receive', 'error');
+      return;
+    }
+    const totalReceiveNow = this.totalReceiveNow;
+    if (totalReceiveNow <= 0 && !this.hasExistingGrn) {
+      this.toast.show('Enter quantity to receive', 'error');
+      return;
+    }
+    if (totalReceiveNow <= 0 && this.hasExistingGrn) {
+      this.toast.show('Enter quantity to receive in this batch', 'error');
       return;
     }
     this.saving = true;
@@ -140,29 +197,30 @@ export class GrnComponent implements OnInit {
         sku: r.sku,
         sizeLabel: r.sizeLabel,
         orderedQty: r.orderedQty,
-        receivedQty: r.receivedQty,
+        receivedQty: r.receivedSoFar + r.receiveNow,
         rejectedQty: r.rejectedQty,
         unitCost: r.unitCost
       }));
       const batch = writeBatch(this.firestore);
 
-      // 1) Update purchase document with GRN details + status
+      const newTotalReceived = this.rows.reduce((s, r) => s + r.receivedSoFar + r.receiveNow, 0);
+      const isComplete = newTotalReceived >= this.totalOrdered;
+
       batch.update(pref, {
-        status: 'received',
+        status: isComplete ? 'received' : 'partial',
         grn: {
-          createdAt: new Date(),
+          createdAt: this.purchaseData?.grn?.createdAt || new Date(),
           totalOrdered: this.totalOrdered,
-          totalReceived: this.totalReceived,
+          totalReceived: newTotalReceived,
           totalRejected: this.totalRejected,
           items: receivedItems
         }
       });
 
-      // 2) Update product inventory based only on RECEIVED quantities
-      // Group received rows by product + size
+      // 2) Update product inventory based only on THIS BATCH (receiveNow)
       const perProduct: Record<string, { totalReceived: number; sizes: { label: string; qty: number }[]; unitCost: number }> = {};
       for (const r of this.rows) {
-        if (r.receivedQty <= 0) continue;
+        if (r.receiveNow <= 0) continue;
         if (!perProduct[r.productId]) {
           perProduct[r.productId] = {
             totalReceived: 0,
@@ -171,12 +229,12 @@ export class GrnComponent implements OnInit {
           };
         }
         const agg = perProduct[r.productId];
-        agg.totalReceived += r.receivedQty;
+        agg.totalReceived += r.receiveNow;
         const existingSize = agg.sizes.find(s => s.label === r.sizeLabel);
         if (existingSize) {
-          existingSize.qty += r.receivedQty;
+          existingSize.qty += r.receiveNow;
         } else {
-          agg.sizes.push({ label: r.sizeLabel, qty: r.receivedQty });
+          agg.sizes.push({ label: r.sizeLabel, qty: r.receiveNow });
         }
       }
 
@@ -241,7 +299,10 @@ export class GrnComponent implements OnInit {
       }
 
       await batch.commit();
-      this.toast.show('GRN saved. Inventory updated with received quantity.', 'success');
+      const msg = this.hasExistingGrn
+        ? `Partial GRN saved. ${totalReceiveNow} more received. Inventory updated.`
+        : 'GRN saved. Inventory updated with received quantity.';
+      this.toast.show(msg, 'success');
       this.router.navigate([`/stores/${this.storeId}/purchase`]);
     } catch (e) {
       console.error(e);

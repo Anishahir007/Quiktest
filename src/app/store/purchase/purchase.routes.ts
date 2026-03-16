@@ -9,6 +9,7 @@ import { PurchaseReturnsComponent } from './purchase-returns/purchase-returns.co
 import { AddPurchaseReturnComponent } from './add-purchase-return/add-purchase-return.component';
 import { ViewPurchaseReturnComponent } from './purchase-returns/view-purchase-return/view-purchase-return.component';
 import { GrnComponent } from './grn/grn.component';
+import { ViewPurchaseComponent } from './view-purchase/view-purchase.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 
@@ -48,6 +49,19 @@ export const purchaseRoutes: Routes = [
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'view/:id',
+    component: ViewPurchaseComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'purchase.view',
+      title: 'View Purchase',
+      breadcrumb: [
+        { label: 'Purchase', link: '/purchase' },
+        { label: 'View', link: '' }
       ]
     }
   },

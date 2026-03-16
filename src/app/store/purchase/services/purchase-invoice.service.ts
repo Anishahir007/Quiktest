@@ -30,6 +30,10 @@ export interface PurchaseInvoiceData {
   other: number;
   discount: number;
   total: number;
+  /** Total amount paid so far (optional – shown on invoice when provided) */
+  paidAmount?: number;
+  /** Balance due / pending (optional – total - paidAmount) */
+  balancePending?: number;
   storeName?: string;
   storeAddress?: string;
   storePhone?: string;
@@ -273,6 +277,18 @@ export class PurchaseInvoiceService {
           <td>Total:</td>
           <td>${formatCurrency(data.total)}</td>
         </tr>
+        ${typeof data.paidAmount === "number"
+          ? `
+        <tr>
+          <td>Paid:</td>
+          <td>${formatCurrency(data.paidAmount)}</td>
+        </tr>
+        <tr style="font-weight: bold;">
+          <td>Balance Due:</td>
+          <td>${formatCurrency(typeof data.balancePending === "number" ? data.balancePending : Math.max(0, data.total - data.paidAmount))}</td>
+        </tr>
+        `
+          : ""}
       </table>
     </div>
 

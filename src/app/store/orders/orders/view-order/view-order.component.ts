@@ -2,6 +2,7 @@ import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
+import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -58,6 +59,10 @@ export class ViewOrderComponent implements OnInit {
   trackingData = { trackingNumber: '', trackingLink: '' };
   savingTracking = false;
 
+  // Order attachments (image/PDF upload)
+  uploadingAttachment = false;
+  attachmentError = '';
+
   // Store branding (from profile + customisation + main store doc)
   storeProfile: any = {};
   storeCustomisation: any = {};
@@ -95,6 +100,7 @@ export class ViewOrderComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
+    private storage: Storage,
     private returnInvoiceService: ReturnInvoiceService,
     private router: Router,
     private invoiceService: InvoiceService,
@@ -227,6 +233,7 @@ export class ViewOrderComponent implements OnInit {
       this.order.returnStatus ??= 'none';
       this.order.returnTotal ??= 0;
       this.order.creditNotes ??= [];
+      this.order.attachments ??= [];
       
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
@@ -1423,6 +1430,62 @@ export class ViewOrderComponent implements OnInit {
 
   getInvoiceBalance(): number {
     return this.money(this.getInvoiceTotal() - this.getInvoicePaid());
+  }
+
+  /** Opens the file picker for order attachment (image or PDF). */
+  triggerAttachmentUpload(): void {
+    this.attachmentError = '';
+    const el = document.getElementById('orderAttachmentInput') as HTMLInputElement;
+    if (el) {
+      el.value = '';
+      el.click();
+    }
+  }
+
+  /** Handles file selection: uploads to Storage and saves URL on the order. */
+  async onAttachmentSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file || !this.storeId || !this.orderId) return;
+
+    const isImage = file.type.startsWith('image/');
+    const isPdf = file.type === 'application/pdf';
+    if (!isImage && !isPdf) {
+      this.attachmentError = 'Only images and PDF files are allowed.';
+      return;
+    }
+
+    this.uploadingAttachment = true;
+    this.attachmentError = '';
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `stores/${this.storeId}/orders/${this.orderId}/attachments/${Date.now()}_${safeName}`;
+      const storageRef = ref(this.storage, path);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+      const type = isPdf ? 'pdf' : 'image';
+      const attachment = {
+        name: file.name,
+        url,
+        type,
+        uploadedAt: Timestamp.now()
+      };
+      const attachments = [...(this.order.attachments || []), attachment];
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, { attachments });
+      this.order.attachments = attachments;
+    } catch (err: any) {
+      console.error('Order attachment upload failed', err);
+      this.attachmentError = err?.message || 'Upload failed. Please try again.';
+    } finally {
+      this.uploadingAttachment = false;
+      input.value = '';
+    }
+  }
+
+  /** Open attachment in new tab (view). */
+  viewAttachment(att: { url: string; name: string }): void {
+    if (att?.url) window.open(att.url, '_blank');
   }
 
   async downloadCreditNote(note: any): Promise<void> {

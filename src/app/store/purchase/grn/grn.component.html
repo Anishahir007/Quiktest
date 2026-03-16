@@ -10,8 +10,11 @@
 
   <div class="summary-row" *ngIf="rows.length">
     <div>Total ordered: <strong>{{ totalOrdered }}</strong></div>
-    <div>Total received: <strong>{{ totalReceived }}</strong></div>
-    <div>Total rejected: <strong>{{ totalRejected }}</strong></div>
+    <div *ngIf="hasExistingGrn">Already received: <strong>{{ totalReceivedSoFar }}</strong></div>
+    <div *ngIf="totalRejected">Total rejected: <strong>{{ totalRejected }}</strong></div>
+    <div class="fw-medium text-primary">Pending to receive: <strong>{{ totalPendingToReceive }}</strong> <small class="text-muted">(ordered − received − rejected)</small></div>
+    <div>Receive now: <strong>{{ totalReceiveNow }}</strong></div>
+    <div>Total received (after save): <strong>{{ totalReceived }}</strong></div>
   </div>
 
   <div class="table-responsive" *ngIf="rows.length; else emptyTpl">
@@ -22,8 +25,9 @@
           <th>SKU</th>
           <th>Size</th>
           <th class="text-end">Ordered</th>
-          <th class="text-end">Received</th>
-          <th class="text-end">Rejected</th>
+          <th class="text-end" *ngIf="hasExistingGrn">Already received</th>
+          <th class="text-end">Receive now</th>
+          <th class="text-end" *ngIf="!hasExistingGrn">Rejected</th>
           <th class="text-end">Unit Cost</th>
         </tr>
       </thead>
@@ -33,22 +37,24 @@
           <td>{{ r.sku }}</td>
           <td>{{ r.sizeLabel || '—' }}</td>
           <td class="text-end">{{ r.orderedQty }}</td>
+          <td class="text-end" *ngIf="hasExistingGrn">{{ r.receivedSoFar }}</td>
           <td class="text-end">
             <input
               type="number"
               class="form-control form-control-sm text-end"
-              [(ngModel)]="r.receivedQty"
-              (ngModelChange)="onQtyChange(r)"
+              [(ngModel)]="r.receiveNow"
+              (ngModelChange)="onReceiveNowChange(r)"
               min="0"
-              [max]="r.orderedQty"
+              [max]="getPending(r)"
             />
+            <small class="text-muted">(max {{ getPending(r) }})</small>
           </td>
-          <td class="text-end">
+          <td class="text-end" *ngIf="!hasExistingGrn">
             <input
               type="number"
               class="form-control form-control-sm text-end"
               [(ngModel)]="r.rejectedQty"
-              (ngModelChange)="onQtyChange(r)"
+              (ngModelChange)="onRejectedChange(r)"
               min="0"
               [max]="r.orderedQty"
             />

@@ -1,0 +1,246 @@
+<div class="container-fluid py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h2 class="mb-1"><i class="bi bi-bag-check me-2"></i>Purchase Details</h2>
+      <p class="text-muted mb-0">View purchase, receive status and GRN summary</p>
+    </div>
+    <button class="btn btn-outline-secondary" (click)="goBack()">
+      <i class="bi bi-arrow-left me-2"></i>Back to Purchases
+    </button>
+  </div>
+
+  <div *ngIf="loading" class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-3 text-muted">Loading purchase...</p>
+  </div>
+
+  <div *ngIf="!loading && purchase" class="row">
+    <div class="col-lg-8 mb-4">
+      <!-- Purchase info -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+          <h5 class="mb-0"><i class="bi bi-file-text me-2"></i>Purchase Information</h5>
+          <span class="badge"
+            [ngClass]="{
+              'bg-secondary': receiveStatus === 'Pending',
+              'bg-warning text-dark': receiveStatus === 'Partial Received',
+              'bg-success': receiveStatus === 'Complete'
+            }">
+            {{ receiveStatus }}
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Invoice #</strong>
+              <span class="fw-bold">{{ purchase.invoiceNo || purchaseId }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Invoice Date</strong>
+              <span>{{ formatDate(purchase.invoiceDate) }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Vendor</strong>
+              <span>{{ purchase.vendorName || '—' }}</span>
+            </div>
+            <div class="col-md-4" *ngIf="purchase.agentName">
+              <strong class="text-muted d-block small">Agent</strong>
+              <span>{{ purchase.agentName }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Created</strong>
+              <span>{{ formatDate(purchase.createdAt) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GRN / Receive summary -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-box-arrow-in-down me-2"></i>Receive Summary</h5>
+        </div>
+        <div class="card-body">
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+              <strong class="text-muted d-block small">Ordered (qty)</strong>
+              <span class="fw-bold">{{ totalOrdered }}</span>
+            </div>
+            <div class="col-6 col-md-3">
+              <strong class="text-muted d-block small">Received (qty)</strong>
+              <span class="fw-bold text-success">{{ totalReceived }}</span>
+            </div>
+            <div class="col-6 col-md-3">
+              <strong class="text-muted d-block small">Rejected (qty)</strong>
+              <span class="fw-bold text-danger">{{ totalRejected }}</span>
+            </div>
+            <div class="col-6 col-md-3">
+              <strong class="text-muted d-block small">Pending (qty)</strong>
+              <span class="fw-bold text-primary">{{ totalPending }}</span>
+            </div>
+          </div>
+          <div *ngIf="grnReceivedAt" class="pt-2 border-top">
+            <strong class="text-muted d-block small">Last received on</strong>
+            <span>{{ grnReceivedAt | date:'medium' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Items table -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-list-ul me-2"></i>Items</h5>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Product</th>
+                  <th>SKU</th>
+                  <th>Size</th>
+                  <th class="text-end">Ordered</th>
+                  <th class="text-end">Received</th>
+                  <th class="text-end">Rejected</th>
+                  <th class="text-end">Pending</th>
+                  <th class="text-end">Unit Cost</th>
+                  <th class="text-end">Line Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let line of viewLines">
+                  <td>{{ line.productName }}</td>
+                  <td>{{ line.sku || '—' }}</td>
+                  <td>{{ line.sizeLabel || '—' }}</td>
+                  <td class="text-end">{{ line.orderedQty }}</td>
+                  <td class="text-end text-success">{{ line.receivedQty }}</td>
+                  <td class="text-end text-danger">{{ line.rejectedQty }}</td>
+                  <td class="text-end text-primary">{{ line.pendingQty }}</td>
+                  <td class="text-end">{{ currency(line.unitCost) }}</td>
+                  <td class="text-end">{{ currency(line.lineTotal) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <!-- Totals -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-calculator me-2"></i>Totals</h5>
+        </div>
+        <div class="card-body">
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Subtotal</span>
+            <span>{{ currency(purchase.subtotal || 0) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mb-2" *ngIf="purchase.charges?.shipping">
+            <span class="text-muted">Shipping</span>
+            <span>{{ currency(purchase.charges.shipping) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mb-2" *ngIf="purchase.charges?.other">
+            <span class="text-muted">Other</span>
+            <span>{{ currency(purchase.charges.other) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mb-2" *ngIf="purchase.charges?.discount">
+            <span class="text-muted">Discount</span>
+            <span class="text-danger">- {{ currency(purchase.charges.discount) }}</span>
+          </div>
+          <hr />
+          <div class="d-flex justify-content-between fw-bold">
+            <span>Total</span>
+            <span>{{ currency(purchaseTotal) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mt-2 text-success">
+            <span>Paid</span>
+            <span>{{ currency(paidAmount) }}</span>
+          </div>
+          <div class="d-flex justify-content-between mt-1" [class.text-danger]="balancePending > 0" [class.fw-bold]="balancePending > 0">
+            <span>Pending (balance)</span>
+            <span>{{ currency(balancePending) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Record Payment -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-cash-stack me-2"></i>Record Payment</h5>
+        </div>
+        <div class="card-body">
+          <div class="mb-2 small text-muted">Pending: {{ currency(balancePending) }}</div>
+          <div class="mb-2">
+            <label class="form-label small">Amount</label>
+            <input type="number" class="form-control form-control-sm" [(ngModel)]="newPayment.amount" min="0" [max]="balancePending" step="0.01" placeholder="0" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">Mode</label>
+            <select class="form-select form-select-sm" [(ngModel)]="newPayment.mode">
+              <option value="">Select</option>
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Card">Card</option>
+              <option value="Cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small">Transaction ID (optional)</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="newPayment.transactionId" placeholder="Optional" />
+          </div>
+          <button class="btn btn-primary btn-sm w-100" (click)="recordPayment()" [disabled]="savingPayment || balancePending <= 0 || !newPayment.amount || !newPayment.mode">
+            {{ savingPayment ? 'Saving…' : 'Record Payment' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Payment history -->
+      <div class="card shadow-sm mb-4" *ngIf="payments.length">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+          <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>Payment History</h5>
+          <span class="badge bg-success">{{ payments.length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <ul class="list-group list-group-flush">
+            <li class="list-group-item d-flex justify-content-between align-items-center small" *ngFor="let p of payments">
+              <div>
+                <strong>{{ currency(p.amount) }}</strong> · {{ p.mode }}
+                <span *ngIf="p.transactionId" class="text-muted d-block">{{ p.transactionId }}</span>
+              </div>
+              <span class="text-muted">{{ formatDate(p.createdAt) }}</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="bi bi-lightning me-2"></i>Actions</h5>
+        </div>
+        <div class="card-body d-flex flex-column gap-2">
+          <button class="btn btn-outline-primary" (click)="openEdit()">
+            <i class="bi bi-pencil me-2"></i>Edit Purchase
+          </button>
+          <button
+            class="btn btn-success"
+            (click)="openGrn()"
+            [disabled]="totalPending <= 0">
+            <i class="bi bi-box-arrow-in-down me-2"></i>GRN {{ totalPending > 0 ? '(' + totalPending + ' pending)' : '' }}
+          </button>
+          <button class="btn btn-outline-warning" (click)="createReturn()">
+            <i class="bi bi-arrow-return-left me-2"></i>Create Return
+          </button>
+          <button class="btn btn-outline-secondary" (click)="downloadInvoice()">
+            <i class="bi bi-download me-2"></i>Download Invoice
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -79,8 +79,27 @@
         >
           ✉️ Email
         </button>
+        <input
+          type="file"
+          id="orderAttachmentInput"
+          accept="image/*,.pdf,application/pdf"
+          class="d-none"
+          (change)="onAttachmentSelected($event)"
+        />
+        <button
+          class="btn btn-outline-secondary btn-sm"
+          type="button"
+          (click)="triggerAttachmentUpload()"
+          [disabled]="uploadingAttachment"
+          title="Upload image or PDF for this order"
+        >
+          {{ uploadingAttachment ? 'Uploading…' : '📎 Upload document' }}
+        </button>
       </div>
     </div>
+    @if (attachmentError) {
+      <div class="alert alert-danger py-2 mb-0 mt-2 small">{{ attachmentError }}</div>
+    }
 
     <div class="row gx-4">
       <div class="col-lg-8">
@@ -434,6 +453,46 @@
                 }}</span>
               </div>
             </div>
+          }
+        </div>
+
+        <div class="shopify-card mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="fw-semibold mb-0">📎 Order attachments</h6>
+            <button
+              class="btn btn-outline-primary btn-sm"
+              type="button"
+              (click)="triggerAttachmentUpload()"
+              [disabled]="uploadingAttachment"
+            >
+              {{ uploadingAttachment ? 'Uploading…' : '+ Upload' }}
+            </button>
+          </div>
+          @if (!order.attachments?.length) {
+            <div class="text-muted small">No documents uploaded yet. Use “Upload document” above or “+ Upload” to add an image or PDF.</div>
+          } @else {
+            <ul class="list-unstyled mb-0">
+              @for (att of order.attachments; track att.url) {
+                <li class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
+                  <div class="d-flex align-items-center gap-2 small">
+                    @if (att.type === 'image') {
+                      <img [src]="att.url" alt="" class="rounded" style="width: 40px; height: 40px; object-fit: cover;" />
+                    } @else {
+                      <span class="text-danger">📄</span>
+                    }
+                    <span class="text-break">{{ att.name }}</span>
+                    <span class="text-muted">{{ att.uploadedAt?.toDate() | date: 'short' }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm"
+                    (click)="viewAttachment(att)"
+                  >
+                    View
+                  </button>
+                </li>
+              }
+            </ul>
           }
         </div>
       </div>
