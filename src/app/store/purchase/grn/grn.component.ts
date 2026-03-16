@@ -39,6 +39,9 @@ export class GrnComponent implements OnInit {
   invoiceNo = '';
   invoiceDateStr = '';
 
+  /** GRN-specific invoice number (can differ from vendor invoice) */
+  grnInvoiceNo = '';
+
   rows: GrnRow[] = [];
 
   constructor(
@@ -77,6 +80,9 @@ export class GrnComponent implements OnInit {
       this.purchaseData = data;
       this.vendorName = data.vendorName || '';
       this.invoiceNo = data.invoiceNo || '';
+      // Always start with a blank GRN invoice no so each GRN receive
+      // gets its own unique number (or a fresh auto-generated one).
+      this.grnInvoiceNo = '';
       const invDate = (data.invoiceDate?.toDate?.() ?? (data.invoiceDate ? new Date(data.invoiceDate) : new Date()));
       this.invoiceDateStr = invDate.toLocaleDateString('en-IN');
 
@@ -206,14 +212,58 @@ export class GrnComponent implements OnInit {
       const newTotalReceived = this.rows.reduce((s, r) => s + r.receivedSoFar + r.receiveNow, 0);
       const isComplete = newTotalReceived >= this.totalOrdered;
 
+      // Ensure we have a GRN invoice number (user-entered or auto-generated)
+      let grnInvoiceNo = (this.grnInvoiceNo || '').trim();
+      if (!grnInvoiceNo) {
+        grnInvoiceNo = this.generateGrnInvoiceNo();
+        this.grnInvoiceNo = grnInvoiceNo;
+      }
+
+      // Build GRN batch for this receiveNow (for future per-GRN invoices)
+      const existingGrn = this.purchaseData?.grn || {};
+      const existingBatches: any[] = Array.isArray(existingGrn.batches) ? existingGrn.batches : [];
+      const batchItems = this.rows
+        .filter(r => r.receiveNow > 0)
+        .map(r => ({
+          productId: r.productId,
+          productName: r.productName,
+          sku: r.sku,
+          sizeLabel: r.sizeLabel,
+          receivedQty: r.receiveNow,
+          unitCost: r.unitCost,
+          lineTotal: r.receiveNow * r.unitCost
+        }));
+      const batchSubtotal = batchItems.reduce((s, it) => s + Number(it.lineTotal || 0), 0);
+      // Approximate tax for this batch based on original purchase tax rate, if available
+      const originalSubtotal = Number(this.purchaseData?.subtotal || 0);
+      const originalTaxTotal = Number(this.purchaseData?.tax?.total || 0);
+      let batchTaxTotal = 0;
+      if (originalSubtotal > 0 && originalTaxTotal > 0) {
+        const rate = originalTaxTotal / originalSubtotal;
+        batchTaxTotal = Math.round(batchSubtotal * rate * 100) / 100;
+      }
+      const batchTotal = batchSubtotal + batchTaxTotal;
+      const newBatch = {
+        id: `B${Date.now()}`,
+        invoiceNo: grnInvoiceNo,
+        createdAt: new Date(),
+        subtotal: batchSubtotal,
+        taxTotal: batchTaxTotal,
+        total: batchTotal,
+        items: batchItems
+      };
+      const newBatches = [...existingBatches, newBatch];
+
       batch.update(pref, {
         status: isComplete ? 'received' : 'partial',
         grn: {
-          createdAt: this.purchaseData?.grn?.createdAt || new Date(),
+          invoiceNo: grnInvoiceNo,
+          createdAt: existingGrn.createdAt || new Date(),
           totalOrdered: this.totalOrdered,
           totalReceived: newTotalReceived,
           totalRejected: this.totalRejected,
-          items: receivedItems
+          items: receivedItems,
+          batches: newBatches
         }
       });
 
@@ -310,6 +360,15 @@ export class GrnComponent implements OnInit {
     } finally {
       this.saving = false;
     }
+  }
+
+  /** Simple auto-generated GRN invoice number when user doesn't provide one. */
+  private generateGrnInvoiceNo(): string {
+    // Use purchaseId + short random suffix so format looks
+    // similar to auto-generated IDs used elsewhere.
+    const base = this.purchaseId || this.invoiceNo || 'INV';
+    const rand = Math.random().toString(36).slice(-6).toUpperCase();
+    return `${base}-${rand}`;
   }
 }
 

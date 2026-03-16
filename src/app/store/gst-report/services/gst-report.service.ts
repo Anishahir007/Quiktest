@@ -1800,8 +1800,16 @@ export class GstReportService {
     const rows: PurchaseRegisterRow[] = [];
 
     for (const purchase of purchases) {
-      const invoiceDate = this.toDate(purchase['invoiceDate']);
-      const invoiceNumber = purchase.invoiceNo || purchase.id || '';
+      // Only consider purchases where some quantity has actually been received via GRN.
+      // Pure PO (no GRN) should NOT appear in GST reports.
+      const grn = (purchase as any).grn;
+      const grnItems: any[] = Array.isArray(grn?.items) ? grn.items : [];
+      const grnTotalReceived = Number(grn?.totalReceived || 0);
+      if (!grnItems.length || grnTotalReceived <= 0) {
+        // Nothing received yet – skip this purchase for GST.
+        continue;
+      }
+
       const vendorName = purchase.vendorName || 'Unknown Vendor';
       const vendorGstin = purchase.vendorGstin || purchase.vendor?.gstin || '';
       const vendorId = purchase.vendorId || '';
@@ -1845,149 +1853,184 @@ export class GstReportService {
 
       const items = purchase.items || [];
       const purchaseSubtotal = Number(purchase.subtotal || purchase.total || 0);
-      
-      for (const item of items) {
-        // Skip if product filter doesn't match
-        if (filters.productId && item.productId !== filters.productId) continue;
 
-        const product = productsMap.get(item.productId || '');
-        const hsnCode = this.getProductHsn(item.productId || '', productsMap);
+      // If we have GRN batches, treat each as a separate invoice in the register.
+      // Otherwise, fall back to single aggregated GRN behaviour.
+      const batches: any[] = Array.isArray(grn?.batches) && grn.batches.length
+        ? grn.batches
+        : [
+            {
+              invoiceNo: purchase.invoiceNo || purchase.id || '',
+              createdAt: purchase['invoiceDate'],
+              items: grnItems
+            }
+          ];
 
-        // Skip if HSN filter doesn't match
-        if (filters.hsnCode && hsnCode !== filters.hsnCode) continue;
+      for (const batch of batches) {
+        const batchItems: any[] = Array.isArray(batch.items) && batch.items.length
+          ? batch.items
+          : grnItems;
 
-        const quantity = Number(
-          item.quantity ||
-            item.sizeQuantities?.reduce(
-              (sum: number, sq: any) => sum + (Number(sq.qty) || 0),
-              0
-            ) ||
-            0
-        );
-        const unitCost = Number(item.unitCost || 0);
-        const lineTotal = Number(item.lineTotal || unitCost * quantity);
+        // Build a quick lookup for received quantity per product/size from this batch's GRN items.
+        const grnReceivedMap = new Map<string, number>();
+        for (const gi of batchItems) {
+          const key = `${gi.productId || ''}|${gi.sizeLabel || ''}`;
+          const prev = grnReceivedMap.get(key) || 0;
+          grnReceivedMap.set(key, prev + Number(gi.receivedQty || gi.quantity || 0));
+        }
 
-        // ========== CRITICAL GST COMPLIANCE RULE ==========
-        // Unregistered suppliers (no GSTIN) MUST NOT have GST calculated
-        // As per Indian GST Act: Only registered suppliers can charge GST
-        // Unregistered purchases are NOT part of GST system
-        // ===================================================
-        
-        const isRegisteredSupplier = !!vendorGstin && vendorGstin.trim().length > 0;
-        
-        // If unregistered supplier, NO GST should be calculated
-        if (!isRegisteredSupplier) {
-          // Unregistered supplier - No GST, No ITC
+        const invoiceDate = this.toDate(batch.createdAt) || this.toDate(purchase['invoiceDate']);
+        const invoiceNumber =
+          batch.invoiceNo || purchase.invoiceNo || purchase.id || '';
+
+        for (const item of items) {
+          // Skip if product filter doesn't match
+          if (filters.productId && item.productId !== filters.productId) continue;
+
+          const product = productsMap.get(item.productId || '');
+          const hsnCode = this.getProductHsn(item.productId || '', productsMap);
+
+          // Skip if HSN filter doesn't match
+          if (filters.hsnCode && hsnCode !== filters.hsnCode) continue;
+
+          // Quantity MUST be based on actually received quantity from this GRN batch,
+          // not just ordered quantity. If nothing received for this line, skip.
+          let quantity = 0;
+          if (Array.isArray(item.sizeQuantities) && item.sizeQuantities.length > 0) {
+            for (const sq of item.sizeQuantities) {
+              const key = `${item.productId || ''}|${sq.label || ''}`;
+              quantity += grnReceivedMap.get(key) || 0;
+            }
+          } else {
+            const key = `${item.productId || ''}|`;
+            quantity = grnReceivedMap.get(key) || 0;
+          }
+          if (quantity <= 0) continue;
+
+          const unitCost = Number(item.unitCost || 0);
+          const lineTotal = unitCost * quantity;
+
+          // ========== CRITICAL GST COMPLIANCE RULE ==========
+          // Unregistered suppliers (no GSTIN) MUST NOT have GST calculated
+          // As per Indian GST Act: Only registered suppliers can charge GST
+          // Unregistered purchases are NOT part of GST system
+          // ===================================================
+          const isRegisteredSupplier = !!vendorGstin && vendorGstin.trim().length > 0;
+
+          // If unregistered supplier, NO GST should be calculated
+          if (!isRegisteredSupplier) {
+            // Unregistered supplier - No GST, No ITC
+            rows.push({
+              invoiceNumber,
+              invoiceDate,
+              vendorName,
+              vendorGstin: '', // Explicitly empty
+              placeOfSupply,
+              supplyState: placeOfSupplyState || 'Unknown',
+              reverseCharge: false,
+              productName: item.productName || item.name || 'Unknown',
+              productId: item.productId || '',
+              hsnCode,
+              quantity,
+              uom: 'PCS',
+              taxableValue: this.round2(lineTotal), // Only taxable value, no GST
+              gstRate: 0, // No GST rate for unregistered
+              cgstAmount: 0, // NO GST
+              sgstAmount: 0, // NO GST
+              igstAmount: 0, // NO GST
+              totalTax: 0, // NO GST
+              itcEligible: false, // NO ITC
+              itcCgst: 0,
+              itcSgst: 0,
+              itcIgst: 0,
+              totalItc: 0,
+              totalInvoiceValue: this.round2(lineTotal) // Only base value, no GST
+            });
+            continue; // Skip GST calculation for unregistered
+          }
+
+          // ========== REGISTERED SUPPLIER LOGIC ==========
+          // Only registered suppliers (with GSTIN) can have GST
+          // Determine GST rate based on product price (garment industry rule)
+          const gstRatePct =
+            unitCost > 0 ? getGstRate(unitCost, 1) * 100 : 5; // Default 5% for garments if price not available
+
+          // Calculate taxable value (purchases are typically exclusive of GST)
+          let taxableValue = lineTotal;
+          let cgstAmt = 0;
+          let sgstAmt = 0;
+          let igstAmt = 0;
+          let totalTaxAmt = 0;
+
+          // Try to use existing tax if available (proportionally distribute)
+          if (purchaseTotalTax > 0 && purchaseSubtotal > 0) {
+            // Calculate proportion of this line item
+            const lineProportion = lineTotal / purchaseSubtotal;
+            totalTaxAmt = this.round2(purchaseTotalTax * lineProportion);
+
+            // Split tax based on state
+            if (isIntrastate) {
+              // CGST + SGST (50-50 split)
+              const halfTax = this.round2(totalTaxAmt / 2);
+              const adjustment = totalTaxAmt - halfTax * 2;
+              cgstAmt = halfTax + adjustment;
+              sgstAmt = halfTax;
+              igstAmt = 0;
+            } else {
+              // IGST
+              cgstAmt = 0;
+              sgstAmt = 0;
+              igstAmt = totalTaxAmt;
+            }
+          } else {
+            // Calculate tax from scratch (only for registered suppliers)
+            const gstComponents = this.calculateGstComponents(
+              taxableValue,
+              gstRatePct,
+              isIntrastate,
+              'exclusive' // Purchases are typically exclusive
+            );
+
+            cgstAmt = gstComponents.cgst;
+            sgstAmt = gstComponents.sgst;
+            igstAmt = gstComponents.igst;
+            totalTaxAmt = gstComponents.total;
+          }
+
+          taxableValue = this.round2(taxableValue);
+
+          // ITC eligibility: Only registered suppliers with GSTIN can have ITC
+          // Reverse charge has ITC but liability needs to be paid
+          const itcEligible =
+            !reverseCharge && isRegisteredSupplier && totalTaxAmt > 0;
+
           rows.push({
             invoiceNumber,
             invoiceDate,
             vendorName,
-            vendorGstin: '', // Explicitly empty
+            vendorGstin,
             placeOfSupply,
             supplyState: placeOfSupplyState || 'Unknown',
-            reverseCharge: false,
+            reverseCharge,
             productName: item.productName || item.name || 'Unknown',
             productId: item.productId || '',
             hsnCode,
             quantity,
             uom: 'PCS',
-            taxableValue: this.round2(lineTotal), // Only taxable value, no GST
-            gstRate: 0, // No GST rate for unregistered
-            cgstAmount: 0, // NO GST
-            sgstAmount: 0, // NO GST
-            igstAmount: 0, // NO GST
-            totalTax: 0, // NO GST
-            itcEligible: false, // NO ITC
-            itcCgst: 0,
-            itcSgst: 0,
-            itcIgst: 0,
-            totalItc: 0,
-            totalInvoiceValue: this.round2(lineTotal) // Only base value, no GST
-          });
-          continue; // Skip GST calculation for unregistered
-        }
-
-        // ========== REGISTERED SUPPLIER LOGIC ==========
-        // Only registered suppliers (with GSTIN) can have GST
-        // Determine GST rate based on product price (garment industry rule)
-        const gstRatePct = unitCost > 0 
-          ? getGstRate(unitCost, 1) * 100 
-          : 5; // Default 5% for garments if price not available
-
-        // Calculate taxable value (purchases are typically exclusive of GST)
-        let taxableValue = lineTotal;
-        let cgstAmt = 0;
-        let sgstAmt = 0;
-        let igstAmt = 0;
-        let totalTaxAmt = 0;
-
-        // Try to use existing tax if available (proportionally distribute)
-        if (purchaseTotalTax > 0 && purchaseSubtotal > 0) {
-          // Calculate proportion of this line item
-          const lineProportion = lineTotal / purchaseSubtotal;
-          totalTaxAmt = this.round2(purchaseTotalTax * lineProportion);
-          
-          // Split tax based on state
-          if (isIntrastate) {
-            // CGST + SGST (50-50 split)
-            const halfTax = this.round2(totalTaxAmt / 2);
-            const adjustment = totalTaxAmt - (halfTax * 2);
-            cgstAmt = halfTax + adjustment;
-            sgstAmt = halfTax;
-            igstAmt = 0;
-          } else {
-            // IGST
-            cgstAmt = 0;
-            sgstAmt = 0;
-            igstAmt = totalTaxAmt;
-          }
-        } else {
-          // Calculate tax from scratch (only for registered suppliers)
-          const gstComponents = this.calculateGstComponents(
             taxableValue,
-            gstRatePct,
-            isIntrastate,
-            'exclusive' // Purchases are typically exclusive
-          );
-
-          cgstAmt = gstComponents.cgst;
-          sgstAmt = gstComponents.sgst;
-          igstAmt = gstComponents.igst;
-          totalTaxAmt = gstComponents.total;
+            gstRate: gstRatePct,
+            cgstAmount: cgstAmt,
+            sgstAmount: sgstAmt,
+            igstAmount: igstAmt,
+            totalTax: totalTaxAmt,
+            itcEligible,
+            itcCgst: itcEligible ? cgstAmt : 0,
+            itcSgst: itcEligible ? sgstAmt : 0,
+            itcIgst: itcEligible ? igstAmt : 0,
+            totalItc: itcEligible ? totalTaxAmt : 0,
+            totalInvoiceValue: this.round2(taxableValue + totalTaxAmt)
+          });
         }
-
-        taxableValue = this.round2(taxableValue);
-
-        // ITC eligibility: Only registered suppliers with GSTIN can have ITC
-        // Reverse charge has ITC but liability needs to be paid
-        const itcEligible = !reverseCharge && isRegisteredSupplier && totalTaxAmt > 0;
-
-        rows.push({
-          invoiceNumber,
-          invoiceDate,
-          vendorName,
-          vendorGstin,
-          placeOfSupply,
-          supplyState: placeOfSupplyState || 'Unknown',
-          reverseCharge,
-          productName: item.productName || item.name || 'Unknown',
-          productId: item.productId || '',
-          hsnCode,
-          quantity,
-          uom: 'PCS',
-          taxableValue,
-          gstRate: gstRatePct,
-          cgstAmount: cgstAmt,
-          sgstAmount: sgstAmt,
-          igstAmount: igstAmt,
-          totalTax: totalTaxAmt,
-          itcEligible,
-          itcCgst: itcEligible ? cgstAmt : 0,
-          itcSgst: itcEligible ? sgstAmt : 0,
-          itcIgst: itcEligible ? igstAmt : 0,
-          totalItc: itcEligible ? totalTaxAmt : 0,
-          totalInvoiceValue: this.round2(taxableValue + totalTaxAmt)
-        });
       }
     }
 

@@ -8,6 +8,16 @@
     </p>
   </div>
 
+  <div class="mb-3" *ngIf="rows.length">
+    <label class="form-label small">GRN Invoice No.</label>
+    <input
+      type="text"
+      class="form-control form-control-sm"
+      [(ngModel)]="grnInvoiceNo"
+      placeholder="Enter GRN invoice no. (optional, will auto-generate if blank)"
+    />
+  </div>
+
   <div class="summary-row" *ngIf="rows.length">
     <div>Total ordered: <strong>{{ totalOrdered }}</strong></div>
     <div *ngIf="hasExistingGrn">Already received: <strong>{{ totalReceivedSoFar }}</strong></div>

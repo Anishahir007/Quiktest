@@ -212,6 +212,17 @@ export class ViewPurchaseComponent implements OnInit {
     }
   }
 
+  get grnBatches(): any[] {
+    return Array.isArray(this.purchase?.grn?.batches) ? this.purchase.grn.batches : [];
+  }
+
+  getBatchReceivedQty(batch: any): number {
+    return (batch?.items || []).reduce(
+      (s: number, it: any) => s + Number(it?.receivedQty || it?.quantity || 0),
+      0
+    );
+  }
+
   formatDate(v: any): string {
     if (!v) return '—';
     try {
@@ -277,7 +288,7 @@ export class ViewPurchaseComponent implements OnInit {
       const invDate = this.purchase.invoiceDate?.toDate ? this.purchase.invoiceDate.toDate() : new Date(this.purchase.invoiceDate || Date.now());
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: this.purchaseId,
-        invoiceNo: this.purchase.invoiceNo || this.purchaseId,
+        invoiceNo: this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
         invoiceDate: invDate,
         vendor: {
           name: vendorData.name || this.purchase.vendorName,
@@ -308,6 +319,74 @@ export class ViewPurchaseComponent implements OnInit {
     } catch (err: any) {
       console.error(err);
       this.toast.show('Failed to download invoice', 'error');
+    }
+  }
+
+  async downloadBatchInvoice(batch: any): Promise<void> {
+    if (!this.purchase || !batch) return;
+    try {
+      this.toast.show('Generating GRN invoice...', 'info');
+      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+      let vendorData: any = { name: this.purchase.vendorName };
+      if (this.purchase.vendorId) {
+        const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${this.purchase.vendorId}`);
+        const vendorSnap = await getDoc(vendorRef);
+        if (vendorSnap.exists()) vendorData = vendorSnap.data();
+      }
+
+      const invoiceItems = (batch.items || []).map((it: any) => ({
+        name: it.productName,
+        sku: it.sku || '',
+        size: it.sizeLabel || '',
+        quantity: Number(it.receivedQty || 0),
+        unitPrice: Number(it.unitCost || 0),
+        total: Number(it.lineTotal || Number(it.receivedQty || 0) * Number(it.unitCost || 0))
+      })).filter((it: any) => it.quantity > 0);
+
+      const subtotal = batch.subtotal ?? invoiceItems.reduce((s: number, it: any) => s + it.total, 0);
+      const invDate = batch.createdAt?.toDate ? batch.createdAt.toDate() : new Date(batch.createdAt || this.purchase.invoiceDate || Date.now());
+
+      const totalWithTax = batch.total ?? subtotal;
+
+      const paidAmount = this.paidAmount;
+      const balancePending = Math.max(0, this.purchaseTotal - paidAmount);
+
+      const invoiceData: PurchaseInvoiceData = {
+        purchaseId: this.purchaseId,
+        invoiceNo: batch.invoiceNo || this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
+        invoiceDate: invDate,
+        vendor: {
+          name: vendorData.name || this.purchase.vendorName,
+          phone: vendorData.phone || '',
+          email: vendorData.email || '',
+          address: vendorData.address || '',
+          gstin: vendorData.gstin || ''
+        },
+        agent: this.purchase.agentName ? { name: this.purchase.agentName } : undefined,
+        items: invoiceItems,
+        subtotal,
+        shipping: 0,
+        other: 0,
+        discount: 0,
+        total: totalWithTax,
+        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        storeAddress: (storeProfile as any)?.address || '',
+        storePhone: (storeProfile as any)?.contactNo || '',
+        storeEmail: (storeProfile as any)?.email || '',
+        storeGstin: (storeProfile as any)?.gstNo || '',
+        storeState: (storeProfile as any)?.state || '',
+        storeStateCode: (storeProfile as any)?.stateCode || '',
+        paidAmount,
+        balancePending
+      };
+
+      await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
+      this.toast.show('GRN invoice downloaded', 'success');
+    } catch (err: any) {
+      console.error(err);
+      this.toast.show('Failed to download GRN invoice', 'error');
     }
   }
 }
