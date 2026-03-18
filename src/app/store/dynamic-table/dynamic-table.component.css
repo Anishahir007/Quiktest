@@ -199,6 +199,7 @@ th.sortable-col {
   border-radius: 12px;
   padding: 1rem;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  overflow: visible;
 }
 
 .table-tools {

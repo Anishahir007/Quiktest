@@ -1,0 +1,33 @@
+@if (storeId) {
+  <div class="expense-page">
+    <div class="expense-header d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h2 class="h5 mb-1">Expenses</h2>
+        <p class="text-muted mb-0" style="font-size: 0.9rem;">
+          Track GST and non-GST expenses in one place.
+        </p>
+      </div>
+      <a
+        class="btn btn-success btn-sm btn-animated"
+        [routerLink]="['/stores', storeId, 'expenses', 'add']">
+        <i class="bi bi-plus-lg me-1"></i>
+        Add Expense
+      </a>
+    </div>
+
+    <div class="expense-table">
+      <app-dynamic-table
+        [data]="expenses"
+        [columns]="tableColumns"
+        [pageSize]="10"
+        [hasActions]="true"
+        [customActions]="customActions"
+        [buttonLabel]="'Add Expense'"
+        [buttonRoute]="'/stores/' + storeId + '/expenses/add'"
+        [rowRouteBase]="'/stores/' + storeId + '/expenses/view'"
+        [rowIdField]="'id'">
+      </app-dynamic-table>
+    </div>
+  </div>
+}
+

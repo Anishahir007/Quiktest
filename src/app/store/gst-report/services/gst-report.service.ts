@@ -4088,6 +4088,91 @@ export class GstReportService {
     // Unregistered suppliers are already filtered out above
     console.log(`\n🔵 ========== GSTR-2B (ITC STATEMENT) GENERATION START ==========`);
     console.log(`💰 Calculating ITC from ${registeredPurchases.length} registered purchases...`);
+
+    // ====== ADDITIONAL ITC SOURCE: STORE EXPENSES WITH GST ======
+    // These are internal expense entries (services, freight, professional fees etc.)
+    // captured in `stores/{storeId}/expenses`. When gstCategory === 'GST',
+    // we treat the GST amount as additional eligible ITC (services side).
+    try {
+      const expensesCol = collection(this.firestore, `stores/${storeId}/expenses`);
+      const expensesSnap = await getDocs(expensesCol);
+      let expenseItcCgst = 0;
+      let expenseItcSgst = 0;
+      let expenseItcIgst = 0;
+      let expenseTaxable = 0;
+
+      expensesSnap.forEach((docSnap) => {
+        const data = docSnap.data() as any;
+
+        // Date filter: only expenses within the GSTR period
+        const expenseDate = this.toDate(data.date) || this.toDate(data.createdAt);
+        if (!expenseDate) return;
+        if (expenseDate < filters.startDate || expenseDate > filters.endDate) return;
+
+        // Only GST-tagged expenses
+        const gstCategory = (data.gstCategory || '').toString().toUpperCase();
+        if (gstCategory !== 'GST') return;
+
+        const baseAmount = Number(data.amount || 0);
+        if (!baseAmount || baseAmount <= 0) return;
+
+        const gstRate = Number(data.gstRate || 0);
+        if (!gstRate || gstRate <= 0) return;
+
+        const recordedGstAmt = Number(
+          typeof data.gstAmount === 'number'
+            ? data.gstAmount
+            : (baseAmount * gstRate) / 100
+        );
+        if (!recordedGstAmt || recordedGstAmt <= 0) return;
+
+        // For now, treat all such expenses as intra-state services → split equally CGST/SGST
+        const half = this.round2(recordedGstAmt / 2);
+        const adjustment = this.round2(recordedGstAmt - half * 2);
+        const cgst = this.round2(half + adjustment);
+        const sgst = half;
+        const igst = 0;
+
+        expenseTaxable = this.round2(expenseTaxable + baseAmount);
+        expenseItcCgst = this.round2(expenseItcCgst + cgst);
+        expenseItcSgst = this.round2(expenseItcSgst + sgst);
+        expenseItcIgst = this.round2(expenseItcIgst + igst);
+
+        eligibleInvoices.push({
+          invoiceNumber: data.name || `(Expense)`,
+          invoiceDate: expenseDate,
+          supplierGstin: '', // Expense entry may not carry supplier GSTIN
+          supplierName: data.type || 'Expense',
+          taxableValue: baseAmount,
+          cgst,
+          sgst,
+          igst,
+          cess: 0,
+          totalItc: this.round2(cgst + sgst + igst)
+        });
+      });
+
+      if (expenseItcCgst || expenseItcSgst || expenseItcIgst) {
+        console.log(
+          `💡 Added ITC from expenses: taxable ₹${expenseTaxable.toFixed(
+            2
+          )} | CGST ₹${expenseItcCgst.toFixed(2)} | SGST ₹${expenseItcSgst.toFixed(2)}`
+        );
+        itcAvailable.eligible.cgst = this.round2(itcAvailable.eligible.cgst + expenseItcCgst);
+        itcAvailable.eligible.sgst = this.round2(itcAvailable.eligible.sgst + expenseItcSgst);
+        itcAvailable.eligible.igst = this.round2(itcAvailable.eligible.igst + expenseItcIgst);
+        const totalExpenseItc = this.round2(expenseItcCgst + expenseItcSgst + expenseItcIgst);
+        itcAvailable.eligible.total = this.round2(itcAvailable.eligible.total + totalExpenseItc);
+        itcAvailable.eligible.taxableValue = this.round2(
+          itcAvailable.eligible.taxableValue + expenseTaxable
+        );
+        if (totalExpenseItc > 0) {
+          itcAvailable.eligible.invoiceCount++;
+        }
+      }
+    } catch (e) {
+      console.log(`⚠️ Failed to read GST expenses for GSTR-2B: ${e}`);
+    }
     
     // Get company GSTIN for state validation
     let companyGstin = '';

@@ -74,6 +74,11 @@ export const dashboardRoutes: Routes = [
           import('./purchase/purchase.routes').then((m) => m.purchaseRoutes)
       },
       {
+        path: 'expenses',
+        loadChildren: () =>
+          import('./expenses/expenses.routes').then((m) => m.expensesRoutes)
+      },
+      {
         path: 'manufacture-purchase',
         loadChildren: () =>
           import('./manufacture-purchase/purchase.routes').then((m) => m.manufacturePurchaseRoutes)
