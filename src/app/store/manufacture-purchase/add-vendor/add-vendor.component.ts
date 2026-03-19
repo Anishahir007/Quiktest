@@ -11,6 +11,7 @@ import { ToastService } from '../../../services/toast.service';
 import { Loader } from '@googlemaps/js-api-loader';
 
 type Vendor = {
+  vendorUniqueId?: string;
   name: string;
   email: string;
   phone: string;
@@ -80,6 +81,12 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
 
   // centralized storage handle (local to this component)
   private storage = getStorage();
+
+  get displayVendorUniqueId(): string {
+    if (this.vendor.vendorUniqueId) return this.vendor.vendorUniqueId;
+    if (this.vendorId) return this.buildVendorCodeFromId(this.vendorId);
+    return 'Will be auto-generated on save';
+  }
 
   constructor(
     private route: ActivatedRoute,
@@ -162,6 +169,10 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
     return address;
   }
 
+  private buildVendorCodeFromId(id: string): string {
+    return `VND-${String(id || '').slice(0, 8).toUpperCase()}`;
+  }
+
   // ---------- Load / Save ----------
   async loadVendor(id: string) {
     this.loading = true;
@@ -171,6 +182,7 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
       if (snap.exists()) {
         const data = snap.data() as Vendor;
         this.vendor = { ...this.vendor, ...data };
+        if (!this.vendor.vendorUniqueId) this.vendor.vendorUniqueId = this.buildVendorCodeFromId(id);
         this.previewUrls = [...(this.vendor.photos || [])];
       }
     } finally {
@@ -191,6 +203,7 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
 
       const payload: Vendor = {
         ...this.vendor,
+        vendorUniqueId: this.vendor.vendorUniqueId || this.buildVendorCodeFromId(id),
         photos: this.previewUrls.slice(0, 1),
         updatedAt: new Date(),
         ...(this.vendorId ? {} : { createdAt: new Date() })

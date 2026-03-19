@@ -90,6 +90,12 @@ export const dashboardRoutes: Routes = [
         canActivate: [ManufacturerGuard]
       },
       {
+        path: 'manufacture-master',
+        loadChildren: () =>
+          import('./manufacture-master').then((m) => m.manufactureMasterRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
         path: 'manufacture-size-master',
         loadChildren: () =>
           import('./manufacture-size-master').then((m) => m.manufactureSizeMasterRoutes),

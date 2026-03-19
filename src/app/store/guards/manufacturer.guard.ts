@@ -65,7 +65,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         
         // Manufacturer-only routes (same list as store.routes + layout nav)
         const manufacturerOnlyPaths = [
-          'manufacture-purchase', 'manufacture-size-master', 'manufacture-sampling',
+          'manufacture-purchase', 'manufacture-master', 'manufacture-size-master', 'manufacture-sampling',
           'manufacture-sales-order', 'manufacture-inventory', 'manufacture-requirement',
           'manufacture-ta-master', 'manufacture-procurement', 'manufacture-job-cards'
         ];
@@ -94,7 +94,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
         if (isManufacturer) {
           // Check if we're inside a manufacturer-only route module (lazy-loaded)
           const manufacturerOnlyPaths = [
-            'manufacture-purchase', 'manufacture-size-master', 'manufacture-sampling',
+            'manufacture-purchase', 'manufacture-master', 'manufacture-size-master', 'manufacture-sampling',
             'manufacture-sales-order', 'manufacture-inventory', 'manufacture-requirement',
             'manufacture-ta-master', 'manufacture-procurement', 'manufacture-job-cards'
           ];

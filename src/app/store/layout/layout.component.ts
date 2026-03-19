@@ -196,7 +196,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     { label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', moduleKey: 'manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-    { label: 'Manufacture Master', icon: 'bi-rulers', route: '/manufacture-size-master', moduleKey: 'manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Manufacture Master', icon: 'bi-diagram-3', route: '/manufacture-master', moduleKey: 'manufacture-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Manufacture Size Chart', icon: 'bi-rulers', route: '/manufacture-size-master', moduleKey: 'manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Sampling', icon: 'bi-clipboard-data', route: '/manufacture-sampling', moduleKey: 'manufacture-sampling', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Sales Order', icon: 'bi-file-earmark-text', route: '/manufacture-sales-order', moduleKey: 'manufacture-sales-order', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', moduleKey: 'manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
