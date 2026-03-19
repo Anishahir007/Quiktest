@@ -125,6 +125,12 @@ export const dashboardRoutes: Routes = [
           import('./manufacture-procurement').then((m) => m.manufactureProcurementRoutes),
         canActivate: [ManufacturerGuard]
       },
+      {
+        path: 'manufacture-job-cards',
+        loadChildren: () =>
+          import('./manufacture-job-cards/job-cards.routes').then((m) => m.manufactureJobCardsRoutes),
+        canActivate: [ManufacturerGuard]
+      },
 
       {
         path: 'karigar-khata',

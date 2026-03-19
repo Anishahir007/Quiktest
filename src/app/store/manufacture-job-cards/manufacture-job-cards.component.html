@@ -1,0 +1,371 @@
+<div class="mjc-page">
+  <div class="mjc-header">
+    <div>
+      <h1 class="mjc-title">QuikLog Factory Production Management</h1>
+      <p class="mjc-subtitle">Style-centric production tracking &amp; execution</p>
+    </div>
+    <button type="button" class="mjc-btn-primary" (click)="openRaiseModal()">
+      <i class="bi bi-plus-lg me-1"></i>
+      Raise Job Card
+    </button>
+  </div>
+
+  <div class="mjc-filters">
+    <div class="mjc-filter">
+      <i class="bi bi-search"></i>
+      <input class="mjc-input" [(ngModel)]="filterQuery" placeholder="Search slip #, style…" />
+    </div>
+    <select class="mjc-input" [(ngModel)]="filterStage">
+      <option value="All">All stages</option>
+      @for (s of stages; track s) { <option [value]="s">{{ s }}</option> }
+    </select>
+    <select class="mjc-input" [(ngModel)]="filterStatus">
+      <option value="All">All status</option>
+      @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+    </select>
+  </div>
+
+  @if (loading) {
+    <div class="mjc-loading">Loading job cards…</div>
+  } @else {
+    <div class="mjc-list">
+      @if (filteredJobCards.length === 0) {
+        <div class="mjc-empty">
+          <div class="mjc-empty-title">No job cards yet</div>
+          <div class="mjc-empty-sub">Raise your first job card to start tracking issue/receive.</div>
+          <button type="button" class="mjc-btn-primary" (click)="openRaiseModal()">Raise Job Card</button>
+        </div>
+      } @else {
+        @for (j of filteredJobCards; track j.id) {
+          <div class="mjc-card">
+            <div class="mjc-card-top">
+              <div>
+                <div class="mjc-card-title">
+                  {{ j.slipNumber }}
+                  <span class="mjc-pill stage">{{ j.jobStage }}</span>
+                  <span class="mjc-pill status" [ngClass]="{ done: j.status === 'Completed', prog: j.status !== 'Completed' }">
+                    {{ j.status }}
+                  </span>
+                  <span class="mjc-pill pri" [ngClass]="{ high: j.priority === 'High' }">{{ j.priority }}</span>
+                </div>
+                <div class="mjc-card-sub">
+                  <strong>Style:</strong> {{ j.styleNo }} <span class="muted">—</span> {{ j.styleName || '—' }}
+                </div>
+                <div class="mjc-card-meta">
+                  <span class="muted">SO:</span> <strong>{{ j.salesOrderNumber }}</strong>
+                  <span class="muted">·</span>
+                  <span class="muted">Location:</span> <strong>{{ j.location }}</strong>
+                  @if (j.karigarName) { <span class="muted">·</span> <span class="muted">Karigar:</span> <strong>{{ j.karigarName }}</strong> }
+                </div>
+              </div>
+
+              <div class="mjc-card-actions">
+                <button type="button" class="mjc-btn-outline" (click)="openIssueModal(j)">
+                  <i class="bi bi-box-arrow-in-up-right me-1"></i>
+                  Issue Material
+                </button>
+                <button type="button" class="mjc-btn-outline" (click)="openReceiveModal(j)">
+                  <i class="bi bi-box-arrow-in-down-left me-1"></i>
+                  Receive Qty
+                </button>
+              </div>
+            </div>
+
+            <div class="mjc-metrics">
+              <div class="mjc-metric">
+                <div class="lbl">Qty Issued</div>
+                <div class="val">{{ j.issuedQty | number }} <span class="unit">{{ j.uom }}</span></div>
+              </div>
+              <div class="mjc-metric good">
+                <div class="lbl">Qty Received</div>
+                <div class="val">{{ j.receivedQty | number }} <span class="unit">{{ j.uom }}</span></div>
+              </div>
+              <div class="mjc-metric bad">
+                <div class="lbl">Shortage</div>
+                <div class="val">{{ pendingQty(j) | number }} <span class="unit">{{ j.uom }}</span></div>
+              </div>
+              <div class="mjc-metric">
+                <div class="lbl">Est. Labour Cost</div>
+                <div class="val">₹{{ j.estLabourCost | number }}</div>
+              </div>
+            </div>
+          </div>
+        }
+      }
+    </div>
+  }
+
+  <!-- Raise Job Card Modal -->
+  @if (showRaiseModal) {
+    <div class="mjc-modal-overlay" (click)="closeRaiseModal()">
+      <div class="mjc-modal" (click)="$event.stopPropagation()">
+        <div class="mjc-modal-head">
+          <div>
+            <div class="mjc-modal-title">Raise Job Card</div>
+            <div class="mjc-modal-sub">Create a new production job card</div>
+          </div>
+          <button type="button" class="mjc-modal-close" (click)="closeRaiseModal()">✕</button>
+        </div>
+
+        <div class="mjc-modal-body">
+          <div class="mjc-form-grid">
+            <div class="mjc-field">
+              <label>Job slip number</label>
+              <input class="mjc-input" [(ngModel)]="slipNumber" readonly />
+            </div>
+            <div class="mjc-field">
+              <label>Job slip date</label>
+              <input type="date" class="mjc-input" [(ngModel)]="slipDate" />
+            </div>
+            <div class="mjc-field">
+              <label>Sales order *</label>
+              <select class="mjc-input" [(ngModel)]="selectedSalesOrderId" (change)="onSalesOrderSelect()">
+                <option value="" disabled selected>Select SO</option>
+                @for (o of salesOrders; track o.id) {
+                  <option [value]="o.id">{{ o.soNumber }}</option>
+                }
+              </select>
+            </div>
+            <div class="mjc-field">
+              <label>Priority</label>
+              <select class="mjc-input" [(ngModel)]="priority">
+                @for (p of priorities; track p) { <option [value]="p">{{ p }}</option> }
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Style number *</label>
+              <select class="mjc-input" [(ngModel)]="selectedStyleId" (change)="onStyleSelect()">
+                <option value="" disabled selected>Select Style</option>
+                @for (s of (selectedSalesOrder?.styles || []); track s.sampleId) {
+                  <option [value]="s.sampleId">{{ s.styleNo }} · {{ s.sampleName }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Job stage / process</label>
+              <select class="mjc-input" [(ngModel)]="jobStage">
+                @for (s of stages; track s) { <option [value]="s">{{ s }}</option> }
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Location</label>
+              <select class="mjc-input" [(ngModel)]="location">
+                @for (l of locations; track l) { <option [value]="l">{{ l }}</option> }
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Agent type</label>
+              <select class="mjc-input" [(ngModel)]="agentType">
+                <option value="Internal Unit">Internal Unit</option>
+                <option value="External Vendor">External Vendor</option>
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Select agent name</label>
+              <select class="mjc-input" [(ngModel)]="agentId">
+                <option value="">-- Choose Agent --</option>
+                <option *ngFor="let a of agents" [value]="a.id">{{ a.name || a.fullName }}</option>
+              </select>
+            </div>
+            <div class="mjc-field">
+              <label>Karigar assigned</label>
+              <select class="mjc-input" [(ngModel)]="karigarId">
+                <option value="">-- Choose Karigar --</option>
+                <option *ngFor="let k of karigars" [value]="k.id">{{ k.fullName || k.name }}</option>
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Extra fabric issued (%)</label>
+              <input type="number" class="mjc-input" [(ngModel)]="extraFabricIssuedPct" />
+            </div>
+            <div class="mjc-field">
+              <label>Allowed fabric shrinkage (%)</label>
+              <input type="number" class="mjc-input" [(ngModel)]="allowedShrinkagePct" placeholder="e.g. 5" />
+            </div>
+
+            <div class="mjc-field">
+              <label>Planned qty *</label>
+              <input type="number" class="mjc-input" [(ngModel)]="plannedQty" />
+            </div>
+            <div class="mjc-field">
+              <label>Rate per piece (₹)</label>
+              <input type="number" class="mjc-input" [(ngModel)]="ratePerPiece" />
+            </div>
+            <div class="mjc-field">
+              <label>Est. labour cost</label>
+              <input type="number" class="mjc-input" [ngModel]="estLabourCost" readonly />
+            </div>
+            <div class="mjc-field">
+              <label>UOM</label>
+              <select class="mjc-input" [(ngModel)]="uom">
+                <option value="Meters">Meters</option>
+                <option value="Pcs">Pcs</option>
+                <option value="Cones">Cones</option>
+                <option value="Kgs">Kgs</option>
+              </select>
+            </div>
+
+            <div class="mjc-field">
+              <label>Effective start date</label>
+              <input type="date" class="mjc-input" [(ngModel)]="effectiveStartDate" />
+            </div>
+            <div class="mjc-field">
+              <label>Delivery deadline</label>
+              <input class="mjc-input" [(ngModel)]="deliveryDeadline" placeholder="dd-mm-yyyy" />
+            </div>
+
+            <div class="mjc-field mjc-span-2">
+              <label>Production instructions</label>
+              <textarea class="mjc-input" rows="3" [(ngModel)]="instructions" placeholder="Enter specific instructions for this job…"></textarea>
+            </div>
+          </div>
+
+          <div class=" tion">
+            <div class="mjc-section-head">
+              <div class="mjc-section-title">Material issue (fabrics &amp; trims)</div>
+              <button type="button" class="mjc-btn-outline" (click)="addIssueRow('raise')">
+                + Add material issue
+              </button>
+            </div>
+
+            <div class="mjc-issue-head">
+              <span>Material</span><span>Part of</span><span>Qty</span><span>UOM</span><span></span>
+            </div>
+            @for (row of issueRows; track $index) {
+              <div class="mjc-issue-row">
+                <select class="mjc-input" [(ngModel)]="row.materialId" (change)="onMaterialPick('raise', $index)">
+                  <option value="">-- Choose Material --</option>
+                  @for (m of materials; track m.id) {
+                    <option [value]="m.id">{{ m.materialName }} (Stock: {{ m.stock ?? 0 }})</option>
+                  }
+                </select>
+                <select class="mjc-input" [(ngModel)]="row.partOf">
+                  <option value="N/A">N/A</option>
+                  <option value="Kurta">Kurta</option>
+                  <option value="Pant">Pant</option>
+                  <option value="Top">Top</option>
+                </select>
+                <input type="number" class="mjc-input" [(ngModel)]="row.quantity" min="0" />
+                <input class="mjc-input" [(ngModel)]="row.uom" placeholder="-- UNIT --" />
+                <button type="button" class="mjc-btn-ghost" (click)="removeIssueRow('raise', $index)">✕</button>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="mjc-modal-foot">
+          <button type="button" class="mjc-btn-ghost" (click)="closeRaiseModal()">Cancel</button>
+          <button type="button" class="mjc-btn-primary" (click)="confirmRaiseJobCard()">Confirm &amp; Raise Job Card</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Issue Material Modal -->
+  @if (showIssueModal && activeJobCard) {
+    <div class="mjc-modal-overlay" (click)="closeIssueModal()">
+      <div class="mjc-modal mjc-modal-sm" (click)="$event.stopPropagation()">
+        <div class="mjc-modal-head">
+          <div>
+            <div class="mjc-modal-title">Issue Production Materials</div>
+            <div class="mjc-modal-sub">Job: {{ activeJobCard.slipNumber }} · Process: {{ activeJobCard.jobStage }}</div>
+          </div>
+          <button type="button" class="mjc-modal-close" (click)="closeIssueModal()">✕</button>
+        </div>
+        <div class="mjc-modal-body">
+          <div class="mjc-form-grid">
+            <div class="mjc-field mjc-span-2">
+              <label>Date of issue *</label>
+              <input type="date" class="mjc-input" [(ngModel)]="issueDate" />
+            </div>
+          </div>
+          <div class="mjc-section">
+            <div class="mjc-section-head">
+              <div class="mjc-section-title">Material items</div>
+              <button type="button" class="mjc-btn-outline" (click)="addIssueRow('issue')">+ Add material item</button>
+            </div>
+            <div class="mjc-issue-head">
+              <span>Material</span><span>Part of</span><span>Qty</span><span>UOM</span><span></span>
+            </div>
+            @for (row of issueModalRows; track $index) {
+              <div class="mjc-issue-row">
+                <select class="mjc-input" [(ngModel)]="row.materialId" (change)="onMaterialPick('issue', $index)">
+                  <option value="">-- Choose Material --</option>
+                  @for (m of materials; track m.id) {
+                    <option [value]="m.id">{{ m.materialName }} (Stock: {{ m.stock ?? 0 }})</option>
+                  }
+                </select>
+                <select class="mjc-input" [(ngModel)]="row.partOf">
+                  <option value="N/A">N/A</option>
+                  <option value="Kurta">Kurta</option>
+                  <option value="Pant">Pant</option>
+                  <option value="Top">Top</option>
+                </select>
+                <input type="number" class="mjc-input" [(ngModel)]="row.quantity" min="0" />
+                <input class="mjc-input" [(ngModel)]="row.uom" placeholder="-- UNIT --" />
+                <button type="button" class="mjc-btn-ghost" (click)="removeIssueRow('issue', $index)">✕</button>
+              </div>
+            }
+          </div>
+        </div>
+        <div class="mjc-modal-foot">
+          <button type="button" class="mjc-btn-ghost" (click)="closeIssueModal()">Discard</button>
+          <button type="button" class="mjc-btn-primary" (click)="confirmIssueMaterials()">Confirm &amp; Update Job Inventory</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Receive Output Modal -->
+  @if (showReceiveModal && activeJobCard) {
+    <div class="mjc-modal-overlay" (click)="closeReceiveModal()">
+      <div class="mjc-modal mjc-modal-sm" (click)="$event.stopPropagation()">
+        <div class="mjc-modal-head">
+          <div>
+            <div class="mjc-modal-title">Receive Job Output</div>
+            <div class="mjc-modal-sub">Logging materials for job: {{ activeJobCard.slipNumber }}</div>
+          </div>
+          <button type="button" class="mjc-modal-close" (click)="closeReceiveModal()">✕</button>
+        </div>
+        <div class="mjc-modal-body">
+          <div class="mjc-recv-metrics">
+            <div class="mjc-mini-card">
+              <div class="lbl">Total issued</div>
+              <div class="val">{{ activeJobCard.issuedQty }} {{ activeJobCard.uom }}</div>
+            </div>
+            <div class="mjc-mini-card good">
+              <div class="lbl">Already received</div>
+              <div class="val">{{ activeJobCard.receivedQty }} {{ activeJobCard.uom }}</div>
+            </div>
+          </div>
+
+          <div class="mjc-form-grid">
+            <div class="mjc-field mjc-span-2">
+              <label>Quantity received (good units) *</label>
+              <input type="number" class="mjc-input" [(ngModel)]="receiveQty" placeholder="Enter quantity" />
+            </div>
+            <div class="mjc-field mjc-span-2">
+              <label>Wastage / scrap quantity</label>
+              <input type="number" class="mjc-input" [(ngModel)]="wastageQty" placeholder="Enter wastage" />
+            </div>
+            <div class="mjc-field mjc-span-2">
+              <label>Remarks / note</label>
+              <textarea class="mjc-input" rows="2" [(ngModel)]="receiveNote" placeholder="Batch notes or quality observations…"></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="mjc-modal-foot">
+          <button type="button" class="mjc-btn-ghost" (click)="closeReceiveModal()">Discard</button>
+          <button type="button" class="mjc-btn-primary" (click)="confirmReceiveOutput()">Confirm Material Receipt</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>
+

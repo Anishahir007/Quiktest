@@ -202,6 +202,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', moduleKey: 'manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Requirement Sheets & BOM', icon: 'bi-diagram-3', route: '/manufacture-requirement', moduleKey: 'manufacture-requirement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Procurement & Sourcing', icon: 'bi-truck', route: '/manufacture-procurement', moduleKey: 'manufacture-procurement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Job Cards', icon: 'bi-kanban', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Expenses', icon: 'bi-wallet2', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
