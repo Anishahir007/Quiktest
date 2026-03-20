@@ -32,8 +32,11 @@ export class AddComponent {
     city: '',
     state: '',
     pin: '',
-    source: ''
+    source: '',
+    stage: 'new'
   };
+
+  readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
 
   constructor(
     private route: ActivatedRoute,
@@ -148,15 +151,29 @@ export class AddComponent {
     const id = uuidv4();
     const docRef = doc(this.firestore, `stores/${this.storeId}/customers/${id}`);
     try {
+      const stage = String(this.customer.stage || 'new').toLowerCase();
       await setDoc(docRef, {
         ...this.customer,
+        stage,
+        leadScore: this.getScoreByStage(stage),
         createdAt: new Date()
       });
-      this.toast.show('Customer added successfully', 'success');
+      this.toast.show('Lead added successfully', 'success');
       this.router.navigate([`/stores/${this.storeId}/crm`]);
     } catch (err) {
       this.toast.show('Error saving customer', 'error');
     }
     this.loading = false;
+  }
+
+  private getScoreByStage(stage: string): number {
+    const stageScores: Record<string, number> = {
+      new: 20,
+      contacted: 40,
+      qualified: 65,
+      won: 95,
+      lost: 5
+    };
+    return stageScores[stage] ?? 20;
   }
 }

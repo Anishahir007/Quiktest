@@ -77,11 +77,18 @@
             This field is required
           </div>
         </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Lead Stage *</label>
+          <select class="form-select" [(ngModel)]="customer.stage" name="stage" required>
+            <option *ngFor="let stg of stageOptions" [value]="stg">{{ stg | titlecase }}</option>
+          </select>
+        </div>
   
         <!-- Action -->
         <div class="shopify-card text-end">
           <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
-            {{ loading ? 'Saving...' : 'Add Customer' }}
+            {{ loading ? 'Saving...' : 'Add Lead' }}
           </button>
         </div>
       </div>

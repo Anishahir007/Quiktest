@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef, HostListener } from '@angular/core';
 import {
   collection,
   getDocs,
@@ -17,11 +17,13 @@ import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component'
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { v4 as uuidv4 } from 'uuid';
+import { BaseChartDirective } from 'ng2-charts';
+import { ChartData, ChartOptions } from 'chart.js';
 
 @Component({
   selector: 'app-crm',
   standalone: true,
-  imports: [FormsModule, CommonModule, DynamicTableComponent],
+  imports: [FormsModule, CommonModule, DynamicTableComponent, BaseChartDirective],
   templateUrl: './crm.component.html',
   styleUrl: './crm.component.css'
 })
@@ -59,11 +61,68 @@ export class CrmComponent implements OnInit {
     { field: 'fullName', label: 'Name' },
     { field: 'phone', label: 'Phone' },
     { field: 'email', label: 'Email' },
+    { field: 'stage', label: 'Stage' },
+    { field: 'leadScore', label: 'Score' },
     { field: 'city', label: 'City' },
     { field: 'state', label: 'State' },
     { field: 'source', label: 'Source' }, 
     { field: 'createdAt', label: 'Joined', type: 'date' }
   ];
+  activeTab: 'overview' | 'all-leads' | 'reports' = 'overview';
+  readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
+  leadSearchTerm = '';
+  leadStageFilter = '';
+  leadSourceFilter = '';
+  leadCityFilter = '';
+  leadStateFilter = '';
+  leadCreatedDateFilter = '';
+  selectedLeadIds = new Set<string>();
+  showFilters = false;
+  showColumns = false;
+  visibleColumns: Record<string, boolean> = {
+    name: true,
+    companyName: true,
+    phone: true,
+    email: true,
+    source: true,
+    stage: true,
+    score: true,
+    city: false,
+    state: false,
+    createdAt: false
+  };
+
+  stageBarData: ChartData<'bar'> = {
+    labels: ['New', 'Contacted', 'Qualified', 'Won', 'Lost'],
+    datasets: [{ data: [0, 0, 0, 0, 0], label: 'Leads by Stage', backgroundColor: '#16a34a' }]
+  };
+  stageBarOptions: ChartOptions<'bar'> = {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true } }
+  };
+
+  sourceDoughnutData: ChartData<'doughnut'> = {
+    labels: [],
+    datasets: [{ data: [] }]
+  };
+  sourceDoughnutOptions: ChartOptions<'doughnut'> = {
+    plugins: { legend: { position: 'bottom' } }
+  };
+
+  // ===== Reports (Admin-like, store-data driven) =====
+  leadTrendData: ChartData<'line'> = { labels: [], datasets: [] };
+  leadTrendOptions: ChartOptions<'line'> = {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+  };
+
+  scoreBucketData: ChartData<'doughnut'> = { labels: [], datasets: [{ data: [] }] };
+  scoreBucketOptions: ChartOptions<'doughnut'> = { plugins: { legend: { position: 'bottom' } } };
+
+  topSources: Array<{ source: string; count: number; pct: number }> = [];
+  stageConversionRows: Array<{ stage: string; count: number; pct: number }> = [];
 
   constructor(
     private router: Router, 
@@ -117,6 +176,8 @@ export class CrmComponent implements OnInit {
         return {
           id: doc.id,
           ...data,
+          stage: String(data.stage || data.pipelineStage || 'new').toLowerCase(),
+          leadScore: Number(data.leadScore ?? this.getScoreByStage(String(data.stage || data.pipelineStage || 'new').toLowerCase())),
           fullName: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
           createdAt: data.createdAt?.toDate?.() || null
         };
@@ -124,6 +185,8 @@ export class CrmComponent implements OnInit {
 
       this.generateFilterOptions();
       this.computeLeadSummary();
+      this.computeCharts();
+      this.computeReports();
     } catch (err) {
       console.error('Failed to load customers:', err);
       // NOTE: For security, if the sales-person query fails (e.g., due to Firestore index issues), 
@@ -138,6 +201,12 @@ export class CrmComponent implements OnInit {
       [...new Set(this.customers.map(c => c[field]).filter(Boolean))];
 
     this.customerFilters = [
+      {
+        field: 'stage',
+        label: 'Stage',
+        type: 'select',
+        options: ['new', 'contacted', 'qualified', 'won', 'lost']
+      },
       {
         field: 'source',
         label: 'Source',
@@ -214,13 +283,141 @@ export class CrmComponent implements OnInit {
     };
   }
 
-  private classifyLead(customer: any): 'converted' | 'lost' | 'inactive' | 'active' {
-    const rawStatus = (customer?.status ||
-      customer?.stage ||
-      customer?.leadStatus ||
-      '').toString().toLowerCase();
+  private computeCharts() {
+    const stageCounts: Record<string, number> = {
+      new: 0,
+      contacted: 0,
+      qualified: 0,
+      won: 0,
+      lost: 0
+    };
+    const sourceCounts: Record<string, number> = {};
 
-    const convertedFlags = ['converted', 'won', 'customer', 'closed - won'];
+    this.customers.forEach((lead) => {
+      const stage = String(lead.stage || 'new').toLowerCase();
+      if (stageCounts[stage] !== undefined) stageCounts[stage]++;
+      const src = String(lead.source || 'Unknown');
+      sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+    });
+
+    this.stageBarData = {
+      labels: ['New', 'Contacted', 'Qualified', 'Won', 'Lost'],
+      datasets: [{
+        data: [
+          stageCounts['new'],
+          stageCounts['contacted'],
+          stageCounts['qualified'],
+          stageCounts['won'],
+          stageCounts['lost']
+        ],
+        label: 'Leads by Stage',
+        backgroundColor: ['#64748b', '#3b82f6', '#0ea5e9', '#16a34a', '#ef4444']
+      }]
+    };
+
+    this.sourceDoughnutData = {
+      labels: Object.keys(sourceCounts),
+      datasets: [{ data: Object.values(sourceCounts) }]
+    };
+  }
+
+  private computeReports() {
+    // === Weekly trend (last 8 weeks) ===
+    const weeks = 8;
+    const now = new Date();
+    const labels: string[] = [];
+    const buckets: number[] = new Array(weeks).fill(0);
+
+    // start from Monday of current week
+    const startOfWeek = new Date(now);
+    const day = (startOfWeek.getDay() + 6) % 7; // Monday=0
+    startOfWeek.setDate(startOfWeek.getDate() - day);
+    startOfWeek.setHours(0, 0, 0, 0);
+
+    for (let i = weeks - 1; i >= 0; i--) {
+      const d = new Date(startOfWeek);
+      d.setDate(d.getDate() - i * 7);
+      labels.push(`${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`);
+    }
+
+    this.customers.forEach((lead) => {
+      const created = this.ensureDate(lead.createdAt);
+      if (!created) return;
+      const diffWeeks = Math.floor((startOfWeek.getTime() - created.getTime()) / (7 * 86400000));
+      const idx = weeks - 1 - diffWeeks;
+      if (idx >= 0 && idx < weeks) buckets[idx] += 1;
+    });
+
+    this.leadTrendData = {
+      labels,
+      datasets: [{
+        data: buckets,
+        label: 'New Leads',
+        borderColor: '#009245',
+        backgroundColor: 'rgba(0,146,69,0.12)',
+        fill: true,
+        tension: 0.35,
+        pointRadius: 3,
+        pointHoverRadius: 5
+      }]
+    };
+
+    // === Score buckets ===
+    const scoreBuckets = [
+      { label: '0-20', min: 0, max: 20, count: 0, color: '#ef4444' },
+      { label: '21-40', min: 21, max: 40, count: 0, color: '#f59e0b' },
+      { label: '41-60', min: 41, max: 60, count: 0, color: '#06b6d4' },
+      { label: '61-80', min: 61, max: 80, count: 0, color: '#3b82f6' },
+      { label: '81-100', min: 81, max: 100, count: 0, color: '#16a34a' }
+    ];
+
+    this.customers.forEach((lead) => {
+      const s = Math.max(0, Math.min(100, Number(lead.leadScore ?? 0) || 0));
+      const b = scoreBuckets.find(x => s >= x.min && s <= x.max);
+      if (b) b.count++;
+    });
+
+    this.scoreBucketData = {
+      labels: scoreBuckets.map(b => b.label),
+      datasets: [{
+        data: scoreBuckets.map(b => b.count),
+        backgroundColor: scoreBuckets.map(b => b.color),
+        borderWidth: 0
+      }]
+    };
+
+    // === Stage conversion ===
+    const counts = this.stageCounts;
+    const total = this.customers.length || 1;
+    const rows = [
+      { stage: 'New', count: counts.new },
+      { stage: 'Contacted', count: counts.contacted },
+      { stage: 'Qualified', count: counts.qualified },
+      { stage: 'Won', count: counts.won },
+      { stage: 'Lost', count: counts.lost }
+    ].map(r => ({ ...r, pct: (r.count / total) * 100 }));
+    this.stageConversionRows = rows;
+
+    // === Top sources ===
+    const sourceCounts: Record<string, number> = {};
+    this.customers.forEach(l => {
+      const src = String(l.source || 'Unknown');
+      sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+    });
+    this.topSources = Object.entries(sourceCounts)
+      .map(([source, count]) => ({ source, count, pct: (count / total) * 100 }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  }
+
+  private classifyLead(customer: any): 'converted' | 'lost' | 'inactive' | 'active' {
+    const rawStatus = (customer?.stage ||
+      customer?.pipelineStage ||
+      customer?.status ||
+      customer?.leadStatus ||
+      'new').toString().toLowerCase();
+
+    const convertedFlags = ['won', 'converted', 'customer', 'closed - won'];
     if (convertedFlags.some(flag => rawStatus.includes(flag))) {
       return 'converted';
     }
@@ -235,11 +432,6 @@ export class CrmComponent implements OnInit {
       return 'inactive';
     }
 
-    const ordersCount = Number(customer?.ordersCount || customer?.orderCount || 0);
-    if (ordersCount > 0) {
-      return 'converted';
-    }
-
     const lastInteraction = this.getLastInteractionDate(customer);
     if (lastInteraction) {
       const days =
@@ -248,6 +440,17 @@ export class CrmComponent implements OnInit {
     }
 
     return 'active';
+  }
+
+  private getScoreByStage(stage: string): number {
+    const stageScores: Record<string, number> = {
+      new: 20,
+      contacted: 40,
+      qualified: 65,
+      won: 95,
+      lost: 5
+    };
+    return stageScores[stage] ?? 20;
   }
 
   private getLastInteractionDate(customer: any): Date | null {
@@ -287,6 +490,260 @@ export class CrmComponent implements OnInit {
     return date >= threshold;
   }
 
+  setTab(tab: 'overview' | 'all-leads' | 'reports') {
+    this.activeTab = tab;
+  }
+
+  get recentLeads(): any[] {
+    return [...this.customers]
+      .sort((a, b) => (b.createdAt?.getTime?.() || 0) - (a.createdAt?.getTime?.() || 0))
+      .slice(0, 8);
+  }
+
+  get filteredAllLeads(): any[] {
+    const q = this.leadSearchTerm.trim().toLowerCase();
+    return this.customers.filter((lead) => {
+      if (this.leadStageFilter && String(lead.stage || '').toLowerCase() !== this.leadStageFilter) {
+        return false;
+      }
+      if (this.leadSourceFilter && String(lead.source || '').toLowerCase() !== this.leadSourceFilter.toLowerCase()) {
+        return false;
+      }
+      if (this.leadCityFilter && String(lead.city || '').toLowerCase() !== this.leadCityFilter.toLowerCase()) {
+        return false;
+      }
+      if (this.leadStateFilter && String(lead.state || '').toLowerCase() !== this.leadStateFilter.toLowerCase()) {
+        return false;
+      }
+      if (this.leadCreatedDateFilter) {
+        const created = this.ensureDate(lead.createdAt);
+        if (!created) return false;
+        const y = created.getFullYear();
+        const m = String(created.getMonth() + 1).padStart(2, '0');
+        const d = String(created.getDate()).padStart(2, '0');
+        const dateValue = `${y}-${m}-${d}`;
+        if (dateValue !== this.leadCreatedDateFilter) return false;
+      }
+      if (!q) return true;
+      const hay = [
+        lead.fullName,
+        lead.companyName,
+        lead.phone,
+        lead.email,
+        lead.source
+      ]
+        .map((v) => String(v || '').toLowerCase())
+        .join(' ');
+      return hay.includes(q);
+    });
+  }
+
+  get stageCounts() {
+    return {
+      new: this.customers.filter(c => c.stage === 'new').length,
+      contacted: this.customers.filter(c => c.stage === 'contacted').length,
+      qualified: this.customers.filter(c => c.stage === 'qualified').length,
+      won: this.customers.filter(c => c.stage === 'won').length,
+      lost: this.customers.filter(c => c.stage === 'lost').length
+    };
+  }
+
+  get funnelStages() {
+    const counts = this.stageCounts;
+    return [
+      { key: 'new', label: 'New', count: counts.new, width: 100, color: '#64748b' },
+      { key: 'contacted', label: 'Contacted', count: counts.contacted, width: 88, color: '#3b82f6' },
+      { key: 'qualified', label: 'Qualified', count: counts.qualified, width: 76, color: '#06b6d4' },
+      { key: 'won', label: 'Won', count: counts.won, width: 64, color: '#16a34a' },
+      { key: 'lost', label: 'Lost', count: counts.lost, width: 52, color: '#ef4444' }
+    ];
+  }
+
+  get avgLeadScore(): number {
+    if (!this.customers.length) return 0;
+    const total = this.customers.reduce((sum, c) => sum + (Number(c?.leadScore) || 0), 0);
+    return total / this.customers.length;
+  }
+
+  get qualificationRate(): number {
+    if (!this.customers.length) return 0;
+    return (this.stageCounts.qualified / this.customers.length) * 100;
+  }
+
+  async updateLeadStage(lead: any, stage: string) {
+    try {
+      const db = getFirestore();
+      await setDoc(
+        doc(db, 'stores', this.storeId, 'customers', lead.id),
+        {
+          stage,
+          pipelineStage: stage,
+          leadScore: this.getScoreByStage(stage),
+          updatedAt: Timestamp.now()
+        },
+        { merge: true }
+      );
+      lead.stage = stage;
+      lead.pipelineStage = stage;
+      lead.leadScore = this.getScoreByStage(stage);
+      this.computeLeadSummary();
+      this.computeCharts();
+      this.toast.show('Lead stage updated', 'success');
+    } catch (e) {
+      this.toast.show('Failed to update lead stage', 'error');
+    }
+  }
+
+  async deleteLead(lead: any) {
+    const yes = confirm(`Delete lead "${lead.fullName || lead.firstName || 'this lead'}"?`);
+    if (!yes) return;
+    try {
+      const db = getFirestore();
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'stores', this.storeId, 'customers', lead.id));
+      await batch.commit();
+      this.customers = this.customers.filter(c => c.id !== lead.id);
+      this.generateFilterOptions();
+      this.computeLeadSummary();
+      this.computeCharts();
+      this.toast.show('Lead deleted', 'success');
+    } catch {
+      this.toast.show('Failed to delete lead', 'error');
+    }
+  }
+
+  openLead(lead: any) {
+    this.router.navigate([`/stores/${this.storeId}/crm/view/${lead.id}`]);
+  }
+
+  goToAddLead() {
+    this.router.navigate([`/stores/${this.storeId}/crm/add`]);
+  }
+
+  getStageLabel(stage: string): string {
+    const normalized = String(stage || '').toLowerCase();
+    const map: Record<string, string> = {
+      new: 'New',
+      contacted: 'Contacted',
+      qualified: 'Qualified',
+      won: 'Won',
+      lost: 'Lost'
+    };
+    return map[normalized] || 'New';
+  }
+
+  getStageBadgeClass(stage: string): string {
+    const normalized = String(stage || '').toLowerCase();
+    return `stage-badge-${normalized}`;
+  }
+
+  getCompanyName(lead: any): string {
+    return String(
+      lead?.companyName ||
+      lead?.company ||
+      lead?.businessName ||
+      lead?.shopName ||
+      '-'
+    );
+  }
+
+  toggleLeadSelection(leadId: string, checked: boolean) {
+    if (checked) this.selectedLeadIds.add(leadId);
+    else this.selectedLeadIds.delete(leadId);
+  }
+
+  toggleSelectAll(checked: boolean) {
+    if (!checked) {
+      this.selectedLeadIds.clear();
+      return;
+    }
+    this.filteredAllLeads.forEach((lead) => this.selectedLeadIds.add(lead.id));
+  }
+
+  isLeadSelected(leadId: string): boolean {
+    return this.selectedLeadIds.has(leadId);
+  }
+
+  resetLeadFilters() {
+    this.leadSearchTerm = '';
+    this.leadStageFilter = '';
+    this.leadSourceFilter = '';
+    this.leadCityFilter = '';
+    this.leadStateFilter = '';
+    this.leadCreatedDateFilter = '';
+  }
+
+  goToLeadsByStage(stage: string) {
+    this.leadStageFilter = stage;
+    this.activeTab = 'all-leads';
+  }
+
+  get activeFilterCount(): number {
+    let count = 0;
+    if (this.leadSearchTerm.trim()) count++;
+    if (this.leadStageFilter) count++;
+    if (this.leadSourceFilter) count++;
+    if (this.leadCityFilter) count++;
+    if (this.leadStateFilter) count++;
+    if (this.leadCreatedDateFilter) count++;
+    return count;
+  }
+
+  get sourceOptions(): string[] {
+    return [...new Set(this.customers.map(c => String(c.source || '').trim()).filter(Boolean))].sort();
+  }
+
+  get cityOptions(): string[] {
+    return [...new Set(this.customers.map(c => String(c.city || '').trim()).filter(Boolean))].sort();
+  }
+
+  get stateOptions(): string[] {
+    return [...new Set(this.customers.map(c => String(c.state || '').trim()).filter(Boolean))].sort();
+  }
+
+  toggleColumn(columnKey: string) {
+    this.visibleColumns[columnKey] = !this.visibleColumns[columnKey];
+  }
+
+  isColumnVisible(columnKey: string): boolean {
+    return !!this.visibleColumns[columnKey];
+  }
+
+  exportLeadsCsv() {
+    const leads = this.filteredAllLeads;
+    const rows = leads.map((lead) => [
+      lead.fullName || '',
+      this.getCompanyName(lead),
+      lead.phone || '',
+      lead.email || '',
+      lead.source || '',
+      this.getStageLabel(lead.stage),
+      String(lead.leadScore ?? 0),
+      lead.city || '',
+      lead.state || '',
+      this.ensureDate(lead.createdAt)?.toLocaleDateString('en-IN') || ''
+    ]);
+    const headers = ['Name', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
+    const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `store_leads_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.toast.show('CSV exported successfully', 'success');
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (!target.closest('.filter-button-wrapper') && !target.closest('.columns-button-wrapper')) {
+      this.showFilters = false;
+      this.showColumns = false;
+    }
+  }
+
   // ===== CSV Bulk Upload =====
   triggerBulkUpload() {
     this.fileInput?.nativeElement?.click();
@@ -320,8 +777,8 @@ export class CrmComponent implements OnInit {
   addRowToPreview() {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'firstName', 'lastName', 'phone', 'email', 
-        'address', 'apartment', 'city', 'state', 'pin', 'source'
+        'firstName', 'lastName', 'phone', 'email',
+        'address', 'apartment', 'city', 'state', 'pin', 'source', 'stage'
       ];
     }
     
@@ -372,6 +829,11 @@ export class CrmComponent implements OnInit {
     
     if (header === 'source') {
       return !value.trim();
+    }
+
+    if (header === 'stage' && value.trim()) {
+      const allowed = ['new', 'contacted', 'qualified', 'won', 'lost'];
+      return !allowed.includes(value.trim().toLowerCase());
     }
     
     if (header === 'email' && value.trim()) {
@@ -459,7 +921,9 @@ export class CrmComponent implements OnInit {
       city: (pick('city') || '').trim() || undefined,
       state: (pick('state') || '').trim() || undefined,
       pin: (pick('pin') || '').trim() || undefined,
-      source: (pick('source') || '').trim()
+      source: (pick('source') || '').trim(),
+      stage: ((pick('stage') || 'new').trim().toLowerCase()),
+      leadScore: this.getScoreByStage(((pick('stage') || 'new').trim().toLowerCase()))
     };
   }
 
@@ -520,7 +984,8 @@ export class CrmComponent implements OnInit {
       'city',
       'state',
       'pin',
-      'source'
+      'source',
+      'stage'
     ];
 
     const sample = [
@@ -533,7 +998,8 @@ export class CrmComponent implements OnInit {
       'Mumbai',
       'Maharashtra',
       '400001',
-      'Online Store'
+      'Online Store',
+      'new'
     ];
 
     const csv =

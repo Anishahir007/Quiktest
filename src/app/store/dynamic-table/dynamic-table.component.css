@@ -311,6 +311,12 @@ th.sortable-col {
   overflow: hidden;
   max-width: 250px;
 }
+
+/* Keep action cell popups un-clipped across modules */
+.table td.action-cell {
+  overflow: visible !important;
+  position: relative;
+}
 .sortable-col { cursor: pointer; user-select: none; }
 .badge-success {
   background-color: #daf5e6;
@@ -493,6 +499,8 @@ td .badge[title]:hover::after {
 
 /* If your table body wrapper also clips, ensure it's not hiding menus */
 .table-body-scroll { overflow: visible !important; }
+.table-responsive { overflow-y: visible !important; }
+.white-wrapper { overflow: visible !important; }
 
 /* Bonus: keep sticky bits above but below menus */
 .table thead th { z-index: 5; }

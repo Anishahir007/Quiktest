@@ -54,6 +54,24 @@
       </div>
     </header>
 
+    <section class="card mb-3">
+      <div class="card-head">
+        <h5>Lead Assignment</h5>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        @if (assignedToUserId) {
+          <span class="assignee-pill">
+            <i class="bi bi-person-check me-1"></i>{{ assignedToName || 'Unknown' }}
+          </span>
+          <button class="btn tiny ghost" (click)="openAssignModal()">Change Owner</button>
+          <button class="btn tiny danger ghost" (click)="unassignLead()">Unassign</button>
+          <small class="muted" *ngIf="assignedAt">Assigned on {{ assignedAt | date:'dd MMM yyyy, h:mm a' }}</small>
+        } @else {
+          <button class="btn tiny primary" (click)="openAssignModal()">+ Assign Lead Owner</button>
+        }
+      </div>
+    </section>
+
     <main class="grid">
       <section class="col">
         <div class="card">

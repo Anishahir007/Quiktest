@@ -1,91 +1,360 @@
 @if (storeId) {
-  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+  <div class="crm-overview-container">
+  <div class="crm-toolbar">
+    <div class="crm-tabs">
+      <button class="crm-tab" [class.active]="activeTab==='overview'" (click)="setTab('overview')">Overview</button>
+      <button class="crm-tab" [class.active]="activeTab==='all-leads'" (click)="setTab('all-leads')">All Leads</button>
+      <button class="crm-tab" [class.active]="activeTab==='reports'" (click)="setTab('reports')">Intelligence & Reports</button>
+    </div>
+
     <div class="d-flex gap-2">
       @if (['store-admin', 'sales-person', 'store-owner'].includes(userRole || '')) {
-        <button
-          style="font-size: 12px !important;"
-          class="btn btn-outline-primary"
-          (click)="triggerBulkUpload()"
-        >
+        <button class="btn btn-outline-primary btn-sm" (click)="triggerBulkUpload()">
           <i class="bi bi-upload"></i> Bulk Upload (CSV)
         </button>
-        <input
-          #fileInput
-          type="file"
-          accept=".csv"
-          class="d-none"
-          (change)="handleBulkFile($event)"
-        />
-        <button
-          style="font-size: 12px !important;"
-          class="btn btn-outline-secondary"
-          (click)="downloadTemplate()"
-        >
+        <input #fileInput type="file" accept=".csv" class="d-none" (change)="handleBulkFile($event)" />
+        <button class="btn btn-outline-secondary btn-sm" (click)="downloadTemplate()">
           <i class="bi bi-filetype-csv"></i> Template
         </button>
-      } @else {
-        <span class="text-muted small">You don't have permission to bulk upload.</span>
       }
+      <button class="btn btn-success btn-sm" (click)="goToAddLead()">
+        <i class="bi bi-plus-circle"></i> Add New Lead
+      </button>
     </div>
   </div>
 
-  <div class="lead-summary-grid">
-    <div class="summary-card total-leads">
-      <div class="summary-icon">
-        <i class="bi bi-people"></i>
+  @if (activeTab === 'overview') {
+    <div class="lead-summary-grid">
+      <div class="summary-card total-leads">
+        <div class="summary-icon"><i class="bi bi-people"></i></div>
+        <div>
+          <p class="summary-label">Total Leads</p>
+          <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
+          <small class="summary-trend text-success">+{{ leadSummary.total.delta }} new this week</small>
+        </div>
       </div>
-      <div>
-        <p class="summary-label">Total Leads</p>
-        <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
-        <small class="summary-trend text-success">+{{ leadSummary.total.delta }} this week</small>
+      <div class="summary-card converted-leads">
+        <div class="summary-icon"><i class="bi bi-check2-circle"></i></div>
+        <div>
+          <p class="summary-label">Qualified Leads</p>
+          <h3 class="summary-value">{{ stageCounts.qualified }}</h3>
+          <small class="summary-trend text-success">{{ qualificationRate | number:'1.0-0' }}% qualification rate</small>
+        </div>
+      </div>
+      <div class="summary-card inactive-leads">
+        <div class="summary-icon"><i class="bi bi-award"></i></div>
+        <div>
+          <p class="summary-label">Avg Lead Score</p>
+          <h3 class="summary-value">{{ avgLeadScore | number:'1.0-0' }}</h3>
+          <small class="summary-trend text-success">Quality indicator</small>
+        </div>
+      </div>
+      <div class="summary-card converted-leads">
+        <div class="summary-icon"><i class="bi bi-clock-history"></i></div>
+        <div>
+          <p class="summary-label">Active Leads</p>
+          <h3 class="summary-value">{{ stageCounts.new + stageCounts.contacted + stageCounts.qualified }}</h3>
+          <small class="summary-trend text-success">Open pipeline leads</small>
+        </div>
       </div>
     </div>
 
-    <div class="summary-card converted-leads">
-      <div class="summary-icon">
-        <i class="bi bi-trophy"></i>
+    <div class="overview-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Live lead stages</h6>
+          <small>Click any stage to view leads</small>
+        </div>
+        <div class="funnel-wrapper">
+          <div class="funnel-container">
+            <div class="funnel-visualization">
+              @for (stage of funnelStages; track stage.key) {
+                <div class="funnel-stage-wrapper">
+                  <button
+                    type="button"
+                    class="funnel-stage"
+                    [style.width.%]="stage.width"
+                    [style.background-color]="stage.color"
+                    (click)="goToLeadsByStage(stage.key)"
+                  >
+                    <span class="funnel-stage-label">{{ stage.label }} ({{ stage.count }})</span>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
       </div>
-      <div>
-        <p class="summary-label">Converted</p>
-        <h3 class="summary-value">{{ leadSummary.converted.count }}</h3>
-        <small class="summary-trend text-success">+{{ leadSummary.converted.delta }} this week</small>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Recent Leads</h6>
+          <small>Latest leads added to system</small>
+        </div>
+        <div class="recent-list">
+          @for (lead of recentLeads; track lead.id) {
+            <div class="recent-item" (click)="openLead(lead)">
+              <div class="recent-avatar">{{ (lead.fullName || 'L').slice(0, 2).toUpperCase() }}</div>
+              <div class="recent-meta">
+                <strong>{{ lead.fullName || '-' }}</strong>
+                <small>{{ lead.city || 'india' }}</small>
+              </div>
+              <div class="recent-right">
+                <span class="lead-badge" [ngClass]="getStageBadgeClass(lead.stage)">{{ getStageLabel(lead.stage) }}</span>
+                <span class="recent-score">Score: {{ lead.leadScore || 0 }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (activeTab === 'all-leads') {
+    <div class="all-leads-wrap">
+      <div class="all-leads-head">
+        <h5 class="mb-0">All Leads</h5>
+        <small class="text-muted">{{ filteredAllLeads.length }} records</small>
+      </div>
+
+      <div class="all-leads-toolbar">
+        <div class="search-box">
+          <i class="bi bi-search"></i>
+          <input
+            type="text"
+            placeholder="Search records..."
+            [(ngModel)]="leadSearchTerm"
+          />
+        </div>
+        <div class="toolbar-actions">
+          <div class="filter-button-wrapper">
+            <button class="toolbar-btn" type="button" [class.active]="showFilters" (click)="showFilters=!showFilters; showColumns=false">
+              <i class="bi bi-funnel"></i> Filter
+              @if (activeFilterCount > 0) {
+                <span class="filter-badge">{{ activeFilterCount }}</span>
+              }
+            </button>
+            @if (showFilters) {
+              <div class="dropdown-panel filter-dropdown">
+                <div class="filter-group">
+                  <label>Stage</label>
+                  <select class="toolbar-select w-100" [(ngModel)]="leadStageFilter">
+                    <option value="">All Stages</option>
+                    @for (stg of stageOptions; track stg) {
+                      <option [value]="stg">{{ stg | titlecase }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="filter-group">
+                  <label>Source</label>
+                  <select class="toolbar-select w-100" [(ngModel)]="leadSourceFilter">
+                    <option value="">All Sources</option>
+                    @for (source of sourceOptions; track source) {
+                      <option [value]="source">{{ source }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="filter-group">
+                  <label>City</label>
+                  <select class="toolbar-select w-100" [(ngModel)]="leadCityFilter">
+                    <option value="">All Cities</option>
+                    @for (city of cityOptions; track city) {
+                      <option [value]="city">{{ city }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="filter-group">
+                  <label>State</label>
+                  <select class="toolbar-select w-100" [(ngModel)]="leadStateFilter">
+                    <option value="">All States</option>
+                    @for (state of stateOptions; track state) {
+                      <option [value]="state">{{ state }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="filter-group">
+                  <label>Created Date</label>
+                  <input class="toolbar-select w-100" type="date" [(ngModel)]="leadCreatedDateFilter" />
+                </div>
+                <div class="dropdown-actions">
+                  <button class="toolbar-btn w-100" (click)="showFilters=false">Apply</button>
+                  <button class="toolbar-btn w-100" (click)="resetLeadFilters(); showFilters=false">Reset Filters</button>
+                </div>
+              </div>
+            }
+          </div>
+          <div class="columns-button-wrapper">
+            <button class="toolbar-btn" type="button" [class.active]="showColumns" (click)="showColumns=!showColumns; showFilters=false">
+              <i class="bi bi-layout-three-columns"></i> Columns
+            </button>
+            @if (showColumns) {
+              <div class="dropdown-panel columns-dropdown">
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('name')" (change)="toggleColumn('name')" /> Name</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('companyName')" (change)="toggleColumn('companyName')" /> Company</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('phone')" (change)="toggleColumn('phone')" /> Phone</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('email')" (change)="toggleColumn('email')" /> Email</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('source')" (change)="toggleColumn('source')" /> Source</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('stage')" (change)="toggleColumn('stage')" /> Stage</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('score')" (change)="toggleColumn('score')" /> Score</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('city')" (change)="toggleColumn('city')" /> City</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('state')" (change)="toggleColumn('state')" /> State</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('createdAt')" (change)="toggleColumn('createdAt')" /> Created Date</label>
+              </div>
+            }
+          </div>
+          <button class="toolbar-btn" type="button" (click)="resetLeadFilters()">Reset</button>
+          <button class="toolbar-btn" type="button" (click)="exportLeadsCsv()">
+            <i class="bi bi-download"></i> Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="all-leads-table-wrap">
+        <table class="table align-middle all-leads-table">
+          <thead>
+            <tr>
+              <th style="width: 46px;">
+                <input
+                  type="checkbox"
+                  [checked]="filteredAllLeads.length > 0 && selectedLeadIds.size === filteredAllLeads.length"
+                  (change)="toggleSelectAll($any($event.target).checked)"
+                />
+              </th>
+              @if (isColumnVisible('name')) { <th>Name</th> }
+              @if (isColumnVisible('companyName')) { <th>Company Name</th> }
+              @if (isColumnVisible('phone')) { <th>Phone</th> }
+              @if (isColumnVisible('email')) { <th>Email</th> }
+              @if (isColumnVisible('source')) { <th>Source</th> }
+              @if (isColumnVisible('stage')) { <th>Stage</th> }
+              @if (isColumnVisible('score')) { <th>Score</th> }
+              @if (isColumnVisible('city')) { <th>City</th> }
+              @if (isColumnVisible('state')) { <th>State</th> }
+              @if (isColumnVisible('createdAt')) { <th>Created Date</th> }
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (lead of filteredAllLeads; track lead.id) {
+              <tr>
+                <td>
+                  <input
+                    type="checkbox"
+                    [checked]="isLeadSelected(lead.id)"
+                    (change)="toggleLeadSelection(lead.id, $any($event.target).checked)"
+                  />
+                </td>
+                @if (isColumnVisible('name')) { <td class="lead-name" (click)="openLead(lead)">{{ lead.fullName || '-' }}</td> }
+                @if (isColumnVisible('companyName')) { <td class="company-name">{{ getCompanyName(lead) }}</td> }
+                @if (isColumnVisible('phone')) { <td>{{ lead.phone || '-' }}</td> }
+                @if (isColumnVisible('email')) { <td>{{ lead.email || '-' }}</td> }
+                @if (isColumnVisible('source')) { <td>{{ lead.source || '-' }}</td> }
+                @if (isColumnVisible('stage')) {
+                <td>
+                  <select
+                    class="form-select form-select-sm stage-select"
+                    [ngClass]="getStageBadgeClass(lead.stage)"
+                    [ngModel]="lead.stage"
+                    (ngModelChange)="updateLeadStage(lead, $event)"
+                  >
+                    @for (stg of stageOptions; track stg) {
+                      <option [value]="stg">{{ stg | titlecase }}</option>
+                    }
+                  </select>
+                </td>
+                }
+                @if (isColumnVisible('score')) { <td>{{ lead.leadScore || 0 }}</td> }
+                @if (isColumnVisible('city')) { <td>{{ lead.city || '-' }}</td> }
+                @if (isColumnVisible('state')) { <td>{{ lead.state || '-' }}</td> }
+                @if (isColumnVisible('createdAt')) { <td>{{ lead.createdAt | date:'dd MMM yyyy' }}</td> }
+                <td class="text-end">
+                  <button class="btn btn-sm btn-success me-1" (click)="openLead(lead)" title="View / Edit">
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  <button class="btn btn-sm btn-danger" (click)="deleteLead(lead)" title="Delete">
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  @if (activeTab === 'reports') {
+    <div class="reports-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Stage Distribution</h6>
+        </div>
+        <canvas baseChart [type]="'bar'" [data]="stageBarData" [options]="stageBarOptions" height="220"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Lead Source Split</h6>
+        </div>
+        <canvas baseChart [type]="'doughnut'" [data]="sourceDoughnutData" [options]="sourceDoughnutOptions" height="220"></canvas>
       </div>
     </div>
 
-    <div class="summary-card lost-leads">
-      <div class="summary-icon">
-        <i class="bi bi-x-octagon"></i>
+    <div class="reports-grid mt-3">
+      <div class="panel">
+        <div class="panel-head">
+          <h6>New Leads Trend (Weekly)</h6>
+          <small>Last 8 weeks</small>
+        </div>
+        <canvas baseChart [type]="'line'" [data]="leadTrendData" [options]="leadTrendOptions" height="220"></canvas>
       </div>
-      <div>
-        <p class="summary-label">Lost Leads</p>
-        <h3 class="summary-value">{{ leadSummary.lost.count }}</h3>
-        <small class="summary-trend text-danger">+{{ leadSummary.lost.delta }} this week</small>
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Lead Score Buckets</h6>
+          <small>Quality distribution</small>
+        </div>
+        <canvas baseChart [type]="'doughnut'" [data]="scoreBucketData" [options]="scoreBucketOptions" height="220"></canvas>
       </div>
     </div>
 
-    <div class="summary-card inactive-leads">
-      <div class="summary-icon">
-        <i class="bi bi-moon"></i>
+    <div class="reports-grid mt-3">
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Stage Conversion</h6>
+          <small>% share of total leads</small>
+        </div>
+        <div class="mini-table">
+          <div class="mini-row mini-head">
+            <div>Stage</div><div class="text-end">Count</div><div class="text-end">%</div>
+          </div>
+          @for (r of stageConversionRows; track r.stage) {
+            <div class="mini-row">
+              <div>{{ r.stage }}</div>
+              <div class="text-end">{{ r.count }}</div>
+              <div class="text-end">{{ r.pct | number:'1.0-0' }}%</div>
+            </div>
+          }
+        </div>
       </div>
-      <div>
-        <p class="summary-label">Inactive Leads</p>
-        <h3 class="summary-value">{{ leadSummary.inactive.count }}</h3>
-        <small class="summary-trend text-warning">+{{ leadSummary.inactive.delta }} this week</small>
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Top Lead Sources</h6>
+          <small>Top 8 sources</small>
+        </div>
+        <div class="mini-table">
+          <div class="mini-row mini-head">
+            <div>Source</div><div class="text-end">Count</div><div class="text-end">%</div>
+          </div>
+          @for (s of topSources; track s.source) {
+            <div class="mini-row">
+              <div class="truncate">{{ s.source }}</div>
+              <div class="text-end">{{ s.count }}</div>
+              <div class="text-end">{{ s.pct | number:'1.0-0' }}%</div>
+            </div>
+          }
+        </div>
       </div>
     </div>
+  }
   </div>
-
-  <app-dynamic-table
-    [data]="customers"
-    [columns]="tableColumns"
-    [filters]="customerFilters"
-    [pageSize]="10"
-    [hasActions]="false"
-    [rowRouteBase]="'/stores/' + storeId + '/crm/view'"
-    [rowIdField]="'id'"
-    [buttonLabel]="'Add Customer'"
-    [buttonRoute]="'/stores/' + storeId + '/crm/add'"
-  ></app-dynamic-table>
 }
 
 @if (showCsvModal && ['store-admin','sales-person', 'store-owner'].includes(userRole || '')) {
