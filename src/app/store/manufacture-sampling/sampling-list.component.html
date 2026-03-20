@@ -160,7 +160,20 @@
                 </div>
                 @for (f of currentSample.fabrics || []; track f.id) {
                   <div class="material-row">
-                    <div class="mat-cell wide"><label class="mat-label">Material Name</label><input class="form-input" [readonly]="modalMode === 'view'" [ngModel]="f.name" (ngModelChange)="updateMaterial('fabrics', f.id, 'name', $event)" placeholder="e.g. Cotton Jersey" /></div>
+                    <div class="mat-cell wide">
+                      <label class="mat-label">Material Name</label>
+                      <select
+                        class="form-input"
+                        [disabled]="modalMode === 'view'"
+                        [(ngModel)]="f.fabricMasterId"
+                        (ngModelChange)="onFabricMasterChange(f.id, $event)"
+                      >
+                        <option value="">Select Fabric</option>
+                        @for (m of fabricMasters; track m.id) {
+                          <option [value]="m.id">{{ m.fabricName }}</option>
+                        }
+                      </select>
+                    </div>
                     <div class="mat-cell"><label class="mat-label">Usage/Pc</label><input class="form-input center" [readonly]="modalMode === 'view'" [ngModel]="f.details" (ngModelChange)="updateMaterial('fabrics', f.id, 'details', $event)" placeholder="0.00" /></div>
                     <div class="mat-cell uom"><label class="mat-label">UOM</label><select class="form-input" [disabled]="modalMode === 'view'" [ngModel]="f.uom" (ngModelChange)="updateMaterial('fabrics', f.id, 'uom', $event)"><option>Meters</option><option>Yards</option><option>Kgs</option><option>Pcs</option></select></div>
                     <div class="mat-cell"><label class="mat-label indigo">Unit Price (₹)</label><input type="number" step="0.01" class="form-input center indigo" [readonly]="modalMode === 'view'" [ngModel]="f.unitPrice" (ngModelChange)="updateMaterial('fabrics', f.id, 'unitPrice', $event)" placeholder="0.00" /></div>

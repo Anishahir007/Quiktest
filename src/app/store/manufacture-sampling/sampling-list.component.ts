@@ -22,6 +22,8 @@ export interface MaterialEntry {
   details: string;
   uom: string;
   unitPrice: number;
+  // If this row comes from Fabric Master dropdown
+  fabricMasterId?: string;
 }
 
 export interface TimelineEvent {
@@ -68,6 +70,19 @@ export interface SampleRecord {
   totalQty: number;
   timeline: TimelineEvent[];
   createdAt?: Date;
+}
+
+interface FabricMasterEntry {
+  id: string;
+  fabricCode: string;
+  fabricName: string;
+  color: string;
+  fabricType: 'Woven' | 'Knit' | 'Other';
+  composition: string;
+  gsm: number;
+  width: number;
+  uom: string;
+  status: 'ACTIVE' | 'INACTIVE';
 }
 
 const BASE_TIMELINE_META: { title: string; owner: string; description: string }[] = [
@@ -140,6 +155,8 @@ export class SamplingListComponent implements OnInit {
   costSheetSample: SampleRecord | null = null;
   supposedQty = 1000;
 
+  fabricMasters: FabricMasterEntry[] = [];
+
   uploadingImage = false;
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('costSheetPdfContent') costSheetPdfRef?: ElementRef<HTMLElement>;
@@ -162,7 +179,67 @@ export class SamplingListComponent implements OnInit {
     }
     this.storeId = slug;
     this.loadSizeCharts();
+    this.loadFabricMasters();
     this.loadSamples();
+  }
+
+  private loadFabricMasters(): void {
+    const ref = collection(this.firestore, `stores/${this.storeId}/manufactureMasterFabrics`);
+    collectionData(ref, { idField: 'id' }).subscribe({
+      next: (rows: any[]) => {
+        this.fabricMasters = (rows || []).map((d) => ({
+          id: String(d.id),
+          fabricCode: String(d.fabricCode ?? ''),
+          fabricName: String(d.fabricName ?? ''),
+          color: String(d.color ?? ''),
+          fabricType: (String(d.fabricType ?? 'Woven') as any) || 'Woven',
+          composition: String(d.composition ?? ''),
+          gsm: Number(d.gsm || 0),
+          width: Number(d.width || 0),
+          uom: String(d.uom ?? 'METER'),
+          status: (String(d.status ?? 'ACTIVE') as any) || 'ACTIVE',
+        }));
+        // If modal is open, sync dropdown selection from stored fabric names.
+        this.syncFabricMasterIds();
+      },
+      error: (e) => {
+        console.error(e);
+        this.toast.show('Failed to load fabric master', 'error');
+      }
+    });
+  }
+
+  private syncFabricMasterIds(): void {
+    if (!this.currentSample) return;
+    const mastersByName = new Map<string, FabricMasterEntry>(
+      this.fabricMasters.map((m) => [String(m.fabricName || '').toLowerCase(), m])
+    );
+    (this.currentSample.fabrics || []).forEach((f: MaterialEntry) => {
+      if (f.fabricMasterId) return;
+      const key = String(f.name || '').toLowerCase();
+      if (!key) return;
+      const master = mastersByName.get(key);
+      if (!master) return;
+      f.fabricMasterId = master.id;
+      if (!f.uom) f.uom = master.uom || f.uom;
+    });
+  }
+
+  onFabricMasterChange(rowId: string, masterId: string): void {
+    if (this.modalMode === 'view') return;
+    const row = (this.currentSample.fabrics || []).find((x: MaterialEntry) => x.id === rowId);
+    if (!row) return;
+    row.fabricMasterId = masterId;
+    if (masterId) {
+      const master = this.fabricMasters.find((m) => m.id === masterId);
+      if (master) {
+        row.name = master.fabricName;
+        if (!row.uom) row.uom = master.uom || row.uom;
+      }
+    } else {
+      row.name = '';
+    }
+    this.currentSample = { ...this.currentSample };
   }
 
   /** Returns true if the sample has at least one real identifier (not a placeholder). */
@@ -205,6 +282,7 @@ export class SamplingListComponent implements OnInit {
         details: String(m.details ?? ''),
         uom: String(m.uom ?? ''),
         unitPrice: Number(m.unitPrice) || 0,
+        fabricMasterId: m.fabricMasterId ? String(m.fabricMasterId) : undefined,
       }));
     const mapSize = (list: any[]): SizeBreakdownRow[] =>
       (list || []).map((r: any) => ({
@@ -287,7 +365,7 @@ export class SamplingListComponent implements OnInit {
         sku: `SKU-${Math.floor(Math.random() * 9000) + 1000}`,
         buyer: '',
         initiatedBy: 'Admin User',
-        fabrics: [{ id: genId(), name: '', details: '', uom: 'Meters', unitPrice: 0 }],
+        fabrics: [{ id: genId(), name: '', details: '', uom: 'Meters', unitPrice: 0, fabricMasterId: '' }],
         trims: [{ id: genId(), name: '', details: '', uom: 'Pcs', unitPrice: 0 }],
         accessories: [{ id: genId(), name: '', details: '', uom: 'Pcs', unitPrice: 0 }],
         colours: '',
@@ -311,6 +389,7 @@ export class SamplingListComponent implements OnInit {
         timeline: [],
       };
     }
+    this.syncFabricMasterIds();
     this.showModal = true;
   }
 
@@ -371,7 +450,7 @@ export class SamplingListComponent implements OnInit {
   addMaterial(type: 'fabrics' | 'trims' | 'accessories'): void {
     const list = [...(this.currentSample[type] || [])];
     const uom = type === 'fabrics' ? 'Meters' : 'Pcs';
-    list.push({ id: genId(), name: '', details: '', uom, unitPrice: 0 });
+    list.push({ id: genId(), name: '', details: '', uom, unitPrice: 0, fabricMasterId: '' });
     this.currentSample = { ...this.currentSample, [type]: list };
   }
 
@@ -451,6 +530,16 @@ export class SamplingListComponent implements OnInit {
       this.toast.show('Style Number and Sample Name are required', 'error');
       return;
     }
+
+    // Fabrics: Material Name must come from Fabric Master (no manual option).
+    const fabrics = (this.currentSample.fabrics || []) as MaterialEntry[];
+    if (fabrics.length) {
+      const anyMissing = fabrics.some((f) => !String(f.fabricMasterId || '').trim());
+      if (anyMissing) {
+        this.toast.show('Please select Fabric from Fabric Master for all fabric rows', 'error');
+        return;
+      }
+    }
     const payload: any = {
       styleNo: this.currentSample.styleNo.trim(),
       sampleName: this.currentSample.sampleName.trim(),
@@ -480,9 +569,12 @@ export class SamplingListComponent implements OnInit {
       totalQty: this.currentSample.totalQty || 0,
       createdAt: Timestamp.now(),
     };
+
+    // Firestore doesn't allow `undefined` values inside objects.
+    const payloadToSave = this.stripUndefinedDeep(payload);
     this.saving = true;
     if (this.modalMode === 'create') {
-      addDoc(collection(this.firestore, `stores/${this.storeId}/manufactureSamples`), payload)
+      addDoc(collection(this.firestore, `stores/${this.storeId}/manufactureSamples`), payloadToSave)
         .then(() => {
           this.toast.show('Sample created', 'success');
           this.closeModal();
@@ -498,10 +590,10 @@ export class SamplingListComponent implements OnInit {
         this.saving = false;
         return;
       }
-      delete payload.createdAt;
+      delete payloadToSave.createdAt;
       setDoc(
         doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${id}`),
-        payload,
+        payloadToSave,
         { merge: true }
       )
         .then(() => {
@@ -643,5 +735,30 @@ export class SamplingListComponent implements OnInit {
 
   getAggregatedQty(details: string | number, qty: number): number {
     return this.parseNum(details) * (Number(qty) || 0);
+  }
+
+  private stripUndefinedDeep<T>(value: T): T {
+    if (value === undefined) return value;
+    if (value === null) return value;
+
+    if (Array.isArray(value)) {
+      return value.map((v) => this.stripUndefinedDeep(v)) as unknown as T;
+    }
+
+    if (typeof value === 'object') {
+      // Keep non-plain objects intact (e.g., Firestore Timestamp, Date)
+      const proto = Object.getPrototypeOf(value);
+      const isPlainObject = proto === Object.prototype || proto === null;
+      if (!isPlainObject) return value;
+
+      const out: any = {};
+      for (const [k, v] of Object.entries(value as any)) {
+        if (v === undefined) continue;
+        out[k] = this.stripUndefinedDeep(v);
+      }
+      return out;
+    }
+
+    return value;
   }
 }
