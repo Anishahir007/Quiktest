@@ -9,6 +9,7 @@ import { RouterModule } from '@angular/router';
 import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { AuthService } from '../../../../services/auth.service';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -51,6 +52,8 @@ export class ViewOrderComponent implements OnInit {
   selectedInvoiceFormat: 'format1' | 'format3' = 'format1';
   fallbackImage = 'https://via.placeholder.com/60x60?text=No+Image';
   newPayment = { amount: 0, mode: '', transactionId: '' };
+  currentUserRole = '';
+  currentUserId = '';
 
   statuses = ['Pending', 'Accepted', 'Fulfilled', 'Processed', 'Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'];
 
@@ -69,6 +72,7 @@ export class ViewOrderComponent implements OnInit {
   storeDoc: any = {};
   returnRequests: any[] = [];
   loadingReturnRequests = false;
+  requiredAdvancePercent = 30;
   
   // 💡 SYNCHRONIZED SHIPPING CONSTANTS from CheckoutComponent (fallback defaults)
   private readonly SHIPPING_THRESHOLD = 1499; // Free shipping above 1499
@@ -104,7 +108,8 @@ export class ViewOrderComponent implements OnInit {
     private returnInvoiceService: ReturnInvoiceService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private functions: Functions
+    private functions: Functions,
+    private authSvc: AuthService
   ) {}
 
   async ngOnInit() {
@@ -117,6 +122,7 @@ export class ViewOrderComponent implements OnInit {
     this.orderId = this.route.snapshot.paramMap.get('id') || '';
 
     if (!this.storeId || !this.orderId) return;
+    await this.resolveCurrentUserContext();
 
     await this.loadStoreProfile();
     await this.loadStoreCustomisation();
@@ -223,6 +229,7 @@ export class ViewOrderComponent implements OnInit {
       }
       
       this.order.payments ??= [];
+      this.order.pendingPayments ??= [];
       this.order.timeline ??= [];
       this.order.notes ??= ''; 
       this.order.discount ??= 0; 
@@ -237,8 +244,114 @@ export class ViewOrderComponent implements OnInit {
       
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
+      await this.loadRequiredAdvancePercent();
       this.loading = false;
     }
+  }
+
+  private normalizeRole(role: string | null | undefined): string {
+    return String(role || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  get canApprovePaymentRequests(): boolean {
+    if (!this.isManufacturerStore) return false;
+    const role = this.normalizeRole(this.currentUserRole);
+    return (
+      role === 'admin' ||
+      role === 'store admin' ||
+      role === 'store owner' ||
+      role === 'accounts manager'
+    );
+  }
+
+  get isManufacturerStore(): boolean {
+    const raw =
+      this.storeDoc?.storeType ||
+      this.storeDoc?.businessType ||
+      this.storeProfile?.storeType ||
+      this.storeProfile?.businessType ||
+      '';
+    const t = this.normalizeRole(String(raw));
+    return t.includes('manufacturer') || t.includes('manufacture');
+  }
+
+  private async resolveCurrentUserContext(): Promise<void> {
+    try {
+      const uid = await this.authSvc.getCurrentUserId();
+      this.currentUserId = String(uid || '');
+      const rootRole = await this.authSvc.getCurrentUserRole();
+      let resolvedRole = String(rootRole || '');
+      if (this.currentUserId) {
+        const userRef = doc(this.firestore, `stores/${this.storeId}/users/${this.currentUserId}`);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const userData: any = userSnap.data();
+          resolvedRole = String(userData?.roleProfileName || userData?.role || resolvedRole || '');
+        }
+      }
+      this.currentUserRole = this.normalizeRole(resolvedRole);
+    } catch {
+      this.currentUserRole = '';
+      this.currentUserId = '';
+    }
+  }
+
+  private async loadRequiredAdvancePercent(): Promise<void> {
+    // Default rule requested: 30%
+    this.requiredAdvancePercent = 30;
+    const customerId = this.order?.customerId || this.order?.customer?.id;
+    if (!customerId) return;
+    try {
+      const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${customerId}`);
+      const customerSnap = await getDoc(customerRef);
+      if (!customerSnap.exists()) return;
+      const customer: any = customerSnap.data();
+      const approved = Number(customer?.creditPlan?.approvedAdvancePercent);
+      if (!Number.isNaN(approved) && approved >= 0 && approved <= 100) {
+        this.requiredAdvancePercent = approved;
+        return;
+      }
+      const requested = Number(customer?.creditPlan?.requestedAdvancePercent);
+      if (!Number.isNaN(requested) && requested >= 0 && requested <= 100) {
+        this.requiredAdvancePercent = requested;
+      }
+    } catch (e) {
+      console.warn('Failed to resolve customer advance percent. Using default 30%.', e);
+    }
+  }
+
+  private getPayableTotalForAdvanceCheck(): number {
+    const orderTotal = this.money(Number(this.order?.total || 0));
+    const creditNote = this.money(Number(this.order?.creditNoteAdjustment?.creditNoteAmount || 0));
+    return this.money(Math.max(0, orderTotal - creditNote));
+  }
+
+  private getTotalPaidForAdvanceCheck(): number {
+    const payments = this.mergeCreditNotePayment(this.order?.payments || []);
+    const paidRaw = payments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
+    return this.money(paidRaw);
+  }
+
+  private canDispatchByAdvanceRule(showAlert = true): boolean {
+    if (!this.isManufacturerStore) return true;
+    const requiredPct = Math.min(100, Math.max(0, Number(this.requiredAdvancePercent || 30)));
+    const payableTotal = this.getPayableTotalForAdvanceCheck();
+    const paidTotal = this.getTotalPaidForAdvanceCheck();
+    const requiredAmount = this.money((payableTotal * requiredPct) / 100);
+    const ok = paidTotal + 0.01 >= requiredAmount; // tolerance for float rounding
+    if (!ok && showAlert) {
+      alert(
+        `Cannot mark as Dispatched.\n` +
+        `Required advance: ${requiredPct}% (₹${requiredAmount.toFixed(2)})\n` +
+        `Paid so far: ₹${paidTotal.toFixed(2)}\n` +
+        `Please collect minimum advance payment first.`
+      );
+    }
+    return ok;
   }
   
   async loadReturnRequests() {
@@ -924,6 +1037,7 @@ export class ViewOrderComponent implements OnInit {
 
     // If status is being changed to "Dispatched", open tracking modal first
     if (newStatus === 'Dispatched' && current !== 'Dispatched') {
+      if (!this.canDispatchByAdvanceRule(true)) return;
       this.trackingData = { trackingNumber: '', trackingLink: '' };
       this.showTrackingModal = true;
       // Don't update status yet - wait for tracking details
@@ -1024,6 +1138,10 @@ export class ViewOrderComponent implements OnInit {
       return;
     }
 
+    if (!this.canDispatchByAdvanceRule(true)) {
+      return;
+    }
+
     this.savingTracking = true;
     try {
       const now = Timestamp.now();
@@ -1119,57 +1237,151 @@ export class ViewOrderComponent implements OnInit {
       return alert(`Amount exceeds remaining balance (₹${pending.toFixed(2)})`);
 
     const entry = {
+      id: `PAYREQ-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       amount: this.money(Number(amount)),
       mode,
       transactionId: transactionId || '',
-      createdAt: Timestamp.now()
+      createdAt: Timestamp.now(),
+      status: 'pending',
+      requestedByUserId: this.currentUserId || '',
+      requestedByRole: this.currentUserRole || ''
     };
 
     const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
-    
-    // Add payment to local order first (for calculation)
-    this.order.payments.push(entry);
-    
-    // Calculate new paid amount directly from payments array (includes credit notes via mergeCreditNotePayment)
-    const allPayments = this.mergeCreditNotePayment(this.order.payments);
-    const newPaidAmount = this.money(
-      allPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
-    );
-    
-    // Get the order total (original total minus credit notes - this is what customer needs to pay)
-    const originalTotal = this.money(Number(this.order.total || 0));
-    const creditNoteAmount = this.money(Number(this.order.creditNoteAdjustment?.creditNoteAmount || 0));
-    const payableTotal = this.money(originalTotal - creditNoteAmount);
-    
-    // Calculate remaining balance
-    const newRemainingBalance = this.money(payableTotal - newPaidAmount);
-    
-    // Prepare update object
-    const updates: any = {
-      payments: this.order.payments
+    if (!this.isManufacturerStore) {
+      // Non-manufacturer flow: direct payment posting
+      const directEntry = {
+        amount: entry.amount,
+        mode: entry.mode,
+        transactionId: entry.transactionId,
+        createdAt: Timestamp.now()
+      };
+      this.order.payments = [...(this.order.payments || []), directEntry];
+      const allPayments = this.mergeCreditNotePayment(this.order.payments);
+      const newPaidAmount = this.money(allPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0));
+      const payableTotal = this.getPayableTotalForAdvanceCheck();
+      const newRemainingBalance = this.money(payableTotal - newPaidAmount);
+      const updates: any = {
+        payments: this.order.payments,
+        paidAmount: newPaidAmount,
+        balance: newRemainingBalance
+      };
+      if (newRemainingBalance <= 0.01) {
+        updates.paymentStatus = 'complete';
+        this.order.paymentStatus = 'complete';
+      }
+      await updateDoc(orderRef, updates);
+      this.order.paidAmount = newPaidAmount;
+      this.order.balance = newRemainingBalance;
+      alert(newRemainingBalance <= 0.01 ? '✅ Payment added. Order is now fully paid!' : '✅ Payment added');
+      this.newPayment = { amount: 0, mode: '', transactionId: '' };
+      return;
+    }
+
+    this.order.pendingPayments = [...(this.order.pendingPayments || []), entry];
+    const timelineEntry = {
+      type: 'payment-request',
+      message: `Payment request submitted: ₹${entry.amount} via ${entry.mode}`,
+      createdAt: Timestamp.now()
     };
-    
-    // Always update paidAmount and balance
-    updates.paidAmount = newPaidAmount;
-    updates.balance = newRemainingBalance;
-    this.order.paidAmount = newPaidAmount;
-    this.order.balance = newRemainingBalance;
-    
-    // IMPORTANT: If remaining balance is 0 or less (full payment), update payment status to "complete"
+    await updateDoc(orderRef, {
+      pendingPayments: this.order.pendingPayments,
+      timeline: [...(this.order.timeline || []), timelineEntry]
+    });
+    this.order.timeline = [...(this.order.timeline || []), timelineEntry];
+    alert('✅ Payment request submitted for approval.');
+    this.newPayment = { amount: 0, mode: '', transactionId: '' };
+  }
+
+  async approvePaymentRequest(request: any) {
+    if (!this.canApprovePaymentRequests) return;
+    if (!request || request.status !== 'pending') return;
+    const amount = this.money(Number(request.amount || 0));
+    if (amount <= 0) return;
+
+    const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    const approvedPayment = {
+      amount,
+      mode: request.mode || '',
+      transactionId: request.transactionId || '',
+      createdAt: Timestamp.now(),
+      approvedByUserId: this.currentUserId || '',
+      approvedByRole: this.currentUserRole || ''
+    };
+
+    // Add to actual payments now (only on approval)
+    this.order.payments = [...(this.order.payments || []), approvedPayment];
+
+    // Mark request as approved (keep for audit)
+    this.order.pendingPayments = (this.order.pendingPayments || []).map((r: any) =>
+      r.id === request.id
+        ? {
+            ...r,
+            status: 'approved',
+            approvedAt: Timestamp.now(),
+            approvedByUserId: this.currentUserId || '',
+            approvedByRole: this.currentUserRole || ''
+          }
+        : r
+    );
+
+    const allPayments = this.mergeCreditNotePayment(this.order.payments);
+    const newPaidAmount = this.money(allPayments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0));
+    const payableTotal = this.getPayableTotalForAdvanceCheck();
+    const newRemainingBalance = this.money(payableTotal - newPaidAmount);
+
+    const updates: any = {
+      payments: this.order.payments,
+      pendingPayments: this.order.pendingPayments,
+      paidAmount: newPaidAmount,
+      balance: newRemainingBalance,
+      timeline: [
+        ...(this.order.timeline || []),
+        {
+          type: 'payment-approval',
+          message: `Payment approved: ₹${amount} via ${request.mode || ''}`,
+          createdAt: Timestamp.now()
+        }
+      ]
+    };
     if (newRemainingBalance <= 0.01) {
       updates.paymentStatus = 'complete';
       this.order.paymentStatus = 'complete';
     }
-    
-    await updateDoc(orderRef, updates);
 
-    if (newRemainingBalance <= 0.01) {
-      alert('✅ Payment added. Order is now fully paid! Payment status updated to "Complete".');
-    } else {
-      alert('✅ Payment added');
-    }
-    
-    this.newPayment = { amount: 0, mode: '', transactionId: '' };
+    this.order.paidAmount = newPaidAmount;
+    this.order.balance = newRemainingBalance;
+    await updateDoc(orderRef, updates);
+    this.order.timeline = updates.timeline;
+    alert('✅ Payment approved and added to payment history.');
+  }
+
+  async rejectPaymentRequest(request: any) {
+    if (!this.canApprovePaymentRequests) return;
+    if (!request || request.status !== 'pending') return;
+    this.order.pendingPayments = (this.order.pendingPayments || []).map((r: any) =>
+      r.id === request.id
+        ? {
+            ...r,
+            status: 'rejected',
+            rejectedAt: Timestamp.now(),
+            rejectedByUserId: this.currentUserId || '',
+            rejectedByRole: this.currentUserRole || ''
+          }
+        : r
+    );
+    const timeline = [
+      ...(this.order.timeline || []),
+      {
+        type: 'payment-rejection',
+        message: `Payment request rejected: ₹${this.money(Number(request.amount || 0))} via ${request.mode || ''}`,
+        createdAt: Timestamp.now()
+      }
+    ];
+    const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    await updateDoc(orderRef, { pendingPayments: this.order.pendingPayments, timeline });
+    this.order.timeline = timeline;
+    alert('Payment request rejected.');
   }
 
   // ================= Item Editing Logic (UPDATED) =================

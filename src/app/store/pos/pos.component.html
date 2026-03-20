@@ -255,7 +255,14 @@
         <div class="discount-section mb-2">
           <label class="form-label small mb-1">Discount</label>
           <div class="d-flex gap-2 align-items-center flex-wrap">
-            <select class="form-select form-select-sm" style="width: auto; min-width: 100px;" [(ngModel)]="discountType" (ngModelChange)="calculateTotals()">
+            <select
+              class="form-select form-select-sm"
+              style="width: auto; min-width: 100px;"
+              [(ngModel)]="discountType"
+              (ngModelChange)="calculateTotals()"
+              [disabled]="!!selectedCustomer"
+              [title]="selectedCustomer ? 'Discount auto-applied from selected customer profile' : ''"
+            >
               <option [ngValue]="null">None</option>
               <option value="percentage">Percentage %</option>
               <option value="fixed">Fixed ₹</option>
@@ -267,12 +274,18 @@
               style="width: 90px;"
               [(ngModel)]="discountValue"
               (ngModelChange)="calculateTotals()"
+              [disabled]="!!selectedCustomer"
               [min]="0"
               [max]="discountType === 'percentage' ? 100 : 999999"
               [step]="discountType === 'percentage' ? 1 : 0.01"
               placeholder="{{ discountType === 'percentage' ? 'e.g. 10' : 'e.g. 500' }}"
             />
           </div>
+          @if (selectedCustomer) {
+            <small class="text-muted d-block mt-1">
+              Customer discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (auto-applied, locked)
+            </small>
+          }
         </div>
         @if (totals.discount > 0) {
           <div class="summary-row text-success">

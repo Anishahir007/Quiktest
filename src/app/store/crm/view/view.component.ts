@@ -21,6 +21,7 @@ import {
   deleteDoc
 } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
+import { AuthService } from '../../../services/auth.service';
 import { CommonModule, formatDate } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { BaseChartDirective } from 'ng2-charts';
@@ -43,13 +44,15 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   loading = true;
 
   customer: any = null;
+  currentUserRole: string = '';
+  currentUserId: string = '';
   notes: any[] = [];
   reminders: any[] = [];
   emailLogs: any[] = [];
   orders: any[] = [];
 
   // Lead owner (assignee) — LEAD-LEVEL ONLY
-  teamUsers: Array<{id:string; name:string; email?:string; role?:string; active?:boolean}> = [];
+  teamUsers: Array<{id:string; name:string; email?:string; role?:string; roleDisplay?: string; active?:boolean}> = [];
   assignedToUserId: string = '';
   assignedToName: string = '';
   assignedAt: Date | null = null;
@@ -91,6 +94,20 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ===== Pipeline / header chips =====
   pipelineStage: 'new'|'contacted'|'qualified'|'won'|'lost' = 'new';
+
+  // ===== Discount workflow =====
+  discountForm = {
+    percent: '' as string | number,
+    note: ''
+  };
+  discountMeta: any = null;
+
+  // ===== Credit plan workflow (advance + credit limit) =====
+  creditPlanForm = {
+    advancePercent: '' as string | number,
+    note: ''
+  };
+  creditPlanMeta: any = null;
 
   // ===== Lead Score & New Charts =====
   leadScore = 0;
@@ -163,7 +180,8 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private toast: ToastService,
-    private zone: NgZone
+    private zone: NgZone,
+    private authSvc: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -184,8 +202,42 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.storeId = slug;
     this.customerId = customerId;
+    this.initPage();
+  }
+
+  private async initPage(): Promise<void> {
+    try {
+      this.currentUserId = String((await this.authSvc.getCurrentUserId()) || '');
+      this.currentUserRole = await this.resolveEffectiveCurrentUserRole();
+    } catch {
+      this.currentUserRole = '';
+      this.currentUserId = '';
+    }
     this.loadTeam();        // load users for lead assignment
     this.loadCustomerData();
+  }
+
+  private async resolveEffectiveCurrentUserRole(): Promise<string> {
+    // 1) Root role fallback
+    const rootRole = String((await this.authSvc.getCurrentUserRole()) || '').trim();
+    if (!this.currentUserId) return rootRole.toLowerCase();
+
+    // 2) Prefer store-level role profile if present (e.g. "sales manager")
+    try {
+      const storeUserRef = doc(this.firestore, `stores/${this.storeId}/users/${this.currentUserId}`);
+      const storeUserSnap = await getDoc(storeUserRef);
+      if (storeUserSnap.exists()) {
+        const data: any = storeUserSnap.data();
+        const roleProfileName = String(data?.roleProfileName || '').trim();
+        if (roleProfileName) return roleProfileName.toLowerCase();
+        const storeRole = String(data?.role || '').trim();
+        if (storeRole) return storeRole.toLowerCase();
+      }
+    } catch (e) {
+      console.warn('Failed to resolve store user role, using root role', e);
+    }
+
+    return rootRole.toLowerCase();
   }
 
   private getSlugFromRouteTree(route: ActivatedRoute): string | null {
@@ -225,11 +277,38 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.teamUsers = snap.docs
         .map(d => ({ id: d.id, ...(d.data() as any) }))
         .filter(u => u.active !== false)
-        .map(u => ({ id: u.id, name: u.name || u.fullName || u.email || 'User', email: u.email, role: u.role || 'User', active: u.active !== false }));
+        .map(u => ({
+          id: u.id,
+          name: u.name || u.fullName || u.email || 'User',
+          email: u.email,
+          role: u.role || 'User',
+          roleDisplay: this.resolveRoleDisplay(u),
+          active: u.active !== false
+        }));
     } catch (e) {
       console.warn('Failed to load team users', e);
       this.teamUsers = [];
     }
+  }
+
+  private resolveRoleDisplay(user: any): string {
+    const roleProfileName = String(user?.roleProfileName || '').trim();
+    if (roleProfileName) return roleProfileName;
+    const roleRaw = String(user?.role || '').trim();
+    if (!roleRaw) return 'User';
+    const known: Record<string, string> = {
+      'store-admin': 'Store Admin',
+      'sales-person': 'Sales Person',
+      'inventory-manager': 'Inventory Manager',
+      'store-owner': 'Store Owner'
+    };
+    const lower = roleRaw.toLowerCase();
+    if (known[lower]) return known[lower];
+    return roleRaw
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   openAssignModal() {
@@ -277,6 +356,8 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
       const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
       const snap = await getDoc(customerRef);
       this.customer = snap.exists() ? snap.data() : null;
+      this.discountMeta = this.customer?.discount || null;
+      this.creditPlanMeta = this.customer?.creditPlan || null;
 
       this.assignedToUserId = this.customer?.['assignedToUserId'] || '';
       this.assignedToName = this.customer?.['assignedToName'] || '';
@@ -284,6 +365,24 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.assignedAt = _assignedAt?.toDate?.() || (_assignedAt ? new Date(_assignedAt) : null);
 
       this.pipelineStage = (this.customer?.pipelineStage as any) || this.pipelineStage;
+      // Backward/forward compatibility: some leads store stage in `stage` instead of `pipelineStage`
+      const stageFromStageField = (this.customer?.stage as any) || '';
+      if (stageFromStageField) {
+        this.pipelineStage = String(stageFromStageField).toLowerCase() as any;
+      }
+
+      const activeDiscountPercent =
+        this.discountMeta?.approvedPercent ?? this.discountMeta?.requestedPercent ?? this.customer?.discountPercent;
+      this.discountForm.percent = activeDiscountPercent ?? '';
+      this.discountForm.note = this.discountMeta?.note || '';
+
+      const activeAdvance =
+        this.creditPlanMeta?.approvedAdvancePercent ??
+        this.creditPlanMeta?.requestedAdvancePercent ??
+        this.creditPlanMeta?.approvedAdvanceInr ??
+        this.creditPlanMeta?.requestedAdvanceInr;
+      this.creditPlanForm.advancePercent = activeAdvance ?? '';
+      this.creditPlanForm.note = this.creditPlanMeta?.note || '';
 
       // Load regular orders
       const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
@@ -616,13 +715,260 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   savePipelineStage() {
     if (!this.customerId) return;
     const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
-    updateDoc(ref, { pipelineStage: this.pipelineStage }).catch(() => {});
+    updateDoc(ref, { pipelineStage: this.pipelineStage, stage: this.pipelineStage }).catch(() => {});
     this.leadScore = this.computeLeadScore();
     this.updateLeadGauge();
     this.updateForecastBar();
     this.updateFunnel();
     this.updateProductWinLikelihood();
     this.updateEstClose();
+  }
+
+  private stripUndefined(value: any): any {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'object') {
+      const out: any = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (v === undefined) continue;
+        out[k] = v;
+      }
+      return out;
+    }
+    return value;
+  }
+
+  async saveLeadExtraFields() {
+    if (!this.customerId) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+
+      const gstPercentRaw = this.customer?.gstPercent;
+      const gstPercent =
+        gstPercentRaw === '' || gstPercentRaw === null || gstPercentRaw === undefined
+          ? null
+          : Number(gstPercentRaw);
+
+      const payload: any = {
+        transporterName: this.customer?.transporterName || '',
+        gstNumber: this.customer?.gstNumber || '',
+        gstPercent,
+        agencyName: this.customer?.agencyName || ''
+      };
+
+      await updateDoc(ref, this.stripUndefined(payload));
+      this.toast.show('Lead details saved', 'success');
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to save lead details', 'error');
+    }
+  }
+
+  get isAdminRole(): boolean {
+    const role = this.normalizeRoleKey(this.currentUserRole);
+    return role === 'store admin' || role === 'admin' || role === 'store owner';
+  }
+
+  get isSalesManagerRole(): boolean {
+    return this.normalizeRoleKey(this.currentUserRole) === 'sales manager';
+  }
+
+  get canManageDiscount(): boolean {
+    return this.isAdminRole || this.isSalesManagerRole;
+  }
+
+  private normalizeRoleKey(role: string | null | undefined): string {
+    return String(role || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  get discountStatusLabel(): string {
+    const status = String(this.discountMeta?.status || 'none').toLowerCase();
+    if (status === 'approved') return 'Approved';
+    if (status === 'pending') return 'Pending Approval';
+    if (status === 'rejected') return 'Rejected';
+    return 'Not set';
+  }
+
+  get activeDiscountPercent(): number {
+    const approved = Number(this.discountMeta?.approvedPercent);
+    if (!Number.isNaN(approved) && approved > 0) return approved;
+    const direct = Number(this.customer?.discountPercent);
+    if (!Number.isNaN(direct) && direct > 0) return direct;
+    return 0;
+  }
+
+  async requestDiscountSave(): Promise<void> {
+    if (!this.customerId) return;
+    const percent = Number(this.discountForm.percent);
+    if (Number.isNaN(percent) || percent <= 0 || percent > 100) {
+      this.toast.show('Enter a valid discount % between 0 and 100', 'error');
+      return;
+    }
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+      const now = Timestamp.now();
+      if (this.isSalesManagerRole) {
+        const payload = {
+          discount: {
+            requestedPercent: percent,
+            note: String(this.discountForm.note || '').trim() || '',
+            status: 'pending',
+            requestedByRole: this.currentUserRole || 'sales-manager',
+            requestedByUserId: this.currentUserId || '',
+            requestedAt: now,
+            approvedPercent: this.discountMeta?.approvedPercent ?? null
+          }
+        };
+        await updateDoc(ref, payload);
+        this.toast.show('Discount request saved as pending', 'success');
+      } else if (this.isAdminRole) {
+        const payload = {
+          discountPercent: percent,
+          discount: {
+            requestedPercent: percent,
+            approvedPercent: percent,
+            note: String(this.discountForm.note || '').trim() || '',
+            status: 'approved',
+            requestedByRole: this.currentUserRole || 'admin',
+            requestedByUserId: this.currentUserId || '',
+            requestedAt: now,
+            approvedByRole: this.currentUserRole || 'admin',
+            approvedByUserId: this.currentUserId || '',
+            approvedAt: now
+          }
+        };
+        await updateDoc(ref, payload);
+        this.toast.show('Discount saved and approved', 'success');
+      }
+      await this.loadCustomerData();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to save discount', 'error');
+    }
+  }
+
+  async approvePendingDiscount(): Promise<void> {
+    if (!this.customerId || !this.isAdminRole) return;
+    const pending = Number(this.discountMeta?.requestedPercent);
+    if (Number.isNaN(pending) || pending <= 0) {
+      this.toast.show('No pending discount to approve', 'error');
+      return;
+    }
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+      const now = Timestamp.now();
+      await updateDoc(ref, {
+        discountPercent: pending,
+        discount: {
+          ...this.discountMeta,
+          approvedPercent: pending,
+          status: 'approved',
+          approvedByRole: this.currentUserRole || 'admin',
+          approvedByUserId: this.currentUserId || '',
+          approvedAt: now
+        }
+      });
+      this.toast.show('Pending discount approved', 'success');
+      await this.loadCustomerData();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to approve discount', 'error');
+    }
+  }
+
+  get creditPlanStatusLabel(): string {
+    const status = String(this.creditPlanMeta?.status || 'none').toLowerCase();
+    if (status === 'approved') return 'Approved';
+    if (status === 'pending') return 'Pending Approval';
+    if (status === 'rejected') return 'Rejected';
+    return 'Not set';
+  }
+
+  get activeAdvancePercent(): number {
+    const approved = Number(this.creditPlanMeta?.approvedAdvancePercent ?? this.creditPlanMeta?.approvedAdvanceInr);
+    if (!Number.isNaN(approved) && approved >= 0) return approved;
+    const requested = Number(this.creditPlanMeta?.requestedAdvancePercent ?? this.creditPlanMeta?.requestedAdvanceInr);
+    if (!Number.isNaN(requested) && requested >= 0) return requested;
+    return 0;
+  }
+
+  async requestCreditPlanSave(): Promise<void> {
+    if (!this.customerId || !this.canManageDiscount) return;
+    const advancePercent = Number(this.creditPlanForm.advancePercent);
+    if (Number.isNaN(advancePercent) || advancePercent < 0 || advancePercent > 100) {
+      this.toast.show('Enter valid advance % between 0 and 100', 'error');
+      return;
+    }
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+      const now = Timestamp.now();
+      if (this.isSalesManagerRole) {
+        await updateDoc(ref, {
+          creditPlan: {
+            requestedAdvancePercent: advancePercent,
+            note: String(this.creditPlanForm.note || '').trim() || '',
+            status: 'pending',
+            requestedByRole: this.currentUserRole || 'sales-manager',
+            requestedByUserId: this.currentUserId || '',
+            requestedAt: now,
+            approvedAdvancePercent: this.creditPlanMeta?.approvedAdvancePercent ?? null
+          }
+        });
+        this.toast.show('Credit plan request saved as pending', 'success');
+      } else if (this.isAdminRole) {
+        await updateDoc(ref, {
+          creditPlan: {
+            requestedAdvancePercent: advancePercent,
+            approvedAdvancePercent: advancePercent,
+            note: String(this.creditPlanForm.note || '').trim() || '',
+            status: 'approved',
+            requestedByRole: this.currentUserRole || 'admin',
+            requestedByUserId: this.currentUserId || '',
+            requestedAt: now,
+            approvedByRole: this.currentUserRole || 'admin',
+            approvedByUserId: this.currentUserId || '',
+            approvedAt: now
+          }
+        });
+        this.toast.show('Credit plan saved and approved', 'success');
+      }
+      await this.loadCustomerData();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to save credit plan', 'error');
+    }
+  }
+
+  async approvePendingCreditPlan(): Promise<void> {
+    if (!this.customerId || !this.isAdminRole) return;
+    const pendingAdvance = Number(this.creditPlanMeta?.requestedAdvancePercent ?? this.creditPlanMeta?.requestedAdvanceInr);
+    if (Number.isNaN(pendingAdvance) || pendingAdvance < 0 || pendingAdvance > 100) {
+      this.toast.show('No valid pending credit plan to approve', 'error');
+      return;
+    }
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+      await updateDoc(ref, {
+        creditPlan: {
+          ...this.creditPlanMeta,
+          approvedAdvancePercent: pendingAdvance,
+          status: 'approved',
+          approvedByRole: this.currentUserRole || 'admin',
+          approvedByUserId: this.currentUserId || '',
+          approvedAt: Timestamp.now()
+        }
+      });
+      this.toast.show('Pending credit plan approved', 'success');
+      await this.loadCustomerData();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to approve credit plan', 'error');
+    }
   }
 
   addNoteFromQuick() {

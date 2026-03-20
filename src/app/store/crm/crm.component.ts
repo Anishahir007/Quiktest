@@ -77,6 +77,22 @@ export class CrmComponent implements OnInit {
   leadStateFilter = '';
   leadCreatedDateFilter = '';
   selectedLeadIds = new Set<string>();
+  showEditLeadModal = false;
+  editLeadId: string | null = null;
+  editLeadForm: any = {
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    city: '',
+    state: '',
+    source: '',
+    stage: 'new',
+    transporterName: '',
+    gstNumber: '',
+    gstPercent: '',
+    agencyName: ''
+  };
   showFilters = false;
   showColumns = false;
   visibleColumns: Record<string, boolean> = {
@@ -620,6 +636,111 @@ export class CrmComponent implements OnInit {
     this.router.navigate([`/stores/${this.storeId}/crm/add`]);
   }
 
+  openEditLead(lead: any) {
+    this.editLeadId = lead?.id || null;
+    this.editLeadForm = {
+      firstName: lead?.firstName ?? this.splitFullNameFirst(lead?.fullName),
+      lastName: lead?.lastName ?? this.splitFullNameLast(lead?.fullName),
+      phone: lead?.phone ?? '',
+      email: lead?.email ?? '',
+      city: lead?.city ?? '',
+      state: lead?.state ?? '',
+      source: lead?.source ?? '',
+      stage: lead?.stage ?? lead?.pipelineStage ?? 'new',
+      transporterName: lead?.transporterName ?? '',
+      gstNumber: lead?.gstNumber ?? '',
+      gstPercent: lead?.gstPercent ?? '',
+      agencyName: lead?.agencyName ?? ''
+    };
+    this.showEditLeadModal = true;
+  }
+
+  closeEditLead() {
+    this.showEditLeadModal = false;
+    this.editLeadId = null;
+  }
+
+  private splitFullNameFirst(fullName?: string): string {
+    const s = String(fullName || '').trim();
+    if (!s) return '';
+    return s.split(/\s+/)[0] || '';
+  }
+
+  private splitFullNameLast(fullName?: string): string {
+    const s = String(fullName || '').trim();
+    if (!s) return '';
+    const parts = s.split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return '';
+    return parts.slice(1).join(' ');
+  }
+
+  async saveEditLead() {
+    if (!this.editLeadId) return;
+    if (!this.editLeadForm.firstName || !this.editLeadForm.phone || !this.editLeadForm.email) {
+      this.toast.show('Please fill First Name, Phone, and Email', 'error');
+      return;
+    }
+    if (!this.editLeadForm.source || String(this.editLeadForm.source).trim() === '') {
+      this.toast.show('Source field is required', 'error');
+      return;
+    }
+
+    const stage = String(this.editLeadForm.stage || 'new').toLowerCase();
+    const gstPercentRaw = this.editLeadForm.gstPercent;
+    const gstPercent =
+      gstPercentRaw === '' || gstPercentRaw === null || gstPercentRaw === undefined ? null : Number(gstPercentRaw);
+
+    try {
+      const db = getFirestore();
+      const payload: any = {
+        firstName: String(this.editLeadForm.firstName || '').trim(),
+        lastName: String(this.editLeadForm.lastName || '').trim() || undefined,
+        phone: String(this.editLeadForm.phone || '').trim(),
+        email: String(this.editLeadForm.email || '').trim() || undefined,
+        city: String(this.editLeadForm.city || '').trim() || undefined,
+        state: String(this.editLeadForm.state || '').trim() || undefined,
+        source: String(this.editLeadForm.source || '').trim(),
+        stage,
+        pipelineStage: stage,
+        leadScore: this.getScoreByStage(stage),
+        transporterName: String(this.editLeadForm.transporterName || '').trim() || undefined,
+        gstNumber: String(this.editLeadForm.gstNumber || '').trim() || undefined,
+        gstPercent,
+        agencyName: String(this.editLeadForm.agencyName || '').trim() || undefined,
+        updatedAt: Timestamp.now()
+      };
+
+      // strip undefined (Firestore doesn't allow it)
+      const cleaned = this.stripUndefinedDeep(payload);
+      await setDoc(doc(db, 'stores', this.storeId, 'customers', this.editLeadId), cleaned, { merge: true });
+
+      await this.loadCustomers();
+      this.toast.show('Lead updated', 'success');
+      this.closeEditLead();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to update lead', 'error');
+    }
+  }
+
+  private stripUndefinedDeep<T>(value: T): T {
+    if (value === undefined) return value;
+    if (value === null) return value;
+    if (Array.isArray(value)) return value.map((v) => this.stripUndefinedDeep(v)) as unknown as T;
+    if (typeof value === 'object') {
+      const proto = Object.getPrototypeOf(value);
+      const isPlainObject = proto === Object.prototype || proto === null;
+      if (!isPlainObject) return value;
+      const out: any = {};
+      for (const [k, v] of Object.entries(value as any)) {
+        if (v === undefined) continue;
+        out[k] = this.stripUndefinedDeep(v);
+      }
+      return out;
+    }
+    return value;
+  }
+
   getStageLabel(stage: string): string {
     const normalized = String(stage || '').toLowerCase();
     const map: Record<string, string> = {
@@ -778,7 +899,9 @@ export class CrmComponent implements OnInit {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
         'firstName', 'lastName', 'phone', 'email',
-        'address', 'apartment', 'city', 'state', 'pin', 'source', 'stage'
+        'address', 'apartment', 'city', 'state', 'pin',
+        'transporterName', 'gstNumber', 'agencyName',
+        'source', 'stage'
       ];
     }
     
@@ -921,6 +1044,9 @@ export class CrmComponent implements OnInit {
       city: (pick('city') || '').trim() || undefined,
       state: (pick('state') || '').trim() || undefined,
       pin: (pick('pin') || '').trim() || undefined,
+      transporterName: (pick('transporterName') || '').trim() || undefined,
+      gstNumber: (pick('gstNumber') || '').trim() || undefined,
+      agencyName: (pick('agencyName') || '').trim() || undefined,
       source: (pick('source') || '').trim(),
       stage: ((pick('stage') || 'new').trim().toLowerCase()),
       leadScore: this.getScoreByStage(((pick('stage') || 'new').trim().toLowerCase()))
@@ -984,6 +1110,9 @@ export class CrmComponent implements OnInit {
       'city',
       'state',
       'pin',
+      'transporterName',
+      'gstNumber',
+      'agencyName',
       'source',
       'stage'
     ];
@@ -998,6 +1127,9 @@ export class CrmComponent implements OnInit {
       'Mumbai',
       'Maharashtra',
       '400001',
+      'FastTrack Logistics',
+      '27ABCDE1234F1Z5',
+      'Sunrise Logistics',
       'Online Store',
       'new'
     ];

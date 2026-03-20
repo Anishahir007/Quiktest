@@ -439,6 +439,41 @@
           </div>
         }
 
+        @if (isManufacturerStore && order.pendingPayments?.length > 0) {
+          <div class="shopify-card mb-4">
+            <h6 class="fw-semibold mb-3">⏳ Payment Requests</h6>
+            @for (req of order.pendingPayments; track req.id || req.createdAt?.seconds || $index) {
+              <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center small">
+                <div>
+                  <div>
+                    <strong>₹{{ req.amount }}</strong> via {{ req.mode }}
+                    @if (req.transactionId) {
+                      <span class="text-muted"> • Txn: {{ req.transactionId }}</span>
+                    }
+                  </div>
+                  <div class="text-muted">
+                    {{ req.createdAt?.toDate() | date:'short' }} • Status:
+                    <span
+                      [class.text-warning]="req.status === 'pending'"
+                      [class.text-success]="req.status === 'approved'"
+                      [class.text-danger]="req.status === 'rejected'"
+                      class="fw-semibold"
+                    >
+                      {{ req.status || 'pending' }}
+                    </span>
+                  </div>
+                </div>
+                @if (canApprovePaymentRequests && req.status === 'pending') {
+                  <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-success" (click)="approvePaymentRequest(req)">Approve</button>
+                    <button class="btn btn-sm btn-outline-danger" (click)="rejectPaymentRequest(req)">Reject</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
         <div class="shopify-card mb-4">
           <h6 class="fw-semibold mb-3">📜 Timeline</h6>
           @for (entry of order.timeline; track entry.createdAt?.seconds) {
@@ -695,7 +730,7 @@
             [disabled]="getRemainingBalance() <= 0"
             data-bs-dismiss="modal"
           >
-            Add Payment
+            {{ isManufacturerStore ? 'Submit for Approval' : 'Add Payment' }}
           </button>
         </div>
       </div>

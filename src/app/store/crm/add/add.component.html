@@ -84,6 +84,21 @@
             <option *ngFor="let stg of stageOptions" [value]="stg">{{ stg | titlecase }}</option>
           </select>
         </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Transporter Name</label>
+          <input type="text" class="form-control" [(ngModel)]="customer.transporterName" name="transporterName" placeholder="Enter transporter name" />
+        </div>
+
+        <div class="shopify-card">
+          <label class="form-label">GST Number</label>
+          <input type="text" class="form-control" [(ngModel)]="customer.gstNumber" name="gstNumber" placeholder="Enter GSTIN" />
+        </div>
+
+        <div class="shopify-card">
+          <label class="form-label">Agency Name</label>
+          <input type="text" class="form-control" [(ngModel)]="customer.agencyName" name="agencyName" placeholder="Enter agency name" />
+        </div>
   
         <!-- Action -->
         <div class="shopify-card text-end">

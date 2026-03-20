@@ -33,7 +33,10 @@ export class AddComponent {
     state: '',
     pin: '',
     source: '',
-    stage: 'new'
+    stage: 'new',
+    transporterName: '',
+    gstNumber: '',
+    agencyName: ''
   };
 
   readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];

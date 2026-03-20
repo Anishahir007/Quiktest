@@ -135,6 +135,7 @@ export class PosComponent implements OnInit {
   // Discount: percentage or fixed amount (applied on subtotal + tax + shipping)
   discountType: 'percentage' | 'fixed' | null = null;
   discountValue: number = 0;
+  customerAutoDiscountPct: number | null = null;
 
   // Store Locations
   locations: any[] = [];
@@ -334,17 +335,21 @@ export class PosComponent implements OnInit {
         if (customer) {
           this.selectedCustomer = customer;
           this.customerSearch = customer.fullName || '';
+          this.applyCustomerDiscount(customer);
           this.loadCustomerLastOrder();
           if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
         }
       } else {
         this.selectedCustomer = null;
         this.customerSearch = '';
+        this.customerAutoDiscountPct = null;
       }
       this.selectedLocation = this.locations.find((l: any) => l.id === data.location?.id) || this.selectedLocation;
       this.invoiceFormat = data.invoiceFormat || 'format1';
-      this.discountType = data.discountType ?? null;
-      this.discountValue = data.discountValue ?? 0;
+      if (!this.selectedCustomer) {
+        this.discountType = data.discountType ?? null;
+        this.discountValue = data.discountValue ?? 0;
+      }
       this.calculateTotals();
       this.toast.show('Draft loaded. Complete payment or save as draft again.', 'success');
     } catch (e) {
@@ -542,8 +547,12 @@ export class PosComponent implements OnInit {
       this.selectedCustomer = null;
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
+      this.customerAutoDiscountPct = null;
       this.billOnCredit = false;
+      this.discountType = null;
+      this.discountValue = 0;
       this.resetCreditNote(true);
+      this.calculateTotals();
     }
     
     if (!searchTerm) {
@@ -584,10 +593,36 @@ export class PosComponent implements OnInit {
     this.selectedCustomer = customer;
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
+    this.applyCustomerDiscount(customer);
     this.resetCreditNote(true);
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
     if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+  }
+
+  private applyCustomerDiscount(customer: any): void {
+    const pct = this.getApprovedCustomerDiscountPercent(customer);
+    this.customerAutoDiscountPct = pct;
+    if (pct > 0) {
+      this.discountType = 'percentage';
+      this.discountValue = pct;
+    } else {
+      this.discountType = null;
+      this.discountValue = 0;
+    }
+  }
+
+  private getApprovedCustomerDiscountPercent(customer: any): number {
+    if (!customer) return 0;
+    const approvedFromFlow = Number(customer?.discount?.approvedPercent);
+    if (!Number.isNaN(approvedFromFlow) && approvedFromFlow > 0) {
+      return Math.min(100, approvedFromFlow);
+    }
+    const direct = Number(customer?.discountPercent);
+    if (!Number.isNaN(direct) && direct > 0) {
+      return Math.min(100, direct);
+    }
+    return 0;
   }
 
   /** Wholesaler only: load credit account for selected customer */
@@ -2290,6 +2325,7 @@ export class PosComponent implements OnInit {
       this.customerSearch = '';
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
+      this.customerAutoDiscountPct = null;
       this.billOnCredit = false;
       this.removeCreditNote();
       this.discountType = null;

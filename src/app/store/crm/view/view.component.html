@@ -19,6 +19,23 @@
             <span><i class="bi bi-geo-alt me-1"></i>{{ customer?.address || '—' }}, {{ customer?.city || '—' }} ({{ customer?.pin || '—' }})</span>
           </div>
 
+          @if (customer) {
+            <div class="lead-extra-grid">
+              <div class="lead-extra-item">
+                <div class="lead-extra-label">Transporter</div>
+                <div class="lead-extra-value">{{ customer?.transporterName || '—' }}</div>
+              </div>
+              <div class="lead-extra-item">
+                <div class="lead-extra-label">GST Number</div>
+                <div class="lead-extra-value">{{ customer?.gstNumber || '—' }}</div>
+              </div>
+              <div class="lead-extra-item">
+                <div class="lead-extra-label">Agency</div>
+                <div class="lead-extra-value">{{ customer?.agencyName || '—' }}</div>
+              </div>
+            </div>
+          }
+
           <div class="pill-row">
             @if ((clv || 0) > 20000) { <span class="pill vip">💎 VIP</span> }
             @if ((orders?.length || 0) >= 4) { <span class="pill frequent">🔁 Frequent</span> }
@@ -53,6 +70,84 @@
         </div>
       </div>
     </header>
+
+    <section class="card mb-3">
+      <div class="card-head">
+        <h5>Lead Discount</h5>
+      </div>
+
+      <div class="discount-summary-row">
+        <span class="discount-chip">{{ activeDiscountPercent }}%</span>
+        <span class="discount-status" [class.pending]="discountStatusLabel === 'Pending Approval'" [class.approved]="discountStatusLabel === 'Approved'">
+          {{ discountStatusLabel }}
+        </span>
+      </div>
+
+      @if (canManageDiscount) {
+        <div class="discount-form-grid">
+          <div>
+            <label class="form-label">Discount %</label>
+            <input class="form-control" type="number" [(ngModel)]="discountForm.percent" min="0" max="100" step="0.01" />
+          </div>
+          <div>
+            <label class="form-label">Note</label>
+            <input class="form-control" type="text" [(ngModel)]="discountForm.note" placeholder="Reason / remarks" />
+          </div>
+        </div>
+        <div class="d-flex gap-2 justify-content-end mt-2">
+          <button class="btn tiny primary" (click)="requestDiscountSave()">
+            <i class="bi bi-save me-1"></i>
+            {{ isSalesManagerRole ? 'Save as Pending' : 'Save Discount' }}
+          </button>
+          @if (isAdminRole && discountStatusLabel === 'Pending Approval') {
+            <button class="btn tiny success" (click)="approvePendingDiscount()">
+              <i class="bi bi-check2-circle me-1"></i> Approve
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="muted small mb-0">Only Sales Manager can request discount and Admin can approve it.</p>
+      }
+    </section>
+
+    <section class="card mb-3">
+      <div class="card-head">
+        <h5>Lead Credit Plan</h5>
+      </div>
+
+      <div class="discount-summary-row">
+        <span class="discount-chip">Adv {{ activeAdvancePercent | number:'1.0-2' }}%</span>
+        <span class="discount-status" [class.pending]="creditPlanStatusLabel === 'Pending Approval'" [class.approved]="creditPlanStatusLabel === 'Approved'">
+          {{ creditPlanStatusLabel }}
+        </span>
+      </div>
+
+      @if (canManageDiscount) {
+        <div class="discount-form-grid">
+          <div>
+            <label class="form-label">Advance (%)</label>
+            <input class="form-control" type="number" [(ngModel)]="creditPlanForm.advancePercent" min="0" max="100" step="0.01" />
+          </div>
+          <div style="grid-column: 1 / -1;">
+            <label class="form-label">Note</label>
+            <input class="form-control" type="text" [(ngModel)]="creditPlanForm.note" placeholder="Terms / remarks" />
+          </div>
+        </div>
+        <div class="d-flex gap-2 justify-content-end mt-2">
+          <button class="btn tiny primary" (click)="requestCreditPlanSave()">
+            <i class="bi bi-save me-1"></i>
+            {{ isSalesManagerRole ? 'Save as Pending' : 'Save Credit Plan' }}
+          </button>
+          @if (isAdminRole && creditPlanStatusLabel === 'Pending Approval') {
+            <button class="btn tiny success" (click)="approvePendingCreditPlan()">
+              <i class="bi bi-check2-circle me-1"></i> Approve
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="muted small mb-0">Only Sales Manager can request and Admin can approve credit plan.</p>
+      }
+    </section>
 
     <section class="card mb-3">
       <div class="card-head">
@@ -286,7 +381,7 @@
         <select [(ngModel)]="selectedAssigneeId" class="form-select">
           <option [ngValue]="''">— Select —</option>
           @for (u of teamUsers; track u.id) {
-            <option [ngValue]="u.id">{{ u.name }} — {{ u.role || 'User' }}</option>
+            <option [ngValue]="u.id">{{ u.name }} — {{ u.roleDisplay || u.role || 'User' }}</option>
           }
         </select>
       </div>

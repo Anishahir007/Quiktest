@@ -46,6 +46,10 @@
   .grid.two {
     grid-template-columns: 1fr;
   }
+
+  .discount-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Cards & Headers */
@@ -142,6 +146,35 @@
   opacity: 0.6;
 }
 
+.lead-extra-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.lead-extra-item {
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.lead-extra-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.lead-extra-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  word-break: break-word;
+}
+
 .pill-row {
   display: flex;
   gap: 8px;
@@ -229,6 +262,51 @@
   color: var(--muted);
   margin-top: 2px;
   font-size: 11px;
+}
+
+.discount-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.discount-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 70px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #155724;
+  background: #d4edda;
+  border: 1px solid #b7e1c0;
+}
+
+.discount-status {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+}
+
+.discount-status.pending {
+  background: #fff3cd;
+  color: #8a6d3b;
+}
+
+.discount-status.approved {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.discount-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 12px;
 }
 
 /* Pipeline */
@@ -687,4 +765,47 @@ canvas {
 /* Give the entire right column a bit more rhythm */
 .crm.wrapper .grid.two>.card+.card {
   margin-top: 0;
+}
+
+/* Lead Details editor (Transpoter/GST/Agency) */
+.lead-details-form .form-row-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.lead-details-form .form-block label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.lead-details-form .form-block input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+}
+
+.lead-details-form .form-block input:focus {
+  outline: none;
+  border-color: #009245;
+  box-shadow: 0 0 0 3px rgba(0, 146, 69, 0.1);
+}
+
+.lead-details-form .form-block.full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+  .lead-details-form .form-row-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .lead-extra-grid {
+    grid-template-columns: 1fr;
+  }
 }
