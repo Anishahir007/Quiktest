@@ -157,7 +157,7 @@
 
       @if (enableBulkStatusToggle) {
         <div class="btn-group ms-2">
-          <button style="" class="btn btn-sm btn-outline-success" [disabled]="selectedRows.length === 0" (click)="bulkActivate()">
+          <button  class="btn btn-sm btn-outline-success" [disabled]="selectedRows.length === 0" (click)="bulkActivate()">
             Active
           </button>
           <button class="btn btn-sm btn-outline-danger" [disabled]="selectedRows.length === 0" (click)="bulkDeactivate()">
