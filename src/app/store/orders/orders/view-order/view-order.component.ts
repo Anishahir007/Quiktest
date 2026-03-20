@@ -664,7 +664,9 @@ export class ViewOrderComponent implements OnInit {
         city: this.order.city || '',
         state: this.order.state || '',
         pin: this.order.pin || '',
-        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+        gstin: this.order.gstin || (this.order.customer?.gstin) || '',
+        transporterName: this.order.transporterName || this.order.customer?.transporterName || '',
+        agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
       };
 
       // Get invoice items
@@ -733,7 +735,12 @@ export class ViewOrderComponent implements OnInit {
       };
 
       // Download invoice with selected format
-      await this.invoiceService.downloadInvoice(invoiceData, this.selectedInvoiceFormat, this.storeId);
+      await this.invoiceService.downloadInvoice(
+        invoiceData,
+        this.selectedInvoiceFormat,
+        this.storeId,
+        this.isManufacturerStore ? 'manufacturer' : 'retailer'
+      );
     } catch (error) {
       console.error('Error downloading invoice:', error);
       alert('Failed to download invoice. Please try again.');
@@ -764,7 +771,9 @@ export class ViewOrderComponent implements OnInit {
         city: this.order.city || '',
         state: this.order.state || '',
         pin: this.order.pin || '',
-        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+        gstin: this.order.gstin || (this.order.customer?.gstin) || '',
+        transporterName: this.order.transporterName || this.order.customer?.transporterName || '',
+        agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
       };
 
       const invoiceItems = this.getInvoiceItems();
@@ -823,7 +832,12 @@ export class ViewOrderComponent implements OnInit {
       };
 
       // Generate invoice PDF as blob (without downloading)
-      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.selectedInvoiceFormat, this.storeId);
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(
+        invoiceData,
+        this.selectedInvoiceFormat,
+        this.storeId,
+        this.isManufacturerStore ? 'manufacturer' : 'retailer'
+      );
 
       // Prepare message
       const customerName = customerData.name;
@@ -889,7 +903,9 @@ export class ViewOrderComponent implements OnInit {
         city: this.order.city || '',
         state: this.order.state || '',
         pin: this.order.pin || '',
-        gstin: this.order.gstin || (this.order.customer?.gstin) || ''
+        gstin: this.order.gstin || (this.order.customer?.gstin) || '',
+        transporterName: this.order.transporterName || this.order.customer?.transporterName || '',
+        agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
       };
 
       const invoiceItems = this.getInvoiceItems();
@@ -948,7 +964,12 @@ export class ViewOrderComponent implements OnInit {
       };
 
       // Generate invoice PDF as blob
-      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.selectedInvoiceFormat, this.storeId);
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(
+        invoiceData,
+        this.selectedInvoiceFormat,
+        this.storeId,
+        this.isManufacturerStore ? 'manufacturer' : 'retailer'
+      );
 
       // Convert PDF blob to base64
       const pdfBase64 = await new Promise<string>((resolve, reject) => {

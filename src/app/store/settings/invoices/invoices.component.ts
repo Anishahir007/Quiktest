@@ -17,6 +17,8 @@ export class InvoicesComponent implements OnInit {
   storeId: string = '';
   loading: boolean = false;
   storeLogo: string = '';
+  storeDoc: any = {};
+  storeProfile: any = {};
 
   invoiceSettings: any = {
     format1: {
@@ -28,7 +30,10 @@ export class InvoicesComponent implements OnInit {
       showStoreAddress: true,
       footerText: 'Thank you for your business!',
       showTaxBreakdown: true,
-      headerText: 'TAX INVOICE'
+      headerText: 'TAX INVOICE',
+      topHeading: '*SHREE GANESHAY NAMAH*',
+      termsHeading: 'TERMS & CONDITIONS',
+      termsText: '1. Interest @ 18% p.a will be charged if payment not made within due date.\n2. Goods once sold will not be taken back.\n3. Subject to local jurisdiction.'
     },
     format3: {
       name: 'Non-GST Invoice',
@@ -73,6 +78,25 @@ export class InvoicesComponent implements OnInit {
     this.storeId = slug;
     this.loadInvoiceSettings();
     this.loadStoreCustomisation();
+    this.loadStoreProfile();
+    this.loadStoreDoc();
+  }
+
+  get isManufacturerStore(): boolean {
+    const raw = String(
+      this.storeDoc?.storeType ||
+      this.storeDoc?.businessType ||
+      this.storeDoc?.type ||
+      this.storeProfile?.storeType ||
+      this.storeProfile?.businessType ||
+      this.storeProfile?.type ||
+      ''
+    )
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return raw.includes('manufacturer') || raw.includes('manufacture') || raw.includes('manufacturing');
   }
 
   async loadStoreCustomisation() {
@@ -85,6 +109,30 @@ export class InvoicesComponent implements OnInit {
       }
     } catch (error) {
       console.error('Error loading store customisation:', error);
+    }
+  }
+
+  async loadStoreProfile() {
+    try {
+      const profileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+      const snap = await getDoc(profileRef);
+      if (snap.exists()) {
+        this.storeProfile = snap.data() || {};
+      }
+    } catch (error) {
+      console.error('Error loading profile:', error);
+    }
+  }
+
+  async loadStoreDoc() {
+    try {
+      const storeRef = doc(this.firestore, `stores/${this.storeId}`);
+      const snap = await getDoc(storeRef);
+      if (snap.exists()) {
+        this.storeDoc = snap.data() || {};
+      }
+    } catch (error) {
+      console.error('Error loading store:', error);
     }
   }
 

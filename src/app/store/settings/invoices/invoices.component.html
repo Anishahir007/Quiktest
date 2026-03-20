@@ -2,13 +2,20 @@
   <div class="row">
     <div class="col-12">
       <h4 class="mb-4">Invoice Customization</h4>
-      <p class="text-muted mb-4">Customize the appearance and content of your GST and Non-GST invoice formats. Changes will be applied to all future invoices.</p>
+      <p class="text-muted mb-4">
+        @if (isManufacturerStore) {
+          Manufacturer store ke liye fixed professional tax-invoice format use hoga (POS + Orders + Preview me same).
+        } @else {
+          Customize the appearance and content of your GST and Non-GST invoice formats. Changes will be applied to all future invoices.
+        }
+      </p>
     </div>
   </div>
 
   <form (ngSubmit)="saveInvoiceSettings()">
     <!-- Format Selection Tabs -->
     <div class="shopify-card mb-4">
+      @if (!isManufacturerStore) {
       <div class="d-flex gap-2 border-bottom pb-3 mb-3">
         <button 
           type="button"
@@ -29,6 +36,7 @@
           Non-GST Invoice
         </button>
       </div>
+      }
 
       <div class="row g-4">
         <!-- Left Column: Settings -->
@@ -56,6 +64,38 @@
               placeholder="INVOICE"
             />
           </div>
+
+          @if (isManufacturerStore) {
+            <div class="shopify-card mb-3">
+              <label class="form-label">Top Heading</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                [(ngModel)]="currentFormat.topHeading" 
+                name="topHeading"
+                placeholder="*SHREE GANESHAY NAMAH*"
+              />
+            </div>
+
+            <div class="shopify-card mb-3">
+              <label class="form-label">Terms Heading</label>
+              <input 
+                type="text" 
+                class="form-control" 
+                [(ngModel)]="currentFormat.termsHeading" 
+                name="termsHeading"
+                placeholder="TERMS & CONDITIONS"
+              />
+              <label class="form-label mt-2">Terms & Conditions Text</label>
+              <textarea 
+                class="form-control" 
+                rows="4"
+                [(ngModel)]="currentFormat.termsText" 
+                name="termsText"
+                placeholder="1. Condition line one..."
+              ></textarea>
+            </div>
+          }
 
           <div class="shopify-card mb-3">
             <div class="row">
@@ -166,7 +206,125 @@
           <div class="shopify-card">
             <label class="form-label mb-3">Preview</label>
             <div class="invoice-preview" [ngStyle]="{'font-family': currentFormat.fontFamily}">
-              @if (selectedFormat === 'format1') {
+              @if (isManufacturerStore) {
+                <div style="padding: 10px; border: 1px solid #222; background: #fff; font-size: 10px;">
+                  <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; padding:4px 0;">{{ currentFormat.topHeading || '*SHREE GANESHAY NAMAH*' }}</div>
+                  <div style="display:grid; grid-template-columns:2fr 1fr; border-bottom:1px solid #222; min-height:90px;">
+                    <div style="border-right:1px solid #222; padding:8px;">
+                      <div style="font-size:16px; font-weight:700; text-transform:uppercase;">{{ storeDoc?.name || 'Manufacturer Company' }}</div>
+                      <div>GF SHOP-3 RAJHANS FABRIZO, SURAT, GUJARAT</div>
+                      <div>Contact: 9081811589, E-mail: info&#64;example.com</div>
+                      <div><strong>GSTIN: 24AAAAA0000A1Z5</strong></div>
+                    </div>
+                    <div style="display:flex; align-items:center; justify-content:center;">
+                      @if (storeLogo) {
+                        <img [src]="storeLogo" alt="Store Logo" style="max-width: 120px; max-height: 70px;" />
+                      } @else {
+                        <strong>LOGO</strong>
+                      }
+                    </div>
+                  </div>
+                  <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; padding:6px;">TAX INVOICE</div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid #222; min-height:74px;">
+                    <div style="border-right:1px solid #222; padding:8px; font-size:11px;">
+                      <div><strong>Invoice No:</strong> GT/259</div>
+                      <div><strong>Date:</strong> {{ getCurrentDate() }}</div>
+                    </div>
+                    <div style="padding:8px; font-size:11px;">
+                      <div><strong>Transport:</strong> Sample Transport</div>
+                      <div><strong>Agent:</strong> Sample Agent</div>
+                      <div><strong>Place of Supply:</strong> Mumbai</div>
+                    </div>
+                  </div>
+                  <div style="display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid #222;">
+                    <div style="border-right:1px solid #222; padding:6px;">
+                      <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; margin-bottom:4px;">Details Of Receiver (Billed to)</div>
+                      <div><strong>Name:</strong> CHANDRAKUMAR & BROTHERS</div>
+                      <div><strong>Address:</strong> Shop No 5 Badrikeswar Society, Subhas Road, Mumbai</div>
+                      <div><strong>City:</strong> Mumbai 400002, Maharashtra</div>
+                      <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
+                      <div><strong>Mob:</strong> 7039031155</div>
+                    </div>
+                    <div style="padding:6px;">
+                      <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; margin-bottom:4px;">Details Of Consignee (Shipped to)</div>
+                      <div><strong>Name:</strong> CHANDRAKUMAR & BROTHERS</div>
+                      <div><strong>Address:</strong> 5 Badrikeswar Co-op House, Subhas Road, Mumbai</div>
+                      <div><strong>City:</strong> Mumbai, Maharashtra</div>
+                      <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
+                      <div><strong>Mob:</strong> 7039031155</div>
+                    </div>
+                  </div>
+                  <table style="width:100%; border-collapse: collapse; margin:0;">
+                    <thead>
+                      <tr style="background:#f5f5f5;">
+                        <th style="border:1px solid #222; padding:4px;">SR</th>
+                        <th style="border:1px solid #222; padding:4px;">DESC</th>
+                        <th style="border:1px solid #222; padding:4px;">COLOR</th>
+                        <th style="border:1px solid #222; padding:4px;">HSN</th>
+                        <th style="border:1px solid #222; padding:4px;">M</th>
+                        <th style="border:1px solid #222; padding:4px;">L</th>
+                        <th style="border:1px solid #222; padding:4px;">XL</th>
+                        <th style="border:1px solid #222; padding:4px;">2XL</th>
+                        <th style="border:1px solid #222; padding:4px;">PCS</th>
+                        <th style="border:1px solid #222; padding:4px;">RATE</th>
+                        <th style="border:1px solid #222; padding:4px;">AMOUNT</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">1</td>
+                        <td style="border:1px solid #222; padding:4px;">R-001</td>
+                        <td style="border:1px solid #222; padding:4px;">MAROON</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">620462</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">8</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">1495.00</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">11960.00</td>
+                      </tr>
+                      <tr>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px;">R-009</td>
+                        <td style="border:1px solid #222; padding:4px;">RANI PINK</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">620462</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">8</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">1395.00</td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;">11160.00</td>
+                      </tr>
+                      <tr>
+                        <td colspan="8" style="border:1px solid #222; padding:4px; text-align:right;"><strong>TOTAL</strong></td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;"><strong>16</strong></td>
+                        <td style="border:1px solid #222; padding:4px;"></td>
+                        <td style="border:1px solid #222; padding:4px; text-align:right;"><strong>23120.00</strong></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div style="display:grid; grid-template-columns:2fr 1fr; border-top:1px solid #222; min-height:110px;">
+                    <div style="border-right:1px solid #222; padding:6px;">
+                      <div><strong>Remark:</strong></div>
+                      <div style="margin:6px 0;"><strong>In Words:</strong> Rupees Twenty Three Thousand One Hundred Twenty Only</div>
+                      <div style="font-size:9px;">
+                        <strong>{{ currentFormat.termsHeading || 'TERMS & CONDITIONS' }}</strong><br>
+                        <span style="white-space: pre-line;">{{ currentFormat.termsText }}</span>
+                      </div>
+                    </div>
+                    <div style="padding:0;">
+                      <table style="width:100%; border-collapse:collapse;">
+                        <tr><td style="border:1px solid #222; padding:4px;">Total Amount Before Tax</td><td style="border:1px solid #222; padding:4px; text-align:right;">23120.00</td></tr>
+                        <tr><td style="border:1px solid #222; padding:4px;">CGST Total</td><td style="border:1px solid #222; padding:4px; text-align:right;">2080.80</td></tr>
+                        <tr><td style="border:1px solid #222; padding:4px;">SGST Total</td><td style="border:1px solid #222; padding:4px; text-align:right;">2080.80</td></tr>
+                        <tr><td style="border:1px solid #222; padding:4px;"><strong>Total After Tax</strong></td><td style="border:1px solid #222; padding:4px; text-align:right;"><strong>27281.60</strong></td></tr>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              } @else if (selectedFormat === 'format1') {
                 <!-- Format 1 Preview -->
                 <div class="preview-header" [ngStyle]="{
                   'background-color': currentFormat.headerColor,

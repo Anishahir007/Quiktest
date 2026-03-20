@@ -99,6 +99,18 @@
               </div>
             }
           </div>
+          @if (isManufacturerStore) {
+            <div class="mt-1 d-flex align-items-center gap-2">
+              <button class="btn btn-outline-secondary btn-sm" (click)="openBillingAddressModal()">
+                Add Billing Address
+              </button>
+              @if (hasBillingAddressSaved) {
+                <small class="text-success">Billing saved</small>
+              } @else {
+                <small class="text-muted">Optional</small>
+              }
+            </div>
+          }
         </div>
 
         <div class="form-group">
@@ -136,6 +148,24 @@
             }
           }
         </div>
+
+        @if (isManufacturerStore) {
+          <div class="form-group">
+            <label>Agent</label>
+            <select class="form-control" [(ngModel)]="selectedAgent">
+              <option [ngValue]="null">— Select —</option>
+              @for (ag of agentsList; track ag.id) {
+                <option [ngValue]="ag">{{ ag.name }}</option>
+              }
+            </select>
+            @if (selectedAgent && selectedAgentCommissionLabel) {
+              <small class="text-muted d-block mt-1">Commission: {{ selectedAgentCommissionLabel }}</small>
+              @if (selectedAgentCommission > 0 && totals?.total) {
+                <small class="text-success d-block">This order: ₹{{ selectedAgentCommission | number:'1.2-2' }}</small>
+              }
+            }
+          </div>
+        }
 
         <div class="form-group">
           <label>Invoice Format</label>
@@ -644,6 +674,20 @@
               <label class="form-label">PIN</label>
               <input type="text" class="form-control" [(ngModel)]="newCustomer.pin" name="pin" />
             </div>
+            @if (isManufacturerStore) {
+              <div class="col-md-4">
+                <label class="form-label">GST Number</label>
+                <input type="text" class="form-control" [(ngModel)]="newCustomer.gstNumber" name="gstNumber" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Transporter Name</label>
+                <input type="text" class="form-control" [(ngModel)]="newCustomer.transporterName" name="transporterName" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Agency Name</label>
+                <input type="text" class="form-control" [(ngModel)]="newCustomer.agencyName" name="agencyName" />
+              </div>
+            }
           </div>
           <div class="modal-actions mt-3">
             <button type="button" class="btn btn-secondary" (click)="closeAddCustomerModal()">Cancel</button>
@@ -652,6 +696,62 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Add Billing Address Modal (Manufacturer only) -->
+@if (showBillingAddressModal && isManufacturerStore) {
+  <div class="modal-overlay" (click)="closeBillingAddressModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h5>Add Billing Address (Optional)</h5>
+        <button class="btn-close" (click)="closeBillingAddressModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">First Name</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.firstName" name="billingFirstName" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Last Name</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.lastName" name="billingLastName" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Phone</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.phone" name="billingPhone" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-control" [(ngModel)]="billingAddress.email" name="billingEmail" />
+          </div>
+          <div class="col-12">
+            <label class="form-label">Address</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.address" name="billingAddressLine" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">City</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.city" name="billingCity" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">State</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.state" name="billingState" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">PIN</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.pin" name="billingPin" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">GSTIN</label>
+            <input type="text" class="form-control" [(ngModel)]="billingAddress.gstin" name="billingGstin" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions mt-3">
+        <button type="button" class="btn btn-secondary" (click)="closeBillingAddressModal()">Cancel</button>
+        <button type="button" class="btn btn-success" (click)="saveBillingAddress()">Save Billing Address</button>
       </div>
     </div>
   </div>

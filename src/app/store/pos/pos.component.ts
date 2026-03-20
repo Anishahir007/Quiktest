@@ -66,6 +66,14 @@ export interface SalesPersonEntry {
   fixedCommissionAmount?: number;
 }
 
+export interface AgentEntry {
+  id: string;
+  name: string;
+  commissionType?: 'percentage' | 'fixed' | 'tiered' | 'category';
+  commissionRate?: number;
+  fixedAmount?: number;
+}
+
 @Component({
   selector: 'app-pos',
   standalone: true,
@@ -104,6 +112,8 @@ export class PosComponent implements OnInit {
   customerSearch = '';
   showCustomerDropdown = false;
   showAddCustomerModal = false;
+  showBillingAddressModal = false;
+  billingAddressSaved = false;
   /** Last order (purchase) of selected customer for display below POS list */
   customerLastOrder: any = null;
   customerLastOrderLoading = false;
@@ -145,9 +155,14 @@ export class PosComponent implements OnInit {
   // Sales Person (for POS order assignment)
   salesPersonsList: SalesPersonEntry[] = [];
   selectedSalesPerson: SalesPersonEntry | null = null;
+  agentsList: AgentEntry[] = [];
+  selectedAgent: AgentEntry | null = null;
 
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
+  get isManufacturerStore(): boolean {
+    return this.storeType === 'manufacturer';
+  }
 
   // Credit notes
   creditNoteInput = '';
@@ -196,7 +211,22 @@ export class PosComponent implements OnInit {
     address: '',
     city: '',
     state: '',
-    pin: ''
+    pin: '',
+    gstNumber: '',
+    transporterName: '',
+    agencyName: ''
+  };
+
+  billingAddress: any = {
+    firstName: '',
+    lastName: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: '',
+    pin: '',
+    gstin: ''
   };
 
   private readonly sizePriority: string[] = [
@@ -276,7 +306,8 @@ export class PosComponent implements OnInit {
       this.loadSettings(),
       this.loadStoreProfile(),
       this.loadLocations(),
-      this.loadSalesPersons()
+      this.loadSalesPersons(),
+      this.loadAgents()
     ]);
 
     // If opened with ?draftId=xxx, load that draft into the cart
@@ -518,6 +549,35 @@ export class PosComponent implements OnInit {
     return rate > 0 ? `${rate}%` : '';
   }
 
+  /** Commission amount for currently selected agent based on order total. */
+  get selectedAgentCommission(): number {
+    const ag = this.selectedAgent;
+    if (!ag || !this.totals?.total) return 0;
+    if (ag.commissionType === 'fixed') {
+      return Math.round((Number(ag.fixedAmount || 0)) * 100) / 100;
+    }
+    if (ag.commissionType === 'percentage') {
+      const rate = Number(ag.commissionRate || 0);
+      return Math.round((this.totals.total * rate / 100) * 100) / 100;
+    }
+    return 0;
+  }
+
+  /** Commission label for selected agent (e.g. "5%" or "₹50/order"). */
+  get selectedAgentCommissionLabel(): string {
+    const ag = this.selectedAgent;
+    if (!ag) return '';
+    if (ag.commissionType === 'fixed') {
+      const amt = Number(ag.fixedAmount || 0);
+      return amt > 0 ? `₹${amt}/order` : '';
+    }
+    if (ag.commissionType === 'percentage') {
+      const rate = Number(ag.commissionRate || 0);
+      return rate > 0 ? `${rate}%` : '';
+    }
+    return '';
+  }
+
   generateOrderNumber(): string {
     const timestamp = Date.now();
     const random = Math.floor(Math.random() * 1000);
@@ -548,6 +608,8 @@ export class PosComponent implements OnInit {
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
       this.customerAutoDiscountPct = null;
+      this.billingAddressSaved = false;
+      this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
       this.billOnCredit = false;
       this.discountType = null;
       this.discountValue = 0;
@@ -561,13 +623,14 @@ export class PosComponent implements OnInit {
       return;
     }
 
-    // Filter customers by name, phone, or email
+    // Filter customers by name, phone, email and (manufacturer-only) GST number
     this.filteredCustomers = this.customers.filter(customer => {
       const fullName = (customer.fullName || '').toLowerCase();
       const firstName = ((customer.firstName || '') + '').toLowerCase();
       const lastName = ((customer.lastName || '') + '').toLowerCase();
       const phone = ((customer.phone || '') + '').replace(/\s+/g, '').toLowerCase();
       const email = ((customer.email || '') + '').toLowerCase();
+      const gstNumber = ((customer.gstNumber || customer.gstin || '') + '').toLowerCase();
       const searchTermClean = searchTerm.replace(/\s+/g, '').toLowerCase();
 
       // Match by name (full name, first name, or last name)
@@ -582,8 +645,10 @@ export class PosComponent implements OnInit {
       
       // Match by email
       const emailMatch = email.includes(searchTerm);
+      // Match by GST number
+      const gstMatch = this.isManufacturerStore ? gstNumber.includes(searchTerm) : false;
 
-      return nameMatch || phoneMatch || emailMatch;
+      return nameMatch || phoneMatch || emailMatch || gstMatch;
     });
 
     this.showCustomerDropdown = true;
@@ -594,10 +659,74 @@ export class PosComponent implements OnInit {
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
     this.applyCustomerDiscount(customer);
+    // Shipping address remains CRM customer address.
+    // Billing is optional and only considered when user explicitly saves billing popup.
+    this.billingAddressSaved = false;
+    this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
     this.resetCreditNote(true);
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
     if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+  }
+
+  private prefillBillingAddressFromCustomer(customer: any): void {
+    this.billingAddress = {
+      firstName: customer?.firstName || '',
+      lastName: customer?.lastName || '',
+      phone: customer?.phone || '',
+      email: customer?.email || '',
+      address: customer?.address || '',
+      city: customer?.city || '',
+      state: customer?.state || '',
+      pin: customer?.pin || '',
+      gstin: customer?.gstNumber || customer?.gstin || ''
+    };
+  }
+
+  get hasBillingAddressSaved(): boolean {
+    return !!this.billingAddressSaved;
+  }
+
+  openBillingAddressModal(): void {
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select customer first', 'info');
+      return;
+    }
+    // Prefill for convenience while opening; still optional until explicit save.
+    if (!this.billingAddressSaved) {
+      this.prefillBillingAddressFromCustomer(this.selectedCustomer);
+    }
+    this.showBillingAddressModal = true;
+  }
+
+  closeBillingAddressModal(): void {
+    this.showBillingAddressModal = false;
+  }
+
+  saveBillingAddress(): void {
+    this.billingAddressSaved = true;
+    this.showBillingAddressModal = false;
+    this.toast.show('Billing address saved', 'success');
+  }
+
+  private getInvoiceCustomerData(): {
+    name: string; phone: string; email: string; address: string; city: string; state: string; pin: string; gstin: string;
+  } {
+    const c = this.selectedCustomer || {};
+    const b = this.billingAddress || {};
+    const useBilling = this.isManufacturerStore && this.hasBillingAddressSaved;
+    const firstName = useBilling ? String(b.firstName || c.firstName || '').trim() : String(c.firstName || '').trim();
+    const lastName = useBilling ? String(b.lastName || c.lastName || '').trim() : String(c.lastName || '').trim();
+    return {
+      name: `${firstName} ${lastName}`.trim() || 'Guest',
+      phone: useBilling ? String(b.phone || c.phone || '') : String(c.phone || ''),
+      email: useBilling ? String(b.email || c.email || '') : String(c.email || ''),
+      address: useBilling ? String(b.address || c.address || '') : String(c.address || ''),
+      city: useBilling ? String(b.city || c.city || '') : String(c.city || ''),
+      state: useBilling ? String(b.state || c.state || '') : String(c.state || ''),
+      pin: useBilling ? String(b.pin || c.pin || '') : String(c.pin || ''),
+      gstin: useBilling ? String(b.gstin || c.gstNumber || c.gstin || '') : String(c.gstin || c.gstNumber || '')
+    };
   }
 
   private applyCustomerDiscount(customer: any): void {
@@ -678,6 +807,30 @@ export class PosComponent implements OnInit {
     }
   }
 
+  async loadAgents(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/agents`);
+      const snap = await getDocs(ref);
+      const list = snap.docs.map(d => {
+        const data: any = d.data();
+        return {
+          id: d.id,
+          name: String(data?.name || data?.fullName || '').trim(),
+          commissionType: data?.commissionType || 'percentage',
+          commissionRate: Number(data?.commissionRate || 0),
+          fixedAmount: Number(data?.fixedAmount || data?.fixedCommissionAmount || 0)
+        } as AgentEntry;
+      }).filter(a => !!a.name);
+      this.agentsList = list;
+      if (!this.selectedAgent && list.length > 0) {
+        this.selectedAgent = list[0];
+      }
+    } catch {
+      this.agentsList = [];
+      this.selectedAgent = null;
+    }
+  }
+
   formatOrderDate(d: Date | any): string {
     if (!d) return '—';
     try {
@@ -702,7 +855,10 @@ export class PosComponent implements OnInit {
       address: '',
       city: '',
       state: '',
-      pin: ''
+      pin: '',
+      gstNumber: '',
+      transporterName: '',
+      agencyName: ''
     };
   }
 
@@ -715,10 +871,24 @@ export class PosComponent implements OnInit {
     this.loading = true;
     try {
       const customerRef = collection(this.firestore, `stores/${this.storeId}/customers`);
-      await addDoc(customerRef, {
-        ...this.newCustomer,
+      const payload: any = {
+        firstName: this.newCustomer.firstName,
+        lastName: this.newCustomer.lastName || '',
+        phone: this.newCustomer.phone,
+        email: this.newCustomer.email,
+        address: this.newCustomer.address || '',
+        city: this.newCustomer.city || '',
+        state: this.newCustomer.state || '',
+        pin: this.newCustomer.pin || '',
         createdAt: Timestamp.now()
-      });
+      };
+      if (this.isManufacturerStore) {
+        payload.gstNumber = this.newCustomer.gstNumber || '';
+        payload.gstin = this.newCustomer.gstNumber || '';
+        payload.transporterName = this.newCustomer.transporterName || '';
+        payload.agencyName = this.newCustomer.agencyName || '';
+      }
+      await addDoc(customerRef, payload);
       
       this.toast.show('Customer added successfully', 'success');
       await this.loadCustomers();
@@ -2041,8 +2211,13 @@ export class PosComponent implements OnInit {
         payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
+        agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
+        agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
         salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null
       };
+      if (this.isManufacturerStore && this.hasBillingAddressSaved) {
+        orderData.billingAddress = { ...this.billingAddress };
+      }
 
       // Add credit note payments
       if (appliedCreditNotes.length > 0) {
@@ -2246,16 +2421,9 @@ export class PosComponent implements OnInit {
       
       // Download invoice immediately after order is saved
       try {
-        const customerData = {
-          name: `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim(),
-          phone: this.selectedCustomer.phone || '',
-          email: this.selectedCustomer.email || '',
-          address: this.selectedCustomer.address || '',
-          city: this.selectedCustomer.city || '',
-          state: this.selectedCustomer.state || '',
-          pin: this.selectedCustomer.pin || '',
-          gstin: this.selectedCustomer.gstin || ''
-        };
+        const customerData = this.getInvoiceCustomerData();
+        (customerData as any).transporterName = this.selectedCustomer?.transporterName || '';
+        (customerData as any).agencyName = this.selectedCustomer?.agencyName || '';
 
         const invoiceData: InvoiceData = {
           orderId: savedOrderId,
@@ -2306,10 +2474,10 @@ export class PosComponent implements OnInit {
         };
         
         // Update customer with GSTIN
-        invoiceData.customer.gstin = this.selectedCustomer.gstin || '';
+        invoiceData.customer.gstin = customerData.gstin || '';
 
         // Download invoice with selected format immediately
-        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId);
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
         
         // Automatically send invoice email to customer
         await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
@@ -2323,6 +2491,8 @@ export class PosComponent implements OnInit {
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
+      this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
+      this.billingAddressSaved = false;
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
       this.customerAutoDiscountPct = null;
@@ -2426,26 +2596,22 @@ export class PosComponent implements OnInit {
         payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
+        agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
+        agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
         orderNumber: this.generateOrderNumber()
       };
+      if (this.isManufacturerStore && this.hasBillingAddressSaved) {
+        draftData.billingAddress = { ...this.billingAddress };
+      }
       const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
       const docRef = await addDoc(draftRef, draftData);
       const savedDraftId = docRef.id;
 
       // Download invoice immediately (same as after payment)
       try {
-        const customerData = {
-          name: this.selectedCustomer
-            ? `${this.selectedCustomer.firstName || ''} ${this.selectedCustomer.lastName || ''}`.trim() || 'Guest'
-            : 'Guest',
-          phone: this.selectedCustomer?.phone || '',
-          email: this.selectedCustomer?.email || '',
-          address: this.selectedCustomer?.address || '',
-          city: this.selectedCustomer?.city || '',
-          state: this.selectedCustomer?.state || '',
-          pin: this.selectedCustomer?.pin || '',
-          gstin: this.selectedCustomer?.gstin || ''
-        };
+        const customerData = this.getInvoiceCustomerData();
+        (customerData as any).transporterName = this.selectedCustomer?.transporterName || '';
+        (customerData as any).agencyName = this.selectedCustomer?.agencyName || '';
 
         const invoiceData: InvoiceData = {
           orderId: savedDraftId,
@@ -2492,7 +2658,7 @@ export class PosComponent implements OnInit {
           igst: this.calculateIGST()
         };
 
-        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId);
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
       } catch (invoiceError) {
         console.error('Draft invoice download error:', invoiceError);
       }
@@ -2548,7 +2714,7 @@ export class PosComponent implements OnInit {
 
     try {
       // Generate invoice PDF as blob
-      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.invoiceFormat, this.storeId);
+      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
 
       // Convert PDF blob to base64
       const pdfBase64 = await new Promise<string>((resolve, reject) => {

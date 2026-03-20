@@ -185,7 +185,8 @@ export class DraftOrdersComponent implements OnInit {
       };
 
       const format = data.invoiceFormat === 'format3' ? 'format3' : 'format1';
-      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId);
+      const storeType = String(storeDoc?.storeType || storeDoc?.businessType || storeProfile?.storeType || storeProfile?.businessType || '');
+      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId, storeType);
     } catch (e) {
       console.error(e);
     } finally {
