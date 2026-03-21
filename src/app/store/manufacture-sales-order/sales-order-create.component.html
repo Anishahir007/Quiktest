@@ -138,6 +138,10 @@
                 <p class="style-name">{{ style.sampleName }}</p>
                 <p class="style-meta">Buyer: {{ style.buyer }}</p>
                 <p class="style-meta">Colours: {{ style.colours || '—' }}</p>
+                <p class="style-cost-sheet">
+                  Sample material: ₹{{ style.materialCostPerPiece | number:'1.2-2' }}/pc
+                  <span class="style-cost-detail">(F ₹{{ style.fabricCostPerPiece | number:'1.2-2' }} · T ₹{{ style.trimCostPerPiece | number:'1.2-2' }} · A ₹{{ style.accessoriesCostPerPiece | number:'1.2-2' }})</span>
+                </p>
               </div>
             </div>
             <div class="style-qty-row">
@@ -202,50 +206,80 @@
             <div class="field"><label>LABOUR/PC</label><input type="number" class="form-input" step="0.01" [(ngModel)]="labourPc" [readonly]="mode === 'view'" /></div>
             <div class="field"><label>UTILITIES/PC</label><input type="number" class="form-input" step="0.01" [(ngModel)]="utilitiesPc" [readonly]="mode === 'view'" /></div>
           </div>
-          <p class="card-hint">Define these factory-standard rates to calculate accurate landed product margins.</p>
+          <p class="card-hint">CM, labour & utilities apply per piece for all units. Material comes from each linked sample’s cost sheet (consumption × unit price).</p>
+        </div>
+        <div class="costing-card material-readonly">
+          <h3>SAMPLE COST SHEET — MATERIAL (AUTO)</h3>
+          <p class="card-hint">Fabric, trim & accessories per piece are pulled from approved sample BOMs when you link a style. Totals scale with bulk qty per style.</p>
+          <div class="material-summary-grid">
+            <div><span class="ms-label">Weighted avg fabric / pc</span><strong>₹{{ avgFabricCostPc | number:'1.2-2' }}</strong></div>
+            <div><span class="ms-label">Weighted avg trim / pc</span><strong>₹{{ avgTrimCostPc | number:'1.2-2' }}</strong></div>
+            <div><span class="ms-label">Weighted avg accessories / pc</span><strong>₹{{ avgAccessoriesCostPc | number:'1.2-2' }}</strong></div>
+            <div><span class="ms-label">Total material (order)</span><strong>₹{{ totalMaterialCostOrder | number:'1.2-2' }}</strong></div>
+          </div>
         </div>
         <div class="summary-box revenue">
-          <p class="summary-label">NET ORDER REVENUE</p>
-          <p class="summary-value">₹{{ netOrderRevenue | number:'1.0-0' }}</p>
-          <p class="summary-meta">AGGREGATED UNITS: {{ aggregateOrderQty }}</p>
+          <p class="summary-label">TOTAL REVENUE</p>
+          <p class="summary-value">₹{{ netOrderRevenue | number:'1.2-2' }}</p>
+          <p class="summary-meta">Selling price × qty · {{ aggregateOrderQty }} units</p>
         </div>
         <div class="summary-box margin">
-          <p class="summary-label">NET ORDER MARGIN</p>
-          <p class="summary-value">₹{{ netOrderMargin | number:'1.0-0' }}</p>
-          <p class="summary-meta">FACTORY NET CONTRIBUTION</p>
+          <p class="summary-label">PROFIT</p>
+          <p class="summary-value">₹{{ netOrderMargin | number:'1.2-2' }}</p>
+          <p class="summary-meta">MARGIN: {{ marginPercentage | number:'1.1-1' }}% of revenue</p>
         </div>
       </div>
       <div class="costing-card analytics">
         <h3>FACTORY LANDED ANALYTICS</h3>
-        <p>Avg. Unit Production Cost (COGS): <strong>₹{{ avgUnitProductionCost | number:'1.2-2' }}</strong></p>
-        <p>Target Production Quantity: <strong>{{ aggregateOrderQty }} units</strong></p>
+        <p>Avg. total cost / unit (material + CM + labour + utilities): <strong>₹{{ avgUnitProductionCost | number:'1.2-2' }}</strong></p>
+        <p>Operational cost / pc: <strong>₹{{ operationalCostPerPiece | number:'1.2-2' }}</strong> · Order units: <strong>{{ aggregateOrderQty }}</strong></p>
       </div>
       <div class="cost-breakdown">
         <h3>FULL COST CENTER BREAKDOWN</h3>
-        <p class="breakdown-note">Derived from Tech-Packs & Configured Rates</p>
+        <p class="breakdown-note">Material from Sample Cost Sheet (consumption × rate); OP-EX from fields above</p>
         <table class="breakdown-table">
           <thead>
-            <tr><th>COST CENTER</th><th>CONFIGURED RATE/PC</th><th>EXT. AMOUNT</th></tr>
+            <tr><th>COST CENTER</th><th>AVG RATE/PC</th><th>EXT. AMOUNT</th></tr>
           </thead>
           <tbody>
             <tr>
+              <td>FABRIC<br><span class="sub">FROM SAMPLE BOM</span></td>
+              <td>₹{{ avgFabricCostPc | number:'1.2-2' }}</td>
+              <td>₹{{ totalExtFabric | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td>TRIM<br><span class="sub">FROM SAMPLE BOM</span></td>
+              <td>₹{{ avgTrimCostPc | number:'1.2-2' }}</td>
+              <td>₹{{ totalExtTrim | number:'1.2-2' }}</td>
+            </tr>
+            <tr>
+              <td>ACCESSORIES<br><span class="sub">FROM SAMPLE BOM</span></td>
+              <td>₹{{ avgAccessoriesCostPc | number:'1.2-2' }}</td>
+              <td>₹{{ totalExtAccessories | number:'1.2-2' }}</td>
+            </tr>
+            <tr class="subtotal-row">
+              <td><strong>TOTAL MATERIAL</strong></td>
+              <td><strong>₹{{ avgMaterialCostPc | number:'1.2-2' }}</strong></td>
+              <td><strong>₹{{ totalMaterialCostOrder | number:'1.2-2' }}</strong></td>
+            </tr>
+            <tr>
               <td>CM (CUT-TO-PACK)<br><span class="sub">EXECUTION CHARGE</span></td>
               <td>₹{{ cmRatePc | number:'1.2-2' }}</td>
-              <td>₹{{ (cmRatePc * aggregateOrderQty) | number:'1.0-0' }}</td>
+              <td>₹{{ (cmRatePc * aggregateOrderQty) | number:'1.2-2' }}</td>
             </tr>
             <tr>
-              <td>LABOUR FORCE<br><span class="sub">WAGES & FLOOR OPS</span></td>
+              <td>LABOUR<br><span class="sub">WAGES & FLOOR OPS</span></td>
               <td>₹{{ labourPc | number:'1.2-2' }}</td>
-              <td>₹{{ (labourPc * aggregateOrderQty) | number:'1.0-0' }}</td>
+              <td>₹{{ (labourPc * aggregateOrderQty) | number:'1.2-2' }}</td>
             </tr>
             <tr>
-              <td>FACTORY UTILITIES<br><span class="sub">POWER, STEAM & WATER</span></td>
+              <td>UTILITIES<br><span class="sub">POWER, STEAM & WATER</span></td>
               <td>₹{{ utilitiesPc | number:'1.2-2' }}</td>
-              <td>₹{{ (utilitiesPc * aggregateOrderQty) | number:'1.0-0' }}</td>
+              <td>₹{{ (utilitiesPc * aggregateOrderQty) | number:'1.2-2' }}</td>
             </tr>
           </tbody>
         </table>
-        <div class="total-liability">TOTAL FACTORY LIABILITY (COGS): ₹{{ totalCogs | number:'1.2-2' }}</div>
+        <div class="total-liability">TOTAL ORDER COST (MATERIAL + OP-EX): ₹{{ totalOrderCost | number:'1.2-2' }}</div>
       </div>
     </div>
   }

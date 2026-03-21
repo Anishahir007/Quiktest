@@ -13,6 +13,11 @@ import {
   Timestamp,
 } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
+import { computeMaterialCostPerPieceFromSampleRows } from './sample-costing.util';
+
+function roundMoney(n: number): number {
+  return Math.round(n * 100) / 100;
+}
 
 interface SizeQtyRow {
   sizeLabel: string;
@@ -29,6 +34,11 @@ interface OrderStyle {
   uom: string;
   sizeBreakdown: SizeQtyRow[];
   totalQty: number;
+  /** Snapshot from Sample Cost Sheet (fabric/trim/accessories BOM) */
+  fabricCostPerPiece: number;
+  trimCostPerPiece: number;
+  accessoriesCostPerPiece: number;
+  materialCostPerPiece: number;
 }
 
 interface ApprovedSample {
@@ -39,6 +49,10 @@ interface ApprovedSample {
   buyer: string;
   colours: string;
   sizeBreakdown: SizeQtyRow[];
+  fabricCostPerPiece: number;
+  trimCostPerPiece: number;
+  accessoriesCostPerPiece: number;
+  materialCostPerPiece: number;
 }
 
 @Component({
@@ -157,23 +171,67 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
         this.labourPc = Number(d['labourPc']) || 0.85;
         this.utilitiesPc = Number(d['utilitiesPc']) || 0.25;
         const styles = d['styles'] || [];
-        this.orderStyles = styles.map((s: any) => ({
-          sampleId: s['sampleId'] ?? '',
-          styleNo: s['styleNo'] ?? '',
-          sampleName: s['sampleName'] ?? '',
-          image: s['image'] ?? '',
-          buyer: s['buyer'] ?? '',
-          colours: s['colours'] ?? '',
-          uom: s['uom'] ?? 'PCS',
-          sizeBreakdown: (s['sizeBreakdown'] || []).map((r: any) => ({ sizeLabel: String(r.sizeLabel ?? ''), quantity: Number(r.quantity) || 0 })),
-          totalQty: Number(s['totalQty']) || 0,
-        }));
+        this.orderStyles = styles.map((s: any) => {
+          const fb = Number(s['fabricCostPerPiece']) || 0;
+          const tr = Number(s['trimCostPerPiece']) || 0;
+          const ac = Number(s['accessoriesCostPerPiece']) || 0;
+          const mat = Number(s['materialCostPerPiece']);
+          const materialCostPerPiece =
+            Number.isFinite(mat) && mat > 0 ? mat : roundMoney(fb + tr + ac);
+          return {
+            sampleId: s['sampleId'] ?? '',
+            styleNo: s['styleNo'] ?? '',
+            sampleName: s['sampleName'] ?? '',
+            image: s['image'] ?? '',
+            buyer: s['buyer'] ?? '',
+            colours: s['colours'] ?? '',
+            uom: s['uom'] ?? 'PCS',
+            sizeBreakdown: (s['sizeBreakdown'] || []).map((r: any) => ({
+              sizeLabel: String(r.sizeLabel ?? ''),
+              quantity: Number(r.quantity) || 0,
+            })),
+            totalQty: Number(s['totalQty']) || 0,
+            fabricCostPerPiece: fb,
+            trimCostPerPiece: tr,
+            accessoriesCostPerPiece: ac,
+            materialCostPerPiece,
+          };
+        });
         this.viewLoaded = true;
+        void this.backfillMaterialCostsFromSamplesIfMissing();
       })
       .catch((e) => {
         console.error(e);
         this.toast.show('Failed to load order', 'error');
       });
+  }
+
+  /** Legacy SO rows without cost snapshot: pull BOM from linked sample */
+  private async backfillMaterialCostsFromSamplesIfMissing(): Promise<void> {
+    if (!this.storeId || !this.orderStyles.length) return;
+    let changed = false;
+    for (const s of this.orderStyles) {
+      if (!s.sampleId) continue;
+      if ((s.materialCostPerPiece || 0) > 0) continue;
+      try {
+        const snap = await getDoc(
+          doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${s.sampleId}`)
+        );
+        if (!snap.exists()) continue;
+        const d = snap.data() as any;
+        const m = computeMaterialCostPerPieceFromSampleRows(d['fabrics'], d['trims'], d['accessories']);
+        s.fabricCostPerPiece = m.fabricCostPerPiece;
+        s.trimCostPerPiece = m.trimCostPerPiece;
+        s.accessoriesCostPerPiece = m.accessoriesCostPerPiece;
+        s.materialCostPerPiece = m.materialCostPerPiece;
+        changed = true;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (changed) {
+      this.orderStyles = [...this.orderStyles];
+    }
   }
 
   loadApprovedSamples(): void {
@@ -189,6 +247,11 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
                 quantity: Number(r.quantity) || 0,
               }));
             const sizeBreakdown = mapSize(d['sizeBreakdown'] || []);
+            const mats = computeMaterialCostPerPieceFromSampleRows(
+              d['fabrics'],
+              d['trims'],
+              d['accessories']
+            );
             return {
               id: d['id'],
               styleNo: String(d['styleNo'] ?? ''),
@@ -197,6 +260,10 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
               buyer: String(d['buyer'] ?? ''),
               colours: String(d['colours'] ?? ''),
               sizeBreakdown,
+              fabricCostPerPiece: mats.fabricCostPerPiece,
+              trimCostPerPiece: mats.trimCostPerPiece,
+              accessoriesCostPerPiece: mats.accessoriesCostPerPiece,
+              materialCostPerPiece: mats.materialCostPerPiece,
             };
           });
       },
@@ -245,6 +312,10 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
       uom: 'PCS',
       sizeBreakdown,
       totalQty: 0,
+      fabricCostPerPiece: s.fabricCostPerPiece,
+      trimCostPerPiece: s.trimCostPerPiece,
+      accessoriesCostPerPiece: s.accessoriesCostPerPiece,
+      materialCostPerPiece: s.materialCostPerPiece,
     });
     this.showStylePicker = false;
   }
@@ -266,25 +337,91 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
   }
 
   get netOrderRevenue(): number {
-    return this.negotiatedPricePerPiece * this.aggregateOrderQty;
+    return roundMoney(this.negotiatedPricePerPiece * this.aggregateOrderQty);
   }
 
-  get materialCostFromStyles(): number {
-    return 0;
+  /** Per-piece CM + labour + utilities (same rate for all pieces) */
+  get operationalCostPerPiece(): number {
+    return roundMoney(
+      (Number(this.cmRatePc) || 0) + (Number(this.labourPc) || 0) + (Number(this.utilitiesPc) || 0)
+    );
   }
 
+  /** Σ (fabric cost/pc × style qty) across all linked styles */
+  get totalExtFabric(): number {
+    return roundMoney(
+      this.orderStyles.reduce((sum, s) => sum + (s.fabricCostPerPiece || 0) * (s.totalQty || 0), 0)
+    );
+  }
+
+  get totalExtTrim(): number {
+    return roundMoney(
+      this.orderStyles.reduce((sum, s) => sum + (s.trimCostPerPiece || 0) * (s.totalQty || 0), 0)
+    );
+  }
+
+  get totalExtAccessories(): number {
+    return roundMoney(
+      this.orderStyles.reduce(
+        (sum, s) => sum + (s.accessoriesCostPerPiece || 0) * (s.totalQty || 0),
+        0
+      )
+    );
+  }
+
+  /** Total material ₹ for the order (from sample cost sheets × bulk qty per style) */
+  get totalMaterialCostOrder(): number {
+    return roundMoney(this.totalExtFabric + this.totalExtTrim + this.totalExtAccessories);
+  }
+
+  get totalOpExOrder(): number {
+    return roundMoney(this.operationalCostPerPiece * this.aggregateOrderQty);
+  }
+
+  /** Full landed factory cost = material (from samples) + CM + labour + utilities */
+  get totalOrderCost(): number {
+    return roundMoney(this.totalMaterialCostOrder + this.totalOpExOrder);
+  }
+
+  /** Alias for templates / legacy naming */
   get totalCogs(): number {
-    const opExPerPiece = this.cmRatePc + this.labourPc + this.utilitiesPc;
-    return opExPerPiece * this.aggregateOrderQty;
+    return this.totalOrderCost;
   }
 
   get netOrderMargin(): number {
-    return this.netOrderRevenue - this.totalCogs;
+    return roundMoney(this.netOrderRevenue - this.totalOrderCost);
+  }
+
+  get marginPercentage(): number {
+    const rev = this.netOrderRevenue;
+    if (rev <= 0) return 0;
+    return roundMoney((this.netOrderMargin / rev) * 100);
   }
 
   get avgUnitProductionCost(): number {
     if (this.aggregateOrderQty <= 0) return 0;
-    return this.totalCogs / this.aggregateOrderQty;
+    return roundMoney(this.totalOrderCost / this.aggregateOrderQty);
+  }
+
+  /** Weighted average material rates (for “per piece” column when multiple styles) */
+  get avgFabricCostPc(): number {
+    const q = this.aggregateOrderQty;
+    return q <= 0 ? 0 : roundMoney(this.totalExtFabric / q);
+  }
+
+  get avgTrimCostPc(): number {
+    const q = this.aggregateOrderQty;
+    return q <= 0 ? 0 : roundMoney(this.totalExtTrim / q);
+  }
+
+  get avgAccessoriesCostPc(): number {
+    const q = this.aggregateOrderQty;
+    return q <= 0 ? 0 : roundMoney(this.totalExtAccessories / q);
+  }
+
+  get avgMaterialCostPc(): number {
+    const q = this.aggregateOrderQty;
+    return q <= 0 ? 0 : roundMoney(this.totalMaterialCostOrder / q);
   }
 
   commitOrder(): void {
@@ -327,11 +464,20 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
         uom: s.uom,
         sizeBreakdown: s.sizeBreakdown,
         totalQty: s.totalQty,
+        fabricCostPerPiece: s.fabricCostPerPiece,
+        trimCostPerPiece: s.trimCostPerPiece,
+        accessoriesCostPerPiece: s.accessoriesCostPerPiece,
+        materialCostPerPiece: s.materialCostPerPiece,
       })),
       negotiatedPricePerPiece: this.negotiatedPricePerPiece,
       cmRatePc: this.cmRatePc,
       labourPc: this.labourPc,
       utilitiesPc: this.utilitiesPc,
+      totalMaterialCost: this.totalMaterialCostOrder,
+      totalOrderCost: this.totalOrderCost,
+      totalRevenue: this.netOrderRevenue,
+      marginAmount: this.netOrderMargin,
+      marginPercentage: this.marginPercentage,
     };
     const idToUpdate = this.orderId || this.orderIdInput;
     if (this.mode === 'edit' && idToUpdate && this.storeId) {

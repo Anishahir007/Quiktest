@@ -579,3 +579,42 @@
   color: #64748b;
   margin: 0;
 }
+
+.costing-card.material-readonly {
+  background: linear-gradient(135deg, #f0fdf4 0%, #f8fafc 100%);
+  border: 1px solid #bbf7d0;
+}
+.material-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.75rem 1rem;
+  margin-top: 0.75rem;
+}
+.material-summary-grid .ms-label {
+  display: block;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 0.2rem;
+}
+.material-summary-grid strong {
+  font-size: 1rem;
+  color: #166534;
+}
+.breakdown-table .subtotal-row td {
+  background: #f1f5f9;
+  border-top: 1px solid #e2e8f0;
+}
+.style-cost-sheet {
+  font-size: 0.75rem;
+  color: #166534;
+  margin: 0.35rem 0 0;
+  font-weight: 600;
+}
+.style-cost-detail {
+  display: block;
+  font-weight: 500;
+  color: #64748b;
+  margin-top: 0.15rem;
+}
