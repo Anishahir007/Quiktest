@@ -47,6 +47,13 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'orders.edit', label: 'Create/Edit Orders', group: 'Orders', minPlan: 'starter' },
   { key: 'orders.draft', label: 'Draft Orders', group: 'Orders', minPlan: 'starter' },
   { key: 'orders.creditNotes', label: 'Credit Notes', group: 'Orders', minPlan: 'starter' },
+  {
+    key: 'orders.paymentApprovals',
+    label: 'Payment approvals (pending payments queue)',
+    group: 'Orders',
+    minPlan: 'starter',
+    manufacturerOnly: true
+  },
 
   { key: 'boutique', label: 'Boutique (POS & Orders)', group: 'Boutique', minPlan: 'pro', retailerWholesalerOnly: true },
   { key: 'customise', label: 'Customise (Designer & Saved Designs)', group: 'Customise', minPlan: 'starter' },

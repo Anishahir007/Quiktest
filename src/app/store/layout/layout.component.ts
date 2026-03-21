@@ -32,6 +32,10 @@ import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
 import { FormsModule } from '@angular/forms';
+import {
+  normalizeStoreUserRole,
+  isPaymentApprovalsViewerRole
+} from '../payment-approvals/payment-approvals-role.guard';
 
 interface NavItem {
   label: string;
@@ -127,7 +131,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   products: ProductRow[] = [];
 
   /** ===== User role info ===== */
-  userRole: string | null = null;   // normalized e.g. 'store-admin'
+  userRole: string | null = null;   // from Users/{uid}.userRole (lowercase)
+  /** stores/{slug}/users/{uid} roleProfileName — e.g. custom role "Accounts Manager" */
+  roleProfileNameForNav: string | null = null;
   /** When set, nav is filtered by role's modules (dynamic roles) */
   roleProfileId: string | null = null;
   allowedModules: Set<string> | null = null;
@@ -151,10 +157,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
-      label: 'Orders', icon: 'bi-bag-check', isOpen: false, allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'], children: [
+      label: 'Orders', icon: 'bi-bag-check', isOpen: false, allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], children: [
         { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
         { label: 'Draft Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] }
+        { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true }
       ]
     },
     {
@@ -444,6 +451,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.allowedModules = null;
         this.userLocationId = null;
         this.locationName = '';
+        this.roleProfileNameForNav = null;
         this.applyRoleToNav();
         return;
       }
@@ -466,6 +474,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
           } else {
             this.allowedModules = null;
           }
+          this.roleProfileNameForNav = null;
+          if (this.slug) {
+            try {
+              const suSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/users/${user.uid}`));
+              if (suSnap.exists()) {
+                const su = suSnap.data() as any;
+                this.roleProfileNameForNav = su.roleProfileName || su.role || null;
+              }
+            } catch (e) {
+              console.warn('[Layout] Could not read store user for role name', e);
+            }
+          }
           await this.loadLocationNameIfNeeded();
         } else {
           this.userRole = null;
@@ -474,6 +494,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.allowedModules = null;
           this.userLocationId = null;
           this.locationName = '';
+          this.roleProfileNameForNav = null;
         }
       } catch (e) {
         console.error('Failed to read user root mirror', e);
@@ -482,10 +503,27 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.allowedModules = null;
         this.userLocationId = null;
         this.locationName = '';
+        this.roleProfileNameForNav = null;
       } finally {
         this.ngZone.run(() => this.applyRoleToNav());
       }
     });
+  }
+
+  /** Payment approvals: root userRole, store role profile name, or modules list */
+  private canSeePaymentApprovalsNav(): boolean {
+    const rootNorm = normalizeStoreUserRole(this.userRole);
+    const profileNorm = normalizeStoreUserRole(this.roleProfileNameForNav);
+    if (
+      (rootNorm && isPaymentApprovalsViewerRole(rootNorm)) ||
+      (profileNorm && isPaymentApprovalsViewerRole(profileNorm))
+    ) {
+      return true;
+    }
+    if (this.allowedModules && this.allowedModules.size > 0) {
+      return this.allowedModules.has('orders.paymentApprovals');
+    }
+    return false;
   }
 
   /** Load branch location name when user has userLocationId (for "Location (Main)" display) */
@@ -577,6 +615,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const filterItem = (it: NavItem): boolean => {
+      // Manufacturer payment queue (see canSeePaymentApprovalsNav + role-modules.config)
+      if (it.moduleKey === 'orders.paymentApprovals') {
+        if (!this.isManufacturer) return false;
+        return this.canSeePaymentApprovalsNav();
+      }
       // Hide "Purchases" menu if store is a manufacturer (they should use "Manufacture Purchase" instead)
       if (this.isManufacturer && it.label === 'Purchases') {
         return false;
@@ -644,6 +687,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** For header buttons like POS (not in sidebar) */
   hasModuleAccess(moduleKey: string): boolean {
     if ((this.userRole || '').toLowerCase() === 'store-admin') return true;
+    if (moduleKey === 'orders.paymentApprovals') {
+      if (!this.isManufacturer) return false;
+      return this.canSeePaymentApprovalsNav();
+    }
     if (this.allowedModules && this.allowedModules.size > 0) return this.allowedModules.has(moduleKey);
     return true; // legacy mode: keep existing behavior
   }

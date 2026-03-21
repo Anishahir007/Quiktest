@@ -182,6 +182,11 @@ export class PosComponent implements OnInit {
 
   // Settings
   shippingSettings: any = null;
+  /** POS: use typed amount instead of tier-based shipping from settings */
+  shippingManualOverride = false;
+  manualShippingCharge = 0;
+  /** Ignore ngModelChange when totals() syncs the input from auto shipping */
+  private syncingShippingFromTotals = false;
   taxSettings: any = null;
   pricingMode: 'inclusive' | 'exclusive' = 'inclusive';
   storeInfo: any = null;
@@ -1688,28 +1693,35 @@ export class PosComponent implements OnInit {
     this.totals.sgst = Math.round(totalSgst * 100) / 100;
     this.totals.igst = Math.round(totalIgst * 100) / 100;
 
-    // Shipping
+    // Shipping: store tiers (auto) or cashier-entered manual amount
+    let autoShipping = 0;
     if (this.shippingSettings?.enabled) {
       const tiers = this.shippingSettings.tiers || [];
-      let shipping = 0;
-      
-      // Use gross subtotal (with tax) for shipping tiers if inclusive, else base
+
       const subtotalForShipping = this.pricingMode === 'inclusive' ? grossTotal : this.totals.subtotal;
 
       for (const tier of tiers) {
         if (subtotalForShipping >= tier.min && (!tier.max || subtotalForShipping <= tier.max)) {
-          shipping = tier.rate || 0;
+          autoShipping = tier.rate || 0;
           break;
         }
       }
-      
-      if (shipping === 0 && this.shippingSettings.applyDefaultIfNoTier) {
-        shipping = this.shippingSettings.defaultRate || 0;
+
+      if (autoShipping === 0 && this.shippingSettings.applyDefaultIfNoTier) {
+        autoShipping = this.shippingSettings.defaultRate || 0;
       }
-      
-      this.totals.shipping = shipping;
+    }
+
+    if (this.shippingManualOverride) {
+      const m = Number(this.manualShippingCharge);
+      this.totals.shipping = Math.max(0, Math.round((Number.isFinite(m) ? m : 0) * 100) / 100);
     } else {
-      this.totals.shipping = 0;
+      this.totals.shipping = autoShipping;
+      this.syncingShippingFromTotals = true;
+      this.manualShippingCharge = this.totals.shipping;
+      Promise.resolve().then(() => {
+        this.syncingShippingFromTotals = false;
+      });
     }
 
     // Total before discount
@@ -1731,6 +1743,26 @@ export class PosComponent implements OnInit {
     if (this.showPaymentModal) {
       this.calculateChange();
     }
+  }
+
+  /** User edited shipping in POS — lock to manual until "Auto" is used */
+  onManualShippingChange(): void {
+    if (this.syncingShippingFromTotals) return;
+    this.shippingManualOverride = true;
+    const m = Number(this.manualShippingCharge);
+    this.manualShippingCharge = Math.max(0, Math.round((Number.isFinite(m) ? m : 0) * 100) / 100);
+    this.calculateTotals();
+  }
+
+  /** Restore tier-based shipping from store settings (when enabled) */
+  resetShippingToAuto(): void {
+    this.shippingManualOverride = false;
+    this.calculateTotals();
+  }
+
+  private resetPosShippingFields(): void {
+    this.shippingManualOverride = false;
+    this.manualShippingCharge = 0;
   }
 
   calculateCGST(): number {
@@ -2500,6 +2532,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.resetPosShippingFields();
       this.calculateTotals();
       this.showPaymentModal = false;
     } catch (error: any) {
@@ -2673,6 +2706,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.resetPosShippingFields();
       this.calculateTotals();
     } catch (e: any) {
       console.error('Draft save error:', e);

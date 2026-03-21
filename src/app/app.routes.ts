@@ -16,7 +16,22 @@ export const routes: Routes = [
   },
   {
     path: 'stores/:slug',
-    canActivate: [AuthGuard, RoleGuard(['store-admin','sales-person','inventory-manager','store-owner'], true)],
+    canActivate: [
+      AuthGuard,
+      RoleGuard(
+        [
+          'store-admin',
+          'sales-person',
+          'inventory-manager',
+          'store-owner',
+          'accounts-manager',
+          'accounts-executive',
+          'account-manager',
+          'accounts'
+        ],
+        true
+      )
+    ],
     loadChildren: () => import('./store/store.routes').then(m => m.dashboardRoutes)
   },
 

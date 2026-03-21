@@ -20,6 +20,7 @@ import { CrmPlanGuard, CrmPlanCanMatch } from './guards/crm-plan.guard';
 import { BoutiquePlanGuard, BoutiquePlanCanMatch } from './guards/boutique-plan.guard';
 import { moduleAccessGuard } from './guards/module-access.guard';
 import { NoAccessComponent } from './no-access/no-access.component';
+import { paymentApprovalsRoleGuard } from './payment-approvals/payment-approvals-role.guard';
 
 
 
@@ -67,6 +68,16 @@ export const dashboardRoutes: Routes = [
         path: 'orders',
         loadChildren: () =>
           import('./orders/orders.routes').then((m) => m.orderRoutes)
+      },
+      {
+        path: 'payment-approvals',
+        loadChildren: () =>
+          import('./payment-approvals/payment-approvals.routes').then((m) => m.paymentApprovalsRoutes),
+        canActivate: [ManufacturerGuard, paymentApprovalsRoleGuard],
+        data: {
+          title: 'Payment approvals',
+          breadcrumb: [{ label: 'Payment approvals', link: '' }]
+        }
       },
        {
         path: 'purchase',

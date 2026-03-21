@@ -1,0 +1,229 @@
+<section class="pa-page">
+  <div class="pa-bg" aria-hidden="true">
+    <div class="pa-bg__orb pa-bg__orb--1"></div>
+    <div class="pa-bg__orb pa-bg__orb--2"></div>
+    <div class="pa-bg__grid"></div>
+  </div>
+
+  <div class="pa-inner container-fluid">
+    <header class="pa-hero pa-animate-in">
+      <div class="pa-hero__copy">
+        <div class="pa-hero__eyebrow">
+          <span class="pa-hero__dot"></span>
+          Accounts workspace
+        </div>
+        <h1 class="pa-hero__title">Payment approvals</h1>
+        <p class="pa-hero__sub">
+          Review manufacturer payment entries — UPI, cash, bank — in one place. Tap an order to open full details.
+        </p>
+      </div>
+      <div class="pa-hero__accent" aria-hidden="true">
+        <div class="pa-hero__icon-wrap">
+          <i class="bi bi-shield-check pa-hero__icon"></i>
+        </div>
+      </div>
+    </header>
+
+    @if (!canApprove) {
+      <div class="pa-banner pa-animate-in pa-animate-in--2" role="status">
+        <i class="bi bi-eye pa-banner__icon"></i>
+        <div>
+          <strong>View-only access</strong>
+          <span class="pa-banner__text">Approval actions need admin, store owner, or accounts role.</span>
+        </div>
+      </div>
+    }
+
+    @if (loading) {
+      <div class="pa-loading pa-animate-in">
+        <div class="pa-skeleton pa-skeleton--hero"></div>
+        <div class="pa-skeleton-row">
+          @for (x of [1, 2, 3, 4]; track x) {
+            <div class="pa-skeleton pa-skeleton--stat"></div>
+          }
+        </div>
+        <div class="pa-skeleton pa-skeleton--bar"></div>
+        <div class="pa-skeleton pa-skeleton--table"></div>
+        <p class="pa-loading__label">
+          <span class="pa-loading__spinner"></span>
+          Syncing payment requests…
+        </p>
+      </div>
+    } @else {
+      @let c = counts();
+
+      <div class="pa-stats pa-animate-in">
+        <button
+          type="button"
+          class="pa-stat"
+          [class.pa-stat--active]="filter === 'pending'"
+          (click)="filter = 'pending'"
+        >
+          <span class="pa-stat__icon pa-stat__icon--pending"><i class="bi bi-hourglass-split"></i></span>
+          <span class="pa-stat__value">{{ c.pending }}</span>
+          <span class="pa-stat__label">Pending</span>
+        </button>
+        <button
+          type="button"
+          class="pa-stat"
+          [class.pa-stat--active]="filter === 'approved'"
+          (click)="filter = 'approved'"
+        >
+          <span class="pa-stat__icon pa-stat__icon--ok"><i class="bi bi-check-circle"></i></span>
+          <span class="pa-stat__value">{{ c.approved }}</span>
+          <span class="pa-stat__label">Approved</span>
+        </button>
+        <button
+          type="button"
+          class="pa-stat"
+          [class.pa-stat--active]="filter === 'rejected'"
+          (click)="filter = 'rejected'"
+        >
+          <span class="pa-stat__icon pa-stat__icon--no"><i class="bi bi-x-octagon"></i></span>
+          <span class="pa-stat__value">{{ c.rejected }}</span>
+          <span class="pa-stat__label">Rejected</span>
+        </button>
+        <button
+          type="button"
+          class="pa-stat"
+          [class.pa-stat--active]="filter === 'all'"
+          (click)="filter = 'all'"
+        >
+          <span class="pa-stat__icon pa-stat__icon--all"><i class="bi bi-layers"></i></span>
+          <span class="pa-stat__value">{{ c.all }}</span>
+          <span class="pa-stat__label">All requests</span>
+        </button>
+      </div>
+
+      <div class="pa-toolbar pa-animate-in pa-animate-in--3">
+        <span class="pa-toolbar__hint">
+          <i class="bi bi-funnel me-1"></i>
+          Filter
+        </span>
+        <div class="pa-pills" role="tablist">
+          <button type="button" role="tab" class="pa-pill" [class.pa-pill--on]="filter === 'pending'" (click)="filter = 'pending'">
+            Pending
+            <span class="pa-pill__badge">{{ c.pending }}</span>
+          </button>
+          <button type="button" role="tab" class="pa-pill" [class.pa-pill--on]="filter === 'approved'" (click)="filter = 'approved'">
+            Approved
+            <span class="pa-pill__badge">{{ c.approved }}</span>
+          </button>
+          <button type="button" role="tab" class="pa-pill" [class.pa-pill--on]="filter === 'rejected'" (click)="filter = 'rejected'">
+            Rejected
+            <span class="pa-pill__badge">{{ c.rejected }}</span>
+          </button>
+          <button type="button" role="tab" class="pa-pill" [class.pa-pill--on]="filter === 'all'" (click)="filter = 'all'">
+            All
+            <span class="pa-pill__badge">{{ c.all }}</span>
+          </button>
+        </div>
+      </div>
+
+      @if (filteredRows().length === 0) {
+        <div class="pa-empty pa-animate-in pa-animate-in--4">
+          <div class="pa-empty__glow"></div>
+          <div class="pa-empty__icon-ring">
+            <i class="bi bi-inbox pa-empty__icon"></i>
+          </div>
+          <h2 class="pa-empty__title">All clear here</h2>
+          <p class="pa-empty__text">
+            @if (filter === 'pending') {
+              No pending payment requests right now. New entries from POS will show up automatically.
+            } @else {
+              Nothing in this filter. Try <button type="button" class="pa-empty__link" (click)="filter = 'all'">All requests</button>.
+            }
+          </p>
+        </div>
+      } @else {
+        <div class="pa-table-card pa-animate-in pa-animate-in--4">
+          <div class="pa-table-card__head">
+            <span class="pa-table-card__title">Queue</span>
+            <span class="pa-table-card__meta">{{ filteredRows().length }} row(s)</span>
+          </div>
+          <div class="pa-table-scroll">
+            <table class="pa-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th class="text-end">Order total</th>
+                  <th class="text-end">Amount</th>
+                  <th>Mode</th>
+                  <th>Txn ID</th>
+                  <th>Status</th>
+                  <th>Requested</th>
+                  <th>By</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredRows(); track row.rowKey; let idx = $index) {
+                  <tr class="pa-row" [style.--pa-i]="idx">
+                    <td>
+                      <button
+                        type="button"
+                        class="pa-order-link"
+                        (click)="openOrder(row)"
+                        [title]="'Open order ' + row.orderId"
+                      >
+                        <span class="pa-order-link__num">{{ row.orderNumber }}</span>
+                        <span class="pa-order-link__id">{{ row.orderId }}</span>
+                      </button>
+                    </td>
+                    <td><span class="pa-cell-name">{{ row.customerName }}</span></td>
+                    <td class="text-end pa-mono">₹{{ row.orderTotal | number: '1.2-2' }}</td>
+                    <td class="text-end"><span class="pa-amount">₹{{ row.request.amount | number: '1.2-2' }}</span></td>
+                    <td><span class="pa-chip pa-chip--mode">{{ row.request.mode || '—' }}</span></td>
+                    <td class="pa-mono pa-txn">{{ row.request.transactionId || '—' }}</td>
+                    <td>
+                      <span class="pa-status" [ngClass]="statusPillClass(row.request.status || 'pending')">
+                        {{ (row.request.status || 'pending') | titlecase }}
+                      </span>
+                    </td>
+                    <td class="pa-time">{{ formatTs(row.request.createdAt) }}</td>
+                    <td class="pa-by">{{ row.request.requestedByRole || row.request.requestedByUserId || '—' }}</td>
+                    <td class="text-end">
+                      @if (row.request.status === 'pending' && canApprove) {
+                        <div class="pa-actions">
+                          <button
+                            type="button"
+                            class="pa-btn pa-btn--ok"
+                            [disabled]="processingRowKey === row.rowKey"
+                            (click)="approve(row)"
+                          >
+                            @if (processingRowKey === row.rowKey) {
+                              <span class="pa-btn__spin"></span>
+                            } @else {
+                              <i class="bi bi-check-lg me-1"></i>
+                            }
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            class="pa-btn pa-btn--no"
+                            [disabled]="processingRowKey === row.rowKey"
+                            (click)="reject(row)"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      } @else if (row.request.status === 'pending' && !canApprove) {
+                        <span class="pa-muted">View only</span>
+                      } @else {
+                        <button type="button" class="pa-btn pa-btn--ghost" (click)="openOrder(row)">
+                          <i class="bi bi-box-arrow-up-right me-1"></i>
+                          Open
+                        </button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</section>

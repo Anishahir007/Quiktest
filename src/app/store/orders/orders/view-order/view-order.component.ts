@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy, limit } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
@@ -59,7 +59,18 @@ export class ViewOrderComponent implements OnInit {
 
   // Tracking modal state
   showTrackingModal = false;
-  trackingData = { trackingNumber: '', trackingLink: '' };
+  /** Status dropdown → Dispatched = simple tracking form; "Send Bilty & Dispatch" = full bilty form (manufacturer). */
+  dispatchModalMode: 'simple' | 'bilty' = 'simple';
+  trackingData = {
+    trackingNumber: '',
+    trackingLink: '',
+    transporterName: '',
+    transporterGstNo: '',
+    lrNo: '',
+    agentName: '',
+    biltyUrl: '',
+    biltyName: ''
+  };
   savingTracking = false;
 
   // Order attachments (image/PDF upload)
@@ -207,18 +218,19 @@ export class ViewOrderComponent implements OnInit {
         }
       }
       
-      // For POS orders, only ensure status is "Delivered" if it's NOT a return status
-      // Don't override return statuses for POS orders
+      // POS legacy: some flows defaulted every open order to "Delivered".
+      // Do NOT overwrite real workflow statuses (e.g. Dispatched) — that caused refresh to wipe Dispatched.
       if (this.order.channel === 'POS') {
         const isReturnStatus = this.order.status === 'Partially Returned' || 
                               this.order.status === 'Fully Returned' ||
                               this.order.status?.toLowerCase() === 'partially returned' ||
                               this.order.status?.toLowerCase() === 'fully returned';
-        
-        // Only force "Delivered" if it's not a return status
-        if (!isReturnStatus && this.order.status !== 'Delivered') {
+        const hasKnownWorkflowStatus =
+          !!this.order.status && this.statuses.includes(this.order.status);
+
+        // Only force Delivered for POS when status is missing or not a known workflow value (legacy / typo)
+        if (!isReturnStatus && !hasKnownWorkflowStatus && this.order.status !== 'Delivered') {
           this.order.status = 'Delivered';
-          // Update the stored value in Firestore
           const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
           updateDoc(orderRef, { status: 'Delivered' }).catch(err => {
             console.warn('Failed to update POS order status:', err);
@@ -264,19 +276,38 @@ export class ViewOrderComponent implements OnInit {
       role === 'admin' ||
       role === 'store admin' ||
       role === 'store owner' ||
-      role === 'accounts manager'
+      role === 'accounts manager' ||
+      role === 'account manager' ||
+      role === 'accounts' ||
+      role === 'accounts executive'
     );
   }
 
   get isManufacturerStore(): boolean {
-    const raw =
-      this.storeDoc?.storeType ||
-      this.storeDoc?.businessType ||
-      this.storeProfile?.storeType ||
-      this.storeProfile?.businessType ||
-      '';
-    const t = this.normalizeRole(String(raw));
-    return t.includes('manufacturer') || t.includes('manufacture');
+    const rawCombined = [
+      this.storeDoc?.storeType,
+      this.storeDoc?.businessType,
+      this.storeDoc?.type,
+      this.storeDoc?.industry,
+      this.storeDoc?.businessCategory,
+      this.storeProfile?.storeType,
+      this.storeProfile?.businessType,
+      this.storeProfile?.type,
+      this.storeProfile?.industry,
+      this.storeProfile?.businessCategory,
+      this.order?.storeType,
+      this.order?.businessType,
+      this.order?.industry
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const t = this.normalizeRole(String(rawCombined));
+    return (
+      t.includes('manufacturer') ||
+      t.includes('manufacture') ||
+      t.includes('manufacturing')
+    );
   }
 
   private async resolveCurrentUserContext(): Promise<void> {
@@ -304,12 +335,32 @@ export class ViewOrderComponent implements OnInit {
     // Default rule requested: 30%
     this.requiredAdvancePercent = 30;
     const customerId = this.order?.customerId || this.order?.customer?.id;
-    if (!customerId) return;
     try {
-      const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${customerId}`);
-      const customerSnap = await getDoc(customerRef);
-      if (!customerSnap.exists()) return;
-      const customer: any = customerSnap.data();
+      let customer: any = null;
+      if (customerId) {
+        const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${customerId}`);
+        const customerSnap = await getDoc(customerRef);
+        if (customerSnap.exists()) customer = customerSnap.data();
+      }
+
+      // Fallback for legacy orders where customerId is absent/wrong
+      if (!customer) {
+        const customersRef = collection(this.firestore, `stores/${this.storeId}/customers`);
+        const email = String(this.order?.email || '').trim();
+        const phone = String(this.order?.phone || '').trim();
+
+        if (email) {
+          const emailSnap = await getDocs(query(customersRef, where('email', '==', email), limit(1)));
+          if (!emailSnap.empty) customer = emailSnap.docs[0].data();
+        }
+        if (!customer && phone) {
+          const phoneSnap = await getDocs(query(customersRef, where('phone', '==', phone), limit(1)));
+          if (!phoneSnap.empty) customer = phoneSnap.docs[0].data();
+        }
+      }
+
+      if (!customer) return;
+
       const approved = Number(customer?.creditPlan?.approvedAdvancePercent);
       if (!Number.isNaN(approved) && approved >= 0 && approved <= 100) {
         this.requiredAdvancePercent = approved;
@@ -348,7 +399,7 @@ export class ViewOrderComponent implements OnInit {
         `Cannot mark as Dispatched.\n` +
         `Required advance: ${requiredPct}% (₹${requiredAmount.toFixed(2)})\n` +
         `Paid so far: ₹${paidTotal.toFixed(2)}\n` +
-        `Please collect minimum advance payment first.`
+        `Please collect at least ${requiredPct}% advance first.`
       );
     }
     return ok;
@@ -1059,7 +1110,18 @@ export class ViewOrderComponent implements OnInit {
     // If status is being changed to "Dispatched", open tracking modal first
     if (newStatus === 'Dispatched' && current !== 'Dispatched') {
       if (!this.canDispatchByAdvanceRule(true)) return;
-      this.trackingData = { trackingNumber: '', trackingLink: '' };
+      this.dispatchModalMode = 'simple';
+      // Original flow: only tracking number/link (do not pre-fill bilty fields in UI)
+      this.trackingData = {
+        trackingNumber: this.order?.trackingNumber || '',
+        trackingLink: this.order?.trackingLink || '',
+        transporterName: '',
+        transporterGstNo: '',
+        lrNo: '',
+        agentName: '',
+        biltyUrl: '',
+        biltyName: ''
+      };
       this.showTrackingModal = true;
       // Don't update status yet - wait for tracking details
       return;
@@ -1143,20 +1205,85 @@ export class ViewOrderComponent implements OnInit {
   }
 
   // Tracking modal functions
-  openTrackingModal() {
-    this.trackingData = { trackingNumber: '', trackingLink: '' };
+  /** Full bilty + dispatch form (manufacturer only button). */
+  openBiltyDispatchModal() {
+    this.dispatchModalMode = 'bilty';
+    this.trackingData = {
+      trackingNumber: this.order?.trackingNumber || '',
+      trackingLink: this.order?.trackingLink || '',
+      transporterName: this.order?.transporterName || '',
+      transporterGstNo: this.order?.transporterGstNo || '',
+      lrNo: this.order?.lrNo || '',
+      agentName: this.order?.agentName || '',
+      biltyUrl: this.order?.biltyUrl || '',
+      biltyName: this.order?.biltyName || ''
+    };
     this.showTrackingModal = true;
   }
 
   closeTrackingModal() {
     this.showTrackingModal = false;
-    this.trackingData = { trackingNumber: '', trackingLink: '' };
+    this.dispatchModalMode = 'simple';
+    this.trackingData = {
+      trackingNumber: '',
+      trackingLink: '',
+      transporterName: '',
+      transporterGstNo: '',
+      lrNo: '',
+      agentName: '',
+      biltyUrl: '',
+      biltyName: ''
+    };
+  }
+
+  get biltyAttachments(): Array<{ name: string; url: string; type: string }> {
+    const items = Array.isArray(this.order?.attachments) ? this.order.attachments : [];
+    return items
+      .filter((a: any) => String(a?.type || '').toLowerCase() === 'pdf' || /bilty|lr|eway/i.test(String(a?.name || '')))
+      .map((a: any) => ({
+        name: String(a?.name || 'Document'),
+        url: String(a?.url || ''),
+        type: String(a?.type || '').toLowerCase()
+      }))
+      .filter((a: { name: string; url: string; type: string }) => !!a.url);
+  }
+
+  onBiltySelection(url: string) {
+    const found = this.biltyAttachments.find((a: { name: string; url: string; type: string }) => a.url === url);
+    this.trackingData.biltyUrl = url || '';
+    this.trackingData.biltyName = found?.name || '';
+  }
+
+  get canSaveDispatchDetails(): boolean {
+    if (this.dispatchModalMode === 'simple') {
+      return !!(this.trackingData.trackingNumber || this.trackingData.trackingLink);
+    }
+    return !!(
+      this.trackingData.trackingNumber ||
+      this.trackingData.trackingLink ||
+      this.trackingData.lrNo ||
+      this.trackingData.transporterName ||
+      this.trackingData.biltyUrl
+    );
   }
 
   async saveTrackingDetails() {
-    if (!this.trackingData.trackingNumber && !this.trackingData.trackingLink) {
-      alert('Please enter either tracking number or tracking link');
-      return;
+    if (this.dispatchModalMode === 'simple') {
+      if (!this.trackingData.trackingNumber && !this.trackingData.trackingLink) {
+        alert('Please enter either tracking number or tracking link.');
+        return;
+      }
+    } else {
+      const hasBasicDispatchInfo =
+        !!this.trackingData.trackingNumber ||
+        !!this.trackingData.trackingLink ||
+        !!this.trackingData.lrNo ||
+        !!this.trackingData.transporterName ||
+        !!this.trackingData.biltyUrl;
+      if (!hasBasicDispatchInfo) {
+        alert('Please add at least one dispatch detail (tracking/LR/courier/bilty).');
+        return;
+      }
     }
 
     if (!this.canDispatchByAdvanceRule(true)) {
@@ -1166,13 +1293,16 @@ export class ViewOrderComponent implements OnInit {
     this.savingTracking = true;
     try {
       const now = Timestamp.now();
+      const isBiltyFlow = this.dispatchModalMode === 'bilty';
       const timelineEntry = {
         type: 'status-update',
-        message: `Status changed to Dispatched with tracking details`,
+        message: isBiltyFlow
+          ? 'Status changed to Dispatched with bilty/dispatch details'
+          : 'Status changed to Dispatched with tracking details',
         createdAt: now
       };
 
-      const updates: any = {
+      let updates: any = {
         status: 'Dispatched',
         trackingNumber: this.trackingData.trackingNumber || '',
         trackingLink: this.trackingData.trackingLink || '',
@@ -1180,20 +1310,44 @@ export class ViewOrderComponent implements OnInit {
         timeline: [...(this.order.timeline || []), timelineEntry]
       };
 
+      if (isBiltyFlow) {
+        updates = {
+          ...updates,
+          transporterName: this.trackingData.transporterName || '',
+          transporterGstNo: this.trackingData.transporterGstNo || '',
+          lrNo: this.trackingData.lrNo || '',
+          agentName: this.trackingData.agentName || '',
+          biltyUrl: this.trackingData.biltyUrl || '',
+          biltyName: this.trackingData.biltyName || ''
+        };
+      }
+
       const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
       await updateDoc(orderRef, updates);
-      
+
       // Update local order
       this.order.status = 'Dispatched';
       this.order.trackingNumber = this.trackingData.trackingNumber || '';
       this.order.trackingLink = this.trackingData.trackingLink || '';
+      if (isBiltyFlow) {
+        this.order.transporterName = this.trackingData.transporterName || '';
+        this.order.transporterGstNo = this.trackingData.transporterGstNo || '';
+        this.order.lrNo = this.trackingData.lrNo || '';
+        this.order.agentName = this.trackingData.agentName || '';
+        this.order.biltyUrl = this.trackingData.biltyUrl || '';
+        this.order.biltyName = this.trackingData.biltyName || '';
+      }
       this.order.timeline.push(timelineEntry);
 
       // Send tracking email
       await this.sendTrackingEmail();
 
       this.closeTrackingModal();
-      alert('✅ Order dispatched with tracking details! Email sent to customer.');
+      alert(
+        isBiltyFlow
+          ? '✅ Order dispatched with bilty/dispatch details! Email sent to customer.'
+          : '✅ Order dispatched with tracking details! Email sent to customer.'
+      );
     } catch (error) {
       console.error('Error saving tracking details:', error);
       alert('Failed to save tracking details. Please try again.');
@@ -1207,8 +1361,15 @@ export class ViewOrderComponent implements OnInit {
       const customerName = `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer';
       const orderNumber = this.order.orderNumber || this.orderId;
       const storeName = this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
-      const trackingNumber = this.trackingData.trackingNumber || '';
-      const trackingLink = this.trackingData.trackingLink || '';
+      const trackingNumber = this.trackingData.trackingNumber || this.order?.trackingNumber || '';
+      const trackingLink = this.trackingData.trackingLink || this.order?.trackingLink || '';
+      // After simple dispatch save, bilty fields stay only on order — merge for email body
+      const transporterName = this.trackingData.transporterName || this.order?.transporterName || '';
+      const transporterGstNo = this.trackingData.transporterGstNo || this.order?.transporterGstNo || '';
+      const lrNo = this.trackingData.lrNo || this.order?.lrNo || '';
+      const agentName = this.trackingData.agentName || this.order?.agentName || '';
+      const biltyUrl = this.trackingData.biltyUrl || this.order?.biltyUrl || '';
+      const biltyName = this.trackingData.biltyName || this.order?.biltyName || 'Bilty Document';
 
       let trackingInfo = '';
       if (trackingNumber && trackingLink) {
@@ -1218,9 +1379,18 @@ export class ViewOrderComponent implements OnInit {
       } else if (trackingLink) {
         trackingInfo = `Tracking Link: ${trackingLink}`;
       }
+      const dispatchLines = [
+        transporterName ? `Courier/Transport: ${transporterName}` : '',
+        transporterGstNo ? `Transport GST No: ${transporterGstNo}` : '',
+        lrNo ? `LR/Bilty No: ${lrNo}` : '',
+        agentName ? `Agent: ${agentName}` : '',
+        biltyUrl ? `Bilty: ${biltyName} - ${biltyUrl}` : ''
+      ].filter(Boolean);
+      const dispatchInfo = dispatchLines.length ? `\n\nDispatch Details:\n${dispatchLines.join('\n')}` : '';
 
       const emailSubject = `Track Your Order #${orderNumber} - ${storeName}`;
-      const emailBody = `Hello ${customerName},\n\nGreat news! Your order #${orderNumber} has been dispatched.\n\nYou can now track your order:\n${trackingInfo}\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Status: Dispatched\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
+      const emailBody = `Hello ${customerName},\n\nGreat news! Your order #${orderNumber} has been dispatched.\n\nYou can now track your order:\n${trackingInfo || '-'}` +
+        `${dispatchInfo}\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Status: Dispatched\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
 
       if (this.order.email) {
         await this.sendStatusUpdateEmail(this.order.email, emailSubject, emailBody);
