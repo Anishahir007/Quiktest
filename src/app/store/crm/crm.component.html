@@ -8,7 +8,7 @@
     </div>
 
     <div class="d-flex gap-2">
-      @if (['store-admin', 'sales-person', 'store-owner'].includes(userRole || '')) {
+      @if (canUseBulkUpload) {
         <button class="btn btn-outline-primary btn-sm" (click)="triggerBulkUpload()">
           <i class="bi bi-upload"></i> Bulk Upload (CSV)
         </button>
@@ -190,6 +190,7 @@
             @if (showColumns) {
               <div class="dropdown-panel columns-dropdown">
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('name')" (change)="toggleColumn('name')" /> Name</label>
+                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('assignedToName')" (change)="toggleColumn('assignedToName')" /> Assigned To</label>
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('companyName')" (change)="toggleColumn('companyName')" /> Company</label>
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('phone')" (change)="toggleColumn('phone')" /> Phone</label>
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('email')" (change)="toggleColumn('email')" /> Email</label>
@@ -221,6 +222,7 @@
                 />
               </th>
               @if (isColumnVisible('name')) { <th>Name</th> }
+              @if (isColumnVisible('assignedToName')) { <th>Assigned To</th> }
               @if (isColumnVisible('companyName')) { <th>Company Name</th> }
               @if (isColumnVisible('phone')) { <th>Phone</th> }
               @if (isColumnVisible('email')) { <th>Email</th> }
@@ -244,6 +246,7 @@
                   />
                 </td>
                 @if (isColumnVisible('name')) { <td class="lead-name" (click)="openLead(lead)">{{ lead.fullName || '-' }}</td> }
+                @if (isColumnVisible('assignedToName')) { <td>{{ lead.assignedToName || '-' }}</td> }
                 @if (isColumnVisible('companyName')) { <td class="company-name">{{ getCompanyName(lead) }}</td> }
                 @if (isColumnVisible('phone')) { <td>{{ lead.phone || '-' }}</td> }
                 @if (isColumnVisible('email')) { <td>{{ lead.email || '-' }}</td> }
@@ -444,7 +447,7 @@
   </div>
 }
 
-@if (showCsvModal && ['store-admin','sales-person', 'store-owner'].includes(userRole || '')) {
+@if (showCsvModal && canUseBulkUpload) {
   <div class="csv-modal">
     <div class="csv-modal-content">
       <div class="d-flex justify-content-between align-items-center mb-3">

@@ -1,9 +1,11 @@
 import { Component, OnInit, ViewChild, ElementRef, HostListener } from '@angular/core';
 import {
   collection,
+  getDoc,
   getDocs,
   getFirestore,
   query,
+  limit,
   where,
   writeBatch,
   doc,
@@ -59,6 +61,7 @@ export class CrmComponent implements OnInit {
 
   tableColumns = [
     { field: 'fullName', label: 'Name' },
+    { field: 'assignedToName', label: 'Assigned To' },
     { field: 'phone', label: 'Phone' },
     { field: 'email', label: 'Email' },
     { field: 'stage', label: 'Stage' },
@@ -97,6 +100,7 @@ export class CrmComponent implements OnInit {
   showColumns = false;
   visibleColumns: Record<string, boolean> = {
     name: true,
+    assignedToName: true,
     companyName: true,
     phone: true,
     email: true,
@@ -162,8 +166,82 @@ export class CrmComponent implements OnInit {
   }
 
   async loadUserContext(): Promise<void> {
-    this.userRole = await this.authSvc.getCurrentUserRole();
-    this.currentUserId = await this.authSvc.getCurrentUserId();
+    const uid = await this.authSvc.getCurrentUserId();
+    this.currentUserId = uid || null;
+    const rootRole = await this.authSvc.getCurrentUserRole();
+    let resolvedRole = this.normalizeRole(rootRole);
+
+    if (this.currentUserId) {
+      try {
+        const db = getFirestore();
+        const userRef = doc(db, 'stores', this.storeId, 'users', this.currentUserId);
+        const userSnap = await getDoc(userRef);
+        let userData: any = null;
+
+        if (userSnap.exists()) {
+          userData = userSnap.data();
+        } else {
+          // Fallback for older stores where user doc id is not auth uid
+          const usersRef = collection(db, 'stores', this.storeId, 'users');
+          const byAuthUid = await getDocs(query(usersRef, where('authUid', '==', this.currentUserId), limit(1)));
+          if (!byAuthUid.empty) {
+            userData = byAuthUid.docs[0].data();
+          } else {
+            const byUidField = await getDocs(query(usersRef, where('uid', '==', this.currentUserId), limit(1)));
+            if (!byUidField.empty) {
+              userData = byUidField.docs[0].data();
+            }
+          }
+        }
+
+        if (userData) {
+          const roleProfileName = String(userData?.roleProfileName || '').trim();
+          const storeRole = String(userData?.role || '').trim();
+          resolvedRole = this.normalizeRole(roleProfileName || storeRole || resolvedRole);
+        }
+      } catch {
+        // keep root role fallback
+      }
+    }
+
+    this.userRole = resolvedRole;
+  }
+
+  private normalizeRole(role: string | null | undefined): string {
+    return String(role || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private get isRestrictedOwnLeadsRole(): boolean {
+    const role = this.normalizeRole(this.userRole);
+    return role === 'sales person' || role === 'sales manager';
+  }
+
+  private get isSalesManagerRole(): boolean {
+    return this.normalizeRole(this.userRole) === 'sales manager';
+  }
+
+  private get isSalesPersonRole(): boolean {
+    return this.normalizeRole(this.userRole) === 'sales person';
+  }
+
+  private get isAdminLikeRole(): boolean {
+    const role = this.normalizeRole(this.userRole);
+    return role === 'admin' || role === 'store admin' || role === 'store owner';
+  }
+
+  get canUseBulkUpload(): boolean {
+    const role = this.normalizeRole(this.userRole);
+    return (
+      role === 'admin' ||
+      role === 'store admin' ||
+      role === 'store owner' ||
+      role === 'sales manager' ||
+      role === 'sales person'
+    );
   }
 
   async loadCustomers() {
@@ -174,30 +252,58 @@ export class CrmComponent implements OnInit {
       
       let customersQuery: any;
 
-      if (this.userRole === 'sales-person' && this.currentUserId) {
-        // Sales person filter: ONLY show leads assigned to them
+      if (this.isSalesPersonRole && this.currentUserId) {
+        // Sales person: ONLY show leads assigned to self
         customersQuery = query(
           customerCollectionRef, 
           where('assignedToUserId', '==', this.currentUserId)
         );
       } else {
-        // Admin, Inventory Manager, etc.: show ALL leads
+        // Sales manager + Admin + others: load all first
         customersQuery = customerCollectionRef;
       }
       
       const snap = await getDocs(customersQuery); // 👈 Use the constructed query
       
-      this.customers = snap.docs.map(doc => {
+      let rows = snap.docs.map(doc => {
         const data: any = doc.data();
+        const assignedToName = String(
+          data.assignedToName ||
+          data.assignedTo ||
+          data.ownerName ||
+          ''
+        ).trim();
+        const assignedToUserId = String(
+          data.assignedToUserId ||
+          data.assignedUserId ||
+          data.ownerUserId ||
+          ''
+        ).trim();
         return {
           id: doc.id,
           ...data,
+          assignedToName,
+          assignedToUserId,
           stage: String(data.stage || data.pipelineStage || 'new').toLowerCase(),
           leadScore: Number(data.leadScore ?? this.getScoreByStage(String(data.stage || data.pipelineStage || 'new').toLowerCase())),
           fullName: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
           createdAt: data.createdAt?.toDate?.() || null
         };
       });
+
+      // Sales manager: can see all ASSIGNED leads (self + others), but not unassigned
+      if (this.isSalesManagerRole) {
+        rows = rows.filter((lead: any) =>
+          !!String(lead?.assignedToUserId || '').trim() ||
+          !!String(lead?.assignedToName || '').trim()
+        );
+      }
+      // Admin-like: keep all leads as-is (assigned + unassigned)
+      if (this.isAdminLikeRole) {
+        // no-op, explicit for clarity
+      }
+
+      this.customers = rows;
 
       this.generateFilterOptions();
       this.computeLeadSummary();
@@ -834,6 +940,7 @@ export class CrmComponent implements OnInit {
     const leads = this.filteredAllLeads;
     const rows = leads.map((lead) => [
       lead.fullName || '',
+      lead.assignedToName || '',
       this.getCompanyName(lead),
       lead.phone || '',
       lead.email || '',
@@ -844,7 +951,7 @@ export class CrmComponent implements OnInit {
       lead.state || '',
       this.ensureDate(lead.createdAt)?.toLocaleDateString('en-IN') || ''
     ]);
-    const headers = ['Name', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
+    const headers = ['Name', 'Assigned To', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
     const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -993,8 +1100,16 @@ export class CrmComponent implements OnInit {
         
         const payload: any = {
           ...row,
-          createdAt: new Date()
+          createdAt: Timestamp.now(),
+          createdByUserId: this.currentUserId || null,
+          createdByRole: this.userRole || null
         };
+
+        if (this.isRestrictedOwnLeadsRole && this.currentUserId) {
+          payload.assignedToUserId = this.currentUserId;
+          payload.assignedToName = 'Self';
+          payload.assignedAt = Timestamp.now();
+        }
         
         batch.set(docRef, payload);
         ops++;

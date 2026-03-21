@@ -1,11 +1,12 @@
 import { Component, OnInit, AfterViewInit, NgZone, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, setDoc } from '@angular/fire/firestore';
+import { Firestore, doc, setDoc, getDoc, Timestamp } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { v4 as uuidv4 } from 'uuid';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Loader } from '@googlemaps/js-api-loader';
+import { AuthService } from '../../../services/auth.service';
 
 
 @Component({
@@ -21,6 +22,9 @@ export class AddComponent {
   storeId = '';
   loading = false;
   showSourceError = false;
+  currentUserId = '';
+  currentUserRole = '';
+  currentUserName = '';
 
   customer: any = {
     firstName: '',
@@ -46,16 +50,18 @@ export class AddComponent {
     private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private authSvc: AuthService
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) {
       alert('Invalid store ID');
       return;
     }
     this.storeId = slug;
+    await this.loadCurrentUserContext();
   }
 
   ngAfterViewInit(): void {
@@ -133,6 +139,50 @@ export class AddComponent {
     }
   }
 
+  private normalizeRole(role: string | null | undefined): string {
+    return String(role || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private get isAutoAssignRole(): boolean {
+    const r = this.normalizeRole(this.currentUserRole);
+    return r === 'sales manager' || r === 'sales person';
+  }
+
+  private async loadCurrentUserContext(): Promise<void> {
+    try {
+      const uid = await this.authSvc.getCurrentUserId();
+      this.currentUserId = String(uid || '');
+      const rootRole = await this.authSvc.getCurrentUserRole();
+      this.currentUserRole = this.normalizeRole(rootRole);
+      this.currentUserName = '';
+
+      if (this.currentUserId && this.storeId) {
+        const userRef = doc(this.firestore, `stores/${this.storeId}/users/${this.currentUserId}`);
+        const userSnap = await getDoc(userRef);
+        if (userSnap.exists()) {
+          const userData: any = userSnap.data();
+          const roleProfileName = String(userData?.roleProfileName || '').trim();
+          const storeRole = String(userData?.role || '').trim();
+          const finalRole = roleProfileName || storeRole || this.currentUserRole;
+          this.currentUserRole = this.normalizeRole(finalRole);
+          this.currentUserName = String(
+            userData?.name ||
+            userData?.fullName ||
+            userData?.displayName ||
+            userData?.email ||
+            ''
+          ).trim();
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to resolve current user context for lead create', e);
+    }
+  }
+
   async saveCustomer() {
     // Reset error state
     this.showSourceError = false;
@@ -155,12 +205,25 @@ export class AddComponent {
     const docRef = doc(this.firestore, `stores/${this.storeId}/customers/${id}`);
     try {
       const stage = String(this.customer.stage || 'new').toLowerCase();
-      await setDoc(docRef, {
+      const now = Timestamp.now();
+      const payload: any = {
         ...this.customer,
         stage,
+        pipelineStage: stage,
         leadScore: this.getScoreByStage(stage),
-        createdAt: new Date()
-      });
+        createdAt: now,
+        createdByUserId: this.currentUserId || null,
+        createdByName: this.currentUserName || null,
+        createdByRole: this.currentUserRole || null
+      };
+
+      if (this.isAutoAssignRole && this.currentUserId) {
+        payload.assignedToUserId = this.currentUserId;
+        payload.assignedToName = this.currentUserName || 'User';
+        payload.assignedAt = now;
+      }
+
+      await setDoc(docRef, payload);
       this.toast.show('Lead added successfully', 'success');
       this.router.navigate([`/stores/${this.storeId}/crm`]);
     } catch (err) {

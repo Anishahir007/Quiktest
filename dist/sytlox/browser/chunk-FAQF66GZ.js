@@ -1,0 +1,477 @@
+import{a as C}from"./chunk-JE4SLKSH.js";import{hc as L,l as G,o as M,oc as D,pc as P}from"./chunk-RBKJYSTN.js";import{a as H}from"./chunk-P6KQUN7B.js";import{e as U,g as b}from"./chunk-RA2WU32H.js";var k=U(H());var Z=(()=>{class v{firestore;constructor(t){this.firestore=t}loadInvoiceSettings(t,s){return b(this,null,function*(){if(!this.firestore||!t)return null;try{let e=D(this.firestore,`stores/${t}/settings/invoices`),r=yield P(e);if(r.exists())return r.data()[s]||null}catch(e){console.error("Error loading invoice settings:",e)}return null})}downloadInvoice(t,s,e,r){return b(this,null,function*(){let i=e?yield this.loadInvoiceSettings(e,s):null,c=this.getInvoiceTemplate(t,s,i,r),o=document.createElement("div");o.style.position="absolute",o.style.left="-9999px",o.style.width="210mm",o.style.padding="20px",o.style.backgroundColor="white",o.innerHTML=c,document.body.appendChild(o);try{yield new Promise(m=>setTimeout(m,100));let a=yield(0,k.default)(o,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),l=new C("p","mm","a4"),d=l.internal.pageSize.getWidth(),u=a.height*d/a.width,p=a.toDataURL("image/png");l.addImage(p,"PNG",0,0,d,u,"","FAST");let g=`Invoice-${t.orderNumber||t.orderId}-${new Date().getTime()}.pdf`;l.save(g),document.body.removeChild(o)}catch(a){console.error("Error generating PDF:",a),this.printInvoice(t,s,e,r),document.body.removeChild(o)}})}generateInvoiceBlob(t,s,e,r){return b(this,null,function*(){let i=e?yield this.loadInvoiceSettings(e,s):null,c=this.getInvoiceTemplate(t,s,i,r),o=document.createElement("div");o.style.position="absolute",o.style.left="-9999px",o.style.width="210mm",o.style.padding="20px",o.style.backgroundColor="white",o.innerHTML=c,document.body.appendChild(o);try{yield new Promise(m=>setTimeout(m,100));let a=yield(0,k.default)(o,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),l=new C("p","mm","a4"),d=l.internal.pageSize.getWidth(),u=a.height*d/a.width,p=a.toDataURL("image/png");l.addImage(p,"PNG",0,0,d,u,"","FAST");let g=l.output("blob");return document.body.removeChild(o),g}catch(a){throw console.error("Error generating PDF blob:",a),document.body.removeChild(o),a}})}printInvoice(t,s,e,r){return b(this,null,function*(){let i=e?yield this.loadInvoiceSettings(e,s):null,c=this.getInvoiceTemplate(t,s,i,r),o=window.open("","_blank");if(!o){alert("Please allow popups to print invoice");return}o.document.write(c),o.document.close(),o.onload=()=>{setTimeout(()=>{o.print()},250)}})}getInvoiceTemplate(t,s,e,r){if(this.isManufacturerStoreType(r))return this.getManufacturerTemplate(t,e);switch(s){case"format1":return this.getFormat1Template(t,e);case"format3":return this.getFormat3Template(t,e);default:return this.getFormat1Template(t,e)}}getFormat1Template(t,s){let e=s||{headerColor:"#0c9349",accentColor:"#28a745",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank you for your business!",showTaxBreakdown:!0,headerText:"TAX INVOICE"},r=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Invoice - ${t.orderNumber||t.orderId}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: ${e.fontFamily}; padding: 15px; font-size: 11px; background: #f5f5f5; }
+    .invoice-container { max-width: 900px; margin: 0 auto; background: white; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+    .preview-header { background-color: ${e.headerColor}; color: #ffffff; padding: 20px; text-align: center; border-radius: 8px 8px 0 0; }
+    .preview-header img { max-width: 150px; max-height: 60px; margin-bottom: 10px; }
+    .preview-header h3 { margin: 0; font-size: 24px; }
+    .preview-header .store-name { font-size: 14px; margin-top: 5px; }
+    .preview-header .invoice-meta { margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.3); }
+    .preview-header .invoice-meta p { margin: 3px 0; }
+    .preview-body { padding: 20px; background: #fff; }
+    .billing-row { display: flex; justify-content: space-between; margin-bottom: 20px; gap: 20px; }
+    .billing-box { flex: 1; }
+    .section-title { font-size: 14px; margin-bottom: 10px; border-bottom: 1px solid #ddd; padding-bottom: 5px; font-weight: bold; color: ${e.headerColor}; }
+    .billing-box p { margin: 3px 0; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    th { background: ${e.accentColor}; color: #fff; padding: 10px; text-align: left; font-size: 10px; }
+    th.text-right { text-align: right; }
+    td { padding: 10px; border-bottom: 1px solid #ddd; vertical-align: top; }
+    td.text-right { text-align: right; }
+    .summary-row { display: flex; justify-content: space-between; padding: 8px 0; }
+    .summary-total { display: flex; justify-content: space-between; padding: 8px 0; border-top: 2px solid ${e.accentColor}; font-weight: bold; font-size: 16px; margin-top: 10px; color: ${e.accentColor}; }
+    .footer-invoice { margin-top: 30px; text-align: center; color: #666; font-size: 10px; }
+    .footer-invoice p { margin: 5px 0; }
+    .footer-invoice .disclaimer { font-size: 9px; margin-top: 10px; color: #999; }
+  </style>
+</head>
+<body>
+  <div class="invoice-container">
+    <div class="preview-header">
+      ${e.showLogo&&t.storeLogo?`<img src="${t.storeLogo}" alt="Logo" />`:""}
+      <h3>${e.headerText}</h3>
+      <p class="store-name">${t.storeName||"Store Name"}</p>
+      <div class="invoice-meta">
+        <p>Invoice #: ${t.orderNumber||t.orderId}</p>
+        <p>Date: ${this.formatDate(t.date)}</p>
+      </div>
+    </div>
+
+    <div class="preview-body">
+      <div class="billing-row">
+        <div class="billing-box">
+          <div class="section-title">Bill To:</div>
+          <p><strong>${t.customer.name}</strong></p>
+          <p>Phone: ${t.customer.phone||"N/A"}</p>
+          <p>${t.customer.address||""}</p>
+          <p>${t.customer.city||""}, ${t.customer.state||""} ${t.customer.pin||""}</p>
+          ${t.customer.gstin?`<p>GSTIN: ${t.customer.gstin}</p>`:""}
+        </div>
+        ${e.showStoreAddress!==!1?`
+        <div class="billing-box">
+          <div class="section-title">From:</div>
+          <p><strong>${t.storeName||"Store Name"}</strong></p>
+          <p>${t.storeAddress||"\u2014"}</p>
+          <p>Phone: ${t.storePhone||"\u2014"}</p>
+          ${t.storeEmail?`<p>Email: ${t.storeEmail}</p>`:""}
+          ${t.storeGstin?`<p>GSTIN: ${t.storeGstin}</p>`:""}
+        </div>
+        `:""}
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>SKU</th>
+            <th>Size</th>
+            <th class="text-right">Qty</th>
+            <th class="text-right">Price</th>
+            <th class="text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${t.items.map(i=>`
+          <tr>
+            <td>${i.name}</td>
+            <td>${i.sku||"-"}</td>
+            <td>${i.size||"-"}</td>
+            <td class="text-right">${i.quantity}</td>
+            <td class="text-right">\u20B9${i.unitPrice.toFixed(2)}</td>
+            <td class="text-right">\u20B9${i.total.toFixed(2)}</td>
+          </tr>
+        `).join("")}
+        </tbody>
+      </table>
+
+      <div>
+        <div class="summary-row">
+          <span>Subtotal:</span>
+          <span>\u20B9${t.subtotal.toFixed(2)}</span>
+        </div>
+        <div class="summary-row">
+          <span>Shipping:</span>
+          <span>\u20B9${t.shipping.toFixed(2)}</span>
+        </div>
+        ${(t.discount??0)>0?`<div class="summary-row"><span>Discount:</span><span>- \u20B9${(t.discount||0).toFixed(2)}</span></div>`:""}
+        ${t.tax>0&&e.showTaxBreakdown!==!1?r?`
+        <div class="summary-row"><span>CGST:</span><span>\u20B9${(t.cgst||0).toFixed(2)}</span></div>
+        <div class="summary-row"><span>SGST:</span><span>\u20B9${(t.sgst||0).toFixed(2)}</span></div>
+        `:`
+        <div class="summary-row"><span>IGST:</span><span>\u20B9${(t.igst||0).toFixed(2)}</span></div>
+        `:t.tax>0?`<div class="summary-row"><span>Tax:</span><span>\u20B9${t.tax.toFixed(2)}</span></div>`:""}
+        <div class="summary-total">
+          <span>Total:</span>
+          <span>\u20B9${t.total.toFixed(2)}</span>
+        </div>
+      </div>
+
+      <div class="footer-invoice" style="margin-top: 20px;">
+        <p>Payment Method: ${t.paymentMethod}</p>
+        <p>${e.footerText}</p>
+        <p><strong>Amount in Words:</strong> ${this.amountInWords(t.total)}</p>
+        <p class="disclaimer">This is a computer generated invoice and does not require a physical signature.</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+    `}isManufacturerStoreType(t){let s=String(t||"").toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ").trim();return s.includes("manufacturer")||s.includes("manufacture")}getManufacturerTemplate(t,s){let e=s||{},r=String(e?.topHeading||"*SHREE GANESHAY NAMAH*"),i=String(e?.termsHeading||"TERMS & CONDITIONS"),o=String(e?.termsText||`1. Interest @ 18% p.a will be charged if payment not made within due date.
+2. Goods once sold will not be taken back.
+3. Subject to local jurisdiction.`).split(`
+`).map(n=>n.trim()).filter(Boolean).map(n=>`${n}<br>`).join(""),a=n=>String(n||"").split(/[,/|\s]+/g).map(h=>h.trim().toUpperCase()).filter(Boolean),l=Array.from(new Set(t.items.flatMap(n=>a(String(n.size||""))))),d=l.length>0?l:["SIZE"],u=t.items.map((n,h)=>{let $=Number(n.quantity||0),j=Number(n.unitPrice||0),R=Number(n.total||0),x=a(String(n.size||"")),F={};if(x.length===1)F[x[0]]=$;else if(x.length>1){let y=Math.floor($/x.length),N=$%x.length;for(let B of x)F[B]=y+(N>0?1:0),N>0&&(N-=1)}let W=d.map(y=>`<td class="c">${y==="SIZE"?"-":F[y]??""}</td>`).join("");return`
+          <tr>
+            <td class="c">${h+1}</td>
+            <td>${n.sku||`R-${String(h+7).padStart(3,"0")}`}</td>
+            <td>${n.name||"-"}</td>
+            <td class="c">${n.hsn||"620462"}</td>
+            ${W}
+            <td class="c">${$}</td>
+            <td class="r">${j.toFixed(2)}</td>
+            <td class="r">${R.toFixed(2)}</td>
+          </tr>
+        `}).join(""),p=Number(t.subtotal||0),g=Number(t.discount||0),m=Number(t.shipping||0),A=Number(t.cgst||0),I=Number(t.sgst||0),w=Number(t.igst||0),f=Number(t.tax||0),T=Number(t.total||0),z=p+f,S=p>0?f/p*100:0,O=!!t.storeState&&!!t.customer.state&&String(t.storeState).toLowerCase()===String(t.customer.state).toLowerCase(),E=w>0||!O;return`
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Invoice - ${t.orderNumber||t.orderId}</title>
+  <style>
+    * { box-sizing: border-box; }
+    @page { size: A4; margin: 8mm; }
+    body { margin: 0; font-family: Arial, sans-serif; font-size: 11px; color: #111; background: #fff; }
+    .sheet { width: 100%; border: 1px solid #111; }
+    .top-title { text-align: center; font-weight: 700; border-bottom: 1px solid #111; padding: 4px 8px; font-size: 12px; }
+    .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 110px; }
+    .head .left { border-right: 1px solid #111; padding: 8px; }
+    .head .right { padding: 8px; display: flex; align-items: center; justify-content: center; }
+    .company { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: .4px; margin-bottom: 6px; text-transform: uppercase; }
+    .muted { color: #111; font-size: 12px; line-height: 1.2; }
+    .inv-title { text-align: center; font-weight: 700; padding: 4px; border-bottom: 1px solid #111; font-size: 30px; letter-spacing: .6px; }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
+    .meta .box { min-height: 84px; padding: 6px 8px; }
+    .meta .box:first-child { border-right: 1px solid #111; }
+    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px; margin-bottom: 2px; font-size: 11px; }
+    .party-wrap { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
+    .party { min-height: 95px; padding: 4px 8px; }
+    .party:first-child { border-right: 1px solid #111; }
+    .party h4 { margin: 0 0 4px 0; text-align: center; border-bottom: 1px solid #111; font-size: 12px; line-height: 1.2; }
+    table { width: 100%; border-collapse: collapse; }
+    .items th, .items td { border: 1px solid #111; padding: 3px; font-size: 10px; }
+    .items th { background: #f2f2f2; font-weight: 700; }
+    .r { text-align: right; }
+    .c { text-align: center; }
+    .fill td { height: 18px; }
+    .totals { display: grid; grid-template-columns: 63% 37%; border-top: 1px solid #111; }
+    .notes { border-right: 1px solid #111; min-height: 170px; }
+    .notes .pad { padding: 4px 6px; }
+    .summary table td { border: 1px solid #111; padding: 3px 4px; font-size: 11px; }
+    .summary .label { width: 64%; }
+    .bank-row { display: grid; grid-template-columns: 63% 37%; border-top: 1px solid #111; min-height: 86px; }
+    .bank { border-right: 1px solid #111; padding: 6px; }
+    .sign { padding: 6px; display: flex; flex-direction: column; justify-content: space-between; }
+    .amount-words { font-weight: 700; margin: 6px 0; font-size: 10px; text-transform: uppercase; }
+    .small { font-size: 9px; line-height: 1.3; }
+    .gst-summary { width: 100%; margin-top: 4px; border-collapse: collapse; }
+    .gst-summary th, .gst-summary td { border: 1px solid #111; padding: 3px; font-size: 10px; }
+    .gst-summary th { text-align: center; background: #f2f2f2; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="top-title">${r}</div>
+    <div class="head">
+      <div class="left">
+        <div class="company">${t.storeName||"COMPANY NAME"}</div>
+        <div class="muted">${t.storeAddress||"-"}</div>
+        <div class="muted">Contact: ${t.storePhone||"-"} ${t.storeEmail?`, E-mail: ${t.storeEmail}`:""}</div>
+        <div><strong>GSTIN : ${t.storeGstin||"-"}</strong></div>
+      </div>
+      <div class="right">
+        ${t.storeLogo?`<img src="${t.storeLogo}" alt="logo" style="max-width:170px;max-height:90px;" />`:"<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
+      </div>
+    </div>
+
+    <div class="inv-title">TAX INVOICE</div>
+
+    <div class="meta">
+      <div class="box">
+        <div class="kv"><strong>Invoice No</strong><span>: ${t.orderNumber||t.orderId}</span></div>
+        <div class="kv"><strong>Date</strong><span>: ${this.formatDateShort(t.date)}</span></div>
+        <div class="kv"><strong>E-Way Bill No</strong><span>: -</span></div>
+      </div>
+      <div class="box">
+        <div class="kv"><strong>Transport</strong><span>: ${t.customer?.transporterName||"-"}</span></div>
+        <div class="kv"><strong>Trans. Gst No</strong><span>: -</span></div>
+        <div class="kv"><strong>LR No</strong><span>: -</span></div>
+        <div class="kv"><strong>Place of Supply</strong><span>: ${t.customer.state||"-"}</span></div>
+        <div class="kv"><strong>Agent</strong><span>: ${t.customer?.agencyName||"-"}</span></div>
+      </div>
+    </div>
+
+    <div class="party-wrap">
+      <div class="party">
+        <h4>Details Of Receiver (Billed to)</h4>
+        <div class="kv"><strong>Name</strong><span>: ${t.customer.name||"-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${t.customer.address||"-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${t.customer.city||"-"}, ${t.customer.state||"-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${t.customer.gstin||"-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${t.customer.phone||"-"}</span></div>
+      </div>
+      <div class="party">
+        <h4>Details Of Consignee (Shipped to)</h4>
+        <div class="kv"><strong>Name</strong><span>: ${t.customer.name||"-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${t.customer.address||"-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${t.customer.city||"-"}, ${t.customer.state||"-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${t.customer.gstin||"-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${t.customer.phone||"-"}</span></div>
+      </div>
+    </div>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="c" style="width:30px;">SR.<br>NO</th>
+          <th style="width:90px;">DESCRIPTION OF<br>GOODS</th>
+          <th>COLOR</th>
+          <th class="c" style="width:72px;">HSN CODE</th>
+          ${d.map(n=>`<th class="c" style="width:26px;">${n}</th>`).join("")}
+          <th class="c" style="width:54px;">TOTAL PCS</th>
+          <th class="r" style="width:72px;">RATE</th>
+          <th class="r" style="width:92px;">GROSS<br>AMT</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${u||`<tr>
+            <td class="c">1</td>
+            <td>-</td>
+            <td>-</td>
+            <td class="c">-</td>
+            ${d.map(()=>'<td class="c"></td>').join("")}
+            <td class="c">0</td>
+            <td class="r">0.00</td>
+            <td class="r">0.00</td>
+          </tr>`}
+        ${Array.from({length:Math.max(0,7-t.items.length)}).map(()=>`
+          <tr class="fill">
+            ${Array.from({length:7+d.length}).map(()=>"<td></td>").join("")}
+          </tr>
+        `).join("")}
+        <tr>
+          <td colspan="${4+d.length}" class="r"><strong>TOTAL</strong></td>
+          <td class="c"><strong>${t.items.reduce((n,h)=>n+Number(h.quantity||0),0)}</strong></td>
+          <td></td>
+          <td class="r"><strong>${T.toFixed(2)}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div class="notes">
+        <div class="pad"><strong>Remark :</strong></div>
+        <div class="pad amount-words">In Words : ${this.amountInWords(T)}</div>
+        <div class="pad">
+          <table class="gst-summary">
+            ${E?`
+            <tr><th colspan="4">GST SUMMARY</th></tr>
+            <tr>
+              <th>TAXABLE VALUE</th>
+              <th>IGST (%)</th>
+              <th>IGST AMOUNT</th>
+              <th>VALUE AFTER TAX</th>
+            </tr>
+            <tr>
+              <td class="r">${p.toFixed(2)}</td>
+              <td class="r">${S.toFixed(2)}</td>
+              <td class="r">${w.toFixed(2)}</td>
+              <td class="r">${z.toFixed(2)}</td>
+            </tr>
+            `:`
+            <tr><th colspan="6">GST SUMMARY</th></tr>
+            <tr>
+              <th>TAXABLE VALUE</th>
+              <th>CGST (%)</th>
+              <th>CGST AMOUNT</th>
+              <th>SGST (%)</th>
+              <th>SGST AMOUNT</th>
+              <th>VALUE AFTER TAX</th>
+            </tr>
+            <tr>
+              <td class="r">${p.toFixed(2)}</td>
+              <td class="r">${(S/2).toFixed(2)}</td>
+              <td class="r">${A.toFixed(2)}</td>
+              <td class="r">${(S/2).toFixed(2)}</td>
+              <td class="r">${I.toFixed(2)}</td>
+              <td class="r">${z.toFixed(2)}</td>
+            </tr>
+            `}
+          </table>
+        </div>
+        <div class="pad small">
+          <div style="text-align:center; font-weight:700; margin-bottom:2px;">${i}</div>
+          ${o}
+        </div>
+      </div>
+      <div class="summary">
+        <table>
+          ${g>0?`<tr><td class="label">Discount</td><td class="r">${g.toFixed(2)}</td></tr>`:""}
+          ${m>0?`<tr><td class="label">Freight Paid</td><td class="r">${m.toFixed(2)}</td></tr>`:""}
+          <tr><td class="label">Total Amount Before Tax</td><td class="r">${p.toFixed(2)}</td></tr>
+          ${E?`<tr><td class="label">IGST Total</td><td class="r">${w.toFixed(2)}</td></tr>`:`
+                <tr><td class="label">CGST Total</td><td class="r">${A.toFixed(2)}</td></tr>
+                <tr><td class="label">SGST Total</td><td class="r">${I.toFixed(2)}</td></tr>
+              `}
+          ${f>0?`<tr><td class="label">Tax Amount GST</td><td class="r">${f.toFixed(2)}</td></tr>`:'<tr><td class="label">Tax Amount GST</td><td class="r">0.00</td></tr>'}
+          <tr><td class="label">TCS</td><td class="r">0.00</td></tr>
+          <tr><td class="label"><strong>Total Amount After Tax</strong></td><td class="r"><strong>${T.toFixed(2)}</strong></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="bank-row">
+      <div class="bank">
+        <div class="kv"><strong>Bank</strong><span>: ${t.bankName||"-"}</span></div>
+        <div class="kv"><strong>Account Number</strong><span>: ${t.bankAccount||"-"}</span></div>
+        <div class="kv"><strong>IFSC Code</strong><span>: ${t.bankIfsc||"-"}</span></div>
+        <div class="kv"><strong>Branch</strong><span>: ${t.bankBranch||"-"}</span></div>
+      </div>
+      <div class="sign">
+        <div class="small">Certified that the particulars given above are true and correct.</div>
+        <div><strong>For, ${t.storeName||"COMPANY NAME"}</strong></div>
+        <div style="padding-top: 16px;"><strong>Authorised Signatory</strong></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+    `}getFormat3Template(t,s){let e=s||{headerColor:"#0c9349",accentColor:"#dc3545",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank You! For Purchase",showTaxBreakdown:!1,headerText:"INVOICE"},r=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Invoice - ${t.orderNumber||t.orderId}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    @page { size: A4; margin: 0; }
+    body { font-family: ${e.fontFamily}; padding: 12px; font-size: 11px; background: white; }
+    .invoice-container { max-width: 900px; margin: 0 auto; background: white; padding: 15px; }
+    .header-section { text-align: center; margin-bottom: 15px; }
+    .header-section .logo-wrap { margin-bottom: 10px; }
+    .header-section .logo-wrap img { max-width: 80px; max-height: 80px; border-radius: 50%; }
+    .header-section .company-name { font-size: 20px; font-weight: bold; color: ${e.headerColor}; margin-bottom: 5px; }
+    .header-section .company-details { font-size: 10px; color: #333; line-height: 1.5; margin-bottom: 10px; }
+    .header-section .invoice-title { font-size: 18px; font-weight: bold; color: ${e.headerColor}; margin: 10px 0; text-decoration: underline; text-decoration-color: ${e.headerColor}; }
+    .header-section .invoice-info { display: flex; justify-content: space-between; font-size: 10px; margin-top: 8px; }
+    .bill-to-section { margin-bottom: 15px; }
+    .bill-to-title { font-size: 12px; font-weight: bold; color: ${e.accentColor}; margin-bottom: 5px; }
+    .bill-to-details { font-size: 10px; color: #333; line-height: 1.5; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 10px; }
+    table th { background: ${e.accentColor}; color: white; padding: 8px 5px; font-weight: bold; border: 1px solid #ddd; }
+    table td { padding: 6px 5px; border: 1px solid #ddd; }
+    .text-right { text-align: right; }
+    .text-center { text-align: center; }
+    .totals-section { margin-top: 15px; }
+    .total-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px; color: ${e.headerColor}; }
+    .total-row.final { padding: 8px 0; border-top: 2px solid ${e.accentColor}; font-weight: bold; font-size: 14px; margin-top: 8px; color: ${e.accentColor}; }
+    .tax-summary { margin-top: 10px; }
+    .tax-row { display: flex; justify-content: space-between; padding: 3px 0; font-size: 11px; color: ${e.headerColor}; }
+    .amount-words { margin-top: 10px; padding: 8px; background: #fff3cd; border: 1px solid #ffc107; font-size: 10px; font-weight: bold; border-radius: 4px; }
+    .terms { margin-top: 15px; font-size: 9px; color: #666; }
+    .signature-section { margin-top: 25px; display: flex; justify-content: space-between; }
+    .signature-box { text-align: center; width: 160px; font-size: 10px; }
+    .signature-box .line { border-top: 1px solid #000; padding-top: 5px; margin-top: 30px; }
+    .footer { margin-top: 20px; padding-top: 15px; border-top: 1px solid #ddd; text-align: center; font-size: 9px; color: #666; }
+    .footer p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="invoice-container">
+    <div class="header-section">
+      ${e.showLogo&&t.storeLogo?`<div class="logo-wrap"><img src="${t.storeLogo}" alt="Logo" /></div>`:""}
+      <div class="company-name">${t.storeName||"Store Name"}</div>
+      <div class="company-details">
+        ${t.storeAddress||"Store Address"}<br>
+        Ph: ${t.storePhone||"\u2014"} | ${t.storeEmail||"\u2014"}
+      </div>
+      <div class="invoice-title">${e.headerText}</div>
+      <div class="invoice-info">
+        <div><strong>Invoice No:</strong> ${t.orderNumber||t.orderId}</div>
+        <div><strong>Date:</strong> ${this.formatDate(t.date)}</div>
+      </div>
+    </div>
+
+    <div class="bill-to-section">
+      <div class="bill-to-title">Bill To:</div>
+      <div class="bill-to-details">
+        <strong>${t.customer.name}</strong><br>
+        ${t.customer.address||""}<br>
+        ${t.customer.city||""}, ${t.customer.state||""} ${t.customer.pin||""}<br>
+        Ph: ${t.customer.phone||"N/A"}
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 30px;">#</th>
+          <th>Item</th>
+          <th style="width: 40px;" class="text-center">Qty</th>
+          <th style="width: 70px;" class="text-right">Rate</th>
+          <th style="width: 70px;" class="text-right">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${t.items.map((i,c)=>`
+          <tr>
+            <td class="text-center">${c+1}</td>
+            <td>${i.name}${i.size?` (${i.size})`:""}${i.sku?` [${i.sku}]`:""}<br><small style="color: #666; font-size: 9px;">HSN: ${i.hsn||"621142"}</small></td>
+            <td class="text-center">${i.quantity}</td>
+            <td class="text-right">\u20B9${i.unitPrice.toFixed(2)}</td>
+            <td class="text-right"><strong>\u20B9${i.total.toFixed(2)}</strong></td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+
+    <div class="totals-section">
+      <div class="total-row"><span>Subtotal:</span><span>\u20B9${t.subtotal.toFixed(2)}</span></div>
+      <div class="total-row"><span>Shipping:</span><span>\u20B9${t.shipping.toFixed(2)}</span></div>
+      ${(t.discount??0)>0?`<div class="total-row"><span>Discount:</span><span>- \u20B9${(t.discount||0).toFixed(2)}</span></div>`:""}
+      ${t.tax>0&&e.showTaxBreakdown!==!1?r?`
+      <div class="tax-summary">
+        <div class="tax-row"><span>CGST:</span><span>\u20B9${(t.cgst||0).toFixed(2)}</span></div>
+        <div class="tax-row"><span>SGST:</span><span>\u20B9${(t.sgst||0).toFixed(2)}</span></div>
+        <div class="tax-row"><span>Total Tax:</span><span>\u20B9${t.tax.toFixed(2)}</span></div>
+      </div>
+      `:`
+      <div class="tax-summary">
+        <div class="tax-row"><span>IGST:</span><span>\u20B9${(t.igst||0).toFixed(2)}</span></div>
+        <div class="tax-row"><span>Total Tax:</span><span>\u20B9${t.tax.toFixed(2)}</span></div>
+      </div>
+      `:""}
+      <div class="total-row final"><span>Grand Total:</span><span>\u20B9${t.total.toFixed(2)}</span></div>
+      <div class="amount-words">Amount in words: <strong>INR ${this.amountInWords(t.total)}</strong></div>
+    </div>
+
+    <div class="terms"><strong>Terms:</strong> Subject to local jurisdiction. Goods once sold will not be taken back.</div>
+
+    <div class="signature-section">
+      <div class="signature-box"><div class="line">Receiver's Signature</div></div>
+      <div class="signature-box"><div class="line">For ${t.storeName||"Store Name"}</div><div style="margin-top: 5px; font-size: 9px;">Authorised Signatory</div></div>
+    </div>
+
+    <div class="footer">
+      <p><strong>Payment:</strong> ${t.paymentMethod}</p>
+      <p>${e.footerText}</p>
+      <p style="margin-top: 8px;">This is a Computer Generated Invoice</p>
+    </div>
+  </div>
+</body>
+</html>
+    `}formatDate(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(t)}formatDateShort(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"short",day:"numeric"}).format(t)}numberToWords(t){let s=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"],e=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];return t===0?"Zero":t<20?s[t]:t<100?e[Math.floor(t/10)]+(t%10!==0?" "+s[t%10]:""):t<1e3?s[Math.floor(t/100)]+" Hundred"+(t%100!==0?" "+this.numberToWords(t%100):""):t<1e5?this.numberToWords(Math.floor(t/1e3))+" Thousand"+(t%1e3!==0?" "+this.numberToWords(t%1e3):""):t<1e7?this.numberToWords(Math.floor(t/1e5))+" Lakh"+(t%1e5!==0?" "+this.numberToWords(t%1e5):""):this.numberToWords(Math.floor(t/1e7))+" Crore"+(t%1e7!==0?" "+this.numberToWords(t%1e7):"")}amountInWords(t){let s=Math.floor(t),e=Math.round((t-s)*100),r=this.numberToWords(s)+" Rupees";return e>0&&(r+=" and "+this.numberToWords(e)+" Paise"),r+" Only"}static \u0275fac=function(s){return new(s||v)(M(L))};static \u0275prov=G({token:v,factory:v.\u0275fac,providedIn:"root"})}return v})();export{Z as a};
