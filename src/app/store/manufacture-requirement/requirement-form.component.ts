@@ -30,12 +30,28 @@ interface RequirementComponentRow {
   description: string;
   color: string;
   unit: string;
+  /** Consumption per garment (from sample BOM `details`) */
   avgConsumption: number | '';
   netRequirement: number;
   agreedW: number | '';
   agreedL: number | '';
   targetVendor: string;
   drop: boolean;
+}
+
+function roundQty(n: number): number {
+  return Math.round(n * 1000) / 1000;
+}
+
+/** Map sample UOM to requirement sheet unit dropdown values */
+function normalizeRequirementUnit(uom: string | undefined): string {
+  const x = String(uom || '').toLowerCase();
+  if (x.includes('meter')) return 'METERS';
+  if (x.includes('cone')) return 'CONES';
+  if (x.includes('kg')) return 'KGS';
+  if (x.includes('roll')) return 'ROLLS';
+  if (x.includes('pcs') || x.includes('pc') || x === 'piece' || x === 'pieces') return 'PCS';
+  return 'PCS';
 }
 
 interface InventoryItemMini {
@@ -157,6 +173,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
           available: Number(d['available'] ?? 0) || 0,
           unit: String(d['unit'] ?? 'METERS'),
         }));
+        if (this.components.length) this.syncRowsWithInventoryHints();
       },
       error: (e) => {
         console.error(e);
@@ -189,12 +206,106 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     this.targetQty = 0;
   }
 
-  onStyleChange(): void {
+  async onStyleChange(): Promise<void> {
     const st = this.styleOptions.find((s) => s.id === this.styleId);
     if (!st) return;
     this.styleNo = st.styleNo;
     this.styleName = st.name;
     this.targetQty = st.totalQty || 0;
+    if (this.mode === 'view') return;
+    if (!this.styleId || !this.storeId) return;
+    await this.populateComponentsFromSample(this.styleId);
+  }
+
+  /** Recalculate net requirement from avg consumption × target qty (all rows) */
+  recalcNetRequirementsFromTargetQty(): void {
+    const tq = Number(this.targetQty) || 0;
+    for (const row of this.components) {
+      const perPc = row.avgConsumption === '' ? 0 : Number(row.avgConsumption);
+      if (!Number.isFinite(perPc)) continue;
+      row.netRequirement = roundQty(perPc * tq);
+    }
+  }
+
+  /**
+   * Pull fabric / trim / accessory lines from approved sample (manufactureSamples),
+   * same BOM as Sampling cost sheet: `details` = qty per garment, `name`, `uom`.
+   */
+  async populateComponentsFromSample(sampleId: string): Promise<void> {
+    if (!this.storeId || !sampleId) return;
+    try {
+      const snap = await getDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${sampleId}`));
+      if (!snap.exists()) {
+        this.toast.show('Sample not found for this style — add materials manually', 'info');
+        if (this.components.length === 0) this.addComponentRow();
+        return;
+      }
+      const d = snap.data() as any;
+      const fabrics: any[] = Array.isArray(d['fabrics']) ? d['fabrics'] : [];
+      const trims: any[] = Array.isArray(d['trims']) ? d['trims'] : [];
+      const accessories: any[] = Array.isArray(d['accessories']) ? d['accessories'] : [];
+
+      const rows: RequirementComponentRow[] = [];
+      let nid = 0;
+      const pushRows = (category: 'FABRIC' | 'TRIMS' | 'ACCESSORIES', list: any[]) => {
+        for (const m of list) {
+          const name = String(m?.name ?? '').trim();
+          const perPc = parseFloat(String(m?.details ?? '0').replace(/,/g, '')) || 0;
+          if (!name && perPc <= 0) continue;
+          nid += 1;
+          const tq = Number(this.targetQty) || 0;
+          rows.push({
+            id: nid,
+            category,
+            description: name || '(Unnamed material)',
+            color: '',
+            unit: normalizeRequirementUnit(m?.uom),
+            avgConsumption: perPc,
+            netRequirement: roundQty(perPc * tq),
+            agreedW: '',
+            agreedL: '',
+            targetVendor: '',
+            drop: false,
+          });
+        }
+      };
+      pushRows('FABRIC', fabrics);
+      pushRows('TRIMS', trims);
+      pushRows('ACCESSORIES', accessories);
+
+      if (rows.length === 0) {
+        this.toast.show('No BOM on this sample — add materials manually', 'info');
+        this.components = [];
+        this.addComponentRow();
+        return;
+      }
+
+      this.components = rows;
+      this.components.forEach((r, i) => (r.id = i + 1));
+      this.syncRowsWithInventoryHints();
+      this.toast.show(`Loaded ${rows.length} line(s) from sample cost sheet`, 'success');
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load sample BOM', 'error');
+      if (this.components.length === 0) this.addComponentRow();
+    }
+  }
+
+  /** If description matches an inventory item, fill color & unit */
+  syncRowsWithInventoryHints(): void {
+    for (const row of this.components) {
+      this.applyInventoryMatchToRow(row);
+    }
+  }
+
+  applyInventoryMatchToRow(row: RequirementComponentRow): void {
+    const match = this.inventoryItems.find(
+      (it) => it.category === row.category && it.itemName === row.description
+    );
+    if (match) {
+      row.unit = match.unit || row.unit;
+      row.color = match.color || row.color;
+    }
   }
 
   private loadSheet(): void {
@@ -273,13 +384,8 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     row.unit = 'METERS';
   }
 
-  onInventoryItemChange(row: RequirementComponentRow): void {
-    const match = this.inventoryItems.find(
-      (it) => it.category === row.category && it.itemName === row.description
-    );
-    if (!match) return;
-    row.unit = match.unit || row.unit;
-    row.color = match.color || '';
+  onDescriptionBlur(row: RequirementComponentRow): void {
+    this.applyInventoryMatchToRow(row);
   }
 
   removeComponentRow(index: number): void {

@@ -38,6 +38,9 @@
             <option [value]="st.id">{{ st.styleNo }} - {{ st.name }}</option>
           }
         </select>
+        @if (mode !== 'view') {
+          <p class="req-bom-hint">Choosing a style loads fabric, trim &amp; accessories from that sample’s BOM (Sampling).</p>
+        }
       </div>
       <div class="req-field">
         <label>TARGET PRODUCTION QTY *</label>
@@ -45,6 +48,7 @@
           type="number"
           class="req-input"
           [(ngModel)]="targetQty"
+          (ngModelChange)="recalcNetRequirementsFromTargetQty()"
           min="0"
           [readonly]="mode === 'view'"
         />
@@ -106,17 +110,20 @@
                   </select>
                 </td>
                 <td>
-                  <select
+                  <input
+                    type="text"
                     class="req-cell-input"
                     [(ngModel)]="row.description"
-                    [disabled]="mode === 'view'"
-                    (change)="onInventoryItemChange(row)"
-                  >
-                    <option value="">Select material</option>
+                    [attr.list]="'req-bom-dl-' + i"
+                    placeholder="From sample BOM or type / pick inventory"
+                    [readonly]="mode === 'view'"
+                    (blur)="onDescriptionBlur(row)"
+                  />
+                  <datalist [attr.id]="'req-bom-dl-' + i">
                     @for (opt of getInventoryOptionsFor(row); track opt.id) {
-                      <option [value]="opt.itemName">{{ opt.itemName }}</option>
+                      <option [value]="opt.itemName"></option>
                     }
-                  </select>
+                  </datalist>
                 </td>
                 <td>
                   <input

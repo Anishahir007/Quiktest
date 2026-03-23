@@ -85,6 +85,13 @@
   outline: none;
   box-shadow: 0 0 0 2px #02934d;
 }
+.req-bom-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.7rem;
+  color: #64748b;
+  line-height: 1.35;
+  max-width: 28rem;
+}
 .req-section {
   margin-bottom: 1.5rem;
 }
