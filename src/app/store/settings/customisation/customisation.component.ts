@@ -52,6 +52,14 @@ export class CustomisationComponent implements OnInit {
     // Email Settings for Invoice Sending
     storeEmail: '', // Gmail address for sending invoices
     appPassword: '', // Gmail App Password (not regular password)
+    /** Header background color override for admin layout top bar */
+    headerBackgroundColor: '',
+    /** Auto-picked color from uploaded logo/image */
+    headerBackgroundAutoColor: '',
+    /** Optional custom background image for admin header */
+    headerBackgroundImage: '',
+    /** Header image visibility percentage (100 = fully visible) */
+    headerBackgroundImageOpacity: 100,
     
     usps: [
         { text: 'Fast Delivery', icon: 'bi-truck' },
@@ -134,6 +142,10 @@ export class CustomisationComponent implements OnInit {
       this.customisation.footerImage = data['footerImage'] ?? this.customisation.footerImage;
       this.customisation.storeEmail = data['storeEmail'] ?? this.customisation.storeEmail;
       this.customisation.appPassword = data['appPassword'] ?? this.customisation.appPassword;
+      this.customisation.headerBackgroundColor = data['headerBackgroundColor'] ?? this.customisation.headerBackgroundColor;
+      this.customisation.headerBackgroundAutoColor = data['headerBackgroundAutoColor'] ?? this.customisation.headerBackgroundAutoColor;
+      this.customisation.headerBackgroundImage = data['headerBackgroundImage'] ?? this.customisation.headerBackgroundImage;
+      this.customisation.headerBackgroundImageOpacity = data['headerBackgroundImageOpacity'] ?? this.customisation.headerBackgroundImageOpacity;
     }
   }
 
@@ -148,6 +160,13 @@ export class CustomisationComponent implements OnInit {
     const url = await getDownloadURL(snap.ref);
 
     this.customisation.logo = url;
+    // If no manual header color is provided, derive a usable color from the uploaded logo.
+    if (!String(this.customisation.headerBackgroundColor || '').trim()) {
+      const autoColor = await this.extractDominantColor(file);
+      if (autoColor) {
+        this.customisation.headerBackgroundAutoColor = autoColor;
+      }
+    }
   }
 
   async uploadBanner(event: any) {
@@ -165,6 +184,42 @@ export class CustomisationComponent implements OnInit {
 
   removeLogo() {
     this.customisation.logo = '';
+  }
+
+  async uploadHeaderBackgroundImage(event: any) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const isGif = String(file.type || '').toLowerCase() === 'image/gif';
+    const uploadBody = isGif ? file : await this.compressImage(file, 1920, 0.9);
+    const ext = isGif ? 'gif' : 'webp';
+    const path = `stores/${this.storeId}/customisation/header_bg_${uuidv4()}.${ext}`;
+    const storageRef = ref(this.storage, path);
+    const snap = await uploadBytes(storageRef, uploadBody);
+    const url = await getDownloadURL(snap.ref);
+    this.customisation.headerBackgroundImage = url;
+    this.toast.show(isGif ? 'Header GIF uploaded' : 'Header background image uploaded', 'success');
+  }
+
+  removeHeaderBackgroundImage() {
+    this.customisation.headerBackgroundImage = '';
+  }
+
+  get headerImageOpacityLabel(): string {
+    const raw = Number(this.customisation.headerBackgroundImageOpacity ?? 100);
+    const val = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 100;
+    return `${val}%`;
+  }
+
+  clearHeaderManualColor() {
+    this.customisation.headerBackgroundColor = '';
+  }
+
+  get effectiveHeaderPreviewColor(): string {
+    return (
+      String(this.customisation.headerBackgroundColor || '').trim() ||
+      String(this.customisation.headerBackgroundAutoColor || '').trim() ||
+      '#0c0c0c'
+    );
   }
 
   removeBanner(index: number) {
@@ -353,6 +408,49 @@ export class CustomisationComponent implements OnInit {
 
   getFooterImageInput(): HTMLInputElement | null {
     return document.getElementById('footerImageInput') as HTMLInputElement | null;
+  }
+
+  private extractDominantColor(file: File): Promise<string | null> {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            const max = 32;
+            const ratio = Math.min(max / img.width, max / img.height, 1);
+            canvas.width = Math.max(1, Math.floor(img.width * ratio));
+            canvas.height = Math.max(1, Math.floor(img.height * ratio));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(null);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let r = 0, g = 0, b = 0, count = 0;
+            for (let i = 0; i < pixels.length; i += 4) {
+              const alpha = pixels[i + 3];
+              if (alpha < 32) continue;
+              r += pixels[i];
+              g += pixels[i + 1];
+              b += pixels[i + 2];
+              count++;
+            }
+            if (!count) return resolve(null);
+            const rr = Math.round(r / count);
+            const gg = Math.round(g / count);
+            const bb = Math.round(b / count);
+            const toHex = (n: number) => n.toString(16).padStart(2, '0');
+            resolve(`#${toHex(rr)}${toHex(gg)}${toHex(bb)}`);
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
   }
 
 }

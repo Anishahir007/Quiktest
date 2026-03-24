@@ -90,6 +90,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   avatarBgColor: string = '#eee';
   slug: string = '';
   currentTheme: string = 'classic'; // Track current store theme
+  headerBackgroundColor = '#0c0c0c';
+  headerBackgroundImage = '';
+  headerBackgroundImageOpacity = 100;
 
   /** When set, user is a branch/location admin; show "LocationName (Main store name)" */
   userLocationId: string | null = null;
@@ -314,6 +317,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
       
       // Check if store is manufacturer
       this.checkStoreType(slug);
+
+      // Load custom header color (settings/customisation)
+      this.loadHeaderCustomisation(slug);
       
       // Load current theme
       this.loadCurrentTheme(slug);
@@ -605,6 +611,67 @@ export class LayoutComponent implements OnInit, OnDestroy {
       console.error('Error setting up theme listener:', error);
       this.currentTheme = 'classic';
     }
+  }
+
+  private loadHeaderCustomisation(storeId: string) {
+    try {
+      const customRef = doc(this.firestore, `stores/${storeId}/settings/customisation`);
+      onSnapshot(customRef, (snap) => {
+        if (!snap.exists()) {
+          this.headerBackgroundColor = '#0c0c0c';
+          return;
+        }
+        const d = snap.data() as any;
+        const manual = String(d?.headerBackgroundColor || '').trim();
+        const auto = String(d?.headerBackgroundAutoColor || '').trim();
+        const image = String(d?.headerBackgroundImage || '').trim();
+        const imageOpacityRaw = Number(d?.headerBackgroundImageOpacity ?? 100);
+        const imageOpacity = Number.isFinite(imageOpacityRaw) ? Math.max(0, Math.min(100, imageOpacityRaw)) : 100;
+        this.headerBackgroundImage = image;
+        this.headerBackgroundImageOpacity = imageOpacity;
+        this.headerBackgroundColor = manual || auto || '#0c0c0c';
+      }, () => {
+        this.headerBackgroundImage = '';
+        this.headerBackgroundImageOpacity = 100;
+        this.headerBackgroundColor = '#0c0c0c';
+      });
+    } catch {
+      this.headerBackgroundImage = '';
+      this.headerBackgroundImageOpacity = 100;
+      this.headerBackgroundColor = '#0c0c0c';
+    }
+  }
+
+  get headerStyles(): Record<string, string> {
+    if (this.headerBackgroundImage) {
+      const rgb = this.hexToRgb(this.headerBackgroundColor);
+      const alpha = Math.max(0, Math.min(1, 1 - (this.headerBackgroundImageOpacity / 100)));
+      const overlay = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(3)})`;
+      return {
+        backgroundColor: this.headerBackgroundColor,
+        backgroundImage: `linear-gradient(${overlay}, ${overlay}), url(${this.headerBackgroundImage})`,
+        // Two background layers: [overlay, image]
+        // Ensure image always fills header even when source image is small.
+        backgroundSize: '100% 100%, cover',
+        backgroundPosition: 'center center, center center',
+        backgroundRepeat: 'no-repeat, no-repeat'
+      };
+    }
+    return { background: this.headerBackgroundColor };
+  }
+
+  private hexToRgb(hex: string): { r: number; g: number; b: number } {
+    const clean = String(hex || '').trim().replace('#', '');
+    const normalized = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean.padStart(6, '0').slice(0, 6);
+    const num = Number.parseInt(normalized, 16);
+    if (Number.isNaN(num)) return { r: 12, g: 12, b: 12 };
+    return {
+      r: (num >> 16) & 255,
+      g: (num >> 8) & 255,
+      b: num & 255
+    };
   }
 
   /** Apply role filter */
