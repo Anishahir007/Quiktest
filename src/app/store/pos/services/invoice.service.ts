@@ -16,6 +16,34 @@ export interface InvoiceData {
     state?: string;
     pin?: string;
     gstin?: string;
+    /**
+     * Receiver / Billed-to address (usually POS Billing popup).
+     * When not provided, templates fallback to `customer.address`.
+     */
+    billTo?: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      pin?: string;
+      gstin?: string;
+    };
+    /**
+     * Consignee / Shipped-to address (usually CRM customer address).
+     * When not provided, templates fallback to `customer.address`.
+     */
+    shipTo?: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      city?: string;
+      state?: string;
+      pin?: string;
+      gstin?: string;
+    };
   };
   items: Array<{
     name: string;
@@ -317,11 +345,13 @@ export class InvoiceService {
       <div class="billing-row">
         <div class="billing-box">
           <div class="section-title">Bill To:</div>
-          <p><strong>${data.customer.name}</strong></p>
-          <p>Phone: ${data.customer.phone || "N/A"}</p>
-          <p>${data.customer.address || ""}</p>
-          <p>${data.customer.city || ""}, ${data.customer.state || ""} ${data.customer.pin || ""}</p>
-          ${data.customer.gstin ? `<p>GSTIN: ${data.customer.gstin}</p>` : ""}
+          <p><strong>${data.customer.billTo?.name || data.customer.name}</strong></p>
+          <p>Phone: ${data.customer.billTo?.phone || data.customer.phone || "N/A"}</p>
+          <p>${data.customer.billTo?.address || data.customer.address || ""}</p>
+          <p>
+            ${data.customer.billTo?.city || data.customer.city || ""}, ${data.customer.billTo?.state || data.customer.state || ""} ${data.customer.billTo?.pin || data.customer.pin || ""}
+          </p>
+          ${data.customer.billTo?.gstin ? `<p>GSTIN: ${data.customer.billTo.gstin}</p>` : ""}
         </div>
         ${settings.showStoreAddress !== false ? `
         <div class="billing-box">
@@ -581,19 +611,19 @@ export class InvoiceService {
     <div class="party-wrap">
       <div class="party">
         <h4>Details Of Receiver (Billed to)</h4>
-        <div class="kv"><strong>Name</strong><span>: ${data.customer.name || "-"}</span></div>
-        <div class="kv"><strong>Address</strong><span>: ${data.customer.address || "-"}</span></div>
-        <div class="kv"><strong>City</strong><span>: ${data.customer.city || "-"}, ${data.customer.state || "-"}</span></div>
-        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.gstin || "-"}</span></div>
-        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.phone || "-"}</span></div>
+        <div class="kv"><strong>Name</strong><span>: ${data.customer.billTo?.name || data.customer.name || "-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${data.customer.billTo?.address || data.customer.address || "-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}, ${data.customer.billTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.billTo?.gstin || data.customer.gstin || "-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.billTo?.phone || data.customer.phone || "-"}</span></div>
       </div>
       <div class="party">
         <h4>Details Of Consignee (Shipped to)</h4>
-        <div class="kv"><strong>Name</strong><span>: ${data.customer.name || "-"}</span></div>
-        <div class="kv"><strong>Address</strong><span>: ${data.customer.address || "-"}</span></div>
-        <div class="kv"><strong>City</strong><span>: ${data.customer.city || "-"}, ${data.customer.state || "-"}</span></div>
-        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.gstin || "-"}</span></div>
-        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.phone || "-"}</span></div>
+        <div class="kv"><strong>Name</strong><span>: ${data.customer.shipTo?.name || data.customer.name || "-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${data.customer.shipTo?.address || data.customer.address || "-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${data.customer.shipTo?.city || data.customer.city || "-"}, ${data.customer.shipTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.shipTo?.gstin || data.customer.gstin || "-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.shipTo?.phone || data.customer.phone || "-"}</span></div>
       </div>
     </div>
 
@@ -813,10 +843,10 @@ export class InvoiceService {
     <div class="bill-to-section">
       <div class="bill-to-title">Bill To:</div>
       <div class="bill-to-details">
-        <strong>${data.customer.name}</strong><br>
-        ${data.customer.address || ""}<br>
-        ${data.customer.city || ""}, ${data.customer.state || ""} ${data.customer.pin || ""}<br>
-        Ph: ${data.customer.phone || "N/A"}
+        <strong>${data.customer.billTo?.name || data.customer.name}</strong><br>
+        ${data.customer.billTo?.address || data.customer.address || ""}<br>
+        ${data.customer.billTo?.city || data.customer.city || ""}, ${data.customer.billTo?.state || data.customer.state || ""} ${data.customer.billTo?.pin || data.customer.pin || ""}<br>
+        Ph: ${data.customer.billTo?.phone || data.customer.phone || "N/A"}
       </div>
     </div>
 

@@ -715,22 +715,83 @@ export class PosComponent implements OnInit {
   }
 
   private getInvoiceCustomerData(): {
-    name: string; phone: string; email: string; address: string; city: string; state: string; pin: string; gstin: string;
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+    city: string;
+    state: string;
+    pin: string;
+    gstin: string;
+    billTo?: {
+      name: string;
+      phone: string;
+      email: string;
+      address: string;
+      city: string;
+      state: string;
+      pin: string;
+      gstin: string;
+    };
+    shipTo?: {
+      name: string;
+      phone: string;
+      email: string;
+      address: string;
+      city: string;
+      state: string;
+      pin: string;
+      gstin: string;
+    };
   } {
     const c = this.selectedCustomer || {};
     const b = this.billingAddress || {};
     const useBilling = this.isManufacturerStore && this.hasBillingAddressSaved;
-    const firstName = useBilling ? String(b.firstName || c.firstName || '').trim() : String(c.firstName || '').trim();
-    const lastName = useBilling ? String(b.lastName || c.lastName || '').trim() : String(c.lastName || '').trim();
+
+    const shipFirstName = String(c.firstName || '').trim();
+    const shipLastName = String(c.lastName || '').trim();
+    const shipName = (`${shipFirstName} ${shipLastName}`.trim() || c.fullName || 'Guest').toString().trim();
+
+    const billFirstName = useBilling ? String(b.firstName || c.firstName || '').trim() : shipFirstName;
+    const billLastName = useBilling ? String(b.lastName || c.lastName || '').trim() : shipLastName;
+    const billName = (`${billFirstName} ${billLastName}`.trim() || shipName).toString().trim();
+
+    const shipTo = {
+      name: shipName,
+      phone: String(c.phone || ''),
+      email: String(c.email || ''),
+      address: String(c.address || ''),
+      city: String(c.city || ''),
+      state: String(c.state || ''),
+      pin: String(c.pin || ''),
+      gstin: String(c.gstin || c.gstNumber || '')
+    };
+
+    const billTo = {
+      name: billName,
+      phone: String(useBilling ? b.phone || c.phone || '' : c.phone || ''),
+      email: String(useBilling ? b.email || c.email || '' : c.email || ''),
+      address: String(useBilling ? b.address || c.address || '' : c.address || ''),
+      city: String(useBilling ? b.city || c.city || '' : c.city || ''),
+      state: String(useBilling ? b.state || c.state || '' : c.state || ''),
+      pin: String(useBilling ? b.pin || c.pin || '' : c.pin || ''),
+      gstin: String(useBilling ? b.gstin || c.gstNumber || c.gstin || '' : c.gstin || c.gstNumber || '')
+    };
+
+    // Backward compatible top-level fields:
+    // - address/state are used for Place of Supply comparisons => keep as SHIP-TO (CRM).
+    // - gstin used by some templates => use BILL-TO GSTIN.
     return {
-      name: `${firstName} ${lastName}`.trim() || 'Guest',
-      phone: useBilling ? String(b.phone || c.phone || '') : String(c.phone || ''),
-      email: useBilling ? String(b.email || c.email || '') : String(c.email || ''),
-      address: useBilling ? String(b.address || c.address || '') : String(c.address || ''),
-      city: useBilling ? String(b.city || c.city || '') : String(c.city || ''),
-      state: useBilling ? String(b.state || c.state || '') : String(c.state || ''),
-      pin: useBilling ? String(b.pin || c.pin || '') : String(c.pin || ''),
-      gstin: useBilling ? String(b.gstin || c.gstNumber || c.gstin || '') : String(c.gstin || c.gstNumber || '')
+      name: shipTo.name,
+      phone: shipTo.phone,
+      email: shipTo.email,
+      address: shipTo.address,
+      city: shipTo.city,
+      state: shipTo.state,
+      pin: shipTo.pin,
+      gstin: billTo.gstin,
+      billTo,
+      shipTo
     };
   }
 
