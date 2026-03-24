@@ -736,7 +736,7 @@
 
 <!-- Add Billing Address Modal (Manufacturer only) -->
 @if (showBillingAddressModal && isManufacturerStore) {
-  <div class="modal-overlay" (click)="closeBillingAddressModal()">
+  <div class="modal-overlay">
     <div class="modal-content" (click)="$event.stopPropagation()">
       <div class="modal-header">
         <h5>Add Billing Address (Optional)</h5>

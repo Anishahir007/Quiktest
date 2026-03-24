@@ -1,6 +1,6 @@
 import { Component, OnInit, AfterViewInit, NgZone, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, setDoc, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, doc, setDoc, getDoc, Timestamp, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { v4 as uuidv4 } from 'uuid';
 import { CommonModule } from '@angular/common';
@@ -18,9 +18,11 @@ import { AuthService } from '../../../services/auth.service';
   encapsulation: ViewEncapsulation.None
 
 })
-export class AddComponent {
+export class AddComponent implements OnInit {
   storeId = '';
   loading = false;
+  storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
+  agentsList: Array<{ id: string; name: string }> = [];
   showSourceError = false;
   currentUserId = '';
   currentUserRole = '';
@@ -40,7 +42,9 @@ export class AddComponent {
     stage: 'new',
     transporterName: '',
     gstNumber: '',
-    agencyName: ''
+    customerType: '',
+    agencyName: '',
+    agencyId: ''
   };
 
   readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
@@ -62,6 +66,57 @@ export class AddComponent {
     }
     this.storeId = slug;
     await this.loadCurrentUserContext();
+    await this.loadStoreTypeAndAgents();
+  }
+
+  get isManufacturerStore(): boolean {
+    return this.storeType === 'manufacturer';
+  }
+
+  private async loadStoreTypeAndAgents(): Promise<void> {
+    try {
+      const storeSnap = await getDoc(doc(this.firestore, 'stores', this.storeId));
+      if (storeSnap.exists()) {
+        const info: any = storeSnap.data();
+        const type = String(info?.type || '').toLowerCase();
+        if (type.includes('manufactur')) this.storeType = 'manufacturer';
+        else if (type.includes('wholesale')) this.storeType = 'wholesaler';
+        else if (type.includes('retail')) this.storeType = 'retailer';
+        else this.storeType = 'retailer';
+      }
+    } catch {
+      this.storeType = 'retailer';
+    }
+
+    if (!this.isManufacturerStore) {
+      this.agentsList = [];
+      return;
+    }
+
+    try {
+      const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
+      const snap = await getDocs(agentsRef);
+      this.agentsList = snap.docs
+        .map((d) => {
+          const data: any = d.data();
+          const name = String(data?.name || data?.fullName || '').trim();
+          return { id: d.id, name };
+        })
+        .filter((a) => !!a.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      this.agentsList = [];
+    }
+  }
+
+  onAddAgencySelect(agentId: string): void {
+    const id = String(agentId || '').trim();
+    if (!id) {
+      this.customer.agencyName = '';
+      return;
+    }
+    const ag = this.agentsList.find((a) => a.id === id);
+    this.customer.agencyName = ag?.name || '';
   }
 
   ngAfterViewInit(): void {
@@ -216,6 +271,22 @@ export class AddComponent {
         createdByName: this.currentUserName || null,
         createdByRole: this.currentUserRole || null
       };
+
+      if (this.isManufacturerStore) {
+        const selId = String(this.customer.agencyId || '').trim();
+        if (selId) {
+          const ag = this.agentsList.find((a) => a.id === selId);
+          payload.agencyId = selId;
+          payload.agencyName = ag?.name || String(this.customer.agencyName || '').trim() || '';
+        } else {
+          delete payload.agencyId;
+          delete payload.agencyName;
+        }
+        payload.customerType = String(this.customer.customerType || '').trim() || undefined;
+      } else {
+        delete payload.agencyId;
+        delete payload.customerType;
+      }
 
       if (this.isAutoAssignRole && this.currentUserId) {
         payload.assignedToUserId = this.currentUserId;

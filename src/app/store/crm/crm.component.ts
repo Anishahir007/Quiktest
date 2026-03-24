@@ -10,7 +10,8 @@ import {
   writeBatch,
   doc,
   setDoc,
-  Timestamp
+  Timestamp,
+  deleteField
 } from '@angular/fire/firestore';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
@@ -79,6 +80,12 @@ export class CrmComponent implements OnInit {
   leadCityFilter = '';
   leadStateFilter = '';
   leadCreatedDateFilter = '';
+  /** Manufacturer only: filter leads by agent (stores/agents) */
+  leadAgencyFilter = '';
+  /** Manufacturer only: filter leads by customer type */
+  leadCustomerTypeFilter = '';
+  storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
+  agentsList: Array<{ id: string; name: string }> = [];
   selectedLeadIds = new Set<string>();
   showEditLeadModal = false;
   editLeadId: string | null = null;
@@ -94,7 +101,9 @@ export class CrmComponent implements OnInit {
     transporterName: '',
     gstNumber: '',
     gstPercent: '',
-    agencyName: ''
+    customerType: '',
+    agencyName: '',
+    agencyId: ''
   };
   showFilters = false;
   showColumns = false;
@@ -109,7 +118,9 @@ export class CrmComponent implements OnInit {
     score: true,
     city: false,
     state: false,
-    createdAt: false
+    createdAt: false,
+    agency: false,
+    customerType: false
   };
 
   stageBarData: ChartData<'bar'> = {
@@ -161,8 +172,51 @@ export class CrmComponent implements OnInit {
 
     // 1. Load user role and ID before loading customers
     await this.loadUserContext();
-    
+    await this.loadStoreTypeAndAgents();
+
     this.loadCustomers();
+  }
+
+  get isManufacturerStore(): boolean {
+    return this.storeType === 'manufacturer';
+  }
+
+  private async loadStoreTypeAndAgents(): Promise<void> {
+    try {
+      const db = getFirestore();
+      const storeSnap = await getDoc(doc(db, 'stores', this.storeId));
+      if (storeSnap.exists()) {
+        const info: any = storeSnap.data();
+        const type = String(info?.type || '').toLowerCase();
+        if (type.includes('manufactur')) this.storeType = 'manufacturer';
+        else if (type.includes('wholesale')) this.storeType = 'wholesaler';
+        else if (type.includes('retail')) this.storeType = 'retailer';
+        else this.storeType = 'retailer';
+      }
+    } catch {
+      this.storeType = 'retailer';
+    }
+
+    if (!this.isManufacturerStore) {
+      this.agentsList = [];
+      return;
+    }
+
+    try {
+      const db = getFirestore();
+      const agentsRef = collection(db, 'stores', this.storeId, 'agents');
+      const snap = await getDocs(agentsRef);
+      this.agentsList = snap.docs
+        .map((d) => {
+          const data: any = d.data();
+          const name = String(data?.name || data?.fullName || '').trim();
+          return { id: d.id, name };
+        })
+        .filter((a) => !!a.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      this.agentsList = [];
+    }
   }
 
   async loadUserContext(): Promise<void> {
@@ -646,18 +700,94 @@ export class CrmComponent implements OnInit {
         const dateValue = `${y}-${m}-${d}`;
         if (dateValue !== this.leadCreatedDateFilter) return false;
       }
+      if (!this.matchesLeadAgencyFilter(lead)) return false;
+      if (!this.matchesLeadCustomerTypeFilter(lead)) return false;
       if (!q) return true;
       const hay = [
         lead.fullName,
         lead.companyName,
         lead.phone,
         lead.email,
-        lead.source
+        lead.source,
+        this.isManufacturerStore ? lead.agencyName : '',
+        this.isManufacturerStore ? lead.customerType : ''
       ]
         .map((v) => String(v || '').toLowerCase())
         .join(' ');
       return hay.includes(q);
     });
+  }
+
+  private matchesLeadAgencyFilter(lead: any): boolean {
+    if (!this.isManufacturerStore || !this.leadAgencyFilter) return true;
+    if (this.leadAgencyFilter === '__none__') {
+      return !String(lead.agencyName || '').trim() && !String(lead.agencyId || '').trim();
+    }
+    const agent = this.agentsList.find((a) => a.id === this.leadAgencyFilter);
+    const expectedName = agent?.name || '';
+    if (String(lead.agencyId || '').trim() === this.leadAgencyFilter) return true;
+    if (
+      !String(lead.agencyId || '').trim() &&
+      expectedName &&
+      String(lead.agencyName || '').trim() === expectedName
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private matchesLeadCustomerTypeFilter(lead: any): boolean {
+    if (!this.isManufacturerStore || !this.leadCustomerTypeFilter) return true;
+    if (this.leadCustomerTypeFilter === '__none__') {
+      return !String(lead.customerType || '').trim();
+    }
+    return String(lead.customerType || '').trim().toLowerCase() === this.leadCustomerTypeFilter.toLowerCase();
+  }
+
+  /** Manufacturer reports: lead counts per configured agent */
+  get selectedLeadAgencyFilterLabel(): string {
+    if (!this.isManufacturerStore || !this.leadAgencyFilter) return '';
+    if (this.leadAgencyFilter === '__none__') return 'No agent';
+    return this.agentsList.find((a) => a.id === this.leadAgencyFilter)?.name || '';
+  }
+
+  get selectedLeadCustomerTypeFilterLabel(): string {
+    if (!this.isManufacturerStore || !this.leadCustomerTypeFilter) return '';
+    if (this.leadCustomerTypeFilter === '__none__') return 'No customer type';
+    return this.leadCustomerTypeFilter;
+  }
+
+  get customerTypeOptions(): string[] {
+    return [...new Set(this.customers.map((c) => String(c.customerType || '').trim()).filter(Boolean))].sort();
+  }
+
+  get leadsByAgentRows(): Array<{ key: string; label: string; count: number }> {
+    if (!this.isManufacturerStore) return [];
+    const rows: Array<{ key: string; label: string; count: number }> = [];
+    for (const a of this.agentsList) {
+      const count = this.customers.filter((c) => {
+        if (String(c.agencyId || '').trim() === a.id) return true;
+        if (!String(c.agencyId || '').trim() && String(c.agencyName || '').trim() === a.name) return true;
+        return false;
+      }).length;
+      rows.push({ key: a.id, label: a.name, count });
+    }
+    const unassigned = this.customers.filter(
+      (c) => !String(c.agencyId || '').trim() && !String(c.agencyName || '').trim()
+    ).length;
+    if (unassigned > 0) rows.push({ key: '__none__', label: 'No agent', count: unassigned });
+    const knownIds = new Set(this.agentsList.map((a) => a.id));
+    const knownNames = new Set(this.agentsList.map((a) => a.name));
+    const other = this.customers.filter((c) => {
+      const id = String(c.agencyId || '').trim();
+      const name = String(c.agencyName || '').trim();
+      if (!id && !name) return false;
+      if (id && knownIds.has(id)) return false;
+      if (!id && name && knownNames.has(name)) return false;
+      return true;
+    }).length;
+    if (other > 0) rows.push({ key: '__other__', label: 'Other / unmatched', count: other });
+    return rows.sort((a, b) => b.count - a.count);
   }
 
   get stageCounts() {
@@ -744,6 +874,12 @@ export class CrmComponent implements OnInit {
 
   openEditLead(lead: any) {
     this.editLeadId = lead?.id || null;
+    let agencyId = String(lead?.agencyId || '').trim();
+    const agencyNameStr = String(lead?.agencyName || '').trim();
+    if (!agencyId && agencyNameStr && this.agentsList.length) {
+      const found = this.agentsList.find((a) => a.name === agencyNameStr);
+      if (found) agencyId = found.id;
+    }
     this.editLeadForm = {
       firstName: lead?.firstName ?? this.splitFullNameFirst(lead?.fullName),
       lastName: lead?.lastName ?? this.splitFullNameLast(lead?.fullName),
@@ -756,9 +892,21 @@ export class CrmComponent implements OnInit {
       transporterName: lead?.transporterName ?? '',
       gstNumber: lead?.gstNumber ?? '',
       gstPercent: lead?.gstPercent ?? '',
-      agencyName: lead?.agencyName ?? ''
+      customerType: lead?.customerType ?? '',
+      agencyName: agencyNameStr,
+      agencyId
     };
     this.showEditLeadModal = true;
+  }
+
+  onEditAgencySelect(agentId: string): void {
+    const id = String(agentId || '').trim();
+    if (!id) {
+      this.editLeadForm.agencyName = '';
+      return;
+    }
+    const ag = this.agentsList.find((a) => a.id === id);
+    this.editLeadForm.agencyName = ag?.name || '';
   }
 
   closeEditLead() {
@@ -812,9 +960,23 @@ export class CrmComponent implements OnInit {
         transporterName: String(this.editLeadForm.transporterName || '').trim() || undefined,
         gstNumber: String(this.editLeadForm.gstNumber || '').trim() || undefined,
         gstPercent,
-        agencyName: String(this.editLeadForm.agencyName || '').trim() || undefined,
         updatedAt: Timestamp.now()
       };
+
+      if (this.isManufacturerStore) {
+        payload.customerType = String(this.editLeadForm.customerType || '').trim() || undefined;
+        const selId = String(this.editLeadForm.agencyId || '').trim();
+        if (selId) {
+          const ag = this.agentsList.find((a) => a.id === selId);
+          payload.agencyId = selId;
+          payload.agencyName = ag?.name || String(this.editLeadForm.agencyName || '').trim() || undefined;
+        } else {
+          payload.agencyId = deleteField();
+          payload.agencyName = deleteField();
+        }
+      } else {
+        payload.agencyName = String(this.editLeadForm.agencyName || '').trim() || undefined;
+      }
 
       // strip undefined (Firestore doesn't allow it)
       const cleaned = this.stripUndefinedDeep(payload);
@@ -898,6 +1060,8 @@ export class CrmComponent implements OnInit {
     this.leadCityFilter = '';
     this.leadStateFilter = '';
     this.leadCreatedDateFilter = '';
+    this.leadAgencyFilter = '';
+    this.leadCustomerTypeFilter = '';
   }
 
   goToLeadsByStage(stage: string) {
@@ -913,6 +1077,8 @@ export class CrmComponent implements OnInit {
     if (this.leadCityFilter) count++;
     if (this.leadStateFilter) count++;
     if (this.leadCreatedDateFilter) count++;
+    if (this.isManufacturerStore && this.leadAgencyFilter) count++;
+    if (this.isManufacturerStore && this.leadCustomerTypeFilter) count++;
     return count;
   }
 
@@ -938,7 +1104,7 @@ export class CrmComponent implements OnInit {
 
   exportLeadsCsv() {
     const leads = this.filteredAllLeads;
-    const rows = leads.map((lead) => [
+    const baseRow = (lead: any) => [
       lead.fullName || '',
       lead.assignedToName || '',
       this.getCompanyName(lead),
@@ -950,8 +1116,27 @@ export class CrmComponent implements OnInit {
       lead.city || '',
       lead.state || '',
       this.ensureDate(lead.createdAt)?.toLocaleDateString('en-IN') || ''
-    ]);
-    const headers = ['Name', 'Assigned To', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
+    ];
+    const rows = this.isManufacturerStore
+      ? leads.map((lead) => [...baseRow(lead), lead.agencyName || '', lead.customerType || ''])
+      : leads.map((lead) => baseRow(lead));
+    const headers = this.isManufacturerStore
+      ? [
+          'Name',
+          'Assigned To',
+          'Company Name',
+          'Phone',
+          'Email',
+          'Source',
+          'Stage',
+          'Score',
+          'City',
+          'State',
+          'Created At',
+          'Agent (Agency)',
+          'Customer Type'
+        ]
+      : ['Name', 'Assigned To', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
     const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1007,7 +1192,7 @@ export class CrmComponent implements OnInit {
       this.csvHeaders = [
         'firstName', 'lastName', 'phone', 'email',
         'address', 'apartment', 'city', 'state', 'pin',
-        'transporterName', 'gstNumber', 'agencyName',
+        'transporterName', 'gstNumber', 'agencyName', 'customerType',
         'source', 'stage'
       ];
     }
@@ -1105,6 +1290,10 @@ export class CrmComponent implements OnInit {
           createdByRole: this.userRole || null
         };
 
+        if (!this.isManufacturerStore) {
+          delete payload.customerType;
+        }
+
         if (this.isRestrictedOwnLeadsRole && this.currentUserId) {
           payload.assignedToUserId = this.currentUserId;
           payload.assignedToName = 'Self';
@@ -1162,6 +1351,7 @@ export class CrmComponent implements OnInit {
       transporterName: (pick('transporterName') || '').trim() || undefined,
       gstNumber: (pick('gstNumber') || '').trim() || undefined,
       agencyName: (pick('agencyName') || '').trim() || undefined,
+      customerType: (pick('customerType') || '').trim() || undefined,
       source: (pick('source') || '').trim(),
       stage: ((pick('stage') || 'new').trim().toLowerCase()),
       leadScore: this.getScoreByStage(((pick('stage') || 'new').trim().toLowerCase()))
@@ -1228,6 +1418,7 @@ export class CrmComponent implements OnInit {
       'transporterName',
       'gstNumber',
       'agencyName',
+      'customerType',
       'source',
       'stage'
     ];
@@ -1245,6 +1436,7 @@ export class CrmComponent implements OnInit {
       'FastTrack Logistics',
       '27ABCDE1234F1Z5',
       'Sunrise Logistics',
+      'Retail',
       'Online Store',
       'new'
     ];

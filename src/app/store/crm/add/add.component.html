@@ -95,9 +95,40 @@
           <input type="text" class="form-control" [(ngModel)]="customer.gstNumber" name="gstNumber" placeholder="Enter GSTIN" />
         </div>
 
+        @if (isManufacturerStore) {
+          <div class="shopify-card">
+            <label class="form-label">Customer Type</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customer.customerType"
+              name="customerType"
+              placeholder="Enter customer type"
+            />
+          </div>
+        }
+
         <div class="shopify-card">
-          <label class="form-label">Agency Name</label>
-          <input type="text" class="form-control" [(ngModel)]="customer.agencyName" name="agencyName" placeholder="Enter agency name" />
+          @if (isManufacturerStore) {
+            <label class="form-label">Agent (Agency)</label>
+            <select
+              class="form-select"
+              [(ngModel)]="customer.agencyId"
+              (ngModelChange)="onAddAgencySelect($event)"
+              name="agencyId"
+            >
+              <option value="">Select agent</option>
+              @for (ag of agentsList; track ag.id) {
+                <option [value]="ag.id">{{ ag.name }}</option>
+              }
+            </select>
+            @if (!agentsList.length) {
+              <small class="text-muted d-block mt-1">No agents found. Add agents under your store settings first.</small>
+            }
+          } @else {
+            <label class="form-label">Agency Name</label>
+            <input type="text" class="form-control" [(ngModel)]="customer.agencyName" name="agencyName" placeholder="Enter agency name" />
+          }
         </div>
   
         <!-- Action -->

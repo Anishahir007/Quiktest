@@ -28,6 +28,7 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() rowRouteBase: string = '';
   @Input() rowIdField: string = 'id';
   @Input() rememberState = false;
+  @Input() defaultVisibleColumns: string[] = [];
 
   // Server-side props
   @Input() serverMode: boolean = false;
@@ -93,7 +94,12 @@ export class DynamicTableComponent implements OnInit, OnChanges {
 
   ngOnInit(): void {
     this.initializeFilters();
-    this.visibleColumns = this.columns.map(c => c.field).slice(0, 6);
+    const allowedDefaults = (this.defaultVisibleColumns || []).filter((f) =>
+      this.columns.some((c) => c.field === f)
+    );
+    this.visibleColumns = allowedDefaults.length
+      ? allowedDefaults
+      : this.columns.map(c => c.field).slice(0, 6);
     this.defaultVisible = [...this.visibleColumns];
     this.allColumns = [...this.columns];
 
@@ -117,6 +123,31 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['columns']) {
+      const nextColumns = this.columns || [];
+      this.allColumns = [...nextColumns];
+
+      const nextKeys = new Set(nextColumns.map((c) => c.field));
+      const hasAnyVisible = Array.isArray(this.visibleColumns) && this.visibleColumns.length > 0;
+
+      if (!hasAnyVisible) {
+        const defaults = (this.defaultVisibleColumns || []).filter((k) => nextKeys.has(k));
+        this.visibleColumns = defaults.length
+          ? defaults
+          : nextColumns.map((c) => c.field).slice(0, 6);
+      } else {
+        const retained = (this.visibleColumns || []).filter((k) => nextKeys.has(k));
+        this.visibleColumns = retained.length ? retained : nextColumns.map((c) => c.field).slice(0, 6);
+      }
+
+      // Keep default baseline aligned with latest column config
+      this.defaultVisible = [...this.visibleColumns];
+    }
+
+    if (changes['filters']) {
+      this.initializeFilters();
+    }
+
     if (changes['data'] && !this.serverMode) {
       this.applyFilter();
       this.photoErrorRowIds.clear();

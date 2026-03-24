@@ -42,7 +42,7 @@
             <tbody>
               @for (r of roles; track trackById($index, r)) {
                 <tr class="roles-row">
-                  <td class="fw-medium">{{ r.name }}</td>
+                  <td class="fw-medium">{{ r.name | titlecase }}</td>
                   <td>
                     <span class="roles-pill">
                       <i class="bi bi-grid-3x3-gap me-1"></i>

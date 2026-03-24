@@ -6,6 +6,12 @@ import { RoleService } from '../../../services/role.service';
 import { ToastService } from '../../../services/toast.service';
 import type { RoleModuleDef } from '../../../services/role-modules.config';
 
+interface RolePreset {
+  name: string;
+  mainAccess: string[];
+  modules: string[];
+}
+
 @Component({
   selector: 'app-role-form',
   standalone: true,
@@ -28,8 +34,31 @@ export class RoleFormComponent implements OnInit {
   saving = false;
 
   name = '';
+  selectedRolePresetName = '';
   selectedModules: Set<string> = new Set();
   groupedModules: { group: string; modules: RoleModuleDef[] }[] = [];
+  rolePresets: RolePreset[] = [
+    {
+      name: 'Sales Manager',
+      mainAccess: ['Team sales operations', 'Lead and order supervision', 'Sales reports'],
+      modules: ['dashboard', 'pos', 'crm', 'orders.view', 'orders.edit', 'orders.draft', 'reports', 'sales-person-report']
+    },
+    {
+      name: 'Sales Person',
+      mainAccess: ['Lead handling', 'Order creation', 'Counter billing (POS)'],
+      modules: ['dashboard', 'pos', 'crm', 'orders.view', 'orders.edit']
+    },
+    {
+      name: 'Account Manager',
+      mainAccess: ['Payment approvals', 'Returns and credit notes', 'Finance reports'],
+      modules: ['dashboard', 'orders.view', 'orders.creditNotes', 'orders.paymentApprovals', 'reports', 'gst-report', 'credit-management']
+    },
+    {
+      name: 'Inventory Clerk',
+      mainAccess: ['Stock and catalog upkeep', 'Purchase entries', 'Inventory support'],
+      modules: ['dashboard', 'products.view', 'products.edit', 'products.categories', 'products.collections', 'products.sizeCharts', 'products.rackRow', 'purchase.view', 'purchase.edit', 'manufacture-inventory']
+    }
+  ];
 
   ngOnInit(): void {
     this.storeSlug =
@@ -59,12 +88,72 @@ export class RoleFormComponent implements OnInit {
         this.name = role.name || '';
         this.selectedModules = new Set(role.modules || []);
       }
+      this.syncPresetByName();
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to load form', 'error');
     } finally {
       this.loading = false;
     }
+  }
+
+  private normalizeRoleName(value: string): string {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private syncPresetByName(): void {
+    const match = this.rolePresets.find(
+      (p) => this.normalizeRoleName(p.name) === this.normalizeRoleName(this.name)
+    );
+    this.selectedRolePresetName = match?.name || '';
+  }
+
+  onRolePresetPick(name: string): void {
+    this.selectedRolePresetName = name || '';
+    if (!name) return;
+    this.name = name;
+  }
+
+  onRoleNameInput(): void {
+    this.syncPresetByName();
+  }
+
+  get matchedRolePreset(): RolePreset | null {
+    if (this.selectedRolePresetName) {
+      return this.rolePresets.find((p) => p.name === this.selectedRolePresetName) || null;
+    }
+    return this.rolePresets.find(
+      (p) => this.normalizeRoleName(p.name) === this.normalizeRoleName(this.name)
+    ) || null;
+  }
+
+  private get availableModuleKeys(): Set<string> {
+    return new Set(this.groupedModules.flatMap((g) => g.modules.map((m) => m.key)));
+  }
+
+  get recommendedModuleLabels(): string[] {
+    const preset = this.matchedRolePreset;
+    if (!preset) return [];
+    const moduleLabelMap = new Map(
+      this.groupedModules.flatMap((g) => g.modules.map((m) => [m.key, m.label] as [string, string]))
+    );
+    const available = this.availableModuleKeys;
+    return preset.modules
+      .filter((k) => available.has(k))
+      .map((k) => moduleLabelMap.get(k) || k);
+  }
+
+  applyRecommendedAccess(): void {
+    const preset = this.matchedRolePreset;
+    if (!preset) return;
+    const available = this.availableModuleKeys;
+    const next = preset.modules.filter((m) => available.has(m));
+    this.selectedModules = new Set(next);
+    this.toast.show('Recommended module access applied', 'success');
   }
 
   toggleModule(key: string): void {
@@ -93,7 +182,8 @@ export class RoleFormComponent implements OnInit {
       this.router.navigate(['../'], { relativeTo: this.route });
     } catch (e) {
       console.error(e);
-      this.toast.show('Failed to save role', 'error');
+      const message = (e as any)?.message || 'Failed to save role';
+      this.toast.show(message, 'error');
     } finally {
       this.saving = false;
     }

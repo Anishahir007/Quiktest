@@ -115,6 +115,12 @@
       <div class="all-leads-head">
         <h5 class="mb-0">All Leads</h5>
         <small class="text-muted">{{ filteredAllLeads.length }} records</small>
+        @if (isManufacturerStore && leadAgencyFilter) {
+          <small class="text-muted ms-2">· {{ selectedLeadAgencyFilterLabel }}</small>
+        }
+        @if (isManufacturerStore && leadCustomerTypeFilter) {
+          <small class="text-muted ms-2">· {{ selectedLeadCustomerTypeFilterLabel }}</small>
+        }
       </div>
 
       <div class="all-leads-toolbar">
@@ -176,6 +182,28 @@
                   <label>Created Date</label>
                   <input class="toolbar-select w-100" type="date" [(ngModel)]="leadCreatedDateFilter" />
                 </div>
+                @if (isManufacturerStore) {
+                  <div class="filter-group">
+                    <label>Agent (Agency)</label>
+                    <select class="toolbar-select w-100" [(ngModel)]="leadAgencyFilter">
+                      <option value="">All agents</option>
+                      <option value="__none__">No agent</option>
+                      @for (ag of agentsList; track ag.id) {
+                        <option [value]="ag.id">{{ ag.name }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="filter-group">
+                    <label>Customer Type</label>
+                    <select class="toolbar-select w-100" [(ngModel)]="leadCustomerTypeFilter">
+                      <option value="">All customer types</option>
+                      <option value="__none__">No customer type</option>
+                      @for (ct of customerTypeOptions; track ct) {
+                        <option [value]="ct">{{ ct }}</option>
+                      }
+                    </select>
+                  </div>
+                }
                 <div class="dropdown-actions">
                   <button class="toolbar-btn w-100" (click)="showFilters=false">Apply</button>
                   <button class="toolbar-btn w-100" (click)="resetLeadFilters(); showFilters=false">Reset Filters</button>
@@ -200,6 +228,10 @@
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('city')" (change)="toggleColumn('city')" /> City</label>
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('state')" (change)="toggleColumn('state')" /> State</label>
                 <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('createdAt')" (change)="toggleColumn('createdAt')" /> Created Date</label>
+                @if (isManufacturerStore) {
+                  <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('agency')" (change)="toggleColumn('agency')" /> Agent (Agency)</label>
+                  <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('customerType')" (change)="toggleColumn('customerType')" /> Customer Type</label>
+                }
               </div>
             }
           </div>
@@ -232,6 +264,8 @@
               @if (isColumnVisible('city')) { <th>City</th> }
               @if (isColumnVisible('state')) { <th>State</th> }
               @if (isColumnVisible('createdAt')) { <th>Created Date</th> }
+              @if (isManufacturerStore && isColumnVisible('agency')) { <th>Agent (Agency)</th> }
+              @if (isManufacturerStore && isColumnVisible('customerType')) { <th>Customer Type</th> }
               <th class="text-end">Actions</th>
             </tr>
           </thead>
@@ -269,6 +303,8 @@
                 @if (isColumnVisible('city')) { <td>{{ lead.city || '-' }}</td> }
                 @if (isColumnVisible('state')) { <td>{{ lead.state || '-' }}</td> }
                 @if (isColumnVisible('createdAt')) { <td>{{ lead.createdAt | date:'dd MMM yyyy' }}</td> }
+                @if (isManufacturerStore && isColumnVisible('agency')) { <td>{{ lead.agencyName || '—' }}</td> }
+                @if (isManufacturerStore && isColumnVisible('customerType')) { <td>{{ lead.customerType || '—' }}</td> }
                 <td class="text-end">
                   <button class="btn btn-sm btn-success me-1" (click)="openEditLead(lead)" title="Edit Lead">
                     <i class="bi bi-pencil"></i>
@@ -355,6 +391,28 @@
           }
         </div>
       </div>
+      @if (isManufacturerStore) {
+        <div class="panel">
+          <div class="panel-head">
+            <h6>Leads by agent</h6>
+            <small>Configured agents + unassigned</small>
+          </div>
+          <div class="mini-table">
+            <div class="mini-row mini-head">
+              <div>Agent</div><div class="text-end">Leads</div>
+            </div>
+            @for (r of leadsByAgentRows; track r.key) {
+              <div class="mini-row">
+                <div class="truncate">{{ r.label }}</div>
+                <div class="text-end">{{ r.count }}</div>
+              </div>
+            }
+            @if (!leadsByAgentRows.length) {
+              <div class="mini-row"><div class="text-muted">No agents configured</div><div class="text-end">—</div></div>
+            }
+          </div>
+        </div>
+      }
     </div>
   }
   </div>
@@ -411,9 +469,31 @@
             <input class="form-control" [(ngModel)]="editLeadForm.gstNumber" name="editGstNumber" />
           </div>
 
+          @if (isManufacturerStore) {
+            <div class="col-md-6">
+              <label class="form-label">Customer Type</label>
+              <input class="form-control" [(ngModel)]="editLeadForm.customerType" name="editCustomerType" />
+            </div>
+          }
+
           <div class="col-md-6">
-            <label class="form-label">Agency Name</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.agencyName" name="editAgencyName" />
+            @if (isManufacturerStore) {
+              <label class="form-label">Agent (Agency)</label>
+              <select
+                class="form-select"
+                [(ngModel)]="editLeadForm.agencyId"
+                (ngModelChange)="onEditAgencySelect($event)"
+                name="editAgencyId"
+              >
+                <option value="">No agent</option>
+                @for (ag of agentsList; track ag.id) {
+                  <option [value]="ag.id">{{ ag.name }}</option>
+                }
+              </select>
+            } @else {
+              <label class="form-label">Agency Name</label>
+              <input class="form-control" [(ngModel)]="editLeadForm.agencyName" name="editAgencyName" />
+            }
           </div>
 
           <div class="col-md-6">

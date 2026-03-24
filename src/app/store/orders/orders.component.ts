@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, collectionData, query, orderBy } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, query, orderBy, doc, getDoc } from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
@@ -30,11 +30,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   private sub?: Subscription;
   userRole: string | null = null;
+  storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
   
   // ❌ REMOVED: Tax rate constants
 
   /** ==================== Table Columns ==================== **/
-  tableColumns = [
+  tableColumns: Array<{ label: string; field: string }> = [
     { label: 'Order ID', field: 'id' },
     { label: 'Date', field: 'createdAt' },
     { label: 'Customer', field: 'customerName' },
@@ -54,6 +55,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     type: 'select' | 'text' | 'dateRange' | 'multiselect';
     options?: string[];
   }[] = [];
+  // Requested default view: keep these selected; others (agent/channel/payment/discount/tax) off by default.
+  defaultOrderVisibleColumns: string[] = ['id', 'createdAt', 'customerName', 'subtotal', 'total', 'status', 'itemCount'];
 
   // Custom actions for orders table
   orderActions: Array<{ 
@@ -87,7 +90,49 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.setupOrderActions();
 
     await this.loadUserRole();
+    await this.loadStoreType();
+    this.configureTableColumns();
     this.loadOrders();
+  }
+
+  get isManufacturerStore(): boolean {
+    return this.storeType === 'manufacturer';
+  }
+
+  private async loadStoreType(): Promise<void> {
+    try {
+      const storeRef = doc(this.firestore, `stores/${this.storeId}`);
+      const storeSnap = await getDoc(storeRef);
+      if (!storeSnap.exists()) return;
+      const data: any = storeSnap.data();
+      const type = String(data?.type || data?.storeType || data?.businessType || '').toLowerCase();
+      if (type.includes('manufactur')) this.storeType = 'manufacturer';
+      else if (type.includes('wholesale')) this.storeType = 'wholesaler';
+      else this.storeType = 'retailer';
+    } catch {
+      this.storeType = 'retailer';
+    }
+  }
+
+  private configureTableColumns(): void {
+    const baseColumns: Array<{ label: string; field: string }> = [
+      { label: 'Order ID', field: 'id' },
+      { label: 'Date', field: 'createdAt' },
+      { label: 'Customer', field: 'customerName' },
+      { label: 'Channel', field: 'channel' },
+      { label: 'Payment Method', field: 'paymentMethod' },
+      { label: 'Subtotal (₹)', field: 'subtotal' },
+      { label: 'Discount (₹)', field: 'discount' },
+      { label: 'Tax (₹)', field: 'taxTotal' },
+      { label: 'Total (₹)', field: 'total' },
+      { label: 'Status', field: 'status' },
+      { label: 'Items', field: 'itemCount' }
+    ];
+    if (this.isManufacturerStore) {
+      // Keep agent close to customer context in list.
+      baseColumns.splice(3, 0, { label: 'Agent', field: 'agentName' });
+    }
+    this.tableColumns = baseColumns;
   }
 
   setupOrderActions(): void {
@@ -177,6 +222,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       ...order,
       createdAt,
       customerName: fullName || order.customerName || '—',
+      agentName: String(order.agentName || order.assignedToName || order.assignedTo || '').trim() || '—',
       channel: order.channel || 'Manual',
       paymentMethod: order.paymentMethod || 'Unknown',
       // Display saved values
@@ -204,7 +250,12 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const getUnique = (field: string) =>
       [...new Set(this.orders.map(o => o[field]).filter(Boolean))];
 
-    this.orderFilters = [
+    const filters: {
+      field: string;
+      label: string;
+      type: 'select' | 'text' | 'dateRange' | 'multiselect';
+      options?: string[];
+    }[] = [
       { field: 'status', label: 'Order Status', type: 'select', options: getUnique('status') },
       { field: 'paymentMethod', label: 'Payment Method', type: 'select', options: getUnique('paymentMethod') },
       { field: 'channel', label: 'Channel', type: 'select', options: getUnique('channel') },
@@ -212,6 +263,11 @@ export class OrdersComponent implements OnInit, OnDestroy {
       { field: 'state', label: 'State', type: 'select', options: getUnique('state') },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];
+    if (this.isManufacturerStore) {
+      const agents = getUnique('agentName').filter((v) => String(v).trim() && String(v).trim() !== '—');
+      filters.splice(3, 0, { field: 'agentName', label: 'Agent', type: 'select', options: agents });
+    }
+    this.orderFilters = filters;
   }
 
   private computeOrderSummary() {

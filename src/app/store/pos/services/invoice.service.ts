@@ -603,7 +603,7 @@ export class InvoiceService {
         <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
         <div class="kv"><strong>Trans. Gst No</strong><span>: -</span></div>
         <div class="kv"><strong>LR No</strong><span>: -</span></div>
-        <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
         <div class="kv"><strong>Agent</strong><span>: ${(data.customer as any)?.agencyName || "-"}</span></div>
       </div>
     </div>
@@ -614,6 +614,7 @@ export class InvoiceService {
         <div class="kv"><strong>Name</strong><span>: ${data.customer.billTo?.name || data.customer.name || "-"}</span></div>
         <div class="kv"><strong>Address</strong><span>: ${data.customer.billTo?.address || data.customer.address || "-"}</span></div>
         <div class="kv"><strong>City</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}, ${data.customer.billTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>PIN</strong><span>: ${data.customer.billTo?.pin || data.customer.pin || "-"}</span></div>
         <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.billTo?.gstin || data.customer.gstin || "-"}</span></div>
         <div class="kv"><strong>Mob.</strong><span>: ${data.customer.billTo?.phone || data.customer.phone || "-"}</span></div>
       </div>
@@ -622,6 +623,7 @@ export class InvoiceService {
         <div class="kv"><strong>Name</strong><span>: ${data.customer.shipTo?.name || data.customer.name || "-"}</span></div>
         <div class="kv"><strong>Address</strong><span>: ${data.customer.shipTo?.address || data.customer.address || "-"}</span></div>
         <div class="kv"><strong>City</strong><span>: ${data.customer.shipTo?.city || data.customer.city || "-"}, ${data.customer.shipTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>PIN</strong><span>: ${data.customer.shipTo?.pin || data.customer.pin || "-"}</span></div>
         <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.shipTo?.gstin || data.customer.gstin || "-"}</span></div>
         <div class="kv"><strong>Mob.</strong><span>: ${data.customer.shipTo?.phone || data.customer.phone || "-"}</span></div>
       </div>

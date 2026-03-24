@@ -3,6 +3,7 @@ import {
   Firestore,
   collection,
   collectionData,
+  getDocs,
   doc,
   getDoc,
   deleteDoc,
@@ -35,6 +36,14 @@ export class RoleService {
     return `stores/${storeSlug}/roles`;
   }
 
+  private normalizeRoleName(value: string): string {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   /** List all roles for a store (realtime) */
   getRoles$(storeSlug: string): Observable<RoleWithId[]> {
     const ref = collection(this.firestore, this.rolesPath(storeSlug));
@@ -53,6 +62,23 @@ export class RoleService {
 
   /** Create or update a role. Pass id for update. */
   async saveRole(storeSlug: string, payload: { name: string; modules: string[] }, roleId?: string): Promise<string> {
+    const normalizedName = this.normalizeRoleName(payload.name);
+    if (!normalizedName) {
+      throw new Error('Role name is required');
+    }
+
+    // Prevent duplicate role names (case-insensitive) for same store.
+    const rolesRef = collection(this.firestore, this.rolesPath(storeSlug));
+    const rolesSnap = await getDocs(rolesRef);
+    const duplicate = rolesSnap.docs.find((d) => {
+      if (roleId && d.id === roleId) return false; // ignore self while editing
+      const data: any = d.data();
+      return this.normalizeRoleName(data?.name || '') === normalizedName;
+    });
+    if (duplicate) {
+      throw new Error('Role name already exists. Please choose a different name.');
+    }
+
     const id = roleId || `role_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const ref = doc(this.firestore, this.rolesPath(storeSlug), id);
     const data: Record<string, unknown> = {
