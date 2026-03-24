@@ -31,7 +31,7 @@ export const purchaseRoutes: Routes = [
     component: AddPurchaseComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.create',
       title: 'Add Purchase',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -44,7 +44,7 @@ export const purchaseRoutes: Routes = [
     component: AddPurchaseComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.create',
       title: 'Edit Purchase',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -70,7 +70,7 @@ export const purchaseRoutes: Routes = [
     component: GrnComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.create',
       title: 'Goods Receipt',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -83,7 +83,7 @@ export const purchaseRoutes: Routes = [
     component: ViewPurchaseReturnComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.returns',
       title: 'View Purchase Return',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -97,7 +97,7 @@ export const purchaseRoutes: Routes = [
     component: PurchaseReturnsComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.view',
+      moduleKey: 'purchase.returns',
       title: 'Purchase Returns',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -110,7 +110,7 @@ export const purchaseRoutes: Routes = [
     component: AddPurchaseReturnComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.returns',
       title: 'Create Purchase Return',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -123,7 +123,7 @@ export const purchaseRoutes: Routes = [
     component: VendorComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.vendors',
       title: 'Vendor',
       breadcrumb: [
         { label: 'Vendor', link: '' }
@@ -135,7 +135,7 @@ export const purchaseRoutes: Routes = [
     component: AddVendorComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.vendors',
       title: 'Add Vendor',
       breadcrumb: [
         { label: 'Vendor', link: 'purchase/vendor' },
@@ -148,7 +148,7 @@ export const purchaseRoutes: Routes = [
     component: AddVendorComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.vendors',
       title: 'Edit Cendor',
       breadcrumb: [
         { label: 'Vendor', link: 'purchase/vendor' },
@@ -161,7 +161,7 @@ export const purchaseRoutes: Routes = [
     component: AgentComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.agents',
       title: 'Agent',
       breadcrumb: [
         { label: 'Agent', link: '' }
@@ -173,7 +173,7 @@ export const purchaseRoutes: Routes = [
     component: AddAgentComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.agents',
       title: 'Add Agent',
       breadcrumb: [
         { label: 'Agent', link: 'purchase/agent' },
@@ -186,7 +186,7 @@ export const purchaseRoutes: Routes = [
     component: AddAgentComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.edit',
+      moduleKey: 'purchase.agents',
       title: 'Edit Agent',
       breadcrumb: [
         { label: 'Agent', link: 'purchase/agent' },

@@ -1,0 +1,103 @@
+<div class="mar-wrap">
+  <div class="mar-header">
+    <div>
+      <h2 class="mb-1"><i class="bi bi-person-lines-fill me-2"></i>Manufacture Agent Report</h2>
+      <p class="text-muted mb-0">Agent performance by orders, quantity, revenue, and buyer base.</p>
+    </div>
+    <button type="button" class="btn btn-outline-primary btn-sm" (click)="exportCsv()" [disabled]="!rows.length">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </button>
+  </div>
+
+  <div class="mar-kpi-grid">
+    <div class="mar-kpi-card">
+      <small>Top By Orders</small>
+      <h5>{{ kpis.topByOrders.name }}</h5>
+      <p>{{ kpis.topByOrders.value | number:'1.0-0' }} orders</p>
+    </div>
+    <div class="mar-kpi-card">
+      <small>Top By Quantity</small>
+      <h5>{{ kpis.topByQty.name }}</h5>
+      <p>{{ kpis.topByQty.value | number:'1.0-0' }} qty</p>
+    </div>
+    <div class="mar-kpi-card">
+      <small>Top By Revenue</small>
+      <h5>{{ kpis.topByRevenue.name }}</h5>
+      <p>₹{{ kpis.topByRevenue.value | number:'1.0-0' }}</p>
+    </div>
+    <div class="mar-kpi-card">
+      <small>Top By Buyer Base</small>
+      <h5>{{ kpis.topByBuyers.name }}</h5>
+      <p>{{ kpis.topByBuyers.value | number:'1.0-0' }} buyers</p>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small">Agent Name</label>
+          <input class="form-control form-control-sm" [(ngModel)]="agentQuery" (ngModelChange)="onFiltersChange()" placeholder="Search agent" />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">From</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFiltersChange()" />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">To</label>
+          <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFiltersChange()" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small">Sort By</label>
+          <select class="form-select form-select-sm" [(ngModel)]="sortBy" (ngModelChange)="onFiltersChange()">
+            <option value="totalRevenue">Revenue</option>
+            <option value="ordersCount">Orders</option>
+            <option value="totalQty">Quantity</option>
+            <option value="uniqueBuyers">Buyer Base</option>
+          </select>
+        </div>
+        <div class="col-md-2 text-end">
+          <button type="button" class="btn btn-outline-secondary btn-sm w-100" (click)="resetFilters()">Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table mb-0 table-hover">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Agent</th>
+              <th class="text-end">Orders</th>
+              <th class="text-end">Quantity</th>
+              <th class="text-end">Revenue</th>
+              <th class="text-end">Buyer Base</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (loading) {
+              <tr><td colspan="6" class="text-center py-4 text-muted">Loading report...</td></tr>
+            } @else if (!rows.length) {
+              <tr><td colspan="6" class="text-center py-4 text-muted">No agent data found for selected filters.</td></tr>
+            } @else {
+              @for (row of rows; track row.agentName; let i = $index) {
+                <tr>
+                  <td>{{ i + 1 }}</td>
+                  <td class="fw-semibold">{{ row.agentName }}</td>
+                  <td class="text-end">{{ row.ordersCount | number:'1.0-0' }}</td>
+                  <td class="text-end">{{ row.totalQty | number:'1.0-0' }}</td>
+                  <td class="text-end">₹{{ row.totalRevenue | number:'1.0-0' }}</td>
+                  <td class="text-end">{{ row.uniqueBuyers | number:'1.0-0' }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+

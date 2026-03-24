@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
+import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 
 interface ReportCard {
   title: string;
@@ -18,10 +19,12 @@ interface ReportCard {
   templateUrl: './reports-index.component.html',
   styleUrls: ['./reports-index.component.css']
 })
-export class ReportsIndexComponent {
+export class ReportsIndexComponent implements OnInit {
   slug = '';
+  isManufacturer = false;
+  loadingType = true;
 
-  reports: ReportCard[] = [
+  private baseReports: ReportCard[] = [
     {
       title: 'Analytics Report',
       description: 'Sales summary, product & category performance, customer LTV, GST overview',
@@ -51,12 +54,39 @@ export class ReportsIndexComponent {
       color: 'green'
     }
   ];
+  reports: ReportCard[] = [...this.baseReports];
 
-  constructor(private route: ActivatedRoute) {
+  constructor(private route: ActivatedRoute, private firestore: Firestore) {
     this.slug = this.route.parent?.parent?.snapshot?.paramMap?.get('slug')
       || this.route.parent?.snapshot?.paramMap?.get('slug')
       || this.route.snapshot?.paramMap?.get('slug')
       || '';
+  }
+
+  async ngOnInit(): Promise<void> {
+    if (!this.slug) {
+      this.loadingType = false;
+      return;
+    }
+    try {
+      const snap = await getDoc(doc(this.firestore, `stores/${this.slug}`));
+      const typeRaw = snap.exists() ? String((snap.data() as any)?.type || '').toLowerCase() : '';
+      this.isManufacturer = typeRaw.includes('manufactur');
+    } catch {
+      this.isManufacturer = false;
+    } finally {
+      const extra: ReportCard[] = this.isManufacturer
+        ? [{
+            title: 'Manufacture Agent Report',
+            description: 'Top agents by orders, quantity, revenue and buyer base with CSV export',
+            route: '/manufacture-agent-report',
+            icon: 'bi-people-fill',
+            color: 'green'
+          }]
+        : [];
+      this.reports = [...this.baseReports, ...extra];
+      this.loadingType = false;
+    }
   }
 
   reportLink(r: ReportCard): string {

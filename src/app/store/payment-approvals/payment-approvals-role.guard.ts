@@ -20,6 +20,7 @@ export function isPaymentApprovalsViewerRole(normalized: string): boolean {
     normalized === 'store owner' ||
     normalized === 'accounts manager' ||
     normalized === 'account manager' ||
+    normalized === 'account executive' ||
     normalized === 'accounts' ||
     normalized === 'accounts executive'
   );

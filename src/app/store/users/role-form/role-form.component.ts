@@ -54,9 +54,28 @@ export class RoleFormComponent implements OnInit {
       modules: ['dashboard', 'orders.view', 'orders.creditNotes', 'orders.paymentApprovals', 'reports', 'gst-report', 'credit-management']
     },
     {
+      name: 'Account Executive',
+      mainAccess: ['Payment approvals', 'Billing support', 'Returns and credit notes'],
+      modules: ['dashboard', 'orders.view', 'orders.creditNotes', 'orders.paymentApprovals', 'reports', 'gst-report', 'credit-management']
+    },
+    {
       name: 'Inventory Clerk',
       mainAccess: ['Stock and catalog upkeep', 'Purchase entries', 'Inventory support'],
-      modules: ['dashboard', 'products.view', 'products.edit', 'products.categories', 'products.collections', 'products.sizeCharts', 'products.rackRow', 'purchase.view', 'purchase.edit', 'manufacture-inventory']
+      modules: [
+        'dashboard',
+        'products.view',
+        'products.edit',
+        'products.categories',
+        'products.collections',
+        'products.sizeCharts',
+        'products.rackRow',
+        'purchase.view',
+        'purchase.create',
+        'purchase.returns',
+        'purchase.vendors',
+        'purchase.agents',
+        'manufacture-inventory'
+      ]
     }
   ];
 

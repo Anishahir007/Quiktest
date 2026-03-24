@@ -115,10 +115,13 @@
 
         <div class="form-group">
           <label>Status</label>
-          <select class="form-control" [(ngModel)]="status">
+          <select class="form-control" [(ngModel)]="status" [disabled]="isPublishRestrictedForCurrentUser">
             <option value="draft">Draft</option>
-            <option value="publish">Publish</option>
+            <option value="publish" [disabled]="isPublishRestrictedForCurrentUser">Publish</option>
           </select>
+          @if (isPublishRestrictedForCurrentUser) {
+            <small class="text-muted d-block mt-1">Publish allowed only for Admin / Account Manager / Account Executive.</small>
+          }
         </div>
 
         <div class="form-group">
@@ -419,16 +422,16 @@
         <button 
           class="btn btn-primary btn-lg" 
           (click)="multiplePay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems()"
-          [title]="status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process multiple payment methods')"
+          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
+          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process multiple payment methods'))"
         >
           <i class="bi bi-credit-card"></i> Multiple Pay
         </button>
         <button 
           class="btn btn-secondary btn-lg" 
           (click)="cashPay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems()"
-          [title]="status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process cash payment')"
+          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
+          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process cash payment'))"
         >
           <i class="bi bi-cash-coin"></i> Cash
         </button>

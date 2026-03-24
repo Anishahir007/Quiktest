@@ -1,0 +1,46 @@
+.mar-wrap {
+  display: block;
+}
+
+.mar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  gap: 1rem;
+}
+
+.mar-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.mar-kpi-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+}
+
+.mar-kpi-card small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 0.35rem;
+}
+
+.mar-kpi-card h5 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.mar-kpi-card p {
+  margin: 0.2rem 0 0;
+  color: #475569;
+  font-weight: 600;
+}
+

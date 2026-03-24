@@ -59,7 +59,30 @@ export const moduleAccessGuard: CanActivateFn = (route) => {
         }
 
         const modules = (roleSnap.data() as any)?.modules as string[] | undefined;
-        const allowed = Array.isArray(modules) && modules.includes(requiredKey);
+        const moduleList = Array.isArray(modules) ? modules : [];
+        const hasLegacyPurchaseEdit = moduleList.includes('purchase.edit');
+        const purchaseLegacyMapped = new Set([
+          'purchase.create',
+          'purchase.returns',
+          'purchase.vendors',
+          'purchase.agents'
+        ]);
+        const hasLegacyManufacturePurchase = moduleList.includes('manufacture-purchase');
+        const hasLegacyManufactureVendor = moduleList.includes('manufacture-purchase.vendor');
+        const manufacturePurchaseLegacyMapped = new Set([
+          'manufacture-purchase.view',
+          'manufacture-purchase.create',
+          'manufacture-purchase.returns'
+        ]);
+        const manufactureVendorLegacyMapped = new Set([
+          'manufacture-purchase.vendors',
+          'manufacture-purchase.agents'
+        ]);
+        const allowed =
+          moduleList.includes(requiredKey) ||
+          (hasLegacyPurchaseEdit && purchaseLegacyMapped.has(requiredKey)) ||
+          (hasLegacyManufacturePurchase && manufacturePurchaseLegacyMapped.has(requiredKey)) ||
+          (hasLegacyManufactureVendor && manufactureVendorLegacyMapped.has(requiredKey));
         if (!allowed) {
           router.navigate(['/stores', storeSlug, 'no-access']);
           return resolve(false);

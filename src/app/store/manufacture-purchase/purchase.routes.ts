@@ -15,7 +15,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: ManufacturePurchaseComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase',
+      moduleKey: 'manufacture-purchase.view',
       title: 'Manufacture Purchase',
       breadcrumb: [
         { label: 'Manufacture Purchase', link: '' }
@@ -27,7 +27,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufacturePurchaseComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase',
+      moduleKey: 'manufacture-purchase.create',
       title: 'Add Purchase',
       breadcrumb: [
         { label: 'Manufacture Purchase', link: '/manufacture-purchase' },
@@ -40,7 +40,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufacturePurchaseComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase',
+      moduleKey: 'manufacture-purchase.create',
       title: 'Edit Purchase',
       breadcrumb: [
         { label: 'Manufacture Purchase', link: '/manufacture-purchase' },
@@ -53,7 +53,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: ManufactureVendorComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.vendors',
       title: 'Vendor',
       breadcrumb: [
         { label: 'Vendor', link: '' }
@@ -65,7 +65,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufactureVendorComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.vendors',
       title: 'Add Vendor',
       breadcrumb: [
         { label: 'Vendor', link: 'manufacture-purchase/vendor' },
@@ -78,7 +78,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufactureVendorComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.vendors',
       title: 'Edit Vendor',
       breadcrumb: [
         { label: 'Vendor', link: 'manufacture-purchase/vendor' },
@@ -91,7 +91,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: ManufactureAgentComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.agents',
       title: 'Agent',
       breadcrumb: [
         { label: 'Agent', link: '' }
@@ -103,7 +103,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufactureAgentComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.agents',
       title: 'Add Agent',
       breadcrumb: [
         { label: 'Agent', link: 'manufacture-purchase/agent' },
@@ -116,7 +116,7 @@ export const manufacturePurchaseRoutes: Routes = [
     component: AddManufactureAgentComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
     data: {
-      moduleKey: 'manufacture-purchase.vendor',
+      moduleKey: 'manufacture-purchase.agents',
       title: 'Edit Agent',
       breadcrumb: [
         { label: 'Agent', link: 'manufacture-purchase/agent' },

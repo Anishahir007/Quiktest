@@ -188,18 +188,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ]
     },
     {
-      label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
-        { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.edit', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+      label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], children: [
+        { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.vendors', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.agents', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
       ]
     },
     {
-      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, moduleKey: 'manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
-        { label: 'All Purchases', route: '/manufacture-purchase', moduleKey: 'manufacture-purchase', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.vendor', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
+        { label: 'All Purchases', route: '/manufacture-purchase', moduleKey: 'manufacture-purchase.view', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
       ]
     },
     { label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', moduleKey: 'manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
@@ -222,6 +222,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Analytics Report', route: '/report', moduleKey: 'report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Store Wise Report', route: '/store-wise-report', moduleKey: 'store-wise-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Sales Person Report', route: '/sales-person-report', moduleKey: 'sales-person-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Manufacture Agent Report', route: '/manufacture-agent-report', moduleKey: 'manufacture-agent-report', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'GST Report', route: '/gst-report', moduleKey: 'gst-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
     },
@@ -649,7 +650,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
         if (it.children && it.children.length > 0) {
           return it.children.some(c => filterItem(c));
         }
-        if (it.moduleKey) return this.allowedModules.has(it.moduleKey);
+        if (it.moduleKey) {
+          if (this.allowedModules.has(it.moduleKey)) return true;
+          // Backward compatibility: old roles with purchase.edit should still see split purchase nav.
+          if (
+            this.allowedModules.has('purchase.edit') &&
+            ['purchase.create', 'purchase.returns', 'purchase.vendors', 'purchase.agents'].includes(it.moduleKey)
+          ) {
+            return true;
+          }
+          // Backward compatibility: legacy manufacture purchase module keys.
+          if (
+            this.allowedModules.has('manufacture-purchase') &&
+            ['manufacture-purchase.view', 'manufacture-purchase.create', 'manufacture-purchase.returns'].includes(it.moduleKey)
+          ) {
+            return true;
+          }
+          if (
+            this.allowedModules.has('manufacture-purchase.vendor') &&
+            ['manufacture-purchase.vendors', 'manufacture-purchase.agents'].includes(it.moduleKey)
+          ) {
+            return true;
+          }
+          return false;
+        }
         return true;
       }
       // Legacy: allowedRoles

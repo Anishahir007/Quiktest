@@ -9,6 +9,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
 import { Loader } from '@googlemaps/js-api-loader';
+import { AuthService } from '../../../services/auth.service';
+import { normalizeStoreUserRole } from '../../payment-approvals/payment-approvals-role.guard';
 
 type Agent = {
   name: string;
@@ -73,6 +75,8 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   storeId = '';
   agentId: string | null = null;
   loading = false;
+  currentUserId: string | null = null;
+  currentUserRoleResolved = '';
 
   agent: Agent = {
     name: '',
@@ -130,16 +134,56 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private authService: AuthService
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
+    await this.loadCurrentUserRoleContext();
 
     this.agentId = this.route.snapshot.paramMap.get('id');
     if (this.agentId) this.loadAgent(this.agentId);
+  }
+
+  private async loadCurrentUserRoleContext(): Promise<void> {
+    this.currentUserRoleResolved = '';
+    try {
+      const uid = await this.authService.getCurrentUserId();
+      this.currentUserId = uid || null;
+      let resolved = await this.authService.getCurrentUserRole();
+      if (uid && this.storeId) {
+        const storeUserRef = doc(this.firestore, `stores/${this.storeId}/users/${uid}`);
+        const storeUserSnap = await getDoc(storeUserRef);
+        if (storeUserSnap.exists()) {
+          const d: any = storeUserSnap.data();
+          resolved = String(d?.roleProfileName || d?.role || resolved || '');
+        }
+      }
+      this.currentUserRoleResolved = normalizeStoreUserRole(resolved);
+    } catch {
+      this.currentUserRoleResolved = '';
+    }
+  }
+
+  /** Admin roles can create agents directly without approval request. */
+  get canCreateAgentDirectly(): boolean {
+    const r = this.currentUserRoleResolved;
+    return r === 'admin' || r === 'store admin' || r === 'store owner';
+  }
+
+  /** Manufacturer agent creation request is allowed for account manager / executive roles. */
+  get canCreateAgentRequest(): boolean {
+    const r = this.currentUserRoleResolved;
+    return (
+      r === 'account manager' ||
+      r === 'accounts manager' ||
+      r === 'account executive' ||
+      r === 'accounts executive' ||
+      r === 'accounts'
+    );
   }
 
   // ---------- Google Places ----------
@@ -421,9 +465,29 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
         })
       };
 
-      await (this.agentId ? updateDoc(docRef, payload as any) : setDoc(docRef, payload as any));
-
-      this.toast.show(this.agentId ? 'Agent updated' : 'Agent added', 'success');
+      if (this.agentId) {
+        await updateDoc(docRef, payload as any);
+        this.toast.show('Agent updated', 'success');
+      } else {
+        if (this.canCreateAgentDirectly) {
+          await setDoc(docRef, payload as any, { merge: true });
+          this.toast.show('Agent created', 'success');
+        } else if (this.canCreateAgentRequest) {
+          const requestRef = doc(this.firestore, `stores/${this.storeId}/agentApprovalRequests/${id}`);
+          await setDoc(requestRef, {
+            agentId: id,
+            agent: payload,
+            requestStatus: 'pending',
+            requestedAt: new Date(),
+            requestedByUserId: this.currentUserId || null,
+            requestedByRole: this.currentUserRoleResolved || null
+          } as any);
+          this.toast.show('Agent request submitted. Waiting for admin approval.', 'success');
+        } else {
+          this.toast.show('You do not have permission to create agent', 'error');
+          return;
+        }
+      }
       this.router.navigate([`/stores/${this.storeId}/manufacture-purchase/agent`]);
     } catch (e) {
       console.error(e);

@@ -12,6 +12,8 @@ import {
   deleteDoc,
 } from '@angular/fire/firestore';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { AuthService } from '../../../../services/auth.service';
+import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 
 @Component({
   selector: 'app-draft-orders',
@@ -33,22 +35,58 @@ export class DraftOrdersComponent implements OnInit {
   loading = true;
   deletingId: string | null = null;
   downloadingId: string | null = null;
+  currentUserRoleResolved = '';
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
-    private invoiceService: InvoiceService
+    private invoiceService: InvoiceService,
+    private authService: AuthService
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot?.paramMap?.get('slug');
     if (!slug) {
       this.loading = false;
       return;
     }
     this.storeId = slug;
+    await this.loadCurrentUserRoleContext();
     this.loadDrafts();
+  }
+
+  private async loadCurrentUserRoleContext(): Promise<void> {
+    this.currentUserRoleResolved = '';
+    try {
+      const uid = await this.authService.getCurrentUserId();
+      let resolved = await this.authService.getCurrentUserRole();
+      if (uid && this.storeId) {
+        const storeUserRef = doc(this.firestore, `stores/${this.storeId}/users/${uid}`);
+        const storeUserSnap = await getDoc(storeUserRef);
+        if (storeUserSnap.exists()) {
+          const d: any = storeUserSnap.data();
+          resolved = String(d?.roleProfileName || d?.role || resolved || '');
+        }
+      }
+      this.currentUserRoleResolved = normalizeStoreUserRole(resolved);
+    } catch {
+      this.currentUserRoleResolved = '';
+    }
+  }
+
+  /** Only these roles can resume/delete draft orders. */
+  get canManageDraftOrders(): boolean {
+    const r = this.currentUserRoleResolved;
+    return (
+      r === 'admin' ||
+      r === 'store admin' ||
+      r === 'account manager' ||
+      r === 'accounts manager' ||
+      r === 'account executive' ||
+      r === 'accounts executive' ||
+      r === 'accounts'
+    );
   }
 
   async loadDrafts(): Promise<void> {
@@ -92,10 +130,12 @@ export class DraftOrdersComponent implements OnInit {
   }
 
   resumeInPos(draftId: string): void {
+    if (!this.canManageDraftOrders) return;
     this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId } });
   }
 
   async deleteDraft(draftId: string): Promise<void> {
+    if (!this.canManageDraftOrders) return;
     if (!this.storeId) return;
     this.deletingId = draftId;
     try {

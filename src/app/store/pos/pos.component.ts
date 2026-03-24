@@ -88,6 +88,8 @@ export class PosComponent implements OnInit {
 
   storeId = '';
   loading = false;
+  currentUserId: string | null = null;
+  currentUserRoleResolved = '';
 
   // Barcode Scanner
   showBarcodeScanner = false;
@@ -300,6 +302,8 @@ export class PosComponent implements OnInit {
 
     // Load store info first to get store type
     await this.loadStoreInfo();
+    await this.loadCurrentUserRoleContext();
+    this.ensureValidStatusForRole();
     this.userLocationId = await this.authService.getCurrentUserLocationId();
 
     // Then load everything else
@@ -319,6 +323,60 @@ export class PosComponent implements OnInit {
     const draftId = this.route.snapshot.queryParamMap.get('draftId');
     if (draftId) {
       await this.loadDraftIntoCart(draftId);
+    }
+  }
+
+  private normalizeRole(value: string | null | undefined): string {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private async loadCurrentUserRoleContext(): Promise<void> {
+    this.currentUserRoleResolved = '';
+    try {
+      const uid = await this.authService.getCurrentUserId();
+      this.currentUserId = uid || null;
+      let resolved = await this.authService.getCurrentUserRole();
+      if (uid && this.storeId) {
+        const storeUserRef = doc(this.firestore, `stores/${this.storeId}/users/${uid}`);
+        const storeUserSnap = await getDoc(storeUserRef);
+        if (storeUserSnap.exists()) {
+          const d: any = storeUserSnap.data();
+          resolved = String(d?.roleProfileName || d?.role || resolved || '');
+        }
+      }
+      this.currentUserRoleResolved = this.normalizeRole(resolved);
+    } catch {
+      this.currentUserRoleResolved = '';
+    }
+  }
+
+  /** Manufacturer-only: only Admin / Account Manager / Account Executive can publish invoices. */
+  get canPublishManufacturerInvoice(): boolean {
+    if (!this.isManufacturerStore) return true;
+    const r = this.currentUserRoleResolved;
+    return (
+      r === 'admin' ||
+      r === 'store admin' ||
+      r === 'store owner' ||
+      r === 'account manager' ||
+      r === 'accounts manager' ||
+      r === 'account executive' ||
+      r === 'accounts executive' ||
+      r === 'accounts'
+    );
+  }
+
+  get isPublishRestrictedForCurrentUser(): boolean {
+    return this.isManufacturerStore && !this.canPublishManufacturerInvoice;
+  }
+
+  private ensureValidStatusForRole(): void {
+    if (this.isPublishRestrictedForCurrentUser && this.status === 'publish') {
+      this.status = 'draft';
     }
   }
 
@@ -2179,6 +2237,10 @@ export class PosComponent implements OnInit {
   }
 
   async processPayment(): Promise<void> {
+    if (this.isPublishRestrictedForCurrentUser) {
+      this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
+      return;
+    }
     // Allow partial payments - no strict validation needed
     // Calculate total paid amount
     let totalPaid = 0;
@@ -2778,6 +2840,10 @@ export class PosComponent implements OnInit {
   }
 
   multiplePay(): void {
+    if (this.isPublishRestrictedForCurrentUser) {
+      this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
+      return;
+    }
     this.paymentMethod = 'multiple';
     // Reset multiple payments
     this.multiplePayments.forEach(p => {
@@ -2788,6 +2854,10 @@ export class PosComponent implements OnInit {
   }
 
   cashPay(): void {
+    if (this.isPublishRestrictedForCurrentUser) {
+      this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
+      return;
+    }
     this.paymentMethod = 'cash';
     this.openPaymentModal();
   }

@@ -1,53 +1,197 @@
 @if (storeId) {
+  @if (canApproveAgentRequests && pendingAgentRequests.length > 0) {
+    <div class="shopify-card mb-3">
+      <h6 class="mb-2">Pending Agent Approval ({{ pendingAgentRequests.length }})</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Contact</th>
+              <th>Requested At</th>
+              <th>Requested Role</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of pendingAgentRequests; track r.id) {
+              <tr>
+                <td>{{ r.agent?.name || '—' }}</td>
+                <td>{{ r.agent?.phone || r.agent?.email || '—' }}</td>
+                <td>{{ r.requestedAtLabel }}</td>
+                <td>{{ r.requestedByRole || '—' }}</td>
+                <td class="text-end">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-success me-2"
+                    (click)="approveAgentRequest(r)"
+                    [disabled]="approvingRequestId === r.id || rejectingRequestId === r.id"
+                  >
+                    {{ approvingRequestId === r.id ? 'Approving...' : 'Approve' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-danger"
+                    (click)="rejectAgentRequest(r)"
+                    [disabled]="approvingRequestId === r.id || rejectingRequestId === r.id"
+                  >
+                    {{ rejectingRequestId === r.id ? 'Rejecting...' : 'Reject' }}
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
   <div class="agent-summary-grid">
-    <div class="summary-card total">
+    <button type="button" class="summary-card total clickable" [class.active-card]="activeKpi === 'total'" (click)="onKpiCardClick('total')">
       <div class="summary-icon"><i class="bi bi-people"></i></div>
       <div>
         <p class="summary-label">Total Agents</p>
         <h3 class="summary-value">{{ summary.total.count }}</h3>
         <small class="summary-trend text-success">+{{ summary.total.delta }} this week</small>
       </div>
-    </div>
+    </button>
 
-    <div class="summary-card active">
+    <button type="button" class="summary-card active clickable" [class.active-card]="activeKpi === 'active'" (click)="onKpiCardClick('active')">
       <div class="summary-icon"><i class="bi bi-check-circle"></i></div>
       <div>
         <p class="summary-label">Active</p>
         <h3 class="summary-value">{{ summary.active.count }}</h3>
         <small class="summary-trend text-success">+{{ summary.active.delta }} this week</small>
       </div>
-    </div>
+    </button>
 
-    <div class="summary-card inactive">
+    <button type="button" class="summary-card inactive clickable" [class.active-card]="activeKpi === 'inactive'" (click)="onKpiCardClick('inactive')">
       <div class="summary-icon"><i class="bi bi-slash-circle"></i></div>
       <div>
         <p class="summary-label">Inactive</p>
         <h3 class="summary-value">{{ summary.inactive.count }}</h3>
         <small class="summary-trend text-danger">+{{ summary.inactive.delta }} this week</small>
       </div>
-    </div>
+    </button>
 
-    <div class="summary-card top">
+    <button type="button" class="summary-card top clickable" [class.active-card]="activeKpi === 'orders'" (click)="onKpiCardClick('orders')">
       <div class="summary-icon"><i class="bi bi-trophy"></i></div>
       <div>
-        <p class="summary-label">Top Agent</p>
-        <h3 class="summary-value">{{ summary.topAgent.name }}</h3>
+        <p class="summary-label">Top By Orders</p>
+        <h3 class="summary-value">{{ summary.topByOrders.name }}</h3>
         <small class="summary-trend text-primary">
-          ₹{{ summary.topAgent.commission | number:'1.0-0' }}
+          {{ summary.topByOrders.value | number:'1.0-0' }} orders
         </small>
       </div>
+    </button>
+
+    <button type="button" class="summary-card qty clickable" [class.active-card]="activeKpi === 'qty'" (click)="onKpiCardClick('qty')">
+      <div class="summary-icon"><i class="bi bi-box-seam"></i></div>
+      <div>
+        <p class="summary-label">Top By Quantity</p>
+        <h3 class="summary-value">{{ summary.topByQty.name }}</h3>
+        <small class="summary-trend text-primary">{{ summary.topByQty.value | number:'1.0-0' }} qty</small>
+      </div>
+    </button>
+
+    <button type="button" class="summary-card revenue clickable" [class.active-card]="activeKpi === 'revenue'" (click)="onKpiCardClick('revenue')">
+      <div class="summary-icon"><i class="bi bi-currency-rupee"></i></div>
+      <div>
+        <p class="summary-label">Top By Revenue</p>
+        <h3 class="summary-value">{{ summary.topByRevenue.name }}</h3>
+        <small class="summary-trend text-primary">₹{{ summary.topByRevenue.value | number:'1.0-0' }}</small>
+      </div>
+    </button>
+
+    <button type="button" class="summary-card buyers clickable" [class.active-card]="activeKpi === 'buyers'" (click)="onKpiCardClick('buyers')">
+      <div class="summary-icon"><i class="bi bi-people-fill"></i></div>
+      <div>
+        <p class="summary-label">Top By Buyer Base</p>
+        <h3 class="summary-value">{{ summary.topByBuyers.name }}</h3>
+        <small class="summary-trend text-primary">{{ summary.topByBuyers.value | number:'1.0-0' }} buyers</small>
+      </div>
+    </button>
+  </div>
+
+  <div class="shopify-card mb-3 agent-filter-card">
+    <div class="filter-head">
+      <div class="filter-title-wrap">
+        <i class="bi bi-funnel-fill"></i>
+        <div>
+          <h6 class="mb-0">Smart Filters</h6>
+          <small class="text-muted">Filters below also recalculate KPI cards instantly.</small>
+        </div>
+      </div>
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">Reset Filters</button>
+    </div>
+    <div class="row g-2 align-items-end">
+      <div class="col-lg-3 col-md-6">
+        <label class="form-label small">Search</label>
+        <input class="form-control form-control-sm" [(ngModel)]="searchTerm" (ngModelChange)="onFiltersChange()" placeholder="Name, email, phone" />
+      </div>
+      <div class="col-lg-2 col-md-6">
+        <label class="form-label small">Agent Name</label>
+        <select class="form-select form-select-sm" [(ngModel)]="selectedAgentNameFilter" (ngModelChange)="onFiltersChange()">
+          <option value="">All Agents</option>
+          @for (name of agentNameOptions; track name) {
+            <option [value]="name">{{ name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label small">Status</label>
+        <select class="form-select form-select-sm" [(ngModel)]="statusFilter" (ngModelChange)="onFiltersChange()">
+          <option value="all">All</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+      <div class="col-lg-2 col-md-4">
+        <label class="form-label small">Commission</label>
+        <select class="form-select form-select-sm" [(ngModel)]="commissionTypeFilter" (ngModelChange)="onFiltersChange()">
+          <option value="all">All</option>
+          <option value="percentage">Percentage</option>
+          <option value="fixed">Fixed</option>
+          <option value="tiered">Tiered</option>
+          <option value="category">Category</option>
+        </select>
+      </div>
+      <div class="col-lg-1 col-md-4">
+        <label class="form-label small">City</label>
+        <input class="form-control form-control-sm" [(ngModel)]="cityFilter" (ngModelChange)="onFiltersChange()" placeholder="City" />
+      </div>
+      <div class="col-lg-1 col-md-6">
+        <label class="form-label small">From</label>
+        <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFiltersChange()" />
+      </div>
+      <div class="col-lg-1 col-md-6">
+        <label class="form-label small">To</label>
+        <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFiltersChange()" />
+      </div>
+    </div>
+    <div class="d-flex justify-content-between align-items-center mt-2">
+      @if (activeFilterCount > 0) {
+        <small class="text-muted">{{ activeFilterCount }} filter(s) applied</small>
+      } @else {
+        <small class="text-muted">Use KPI cards or filters to drill down</small>
+      }
+      <span class="filter-sync-badge"><i class="bi bi-lightning-charge-fill me-1"></i>KPI Sync: ON</span>
     </div>
   </div>
 
   <app-dynamic-table
-    [data]="agents"
+    [data]="filteredAgents"
     [columns]="tableColumns"
     [pageSize]="10"
     [hasActions]="false"
-    [buttonLabel]="'Add Agent'"
+    [buttonLabel]="addAgentButtonLabel"
     [buttonRoute]="'/stores/' + storeId + '/manufacture-purchase/agent/add'"
+    [showAddButton]="canOpenAddAgentForm"
     [rowRouteBase]="'/stores/' + storeId + '/manufacture-purchase/agent'"
     [rowIdField]="'id'">
   </app-dynamic-table>
+  @if (!canOpenAddAgentForm && !canApproveAgentRequests) {
+    <p class="text-muted small mt-2 mb-0">Only Admin can add directly. Account Manager / Account Executive can submit requests for admin approval.</p>
+  }
 }
 
