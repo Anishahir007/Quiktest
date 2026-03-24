@@ -374,6 +374,10 @@ export class PosComponent implements OnInit {
     return this.isManufacturerStore && !this.canPublishManufacturerInvoice;
   }
 
+  get currentInvoiceTitleLabel(): string {
+    return this.status === 'draft' ? 'POS Sales Invoice' : 'Tax Invoice';
+  }
+
   private ensureValidStatusForRole(): void {
     if (this.isPublishRestrictedForCurrentUser && this.status === 'publish') {
       this.status = 'draft';
@@ -2583,6 +2587,7 @@ export class PosComponent implements OnInit {
         const invoiceData: InvoiceData = {
           orderId: savedOrderId,
           orderNumber: orderNumber,
+          invoiceTitle: this.status === 'draft' ? 'POS SALES INVOICE' : 'TAX INVOICE',
           date: new Date(),
           customer: customerData,
           items: this.orderItems.map(item => {
@@ -2606,7 +2611,7 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
-          discount: this.totals.discount || 0,
+          discount: this.totals.discount || this.discountValue || 0,
           total: orderTotal,
             paymentMethod: this.paymentMethod === 'multiple' 
               ? this.getMultiplePaymentMethodString() 
@@ -2772,6 +2777,7 @@ export class PosComponent implements OnInit {
         const invoiceData: InvoiceData = {
           orderId: savedDraftId,
           orderNumber: draftData.orderNumber,
+          invoiceTitle: 'POS SALES INVOICE',
           date: new Date(),
           customer: customerData,
           items: this.orderItems.map(item => {
@@ -2794,7 +2800,7 @@ export class PosComponent implements OnInit {
           subtotal: this.totals.subtotal,
           shipping: this.totals.shipping,
           tax: this.totals.tax,
-          discount: this.totals.discount || 0,
+          discount: this.totals.discount || this.discountValue || 0,
           total: orderTotal,
           paymentMethod: 'Draft (Unpaid)',
           storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
@@ -2894,7 +2900,7 @@ export class PosComponent implements OnInit {
 
       // Prepare email subject and body
       const customerName = invoiceData.customer.name || 'Customer';
-      const invoiceType = this.invoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+      const invoiceType = invoiceData.invoiceTitle || (this.invoiceFormat === 'format1' ? 'Tax Invoice' : 'Invoice');
       const storeName = invoiceData.storeName || 'Store';
       
       const emailSubject = `Invoice - Order #${orderNumber} - ${storeName}`;

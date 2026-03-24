@@ -6,6 +6,8 @@ import html2canvas from "html2canvas";
 export interface InvoiceData {
   orderId: string;
   orderNumber?: string;
+  /** Optional heading override (e.g. TAX INVOICE / POS SALES INVOICE). */
+  invoiceTitle?: string;
   date: Date;
   customer: {
     name: string;
@@ -289,6 +291,7 @@ export class InvoiceService {
       showTaxBreakdown: true,
       headerText: "TAX INVOICE",
     };
+    const invoiceTitle = String(data.invoiceTitle || settings.headerText || "INVOICE");
 
     const isSameState =
       data.storeState &&
@@ -333,7 +336,7 @@ export class InvoiceService {
   <div class="invoice-container">
     <div class="preview-header">
       ${settings.showLogo && data.storeLogo ? `<img src="${data.storeLogo}" alt="Logo" />` : ""}
-      <h3>${settings.headerText}</h3>
+      <h3>${invoiceTitle}</h3>
       <p class="store-name">${data.storeName || "Store Name"}</p>
       <div class="invoice-meta">
         <p>Invoice #: ${data.orderNumber || data.orderId}</p>
@@ -452,6 +455,7 @@ export class InvoiceService {
   ): string {
     const custom: any = customization || {};
     const topHeading = String(custom?.topHeading || "*SHREE GANESHAY NAMAH*");
+    const invoiceTitle = String(data.invoiceTitle || "TAX INVOICE");
     const termsHeading = String(custom?.termsHeading || "TERMS & CONDITIONS");
     const termsText = String(
       custom?.termsText ||
@@ -546,7 +550,7 @@ export class InvoiceService {
     .head .right { padding: 8px; display: flex; align-items: center; justify-content: center; }
     .company { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: .4px; margin-bottom: 6px; text-transform: uppercase; }
     .muted { color: #111; font-size: 12px; line-height: 1.2; }
-    .inv-title { text-align: center; font-weight: 700; padding: 4px; border-bottom: 1px solid #111; font-size: 30px; letter-spacing: .6px; }
+    .inv-title { text-align: center; font-weight: 700; padding: 4px; border-bottom: 1px solid #111; font-size: 30px; letter-spacing: .6px; text-transform: uppercase; }
     .meta { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
     .meta .box { min-height: 84px; padding: 6px 8px; }
     .meta .box:first-child { border-right: 1px solid #111; }
@@ -591,7 +595,7 @@ export class InvoiceService {
       </div>
     </div>
 
-    <div class="inv-title">TAX INVOICE</div>
+    <div class="inv-title">${invoiceTitle}</div>
 
     <div class="meta">
       <div class="box">
@@ -728,7 +732,7 @@ export class InvoiceService {
       </div>
       <div class="summary">
         <table>
-          ${discount > 0 ? `<tr><td class="label">Discount</td><td class="r">${discount.toFixed(2)}</td></tr>` : ""}
+          <tr><td class="label">Discount</td><td class="r">${discount.toFixed(2)}</td></tr>
           ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r">${shipping.toFixed(2)}</td></tr>` : ""}
           <tr><td class="label">Total Amount Before Tax</td><td class="r">${subtotal.toFixed(2)}</td></tr>
           ${
@@ -779,6 +783,7 @@ export class InvoiceService {
       showTaxBreakdown: false,
       headerText: "INVOICE",
     };
+    const invoiceTitle = String(data.invoiceTitle || settings.headerText || "INVOICE");
 
     const isSameState =
       data.storeState &&
@@ -835,7 +840,7 @@ export class InvoiceService {
         ${data.storeAddress || "Store Address"}<br>
         Ph: ${data.storePhone || "—"} | ${data.storeEmail || "—"}
       </div>
-      <div class="invoice-title">${settings.headerText}</div>
+      <div class="invoice-title">${invoiceTitle}</div>
       <div class="invoice-info">
         <div><strong>Invoice No:</strong> ${data.orderNumber || data.orderId}</div>
         <div><strong>Date:</strong> ${this.formatDate(data.date)}</div>

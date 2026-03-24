@@ -116,8 +116,8 @@
         <div class="form-group">
           <label>Status</label>
           <select class="form-control" [(ngModel)]="status" [disabled]="isPublishRestrictedForCurrentUser">
-            <option value="draft">Draft</option>
-            <option value="publish" [disabled]="isPublishRestrictedForCurrentUser">Publish</option>
+            <option value="draft">POS Sales Invoice</option>
+            <option value="publish" [disabled]="isPublishRestrictedForCurrentUser">Tax Invoice</option>
           </select>
           @if (isPublishRestrictedForCurrentUser) {
             <small class="text-muted d-block mt-1">Publish allowed only for Admin / Account Manager / Account Executive.</small>
@@ -176,6 +176,9 @@
             <option value="format1">GST Invoice</option>
             <option value="format3">Non-GST Invoice</option>
           </select>
+          <small class="text-muted d-block mt-1">
+            Status {{ status === 'draft' ? 'Draft' : 'Publish' }} -> {{ currentInvoiceTitleLabel }}
+          </small>
         </div>
       </div>
 
