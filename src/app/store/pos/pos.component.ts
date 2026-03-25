@@ -24,6 +24,11 @@ import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 import { CreditManagementService } from '../credit-management/credit-management.service';
 import type { CreditAccount } from '../credit-management/credit-management.service';
+import {
+  aggregateSizesFromColorVariants,
+  totalInventoryFromColorVariants,
+  variantStockKey
+} from '../products/product-color-variant.util';
 
 interface SizeOption {
   id: string;
@@ -31,6 +36,9 @@ interface SizeOption {
   type: 'single' | 'set';
   sizes: string[];
   price: number;
+  /** Set when option is a color+size variant (main stock on colorVariants[].sizes). */
+  variantId?: string;
+  color?: string;
 }
 
 interface OrderItem {
@@ -405,11 +413,16 @@ export class PosComponent implements OnInit {
         const sizeOptions = attached._sizeOptions || [];
         const selectedSize = row.selectedSize || '';
         const selectedSizes = Array.isArray(row.selectedSizes) ? row.selectedSizes : (selectedSize ? [selectedSize] : []);
-        const option = sizeOptions.find(
-          (opt: SizeOption) =>
-            (opt.type === 'set' && opt.sizes?.length === selectedSizes.length && opt.sizes?.every((s: string, i: number) => s === selectedSizes[i])) ||
-            (opt.type === 'single' && opt.label === selectedSize)
-        ) || sizeOptions[0];
+        const option =
+          (row.selectedOptionId
+            ? sizeOptions.find((opt: SizeOption) => opt.id === row.selectedOptionId)
+            : undefined) ||
+          sizeOptions.find(
+            (opt: SizeOption) =>
+              (opt.type === 'set' && opt.sizes?.length === selectedSizes.length && opt.sizes?.every((s: string, i: number) => s === selectedSizes[i])) ||
+              (opt.type === 'single' && opt.label === selectedSize)
+          ) ||
+          sizeOptions[0];
         if (!option) continue;
         const savedPhoto = (row.photos && row.photos[0]) || row.photo || '';
         const productPhoto = product.photo || product.images?.[0] || product.photos?.[0];
@@ -1278,6 +1291,9 @@ export class PosComponent implements OnInit {
   }
 
   private buildSizeOptions(product: any): SizeOption[] {
+    if (product.useColorVariants && Array.isArray(product.colorVariants) && product.colorVariants.length) {
+      return this.buildColorVariantSizeOptions(product);
+    }
     const rows = Array.isArray(product.sizes) ? product.sizes : [];
     const basePrice = Number(product.price ?? 0);
     let active = rows.filter((s: any) => Number(s?.inventory ?? 0) > 0);
@@ -1386,6 +1402,80 @@ export class PosComponent implements OnInit {
     return options;
   }
 
+  /** One POS line per color · size; optional color · set from variant.setConfig (or legacy product.setConfig). */
+  private buildColorVariantSizeOptions(product: any): SizeOption[] {
+    const basePrice = Number(product.price ?? 0);
+    const options: SizeOption[] = [];
+    const isManufacturer = this.storeType === 'manufacturer';
+
+    for (const v of product.colorVariants as any[]) {
+      const variantCfg =
+        v.setConfig?.enabled &&
+        Array.isArray(v.setConfig?.setLabels) &&
+        v.setConfig.setLabels.length >= 3
+          ? v.setConfig
+          : product.setConfig?.enabled &&
+              Array.isArray(product.setConfig?.setLabels) &&
+              product.setConfig.setLabels.length >= 3
+            ? product.setConfig
+            : null;
+      const configuredSetLabels: string[] =
+        variantCfg && Array.isArray(variantCfg.setLabels) ? [...variantCfg.setLabels] : [];
+
+      const rows = Array.isArray(v?.sizes) ? v.sizes : [];
+      let active = rows.filter((s: any) => Number(s?.inventory ?? 0) > 0);
+      if (!active.length) active = rows;
+      const sorted = [...active].sort(
+        (a: any, b: any) => this.getSizeIndex(a.label) - this.getSizeIndex(b.label)
+      );
+
+      const used = new Set<string>();
+
+      if (configuredSetLabels.length && v.id) {
+        const allPresent = configuredSetLabels.every((lbl) => rows.some((s: any) => s.label === lbl));
+        if (allPresent) {
+          let price = configuredSetLabels.reduce((sum, lbl) => {
+            const match = rows.find((s: any) => s.label === lbl);
+            return sum + Number(match?.price ?? basePrice);
+          }, 0);
+          if (variantCfg?.pricePerSet > 0) {
+            price = Number(variantCfg.pricePerSet);
+          }
+          const color = (v.color || '').trim() || 'Color';
+          options.push({
+            id: `cvset:${v.id}:${configuredSetLabels.join('|')}`,
+            label: `${color} · Set ${configuredSetLabels[0]}–${configuredSetLabels[configuredSetLabels.length - 1]}`,
+            type: 'set',
+            sizes: [...configuredSetLabels],
+            price,
+            variantId: String(v.id),
+            color
+          });
+          if (isManufacturer) {
+            configuredSetLabels.forEach((lbl) => used.add(lbl));
+          }
+        }
+      }
+
+      sorted.forEach((size: any) => {
+        const label = size.label;
+        if (!label || !v.id || used.has(label)) return;
+        const price = Number(size.price ?? basePrice);
+        const color = (v.color || '').trim() || 'Color';
+        options.push({
+          id: variantStockKey(String(v.id), String(label)),
+          label: `${color} · ${label}`,
+          type: 'single',
+          sizes: [label],
+          price,
+          variantId: String(v.id),
+          color
+        });
+      });
+    }
+    return options;
+  }
+
   private getSelectedOption(item: OrderItem): SizeOption | undefined {
     return item.sizeOptions.find(option => option.id === item.selectedOptionId);
   }
@@ -1469,6 +1559,11 @@ export class PosComponent implements OnInit {
       existingItem.total = existingItem.price * existingItem.qty;
       existingItem.availableInventory = availableInventory;
     } else {
+      let photo = product.photos?.[0] || '';
+      if (defaultOption.variantId && Array.isArray(product.colorVariants)) {
+        const v = product.colorVariants.find((x: any) => String(x.id) === String(defaultOption.variantId));
+        if (v?.photos?.[0]) photo = v.photos[0];
+      }
       this.orderItems.push({
         productId: product.id,
         name: product.name || 'Unknown',
@@ -1478,7 +1573,7 @@ export class PosComponent implements OnInit {
         qty: 1,
         price: price,
         total: price,
-        photo: product.photos?.[0] || '',
+        photo,
         availableInventory: availableInventory,
         originalProduct: product
       });
@@ -1488,12 +1583,34 @@ export class PosComponent implements OnInit {
   }
 
   private getAvailableInventory(product: any, option: SizeOption): number | undefined {
-    if (!product.sizes || !Array.isArray(product.sizes)) {
-      return undefined; // No inventory tracking
-    }
     const locId = this.userLocationId || this.selectedLocation?.id || 'primary';
     const isMain = locId === 'primary';
     const locStock = (!isMain && product.locationStock && typeof product.locationStock === 'object') ? (product.locationStock[locId] || {}) : {};
+
+    const hasVariant = !!(option.variantId && product.useColorVariants && Array.isArray(product.colorVariants));
+    if (!hasVariant && (!product.sizes || !Array.isArray(product.sizes))) {
+      return undefined;
+    }
+
+    if (hasVariant) {
+      const v = product.colorVariants.find((x: any) => String(x.id) === String(option.variantId));
+      if (!v) return undefined;
+      const labels =
+        option.type === 'set' && Array.isArray(option.sizes) && option.sizes.length
+          ? option.sizes.map((x: string) => String(x))
+          : option.sizes?.[0]
+            ? [String(option.sizes[0])]
+            : [];
+      if (!labels.length) return undefined;
+      let minInventory: number | undefined;
+      for (const label of labels) {
+        const row = v.sizes?.find((s: any) => s.label === label);
+        const mainInv = Number(row?.inventory ?? 0);
+        const inv = isMain ? mainInv : Number(locStock[variantStockKey(String(option.variantId), String(label))] || 0);
+        if (minInventory === undefined || inv < minInventory) minInventory = inv;
+      }
+      return minInventory;
+    }
 
     if (option.type === 'set') {
       // For sets, take minimum inventory of all sizes in the set
@@ -2343,6 +2460,7 @@ export class PosComponent implements OnInit {
           quantity: item.qty,
           unitPrice: item.price,
           total: item.total,
+            selectedOptionId: option?.id || '',
             selectedSize: option?.label || '',
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
@@ -2495,28 +2613,73 @@ export class PosComponent implements OnInit {
         for (const { ref: productRef, snap: productSnap, item } of productSnaps) {
           if (productSnap.exists()) {
             const product = productSnap.data();
-            const sizes = product?.['sizes'] || [];
             const option = this.getSelectedOption(item);
+            if (!option) continue;
             const locId = this.userLocationId || this.selectedLocation?.id || 'primary';
             const isMain = locId === 'primary';
-            if (isMain) {
-              const updatedSizes = sizes.map((s: any) => {
-                if (option?.sizes?.includes(s.label)) {
-                  return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+            if (product?.['useColorVariants'] && Array.isArray(product['colorVariants'])) {
+              if (isMain) {
+                const colorVariants = (product['colorVariants'] as any[]).map((v: any) => ({
+                  ...v,
+                  sizes: (v.sizes || []).map((s: any) => ({ ...s }))
+                }));
+                if (option.variantId) {
+                  const v = colorVariants.find((x: any) => String(x.id) === String(option.variantId));
+                  const labels: string[] =
+                    option.type === 'set' && Array.isArray(option.sizes) && option.sizes.length
+                      ? option.sizes.map((x: string) => String(x))
+                      : option.sizes?.[0]
+                        ? [String(option.sizes[0])]
+                        : [];
+                  if (v && labels.length) {
+                    for (const label of labels) {
+                      const srow = v.sizes.find((s: any) => s.label === label);
+                      if (srow) {
+                        srow.inventory = Math.max(0, (Number(srow.inventory) || 0) - item.qty);
+                      }
+                    }
+                  }
                 }
-                return s;
-              });
-              t.update(productRef, { sizes: updatedSizes });
-            } else {
-              const locationStock: Record<string, Record<string, number>> =
-                (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
-              const branch = { ...(locationStock[locId] || {}) };
-              for (const sizeLabel of (option?.sizes || [])) {
-                const current = Math.max(0, Number(branch[sizeLabel] || 0) || 0);
-                branch[sizeLabel] = Math.max(0, current - item.qty);
+                const newSizes = aggregateSizesFromColorVariants(colorVariants as any);
+                const totalInventory = totalInventoryFromColorVariants(colorVariants as any);
+                t.update(productRef, { colorVariants, sizes: newSizes, totalInventory });
+              } else {
+                const locationStock: Record<string, Record<string, number>> =
+                  (product?.['locationStock'] && typeof product?.['locationStock'] === 'object')
+                    ? { ...product['locationStock'] }
+                    : {};
+                const branch = { ...(locationStock[locId] || {}) };
+                for (const sizeLabel of option.sizes || []) {
+                  const key = option.variantId
+                    ? variantStockKey(String(option.variantId), String(sizeLabel))
+                    : String(sizeLabel);
+                  const current = Math.max(0, Number(branch[key] || 0) || 0);
+                  branch[key] = Math.max(0, current - item.qty);
+                }
+                locationStock[locId] = branch;
+                t.update(productRef, { locationStock });
               }
-              locationStock[locId] = branch;
-              t.update(productRef, { locationStock });
+            } else {
+              const sizes = product?.['sizes'] || [];
+              if (isMain) {
+                const updatedSizes = sizes.map((s: any) => {
+                  if (option.sizes?.includes(s.label)) {
+                    return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+                  }
+                  return s;
+                });
+                t.update(productRef, { sizes: updatedSizes });
+              } else {
+                const locationStock: Record<string, Record<string, number>> =
+                  (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
+                const branch = { ...(locationStock[locId] || {}) };
+                for (const sizeLabel of option.sizes || []) {
+                  const current = Math.max(0, Number(branch[sizeLabel] || 0) || 0);
+                  branch[sizeLabel] = Math.max(0, current - item.qty);
+                }
+                locationStock[locId] = branch;
+                t.update(productRef, { locationStock });
+              }
             }
           }
         }
@@ -2729,6 +2892,7 @@ export class PosComponent implements OnInit {
             quantity: item.qty,
             unitPrice: item.price,
             total: item.total,
+            selectedOptionId: option?.id || '',
             selectedSize: option?.label || '',
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',

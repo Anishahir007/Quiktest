@@ -1,7 +1,7 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import {
   Firestore, doc, getDoc, setDoc, collection, getDocs,
-  Timestamp, writeBatch, limit, query, startAfter, orderBy, runTransaction
+  Timestamp, writeBatch, limit, query, startAfter, orderBy, runTransaction, deleteField
 } from '@angular/fire/firestore';
 import {
   getStorage, ref, uploadBytesResumable, getDownloadURL
@@ -13,6 +13,13 @@ import { CommonModule } from '@angular/common';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { environment } from '../../../../environments/environment';
 import { buildKeywords, slugify } from '../search-keywords.util';
+import {
+  aggregateSizesFromColorVariants,
+  ColorVariantDoc,
+  ColorVariantSetConfig,
+  totalInventoryFromColorVariants,
+  variantStockKey
+} from '../product-color-variant.util';
 import { PlanService } from '../../../services/plan.service';
 import { AuthService } from '../../../services/auth.service';
 
@@ -24,6 +31,18 @@ type SizeRow = {
   inventory: number;
   price: number;
   moq: number;
+};
+
+type ColorVariantMedia = { id: string; file?: File; url: string };
+type ColorVariantForm = {
+  id: string;
+  color: string;
+  mediaItems: ColorVariantMedia[];
+  featureIndex: number;
+  sizes: SizeRow[];
+  setConfig: ColorVariantSetConfig;
+  /** Index into contiguous sets from this variant’s sizes (Sell as Set dropdown). */
+  selectedSetIndex: number;
 };
 
 type SetConfig = {
@@ -83,6 +102,12 @@ export class AddProductComponent implements OnInit {
   // ---------- media ----------
   maxMedia = 8;
   mediaItems: { id: string; file?: File; url: string }[] = [];
+  /** Multiple colors: each entry has its own photos, sizes, price & stock. */
+  useColorVariants = false;
+  colorVariants: ColorVariantForm[] = [];
+  activeColorVariantIndex = 0;
+  branchVariantStock: Record<string, number> = {};
+  selectedVariantSizeToAdd = '';
   featureIndex = 0;
   uploadProgress = 0;
   isDragOver = false;
@@ -402,6 +427,293 @@ export class AddProductComponent implements OnInit {
     return this.branchStock[key];
   }
 
+  get activeColorVariant(): ColorVariantForm | null {
+    return this.colorVariants[this.activeColorVariantIndex] ?? null;
+  }
+
+  getBranchStockForVariantSize(variantId: string, sizeLabel: string): number | undefined {
+    if (!this.userLocationId || !this.useColorVariants) return undefined;
+    return this.branchVariantStock[variantStockKey(variantId, sizeLabel)] ?? 0;
+  }
+
+  onUseColorVariantsChange(enabled: boolean): void {
+    this.useColorVariants = enabled;
+    if (enabled) {
+      this.mediaItems = [];
+      if (!this.colorVariants.length) this.addColorVariant();
+      this.updateGroupedSizes();
+    } else {
+      this.colorVariants = [];
+      this.activeColorVariantIndex = 0;
+      this.branchVariantStock = {};
+      delete (this.product as any).colorVariants;
+      delete (this.product as any).colors;
+      this.product.useColorVariants = false;
+      this.product.sizes = [];
+      this.mediaItems = [];
+      this.updateGroupedSizes();
+    }
+  }
+
+  addColorVariant(): void {
+    this.colorVariants.push({
+      id: uuidv4(),
+      color: '',
+      mediaItems: [],
+      featureIndex: 0,
+      sizes: [],
+      setConfig: this.defaultVariantSetConfig(),
+      selectedSetIndex: 0
+    });
+    this.activeColorVariantIndex = this.colorVariants.length - 1;
+  }
+
+  removeColorVariant(index: number): void {
+    if (this.colorVariants.length <= 1) {
+      alert('At least one color is required.');
+      return;
+    }
+    this.colorVariants.splice(index, 1);
+    if (this.activeColorVariantIndex >= this.colorVariants.length) {
+      this.activeColorVariantIndex = Math.max(0, this.colorVariants.length - 1);
+    }
+    if (!this.useColorVariants) this.updateGroupedSizes();
+  }
+
+  private defaultVariantSetConfig(): ColorVariantSetConfig {
+    return { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true };
+  }
+
+  private normalizeVariantSetConfigFromRaw(raw: any): ColorVariantSetConfig {
+    return {
+      enabled: !!raw?.enabled,
+      setLabels: Array.isArray(raw?.setLabels) ? [...raw.setLabels] : [],
+      moqSets: Math.max(1, Number(raw?.moqSets) || 1),
+      pricePerSet: raw?.pricePerSet !== undefined && raw?.pricePerSet !== null ? Number(raw.pricePerSet) : null,
+      showFreeSizes: raw?.showFreeSizes !== undefined ? !!raw.showFreeSizes : true
+    };
+  }
+
+  private syncVariantSetIndexFromLabels(vIdx: number, silent: boolean): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    if (!v.setConfig?.enabled) {
+      v.selectedSetIndex = 0;
+      return;
+    }
+    const sets = this.detectContiguousSetsFromRows(v.sizes || []);
+    const labels = v.setConfig.setLabels || [];
+    const foundIndex = sets.findIndex((s) => JSON.stringify(s) === JSON.stringify(labels));
+    if (foundIndex === -1) {
+      if (!silent && labels.length) {
+        alert(
+          `The selected set [${labels.join(', ')}] is no longer valid for ${v.color || 'this color'}. Please reselect.`
+        );
+      }
+      if (sets.length) {
+        v.selectedSetIndex = 0;
+        v.setConfig.setLabels = [...sets[0]];
+      } else {
+        v.selectedSetIndex = 0;
+        v.setConfig.setLabels = [];
+      }
+    } else {
+      v.selectedSetIndex = foundIndex;
+    }
+  }
+
+  refreshVariantSetGrouping(vIdx: number): void {
+    const v = this.colorVariants[vIdx];
+    if (!v?.setConfig?.enabled) return;
+    this.syncVariantSetIndexFromLabels(vIdx, false);
+  }
+
+  onVariantSetEnabledChange(vIdx: number, enabled: boolean): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    if (!enabled) {
+      v.setConfig.setLabels = [];
+      v.setConfig.moqSets = 1;
+      v.setConfig.pricePerSet = null;
+      v.setConfig.showFreeSizes = true;
+      v.selectedSetIndex = 0;
+      return;
+    }
+    const sets = this.detectContiguousSetsFromRows(v.sizes || []);
+    if (sets.length) {
+      v.selectedSetIndex = 0;
+      v.setConfig.setLabels = [...sets[0]];
+    } else {
+      v.setConfig.setLabels = [];
+      v.selectedSetIndex = 0;
+    }
+  }
+
+  onVariantSelectedSetChange(vIdx: number): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    const sets = this.detectContiguousSetsFromRows(v.sizes || []);
+    const sel = sets[v.selectedSetIndex];
+    v.setConfig.setLabels = sel ? [...sel] : [];
+  }
+
+  getVariantSelectedSetLabels(v: ColorVariantForm): string[] {
+    if (v.setConfig?.setLabels?.length) return v.setConfig.setLabels;
+    const sets = this.getDetectedSetsForVariant(v);
+    return sets[v.selectedSetIndex] || [];
+  }
+
+  maxFullSetsForVariant(v: ColorVariantForm): number {
+    const labels = this.getVariantSelectedSetLabels(v);
+    return this.getSetAvailabilityForVariant(v, labels);
+  }
+
+  setVariantFeature(vIdx: number, index: number): void {
+    const v = this.colorVariants[vIdx];
+    if (v) v.featureIndex = index;
+  }
+
+  removeVariantPreview(vIdx: number, i: number): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    v.mediaItems.splice(i, 1);
+    if (v.featureIndex >= v.mediaItems.length) v.featureIndex = 0;
+  }
+
+  onVariantDragOver(e: DragEvent): void {
+    e.preventDefault();
+    this.isDragOver = true;
+  }
+  onVariantDragLeave(e: DragEvent): void {
+    e.preventDefault();
+    this.isDragOver = false;
+  }
+  onVariantImageSelected(event: Event, vIdx: number): void {
+    const files = (event.target as HTMLInputElement).files;
+    if (files?.length) this.appendVariantFiles(vIdx, files);
+    (event.target as HTMLInputElement).value = '';
+  }
+  onVariantDrop(e: DragEvent, vIdx: number): void {
+    e.preventDefault();
+    this.isDragOver = false;
+    const files = e.dataTransfer?.files;
+    if (files?.length) this.appendVariantFiles(vIdx, files);
+  }
+
+  private appendVariantFiles(vIdx: number, files: FileList): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    const list = Array.from(files);
+    if (v.mediaItems.length + list.length > this.maxMedia) {
+      alert(`Maximum ${this.maxMedia} images per color.`);
+      return;
+    }
+    for (const f of list) {
+      v.mediaItems.push({ id: uuidv4(), file: f, url: URL.createObjectURL(f) });
+    }
+  }
+
+  hasVariantSize(vIdx: number, label: string): boolean {
+    return !!this.colorVariants[vIdx]?.sizes?.some((s) => s.label === label);
+  }
+
+  toggleVariantSizePill(vIdx: number, label: string): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    if (!Array.isArray(v.sizes)) v.sizes = [];
+    const i = v.sizes.findIndex((s) => s.label === label);
+    const base = Number(this.product.price) || 0;
+    if (i >= 0) v.sizes.splice(i, 1);
+    else v.sizes.push({ label, inventory: 0, price: base, moq: 1 });
+    this.refreshVariantSetGrouping(vIdx);
+  }
+
+  addVariantSize(vIdx: number): void {
+    const v = this.colorVariants[vIdx];
+    if (!v) return;
+    const label = (this.selectedVariantSizeToAdd || '').trim();
+    if (!label) return;
+    if (v.sizes.some((s) => s.label === label)) {
+      this.selectedVariantSizeToAdd = '';
+      return;
+    }
+    const base = Number(this.product.price) || 0;
+    v.sizes.push({ label, inventory: 0, price: base, moq: 1 });
+    this.selectedVariantSizeToAdd = '';
+    this.refreshVariantSetGrouping(vIdx);
+  }
+
+  removeVariantSize(vIdx: number, i: number): void {
+    this.colorVariants[vIdx]?.sizes.splice(i, 1);
+    this.refreshVariantSetGrouping(vIdx);
+  }
+
+  /** Rows used for contiguous-set detection and set availability (aggregated across colors when multi-color). */
+  private getSizesRowsForSetLogic(): SizeRow[] {
+    if (!this.useColorVariants) {
+      return Array.isArray(this.product?.sizes) ? this.product.sizes : [];
+    }
+    const docs: ColorVariantDoc[] = this.colorVariants.map((v) => ({
+      id: v.id,
+      color: (v.color || '').trim(),
+      photos: [],
+      sizes: (v.sizes || []).map((s) => ({
+        label: s.label,
+        inventory: Number(s.inventory) || 0,
+        price: Number(s.price ?? this.product.price ?? 0) || 0,
+        moq: Math.max(1, Number(s.moq) || 1)
+      }))
+    }));
+    return aggregateSizesFromColorVariants(docs);
+  }
+
+  getVariantAvailableSizes(vIdx: number): string[] {
+    const v = this.colorVariants[vIdx];
+    const sel = (v?.sizes || []).map((s) => s.label);
+    return this.availableSizes.filter((s) => !sel.includes(s));
+  }
+
+  private orderVariantUrls(v: ColorVariantForm, urls: string[]): string[] {
+    if (!urls.length || v.featureIndex <= 0 || v.featureIndex >= urls.length) return urls;
+    const copy = [...urls];
+    const [fe] = copy.splice(v.featureIndex, 1);
+    copy.unshift(fe);
+    return copy;
+  }
+
+  private async uploadVariantMedia(productId: string, v: ColorVariantForm): Promise<string[]> {
+    const uploads = v.mediaItems.map((m, i) =>
+      m.file ? this.uploadOneAsWebPForVariant(m.file, productId, v.id, i) : Promise.resolve(m.url)
+    );
+    const urls = await Promise.all(uploads);
+    return urls.filter((u) => !!String(u || '').trim()).slice(0, this.maxMedia);
+  }
+
+  private async uploadOneAsWebPForVariant(
+    file: File,
+    productId: string,
+    variantId: string,
+    index: number
+  ): Promise<string> {
+    const webpBlob = await this.fileToWebP(file, 0.9);
+    const safe = variantId.replace(/[^a-z0-9-_]/gi, '').slice(0, 48) || 'v';
+    const fileName = `${safe}-${String(index + 1).padStart(2, '0')}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+    const storageRef = ref(this.storage, `stores/${this.storeId}/products/${productId}/variants/${safe}/${fileName}`);
+    const metadata = { contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable' };
+    const task = uploadBytesResumable(storageRef, webpBlob, metadata);
+    await new Promise<void>((resolve, reject) => {
+      task.on(
+        'state_changed',
+        (s) => {
+          if (s.totalBytes) this.uploadProgress = Math.round((s.bytesTransferred / s.totalBytes) * 100);
+        },
+        reject,
+        () => resolve()
+      );
+    });
+    return getDownloadURL(storageRef);
+  }
+
   isBusinessLocationSelected(locId: string): boolean {
     const ids = this.product.businessLocationIds;
     return Array.isArray(ids) && ids.includes(locId);
@@ -583,29 +895,95 @@ export class AddProductComponent implements OnInit {
           : []
       };
       const locStock = (data.locationStock && typeof data.locationStock === 'object') ? data.locationStock as Record<string, Record<string, number>> : {};
-      if (this.userLocationId && locStock[this.userLocationId]) {
-        const stockMap = locStock[this.userLocationId];
-        this.branchStock = {};
-        for (const s of sizes) {
-          this.branchStock[s.label] = Number(stockMap[s.label] || 0);
+
+      this.useColorVariants = !!(data.useColorVariants && Array.isArray(data.colorVariants) && data.colorVariants.length);
+      this.branchVariantStock = {};
+      if (this.useColorVariants) {
+        const cvDocs = data.colorVariants as ColorVariantDoc[];
+        this.colorVariants = cvDocs.map((cv) => ({
+          id: cv.id || uuidv4(),
+          color: (cv.color || '').trim(),
+          mediaItems: (cv.photos || []).map((url) => ({ id: uuidv4(), url: String(url || '') })),
+          featureIndex: 0,
+          sizes: (cv.sizes || []).map((s: any) => ({
+            label: s.label,
+            inventory: Number(s.inventory) || 0,
+            price: Number(s.price ?? data.price ?? 0) || 0,
+            moq: Math.max(1, Number(s.moq) || 1)
+          })),
+          setConfig: this.normalizeVariantSetConfigFromRaw((cv as ColorVariantDoc).setConfig),
+          selectedSetIndex: 0
+        }));
+        const legacySc = data.setConfig as any;
+        if (legacySc?.enabled && !this.colorVariants.some((x) => x.setConfig.enabled)) {
+          const migrated: ColorVariantSetConfig = {
+            enabled: true,
+            setLabels: Array.isArray(legacySc.setLabels) ? [...legacySc.setLabels] : [],
+            moqSets: Math.max(1, Number(legacySc.moqSets) || 1),
+            pricePerSet: legacySc.pricePerSet !== undefined && legacySc.pricePerSet !== null ? Number(legacySc.pricePerSet) : null,
+            showFreeSizes: legacySc.showFreeSizes !== undefined ? !!legacySc.showFreeSizes : true
+          };
+          for (const v of this.colorVariants) {
+            v.setConfig = { ...migrated };
+          }
+        }
+        for (let vi = 0; vi < this.colorVariants.length; vi++) {
+          this.syncVariantSetIndexFromLabels(vi, true);
+        }
+        this.activeColorVariantIndex = 0;
+        this.mediaItems = [];
+        this.featureIndex = 0;
+        this.product.sizes = aggregateSizesFromColorVariants(cvDocs);
+        if (this.userLocationId && locStock[this.userLocationId]) {
+          const stockMap = locStock[this.userLocationId];
+          for (const v of this.colorVariants) {
+            for (const s of v.sizes) {
+              const k = variantStockKey(v.id, s.label);
+              this.branchVariantStock[k] = Number(stockMap[k] || 0);
+            }
+          }
+          this.branchStock = {};
+        } else {
+          this.branchStock = {};
         }
       } else {
-        this.branchStock = {};
+        this.colorVariants = [];
+        this.activeColorVariantIndex = 0;
+        this.branchVariantStock = {};
+        if (this.userLocationId && locStock[this.userLocationId]) {
+          const stockMap = locStock[this.userLocationId];
+          this.branchStock = {};
+          for (const s of sizes) {
+            this.branchStock[s.label] = Number(stockMap[s.label] || 0);
+          }
+        } else {
+          this.branchStock = {};
+        }
+        this.mediaItems = (this.product.photos || []).map((url: string) => ({ id: uuidv4(), url }));
+        this.featureIndex = 0;
       }
       
       // Reset manual SKU flag when loading existing product
       this.manualSkuEntered = !!data.sku;
 
-      this.product.setConfig = {
-        enabled: !!data.setConfig?.enabled,
-        setLabels: Array.isArray(data.setConfig?.setLabels) ? data.setConfig.setLabels : [],
-        moqSets: Math.max(1, Number(data.setConfig?.moqSets) || 1),
-        pricePerSet: data.setConfig?.pricePerSet !== undefined ? Number(data.setConfig.pricePerSet) : null,
-        showFreeSizes: data.setConfig?.showFreeSizes !== undefined ? !!data.setConfig.showFreeSizes : true
-      };
+      if (this.useColorVariants) {
+        this.product.setConfig = {
+          enabled: false,
+          setLabels: [],
+          moqSets: 1,
+          pricePerSet: null,
+          showFreeSizes: true
+        };
+      } else {
+        this.product.setConfig = {
+          enabled: !!data.setConfig?.enabled,
+          setLabels: Array.isArray(data.setConfig?.setLabels) ? data.setConfig.setLabels : [],
+          moqSets: Math.max(1, Number(data.setConfig?.moqSets) || 1),
+          pricePerSet: data.setConfig?.pricePerSet !== undefined ? Number(data.setConfig.pricePerSet) : null,
+          showFreeSizes: data.setConfig?.showFreeSizes !== undefined ? !!data.setConfig.showFreeSizes : true
+        };
+      }
 
-      this.mediaItems = (this.product.photos || []).map((url: string) => ({ id: uuidv4(), url }));
-      this.featureIndex = 0;
       this.trackInventory = !!this.product.sizes?.length || !!this.product.trackInventory;
       
       // Load selected size chart if product has one - MUST load size charts first
@@ -618,7 +996,9 @@ export class AddProductComponent implements OnInit {
         await this.onSizeChartChange();
       }
       
-      this.updateGroupedSizes();
+      if (!this.useColorVariants) {
+        this.updateGroupedSizes();
+      }
     } catch (e) {
       console.error('Failed to load product', e);
     }
@@ -642,30 +1022,67 @@ export class AddProductComponent implements OnInit {
       return;
     }
 
-    this.product.sizes = (this.product.sizes || []).map((s: SizeRow) => ({
-      label: s.label,
-      inventory: Number(s.inventory) || 0,
-      price: Number(s.price ?? this.product.price ?? 0) || 0,
-      moq: Math.max(1, Number(s.moq) || 1)
-    }));
-
-    if (this.product.setConfig.enabled) {
-      if (!this.product.setConfig.setLabels?.length) {
-        alert('Please choose a size set to sell.');
+    if (this.useColorVariants) {
+      if (!this.colorVariants.length) {
+        alert('Add at least one color variant.');
         return;
       }
-      this.product.setConfig.moqSets = Math.max(1, Number(this.product.setConfig.moqSets) || 1);
-
-      if (this.product.setConfig.pricePerSet !== null) {
-        this.product.setConfig.pricePerSet = Number(this.product.setConfig.pricePerSet) || 0;
+      for (const v of this.colorVariants) {
+        if (!(v.color || '').trim()) {
+          alert('Each color variant needs a color name.');
+          return;
+        }
+        if (this.trackInventory && (!v.sizes || !v.sizes.length)) {
+          alert(`Add at least one size for color: ${v.color || '(unnamed)'}`);
+          return;
+        }
       }
-      const avail = this.getSetAvailability(this.product.setConfig.setLabels);
-      if (this.product.setConfig.moqSets > avail) {
-        const ok = confirm(`Entered Set MOQ (${this.product.setConfig.moqSets}) exceeds current availability (${avail}). Save anyway?`);
-        if (!ok) return;
+      for (const v of this.colorVariants) {
+        if (!v.setConfig?.enabled) continue;
+        if (!v.setConfig.setLabels?.length) {
+          alert(`Choose a size set to sell for color: ${v.color || '(unnamed)'}`);
+          return;
+        }
+        v.setConfig.moqSets = Math.max(1, Number(v.setConfig.moqSets) || 1);
+        if (v.setConfig.pricePerSet !== null && v.setConfig.pricePerSet !== undefined) {
+          v.setConfig.pricePerSet = Number(v.setConfig.pricePerSet) || 0;
+        }
+        const avail = this.getSetAvailabilityForVariant(v, v.setConfig.setLabels);
+        if (v.setConfig.moqSets > avail) {
+          const ok = confirm(
+            `Set MOQ (${v.setConfig.moqSets}) for "${v.color || 'this color'}" exceeds availability (${avail}). Save anyway?`
+          );
+          if (!ok) return;
+        }
       }
     } else {
-      this.product.setConfig = { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true };
+      this.product.sizes = (this.product.sizes || []).map((s: SizeRow) => ({
+        label: s.label,
+        inventory: Number(s.inventory) || 0,
+        price: Number(s.price ?? this.product.price ?? 0) || 0,
+        moq: Math.max(1, Number(s.moq) || 1)
+      }));
+    }
+
+    if (!this.useColorVariants) {
+      if (this.product.setConfig.enabled) {
+        if (!this.product.setConfig.setLabels?.length) {
+          alert('Please choose a size set to sell.');
+          return;
+        }
+        this.product.setConfig.moqSets = Math.max(1, Number(this.product.setConfig.moqSets) || 1);
+
+        if (this.product.setConfig.pricePerSet !== null) {
+          this.product.setConfig.pricePerSet = Number(this.product.setConfig.pricePerSet) || 0;
+        }
+        const avail = this.setsAvailableForLabels(this.product.setConfig.setLabels);
+        if (this.product.setConfig.moqSets > avail) {
+          const ok = confirm(`Entered Set MOQ (${this.product.setConfig.moqSets}) exceeds current availability (${avail}). Save anyway?`);
+          if (!ok) return;
+        }
+      } else {
+        this.product.setConfig = { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true };
+      }
     }
 
     // sanitize undefined
@@ -678,15 +1095,69 @@ export class AddProductComponent implements OnInit {
     this.loading = true;
 
     try {
-      const uploadedUrls = await this.uploadNewImagesAsWebP(productId);
-      // Ensure photos array is built before transaction
-      this.product.photos = uploadedUrls.slice(0, this.maxMedia);
+      if (this.useColorVariants) {
+        const colorDocs: ColorVariantDoc[] = [];
+        const photosFlat: string[] = [];
+        for (const v of this.colorVariants) {
+          const rawUrls = await this.uploadVariantMedia(productId, v);
+          const urls = this.orderVariantUrls(v, rawUrls);
+          const sizes = (v.sizes || []).map((s) => ({
+            label: s.label,
+            inventory: Number(s.inventory) || 0,
+            price: Number(s.price ?? this.product.price ?? 0) || 0,
+            moq: Math.max(1, Number(s.moq) || 1)
+          }));
+          const setCfg: ColorVariantSetConfig = v.setConfig.enabled
+            ? {
+                enabled: true,
+                setLabels: [...(v.setConfig.setLabels || [])],
+                moqSets: Math.max(1, Number(v.setConfig.moqSets) || 1),
+                pricePerSet:
+                  v.setConfig.pricePerSet !== null && v.setConfig.pricePerSet !== undefined
+                    ? Number(v.setConfig.pricePerSet)
+                    : null,
+                showFreeSizes: v.setConfig.showFreeSizes !== false
+              }
+            : this.defaultVariantSetConfig();
+          const doc: ColorVariantDoc = {
+            id: v.id,
+            color: (v.color || '').trim(),
+            photos: urls,
+            sizes,
+            setConfig: { ...setCfg }
+          };
+          if (doc.setConfig && (doc.setConfig.pricePerSet === null || doc.setConfig.pricePerSet === undefined)) {
+            delete (doc.setConfig as { pricePerSet?: number | null }).pricePerSet;
+          }
+          colorDocs.push(doc);
+          for (const u of urls) photosFlat.push(u);
+        }
+        this.product.useColorVariants = true;
+        this.product.colorVariants = colorDocs;
+        this.product.colors = colorDocs.map((c) => c.color).filter(Boolean);
+        this.product.sizes = aggregateSizesFromColorVariants(colorDocs);
+        const maxPhotos = this.maxMedia * Math.max(1, colorDocs.length);
+        this.product.photos = photosFlat
+          .filter((u) => typeof u === 'string' && u.trim().length > 0 && !u.startsWith('blob:'))
+          .slice(0, maxPhotos);
+        const joined = colorDocs.map((c) => c.color).filter(Boolean).join(' · ');
+        if (joined) this.product.color = joined;
+        this.product.setConfig = { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null, showFreeSizes: true };
+      } else {
+        this.product.useColorVariants = false;
+        delete this.product.colorVariants;
+        delete this.product.colors;
+        const uploadedUrls = await this.uploadNewImagesAsWebP(productId);
+        this.product.photos = this.orderMainMediaUrls(uploadedUrls).slice(0, this.maxMedia);
+      }
 
       this.product.trackInventory = this.trackInventory;
       this.product.totalInventory = this.trackInventory
-        ? (Array.isArray(this.product.sizes)
-            ? this.product.sizes.reduce((sum: number, s: SizeRow) => sum + (Number(s.inventory) || 0), 0)
-            : 0)
+        ? (this.useColorVariants
+            ? totalInventoryFromColorVariants(this.product.colorVariants || [])
+            : Array.isArray(this.product.sizes)
+              ? this.product.sizes.reduce((sum: number, s: SizeRow) => sum + (Number(s.inventory) || 0), 0)
+              : 0)
         : 0;
       
       const tagsLower = (this.product.tags || []).map((t: string) => (t||'').trim().toLowerCase()).filter(Boolean);
@@ -769,9 +1240,23 @@ export class AddProductComponent implements OnInit {
           this.product.activeStatus = true;
         }
 
-        // Save the product document (new or existing)
-        transaction.set(productRef, this.product, { merge: true });
+        // Save the product document (new or existing). Strip `undefined` — Firestore rejects it and merge can skip fields.
+        const payload: any = this.deepOmitUndefined({ ...this.product });
+        if (!this.useColorVariants) {
+          payload.useColorVariants = false;
+          payload.colorVariants = deleteField();
+          payload.colors = deleteField();
+        } else {
+          payload.useColorVariants = true;
+        }
+        payload.photos = Array.isArray(this.product.photos)
+          ? this.product.photos.filter((u: unknown) => typeof u === 'string' && String(u).trim().length > 0)
+          : [];
+
+        transaction.set(productRef, payload, { merge: true });
       });
+
+      this.clearLocalMediaFileReferences();
 
       // The transaction ensures the SKU is unique (for new products) or the product update fails.
       alert(isNew ? 'Product created successfully' : 'Product updated successfully');
@@ -834,13 +1319,15 @@ export class AddProductComponent implements OnInit {
     const uploads = this.mediaItems.map((m, i) =>
       m.file ? this.uploadOneAsWebP(m.file!, _productId, i) : Promise.resolve(m.url)
     );
-    // Wait for all uploads to complete
     const uploadedUrls = await Promise.all(uploads);
-
-    // After successful uploads, remove the files that were uploaded to prevent re-upload
-    this.mediaItems.forEach(m => delete m.file);
-    
-    return uploadedUrls;
+    const out = uploadedUrls
+      .map((u) => (typeof u === 'string' ? u.trim() : ''))
+      .filter((u) => u.length > 0);
+    const blobLeft = out.some((u) => u.startsWith('blob:'));
+    if (blobLeft) {
+      throw new Error('Image upload did not finish (temporary URL still present). Check your connection and try again.');
+    }
+    return out;
   }
   private async uploadOneAsWebP(file: File, productId: string, i: number): Promise<string> {
     const webpBlob = await this.fileToWebP(file, 0.9);
@@ -857,10 +1344,54 @@ export class AddProductComponent implements OnInit {
     return getDownloadURL(storageRef);
   }
   private buildFileName(i: number) {
-    const art = (this.product.sku || 'SKU').replace(/[^a-z0-9-_]/gi,'');
-    const ts = Date.now();
-    const idx = String(i+1).padStart(2,'0');
-    return `${art}-${ts}-${idx}.webp`;
+    const art = (this.product.sku || 'SKU').replace(/[^a-z0-9-_]/gi, '') || 'p';
+    const idx = String(i + 1).padStart(2, '0');
+    const rnd = Math.random().toString(36).slice(2, 10);
+    return `${art}-${Date.now()}-${idx}-${rnd}.webp`;
+  }
+
+  /** Put featured image first in `photos` (same idea as color variants). */
+  private orderMainMediaUrls(urls: string[]): string[] {
+    if (!urls.length || this.featureIndex <= 0 || this.featureIndex >= urls.length) return urls;
+    const copy = [...urls];
+    const [fe] = copy.splice(this.featureIndex, 1);
+    copy.unshift(fe);
+    return copy;
+  }
+
+  private isPlainObject(o: unknown): boolean {
+    if (o === null || typeof o !== 'object') return false;
+    const proto = Object.getPrototypeOf(o as object);
+    return proto === null || proto === Object.prototype;
+  }
+
+  /**
+   * Firestore rejects `undefined` anywhere in the payload. The form model often has
+   * optional fields as undefined — strip them so merge writes always persist (e.g. photos).
+   */
+  private deepOmitUndefined(value: any): any {
+    if (value === undefined) return undefined;
+    if (value === null) return null;
+    if (typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      return value.map((v) => this.deepOmitUndefined(v)).filter((v) => v !== undefined);
+    }
+    if (!this.isPlainObject(value)) return value;
+
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const c = this.deepOmitUndefined(v);
+      if (c !== undefined) out[k] = c;
+    }
+    return out;
+  }
+
+  /** Drop File blobs only after Firestore save succeeds so the user can retry on failure. */
+  private clearLocalMediaFileReferences(): void {
+    this.mediaItems.forEach((m) => delete m.file);
+    for (const v of this.colorVariants) {
+      v.mediaItems.forEach((m) => delete m.file);
+    }
   }
   private async fileToWebP(file: File, quality = 0.9): Promise<Blob> {
     return new Promise((resolve, reject) => {
@@ -885,8 +1416,26 @@ export class AddProductComponent implements OnInit {
 
   // ----------------- AI -----------------
   async onAiSuggest() {
-    if (!this.mediaItems.length) { alert('Upload an image first.'); return; }
+    if (!this.mediaItems.length) {
+      alert('Upload an image first.');
+      return;
+    }
     const item = this.mediaItems[this.featureIndex];
+    await this.runAiSuggestFromMediaItem(item);
+  }
+
+  async onAiSuggestVariant(vIdx: number) {
+    const v = this.colorVariants[vIdx];
+    if (!v?.mediaItems?.length) {
+      alert('Upload an image for this color first.');
+      return;
+    }
+    const fi = Math.min(Math.max(0, v.featureIndex), v.mediaItems.length - 1);
+    const item = v.mediaItems[fi];
+    await this.runAiSuggestFromMediaItem(item);
+  }
+
+  private async runAiSuggestFromMediaItem(item: { file?: File; url: string }) {
     if (item.file) {
       const dataUrl = await this.fileToDataUrl(item.file);
       await this.getSuggestionsFromImage(dataUrl, item.file.type || 'image/jpeg');
@@ -1100,6 +1649,13 @@ Return JSON only.
           this.product.sizes = validSizes;
         }
       }
+      if (this.useColorVariants) {
+        for (const v of this.colorVariants) {
+          if (!Array.isArray(v.sizes)) continue;
+          const valid = v.sizes.filter((s) => this.availableSizes.includes(s.label));
+          if (valid.length !== v.sizes.length) v.sizes = valid;
+        }
+      }
       
       this.updateGroupedSizes();
     } else {
@@ -1150,9 +1706,10 @@ Return JSON only.
   }
   updateGroupedSizes() {
     const labelIndex: Record<string, number> = this.sizeIndex;
-    const active = (this.product.sizes||[])
-      .filter((s:SizeRow)=> Number(s.inventory) > 0 && Number(s.moq) > 0)
-      .sort((a:SizeRow,b:SizeRow)=> (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
+    const rows = this.getSizesRowsForSetLogic();
+    const active = (rows || [])
+      .filter((s: SizeRow) => Number(s.inventory) > 0 && Number(s.moq) > 0)
+      .sort((a: SizeRow, b: SizeRow) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
     
     const sets: string[][] = [];
     const free: Array<{ label: string; leftover: number }> = [];
@@ -1244,13 +1801,65 @@ Return JSON only.
   }
   getSetAvailability(set: string[]): number {
     if (!this.trackInventory) return 0;
-    const n = set.map(label => {
-      const row = (this.product.sizes||[]).find((s:SizeRow)=> s.label===label);
+    const rows = this.getSizesRowsForSetLogic();
+    const n = set.map((label) => {
+      const row = (rows || []).find((s: SizeRow) => s.label === label);
       const inv = Number(row?.inventory) || 0;
       const moq = Math.max(1, Number(row?.moq) || 1);
       return Math.floor(inv / moq);
     });
     return n.length ? Math.min(...n) : 0;
+  }
+
+  /** Contiguous 3+ size runs with stock & MOQ, from one size list (e.g. one color). */
+  private detectContiguousSetsFromRows(rows: SizeRow[]): string[][] {
+    const labelIndex: Record<string, number> = this.sizeIndex;
+    const active = (rows || [])
+      .filter((s: SizeRow) => Number(s.inventory) > 0 && Number(s.moq) > 0)
+      .sort((a: SizeRow, b: SizeRow) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
+    const sets: string[][] = [];
+    let curr: string[] = [];
+    for (let i = 0; i < active.length; i++) {
+      const currIdx = labelIndex[active[i].label];
+      const prevIdx = labelIndex[active[i - 1]?.label];
+      if (i === 0 || currIdx === prevIdx + 1) curr.push(active[i].label);
+      else {
+        if (curr.length >= 3) sets.push([...curr]);
+        curr = [active[i].label];
+      }
+    }
+    if (curr.length >= 3) sets.push([...curr]);
+    return sets;
+  }
+
+  getDetectedSetsForVariant(v: ColorVariantForm | null): string[][] {
+    if (!v) return [];
+    return this.detectContiguousSetsFromRows(v.sizes || []);
+  }
+
+  /** Full sets for one color only (min of floor(inv/moq) over labels; missing size ⇒ 0). */
+  getSetAvailabilityForVariant(v: ColorVariantForm | null, set: string[]): number {
+    if (!this.trackInventory || !v || !set?.length) return 0;
+    const n = set.map((label) => {
+      const row = (v.sizes || []).find((s: SizeRow) => s.label === label);
+      if (!row) return 0;
+      const inv = Number(row.inventory) || 0;
+      const moq = Math.max(1, Number(row.moq) || 1);
+      return Math.floor(inv / moq);
+    });
+    return n.length ? Math.min(...n) : 0;
+  }
+
+  /**
+   * Full sets available for a fixed list of size labels.
+   * Multi-color: minimum across variants (tightest color). Single: aggregate rows.
+   */
+  setsAvailableForLabels(labels: string[]): number {
+    if (!this.trackInventory || !labels?.length) return 0;
+    if (this.useColorVariants && this.colorVariants.length) {
+      return Math.min(...this.colorVariants.map((v) => this.getSetAvailabilityForVariant(v, labels)));
+    }
+    return this.getSetAvailability(labels);
   }
   onSetEnabledChange() {
     if (!this.product.setConfig.enabled) {
@@ -1284,8 +1893,7 @@ Return JSON only.
   }
   maxSetsAvailableForSelected(): number {
     const set = this.getSelectedSet();
-    if (!set.length) return 0;
-    return this.getSetAvailability(set);
+    return this.setsAvailableForLabels(set);
   }
 
   // ----------------- Misc -----------------

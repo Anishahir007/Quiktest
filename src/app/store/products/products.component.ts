@@ -26,6 +26,7 @@ import {
   StockTransferDeliveryNoteService
 } from './stock-transfer-delivery-note.service';
 import { v4 as uuidv4 } from 'uuid';
+import { totalInventoryFromColorVariants } from './product-color-variant.util';
 
 type ProductRow = {
   id: string;
@@ -328,7 +329,9 @@ export class ProductsComponent implements OnInit {
         const data: any = snap.data();
         // Use sizes as source of truth so list matches Add/Edit product (inventory per size)
         let totalInventory = 0;
-        if (Array.isArray(data.sizes)) {
+        if (data.useColorVariants && Array.isArray(data.colorVariants)) {
+          totalInventory = totalInventoryFromColorVariants(data.colorVariants);
+        } else if (Array.isArray(data.sizes)) {
           totalInventory = data.sizes.reduce((sum: number, s: { inventory?: number }) => sum + (Number(s.inventory) || 0), 0);
         } else {
           totalInventory = Number(data.totalInventory) || 0;
@@ -1385,6 +1388,14 @@ export class ProductsComponent implements OnInit {
       return;
     }
     this.transferProducts = [...this.selectedProducts];
+    const multiColor = this.transferProducts.filter((p: any) => p.useColorVariants);
+    if (multiColor.length > 0) {
+      alert(
+        'Bulk stock transfer is not available for multi-color products. Open the product editor to set inventory per color and size on the main store, or extend transfers to variant-level keys when needed.'
+      );
+      this.transferProducts = [];
+      return;
+    }
     this.transferQtyBySize = {};
 
     // Compute intersection of branch locations across selected products
@@ -1516,6 +1527,11 @@ export class ProductsComponent implements OnInit {
 
     this.transferringStock = true;
     try {
+      const multiColorPending = this.pendingTransferProducts.filter((p: any) => p.useColorVariants);
+      if (multiColorPending.length > 0) {
+        alert('Stock transfer cannot run for multi-color products.');
+        return;
+      }
       // === 1) Apply stock transfer for each selected product (per-product transaction) ===
       for (const p of this.pendingTransferProducts) {
         const productId = p.id;
