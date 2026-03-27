@@ -1,6 +1,6 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, setDoc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, getDoc, setDoc, updateDoc, writeBatch } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -16,6 +16,7 @@ import { normalizeStoreUserRole } from '../../payment-approvals/payment-approval
   styleUrl: './agent.component.css'
 })
 export class ManufactureAgentComponent implements OnInit {
+  @ViewChild('bulkFileInput') bulkFileInput!: ElementRef<HTMLInputElement>;
   storeId: string = '';
   agents: any[] = [];
   filteredAgents: any[] = [];
@@ -33,6 +34,15 @@ export class ManufactureAgentComponent implements OnInit {
   dateFrom = '';
   dateTo = '';
   activeKpi: 'total' | 'active' | 'inactive' | 'orders' | 'qty' | 'revenue' | 'buyers' | '' = '';
+  
+  // CSV bulk modal state
+  csvPreview: Record<string, string>[] = [];
+  csvHeaders: string[] = [];
+  showCsvModal = false;
+  importing = false;
+  progress = 0;
+  readonly bulkCommissionTypeOptions: Array<'percentage' | 'fixed' | 'tiered' | 'category'> = ['percentage', 'fixed', 'tiered', 'category'];
+  readonly bulkStatusOptions: Array<'active' | 'inactive'> = ['active', 'inactive'];
 
   private rawPurchases: any[] = [];
   private rawSalesOrders: any[] = [];
@@ -161,6 +171,10 @@ export class ManufactureAgentComponent implements OnInit {
   get canApproveAgentRequests(): boolean {
     const r = this.currentUserRoleResolved;
     return r === 'admin' || r === 'store admin' || r === 'store owner';
+  }
+
+  get canUseBulkUpload(): boolean {
+    return this.canCreateAgentDirectly || this.canCreateAgentRequest;
   }
 
   loadAgents(): void {
@@ -580,6 +594,227 @@ export class ManufactureAgentComponent implements OnInit {
     const threshold = new Date();
     threshold.setDate(threshold.getDate() - days);
     return date >= threshold;
+  }
+
+  // ========= Bulk Upload =========
+  triggerBulkUpload(): void {
+    if (!this.canUseBulkUpload) return;
+    this.bulkFileInput?.nativeElement?.click();
+  }
+
+  async handleBulkFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const rows = this.parseCSV(text);
+      if (!rows.length) {
+        this.toast.show('Empty CSV file', 'error');
+        return;
+      }
+      this.csvPreview = rows;
+      this.csvHeaders = Object.keys(rows[0] || {});
+      this.showCsvModal = true;
+    } catch (e) {
+      console.error('CSV parse failed', e);
+      this.toast.show('CSV parse failed', 'error');
+    } finally {
+      input.value = '';
+    }
+  }
+
+  cancelBulkUpload(): void {
+    this.csvPreview = [];
+    this.csvHeaders = [];
+    this.showCsvModal = false;
+    this.importing = false;
+    this.progress = 0;
+  }
+
+  addRowToPreview(): void {
+    if (!this.csvHeaders.length) {
+      this.csvHeaders = ['name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'];
+    }
+    const row: Record<string, string> = {};
+    this.csvHeaders.forEach((h) => row[h] = '');
+    this.csvPreview.push(row);
+  }
+
+  deleteRowFromPreview(index: number): void {
+    if (index >= 0 && index < this.csvPreview.length) this.csvPreview.splice(index, 1);
+  }
+
+  isDropdownField(header: string): boolean {
+    return header === 'commissionType' || header === 'status';
+  }
+
+  getDropdownOptions(header: string): string[] {
+    if (header === 'commissionType') return this.bulkCommissionTypeOptions;
+    if (header === 'status') return this.bulkStatusOptions;
+    return [];
+  }
+
+  hasBulkValidationErrors(): boolean {
+    return this.csvPreview.some((row) => {
+      const name = String(row['name'] || '').trim();
+      if (!name) return true;
+      const email = String(row['email'] || '').trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return true;
+      const phone = String(row['phone'] || '').trim();
+      if (phone && !/^[0-9+\-\s]{7,15}$/.test(phone)) return true;
+      const cType = String(row['commissionType'] || 'percentage').trim().toLowerCase();
+      if (!this.bulkCommissionTypeOptions.includes(cType as any)) return true;
+      const status = String(row['status'] || 'active').trim().toLowerCase();
+      if (!this.bulkStatusOptions.includes(status as any)) return true;
+      return false;
+    });
+  }
+
+  isBulkCellInvalid(row: Record<string, string>, header: string): boolean {
+    const value = String(row[header] || '').trim();
+    if (header === 'name') return !value;
+    if (header === 'email') return !!value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    if (header === 'phone') return !!value && !/^[0-9+\-\s]{7,15}$/.test(value);
+    if (header === 'commissionType') return !!value && !this.bulkCommissionTypeOptions.includes(value.toLowerCase() as any);
+    if (header === 'status') return !!value && !this.bulkStatusOptions.includes(value.toLowerCase() as any);
+    return false;
+  }
+
+  async confirmBulkUpload(): Promise<void> {
+    if (!this.csvPreview.length || !this.canUseBulkUpload) return;
+    if (this.hasBulkValidationErrors()) {
+      this.toast.show('Please fix validation errors before import', 'error');
+      return;
+    }
+    this.importing = true;
+    this.progress = 0;
+    try {
+      const normalized = this.csvPreview.map((r) => this.normalizeBulkRow(r));
+      const total = normalized.length || 1;
+      let done = 0;
+      const batch = writeBatch(this.firestore);
+
+      for (const row of normalized) {
+        const id = doc(collection(this.firestore, `stores/${this.storeId}/agents`)).id;
+        if (this.canCreateAgentDirectly) {
+          const ref = doc(this.firestore, `stores/${this.storeId}/agents/${id}`);
+          batch.set(ref, row as any, { merge: true });
+        } else {
+          const reqRef = doc(this.firestore, `stores/${this.storeId}/agentApprovalRequests/${id}`);
+          batch.set(reqRef, {
+            agentId: id,
+            agent: row,
+            requestStatus: 'pending',
+            requestedAt: new Date(),
+            requestedByUserId: this.currentUserId || null,
+            requestedByRole: this.currentUserRoleResolved || null
+          } as any, { merge: true });
+        }
+        done++;
+        this.progress = Math.round((done / total) * 100);
+      }
+
+      await batch.commit();
+      this.toast.show(
+        this.canCreateAgentDirectly
+          ? `Bulk upload complete: ${normalized.length} agents added`
+          : `Bulk requests submitted: ${normalized.length}. Waiting for admin approval.`,
+        'success'
+      );
+      this.cancelBulkUpload();
+    } catch (e) {
+      console.error('Bulk upload failed', e);
+      this.toast.show('Bulk upload failed', 'error');
+    } finally {
+      this.importing = false;
+      this.progress = 0;
+    }
+  }
+
+  downloadBulkTemplate(): void {
+    const headers = ['name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'];
+    const sample = ['Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', 'percentage', '10', '', 'active', 'Top performer'];
+    const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'agent_bulk_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private normalizeBulkRow(row: Record<string, string>): any {
+    const pick = (k: string) => String(row[k] || '').trim();
+    const commissionType = (pick('commissionType') || 'percentage').toLowerCase();
+    const status = (pick('status') || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
+    const commissionRate = Number(pick('commissionRate') || 0);
+    const fixedAmount = Number(pick('fixedAmount') || 0);
+
+    return {
+      name: pick('name'),
+      email: pick('email'),
+      phone: pick('phone'),
+      address: pick('address'),
+      city: pick('city'),
+      state: pick('state'),
+      pin: pick('pin'),
+      commissionType: this.bulkCommissionTypeOptions.includes(commissionType as any) ? commissionType : 'percentage',
+      commissionRate: commissionType === 'percentage' ? commissionRate : 0,
+      fixedAmount: commissionType === 'fixed' ? fixedAmount : 0,
+      tieredRanges: [],
+      categoryRates: [],
+      minTransactionValue: 0,
+      maxCommissionCap: 0,
+      applicableCategories: [],
+      status,
+      joiningDate: new Date(),
+      notes: pick('notes'),
+      photos: [],
+      totalSales: 0,
+      totalCommissionEarned: 0,
+      totalCommissionPaid: 0,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+  }
+
+  private parseCSV(text: string): Record<string, string>[] {
+    const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim().length);
+    if (!lines.length) return [];
+    const headers = this.splitCSVLine(lines[0]).map((h) => h.replace(/^\uFEFF/, '').trim());
+    const rows: Record<string, string>[] = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cells = this.splitCSVLine(lines[i]);
+      const row: Record<string, string> = {};
+      headers.forEach((h, idx) => row[h] = (cells[idx] ?? '').trim());
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private splitCSVLine(line: string): string[] {
+    const out: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; } else { inQuotes = !inQuotes; }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur); cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur);
+    return out;
+  }
+
+  private escapeCSV(val: string): string {
+    const needs = /[",\n]/.test(val);
+    return needs ? `"${val.replace(/"/g, '""')}"` : val;
   }
 }
 

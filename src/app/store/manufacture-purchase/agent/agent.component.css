@@ -155,6 +155,59 @@
   border: 1px solid #bbf7d0;
 }
 
+.csv-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1040;
+}
+
+.csv-modal-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1050;
+  padding: 16px;
+}
+
+.csv-modal-box {
+  width: min(1200px, 96vw);
+  max-height: 86vh;
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+}
+
+.csv-modal-header,
+.csv-modal-toolbar,
+.csv-modal-footer {
+  padding: 12px 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.csv-modal-toolbar {
+  border-bottom: 1px solid #eef2f7;
+}
+
+.csv-modal-body {
+  padding: 12px 14px;
+  overflow: auto;
+}
+
+.csv-modal-footer {
+  border-top: 1px solid #e5e7eb;
+  border-bottom: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @media (max-width: 768px) {
   .filter-head {
     flex-direction: column;

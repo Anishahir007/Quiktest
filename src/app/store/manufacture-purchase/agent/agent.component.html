@@ -179,6 +179,28 @@
     </div>
   </div>
 
+  @if (canUseBulkUpload) {
+    <div class="shopify-card mb-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h6 class="mb-1">Bulk Upload Agents (CSV)</h6>
+          <small class="text-muted">
+            @if (canCreateAgentDirectly) {
+              Admin upload adds agents directly.
+            } @else {
+              Account role upload sends requests for admin approval.
+            }
+          </small>
+        </div>
+        <div class="d-flex gap-2">
+          <input #bulkFileInput type="file" accept=".csv" class="d-none" (change)="handleBulkFile($event)" />
+          <button class="btn btn-outline-secondary btn-sm" type="button" (click)="downloadBulkTemplate()">Template</button>
+          <button class="btn btn-outline-primary btn-sm" type="button" (click)="triggerBulkUpload()">Bulk Upload</button>
+        </div>
+      </div>
+    </div>
+  }
+
   <app-dynamic-table
     [data]="filteredAgents"
     [columns]="tableColumns"
@@ -193,5 +215,76 @@
   @if (!canOpenAddAgentForm && !canApproveAgentRequests) {
     <p class="text-muted small mt-2 mb-0">Only Admin can add directly. Account Manager / Account Executive can submit requests for admin approval.</p>
   }
+}
+
+@if (showCsvModal && canUseBulkUpload) {
+  <div class="csv-modal-backdrop" (click)="cancelBulkUpload()"></div>
+  <div class="csv-modal-root" role="dialog" aria-modal="true">
+    <div class="csv-modal-box">
+      <div class="csv-modal-header">
+        <h5 class="mb-0">CSV Preview ({{ csvPreview.length }} rows)</h5>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelBulkUpload()">Close</button>
+      </div>
+      <div class="csv-modal-toolbar">
+        <button class="btn btn-outline-success btn-sm" type="button" (click)="addRowToPreview()">+ Add Row</button>
+      </div>
+      <div class="csv-modal-body">
+        <div class="table-responsive">
+          <table class="table table-bordered table-sm">
+            <thead class="table-light">
+              <tr>
+                @for (h of csvHeaders; track h) { <th>{{ h }}</th> }
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of csvPreview; let i = $index; track i) {
+                <tr>
+                  @for (h of csvHeaders; track h) {
+                    <td>
+                      @if (isDropdownField(h)) {
+                        <select class="form-select form-select-sm"
+                                [(ngModel)]="csvPreview[i][h]"
+                                [ngModelOptions]="{ standalone: true }"
+                                [class.is-invalid]="isBulkCellInvalid(row, h)">
+                          <option value="">Select</option>
+                          @for (opt of getDropdownOptions(h); track opt) {
+                            <option [value]="opt">{{ opt }}</option>
+                          }
+                        </select>
+                      } @else {
+                        <input class="form-control form-control-sm"
+                               [(ngModel)]="csvPreview[i][h]"
+                               [ngModelOptions]="{ standalone: true }"
+                               [class.is-invalid]="isBulkCellInvalid(row, h)" />
+                      }
+                    </td>
+                  }
+                  <td class="text-center">
+                    <button class="btn btn-sm btn-outline-danger" type="button" (click)="deleteRowFromPreview(i)">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="csv-modal-footer">
+        @if (importing) {
+          <div class="flex-grow-1 me-3">
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" [style.width.%]="progress"></div>
+            </div>
+          </div>
+        }
+        <button class="btn btn-outline-secondary btn-sm" type="button" (click)="cancelBulkUpload()">Cancel</button>
+        <button class="btn btn-primary btn-sm" type="button" (click)="confirmBulkUpload()" [disabled]="importing || hasBulkValidationErrors()">
+          {{ importing ? 'Importing...' : 'Import' }}
+        </button>
+      </div>
+    </div>
+  </div>
 }
 
