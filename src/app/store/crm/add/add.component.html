@@ -44,12 +44,12 @@
                 <input type="text" class="form-control" [(ngModel)]="customer.apartment" name="apartment" />
               </div>
               <div class="col-md-6">
-                <label class="form-label">City</label>
-                <input type="text" class="form-control" [(ngModel)]="customer.city" name="city" />
+              <label class="form-label">City *</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.city" name="city" required />
               </div>
               <div class="col-md-6">
-                <label class="form-label">State</label>
-                <input type="text" class="form-control" [(ngModel)]="customer.state" name="state" />
+              <label class="form-label">State *</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.state" name="state" required />
               </div>
               <div class="col-md-6">
                 <label class="form-label">PIN Code</label>
@@ -64,19 +64,30 @@
       <div class="col-lg-4">
         <!-- Source Info -->
         <div class="shopify-card">
-          <label class="form-label">Customer Source *</label>
-          <select class="form-select" [(ngModel)]="customer.source" name="source" required (change)="onSourceChange()">
+          <label class="form-label">Customer Source</label>
+          <select class="form-select" [(ngModel)]="customer.source" name="source" (change)="onSourceChange()">
             <option value="">Select Source</option>
             <option value="Online Store">Online Store</option>
             <option value="Offline">Offline</option>
             <option value="WhatsApp">WhatsApp</option>
             <option value="Instagram">Instagram</option>
             <option value="Referral">Referral</option>
+            <option value="Exhibition">Exhibition</option>
           </select>
-          <div *ngIf="!customer.source && showSourceError" class="text-danger mt-1" style="font-size: 12px;">
-            This field is required
-          </div>
         </div>
+
+        @if ((customer.source || '').toLowerCase() === 'referral') {
+          <div class="shopify-card">
+            <label class="form-label">Referral Code / Name</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customer.referralDetails"
+              name="referralDetails"
+              placeholder="Enter referral code or person name"
+            />
+          </div>
+        }
 
         <div class="shopify-card">
           <label class="form-label">Lead Stage *</label>
@@ -98,13 +109,12 @@
         @if (isManufacturerStore) {
           <div class="shopify-card">
             <label class="form-label">Customer Type</label>
-            <input
-              type="text"
-              class="form-control"
-              [(ngModel)]="customer.customerType"
-              name="customerType"
-              placeholder="Enter customer type"
-            />
+            <select class="form-select" [(ngModel)]="customer.customerType" name="customerType">
+              <option value="">Select customer type</option>
+              @for (ct of customerTypeDropdownOptions; track ct) {
+                <option [value]="ct">{{ ct }}</option>
+              }
+            </select>
           </div>
         }
 

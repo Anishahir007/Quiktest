@@ -445,17 +445,17 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">Email *</label>
+            <label class="form-label">Email</label>
             <input class="form-control" [(ngModel)]="editLeadForm.email" name="editEmail" />
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">City</label>
+            <label class="form-label">City *</label>
             <input class="form-control" [(ngModel)]="editLeadForm.city" name="editCity" />
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">State</label>
+            <label class="form-label">State *</label>
             <input class="form-control" [(ngModel)]="editLeadForm.state" name="editState" />
           </div>
 
@@ -472,7 +472,12 @@
           @if (isManufacturerStore) {
             <div class="col-md-6">
               <label class="form-label">Customer Type</label>
-              <input class="form-control" [(ngModel)]="editLeadForm.customerType" name="editCustomerType" />
+              <select class="form-select" [(ngModel)]="editLeadForm.customerType" name="editCustomerType">
+                <option value="">Select customer type</option>
+                @for (ct of customerTypeDropdownOptions; track ct) {
+                  <option [value]="ct">{{ ct }}</option>
+                }
+              </select>
             </div>
           }
 
@@ -497,16 +502,24 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">Customer Source *</label>
-            <select class="form-select" [(ngModel)]="editLeadForm.source" name="editSource" required>
+            <label class="form-label">Customer Source</label>
+            <select class="form-select" [(ngModel)]="editLeadForm.source" name="editSource">
               <option value="">Select Source</option>
               <option value="Online Store">Online Store</option>
               <option value="Offline">Offline</option>
               <option value="WhatsApp">WhatsApp</option>
               <option value="Instagram">Instagram</option>
               <option value="Referral">Referral</option>
+              <option value="Exhibition">Exhibition</option>
             </select>
           </div>
+
+          @if ((editLeadForm.source || '').toLowerCase() === 'referral') {
+            <div class="col-md-6">
+              <label class="form-label">Referral Code / Name</label>
+              <input class="form-control" [(ngModel)]="editLeadForm.referralDetails" name="editReferralDetails" />
+            </div>
+          }
 
           <div class="col-md-6">
             <label class="form-label">Lead Stage *</label>

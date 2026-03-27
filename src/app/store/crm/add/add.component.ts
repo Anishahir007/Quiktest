@@ -39,6 +39,7 @@ export class AddComponent implements OnInit {
     state: '',
     pin: '',
     source: '',
+    referralDetails: '',
     stage: 'new',
     transporterName: '',
     gstNumber: '',
@@ -48,6 +49,14 @@ export class AddComponent implements OnInit {
   };
 
   readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
+  readonly customerTypeDropdownOptions = [
+    'Retailer',
+    'Wholesaler',
+    'Family Store',
+    'E-commerce',
+    'Chain Store',
+    'Website'
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -192,6 +201,9 @@ export class AddComponent implements OnInit {
     if (this.customer.source && this.customer.source.trim() !== '') {
       this.showSourceError = false;
     }
+    if (String(this.customer.source || '').trim().toLowerCase() !== 'referral') {
+      this.customer.referralDetails = '';
+    }
   }
 
   private normalizeRole(role: string | null | undefined): string {
@@ -243,15 +255,8 @@ export class AddComponent implements OnInit {
     this.showSourceError = false;
     
     // Validate required fields
-    if (!this.customer.firstName || !this.customer.phone || !this.customer.email) {
-      this.toast.show('Please fill all required fields', 'error');
-      return;
-    }
-
-    // Validate source field
-    if (!this.customer.source || this.customer.source.trim() === '') {
-      this.showSourceError = true;
-      this.toast.show('Source field is required', 'error');
+    if (!this.customer.firstName || !this.customer.phone || !this.customer.city || !this.customer.state) {
+      this.toast.show('Please fill required fields: Name, Phone, City, State', 'error');
       return;
     }
 
@@ -286,6 +291,13 @@ export class AddComponent implements OnInit {
       } else {
         delete payload.agencyId;
         delete payload.customerType;
+      }
+
+      const source = String(this.customer.source || '').trim();
+      if (source.toLowerCase() === 'referral') {
+        payload.referralDetails = String(this.customer.referralDetails || '').trim() || undefined;
+      } else {
+        delete payload.referralDetails;
       }
 
       if (this.isAutoAssignRole && this.currentUserId) {

@@ -74,6 +74,15 @@ export class CrmComponent implements OnInit {
   ];
   activeTab: 'overview' | 'all-leads' | 'reports' = 'overview';
   readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
+  readonly leadSourceOptions = ['Online Store', 'Offline', 'WhatsApp', 'Instagram', 'Referral', 'Exhibition'];
+  readonly customerTypeDropdownOptions = [
+    'Retailer',
+    'Wholesaler',
+    'Family Store',
+    'E-commerce',
+    'Chain Store',
+    'Website'
+  ];
   leadSearchTerm = '';
   leadStageFilter = '';
   leadSourceFilter = '';
@@ -97,6 +106,7 @@ export class CrmComponent implements OnInit {
     city: '',
     state: '',
     source: '',
+    referralDetails: '',
     stage: 'new',
     transporterName: '',
     gstNumber: '',
@@ -888,6 +898,7 @@ export class CrmComponent implements OnInit {
       city: lead?.city ?? '',
       state: lead?.state ?? '',
       source: lead?.source ?? '',
+      referralDetails: lead?.referralDetails ?? '',
       stage: lead?.stage ?? lead?.pipelineStage ?? 'new',
       transporterName: lead?.transporterName ?? '',
       gstNumber: lead?.gstNumber ?? '',
@@ -930,16 +941,14 @@ export class CrmComponent implements OnInit {
 
   async saveEditLead() {
     if (!this.editLeadId) return;
-    if (!this.editLeadForm.firstName || !this.editLeadForm.phone || !this.editLeadForm.email) {
-      this.toast.show('Please fill First Name, Phone, and Email', 'error');
-      return;
-    }
-    if (!this.editLeadForm.source || String(this.editLeadForm.source).trim() === '') {
-      this.toast.show('Source field is required', 'error');
+    if (!this.editLeadForm.firstName || !this.editLeadForm.phone || !this.editLeadForm.city || !this.editLeadForm.state) {
+      this.toast.show('Please fill required fields: Name, Phone, City, State', 'error');
       return;
     }
 
     const stage = String(this.editLeadForm.stage || 'new').toLowerCase();
+    const source = String(this.editLeadForm.source || '').trim();
+    const isReferral = source.toLowerCase() === 'referral';
     const gstPercentRaw = this.editLeadForm.gstPercent;
     const gstPercent =
       gstPercentRaw === '' || gstPercentRaw === null || gstPercentRaw === undefined ? null : Number(gstPercentRaw);
@@ -953,7 +962,10 @@ export class CrmComponent implements OnInit {
         email: String(this.editLeadForm.email || '').trim() || undefined,
         city: String(this.editLeadForm.city || '').trim() || undefined,
         state: String(this.editLeadForm.state || '').trim() || undefined,
-        source: String(this.editLeadForm.source || '').trim(),
+        source,
+        referralDetails: isReferral
+          ? (String(this.editLeadForm.referralDetails || '').trim() || undefined)
+          : deleteField(),
         stage,
         pipelineStage: stage,
         leadScore: this.getScoreByStage(stage),
@@ -1192,7 +1204,7 @@ export class CrmComponent implements OnInit {
       this.csvHeaders = [
         'firstName', 'lastName', 'phone', 'email',
         'address', 'apartment', 'city', 'state', 'pin',
-        'transporterName', 'gstNumber', 'agencyName', 'customerType',
+        'transporterName', 'gstNumber', 'agencyName', 'customerType', 'referralDetails',
         'source', 'stage'
       ];
     }
@@ -1213,17 +1225,25 @@ export class CrmComponent implements OnInit {
 
   hasValidationErrors(): boolean {
     return this.csvPreview.some((row) => {
-      // Required fields: firstName, phone, source
-      if (!row['firstName'] || !row['phone'] || !row['source']) return true;
-      
-      // Phone validation (should be numeric and at least 10 digits)
+      // No mandatory fields in bulk upload.
+      // Validate only when optional values are provided.
+
+      // Phone validation (if provided: numeric and at least 10 digits)
       const phone = (row['phone'] || '').trim();
-      if (phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''))) return true;
+      if (phone && (phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, '')))) return true;
       
       // Email validation (if provided)
       if (row['email'] && row['email'].trim()) {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(row['email'].trim())) return true;
+      }
+      if (row['source'] && row['source'].trim()) {
+        const allowedSources = this.leadSourceOptions.map((s) => s.toLowerCase());
+        if (!allowedSources.includes(row['source'].trim().toLowerCase())) return true;
+      }
+      if (row['customerType'] && row['customerType'].trim()) {
+        const allowed = this.customerTypeDropdownOptions.map((x) => x.toLowerCase());
+        if (!allowed.includes(row['customerType'].trim().toLowerCase())) return true;
       }
       
       return false;
@@ -1232,18 +1252,17 @@ export class CrmComponent implements OnInit {
 
   isCellInvalid(row: Record<string, string>, header: string): boolean {
     const value = row[header] || '';
-    
-    if (header === 'firstName') {
-      return !value.trim();
-    }
-    
+
     if (header === 'phone') {
       const phone = value.trim();
-      return !phone || phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''));
+      if (!phone) return false;
+      return phone.length < 10 || !/^\d+$/.test(phone.replace(/[\s\-\(\)]/g, ''));
     }
     
     if (header === 'source') {
-      return !value.trim();
+      if (!value.trim()) return false;
+      const allowedSources = this.leadSourceOptions.map((s) => s.toLowerCase());
+      return !allowedSources.includes(value.trim().toLowerCase());
     }
 
     if (header === 'stage' && value.trim()) {
@@ -1254,6 +1273,10 @@ export class CrmComponent implements OnInit {
     if (header === 'email' && value.trim()) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       return !emailRegex.test(value.trim());
+    }
+    if (header === 'customerType' && value.trim()) {
+      const allowed = this.customerTypeDropdownOptions.map((x) => x.toLowerCase());
+      return !allowed.includes(value.trim().toLowerCase());
     }
     
     return false;
@@ -1299,8 +1322,9 @@ export class CrmComponent implements OnInit {
           payload.assignedToName = 'Self';
           payload.assignedAt = Timestamp.now();
         }
-        
-        batch.set(docRef, payload);
+
+        const cleanedPayload = this.stripUndefinedDeep(payload);
+        batch.set(docRef, cleanedPayload);
         ops++;
         done++;
         this.progress = Math.round((done / total) * 100);
@@ -1353,6 +1377,7 @@ export class CrmComponent implements OnInit {
       agencyName: (pick('agencyName') || '').trim() || undefined,
       customerType: (pick('customerType') || '').trim() || undefined,
       source: (pick('source') || '').trim(),
+      referralDetails: (pick('referralDetails') || '').trim() || undefined,
       stage: ((pick('stage') || 'new').trim().toLowerCase()),
       leadScore: this.getScoreByStage(((pick('stage') || 'new').trim().toLowerCase()))
     };
@@ -1419,6 +1444,7 @@ export class CrmComponent implements OnInit {
       'gstNumber',
       'agencyName',
       'customerType',
+      'referralDetails',
       'source',
       'stage'
     ];
@@ -1437,6 +1463,7 @@ export class CrmComponent implements OnInit {
       '27ABCDE1234F1Z5',
       'Sunrise Logistics',
       'Retail',
+      'FR-REF-102',
       'Online Store',
       'new'
     ];
