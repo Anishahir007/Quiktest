@@ -455,7 +455,11 @@ export class InvoiceService {
   ): string {
     const custom: any = customization || {};
     const topHeading = String(custom?.topHeading || "*SHREE GANESHAY NAMAH*");
-    const invoiceTitle = String(data.invoiceTitle || "TAX INVOICE");
+    const rawInvoiceTitle = String(data.invoiceTitle || "TAX INVOICE");
+    const invoiceTitle =
+      rawInvoiceTitle.trim().toUpperCase() === "POS SALES INVOICE"
+        ? "PO SALES ORDER"
+        : rawInvoiceTitle;
     const termsHeading = String(custom?.termsHeading || "TERMS & CONDITIONS");
     const termsText = String(
       custom?.termsText ||
@@ -468,37 +472,109 @@ export class InvoiceService {
       .map((line) => `${line}<br>`)
       .join("");
 
+    const sizeOrder = [
+      "XXXS", "XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "4XL", "5XL", "6XL"
+    ];
+    const normalizeSize = (v: any): string => String(v || "").trim().toUpperCase();
     const parseSizeTokens = (value: string): string[] => {
-      return String(value || "")
+      const rawTokens = String(value || "")
         .split(/[,/|\s]+/g)
-        .map((s) => s.trim().toUpperCase())
+        .map((s) => normalizeSize(s))
         .filter(Boolean);
+      const expanded: string[] = [];
+      for (const token of rawTokens) {
+        const rangeMatch = token.match(/^([A-Z0-9]+)\s*-\s*([A-Z0-9]+)$/);
+        if (rangeMatch) {
+          const start = rangeMatch[1];
+          const end = rangeMatch[2];
+          const startIdx = sizeOrder.indexOf(start);
+          const endIdx = sizeOrder.indexOf(end);
+          if (startIdx !== -1 && endIdx !== -1) {
+            const from = Math.min(startIdx, endIdx);
+            const to = Math.max(startIdx, endIdx);
+            for (let i = from; i <= to; i++) expanded.push(sizeOrder[i]);
+            continue;
+          }
+        }
+        expanded.push(token);
+      }
+      return Array.from(new Set(expanded));
     };
 
+    const buildSizeMapForItem = (item: any): Record<string, number> => {
+      const qty = Number(item?.quantity || 0);
+      const map: Record<string, number> = {};
+
+      // Highest priority: explicit size-wise quantities from payload.
+      const sizeQuantities = Array.isArray(item?.sizeQuantities) ? item.sizeQuantities : [];
+      if (sizeQuantities.length > 0) {
+        for (const sq of sizeQuantities) {
+          const label = normalizeSize(sq?.label ?? sq?.size ?? sq?.name);
+          const sqQty = Number(sq?.qty ?? sq?.quantity ?? 0);
+          if (!label || sqQty <= 0) continue;
+          map[label] = (map[label] || 0) + sqQty;
+        }
+        if (Object.keys(map).length > 0) return map;
+      }
+
+      // Next: explicit selected sizes array for set products.
+      const selectedSizesRaw = Array.isArray(item?.selectedSetSizes)
+        ? item.selectedSetSizes
+        : Array.isArray(item?.sizes)
+        ? item.sizes
+        : [];
+      const selectedSizes = selectedSizesRaw.map((s: any) => normalizeSize(s)).filter(Boolean);
+      if (selectedSizes.length > 0) {
+        for (const s of selectedSizes) {
+          map[s] = (map[s] || 0) + qty;
+        }
+        return map;
+      }
+
+      // Fallback: parse from size label string (e.g. "S, M, L" or "S-L").
+      const parsedFromLabel = parseSizeTokens(String(item?.size || ""));
+      if (parsedFromLabel.length > 1) {
+        // For set-like labels, each size gets full set quantity.
+        for (const s of parsedFromLabel) map[s] = qty;
+        return map;
+      }
+      if (parsedFromLabel.length === 1) {
+        map[parsedFromLabel[0]] = qty;
+        return map;
+      }
+      return map;
+    };
+
+    const rowSizeMaps = data.items.map((item: any) => buildSizeMapForItem(item));
     const sizeCols = Array.from(
       new Set(
-        data.items.flatMap((item) => parseSizeTokens(String(item.size || "")))
+        rowSizeMaps.flatMap((m) => Object.keys(m))
       )
     );
+    sizeCols.sort((a, b) => {
+      const ai = sizeOrder.indexOf(a);
+      const bi = sizeOrder.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b);
+    });
     const finalSizeCols = sizeCols.length > 0 ? sizeCols : ["SIZE"];
 
+    const rowTotals = data.items.map((item: any, idx) => {
+      const sizeMap = rowSizeMaps[idx] || {};
+      const mappedTotal = Object.values(sizeMap).reduce((sum, n) => sum + Number(n || 0), 0);
+      return mappedTotal > 0 ? mappedTotal : Number(item?.quantity || 0);
+    });
+    const grandTotalPcs = rowTotals.reduce((sum, n) => sum + Number(n || 0), 0);
+
     const itemRows = data.items
-      .map((item, index) => {
+      .map((item: any, index) => {
         const qty = Number(item.quantity || 0);
         const rate = Number(item.unitPrice || 0);
         const lineTotal = Number(item.total || 0);
-        const rowSizes = parseSizeTokens(String(item.size || ""));
-        const sizeMap: Record<string, number> = {};
-        if (rowSizes.length === 1) {
-          sizeMap[rowSizes[0]] = qty;
-        } else if (rowSizes.length > 1) {
-          const per = Math.floor(qty / rowSizes.length);
-          let rem = qty % rowSizes.length;
-          for (const s of rowSizes) {
-            sizeMap[s] = per + (rem > 0 ? 1 : 0);
-            if (rem > 0) rem -= 1;
-          }
-        }
+        const sizeMap = rowSizeMaps[index] || {};
+        const rowTotalPcs = rowTotals[index] || qty;
         const sizeCells = finalSizeCols
           .map((sz) => `<td class="c">${sz === "SIZE" ? "-" : (sizeMap[sz] ?? "")}</td>`)
           .join("");
@@ -509,7 +585,7 @@ export class InvoiceService {
             <td>${item.name || "-"}</td>
             <td class="c">${item.hsn || "620462"}</td>
             ${sizeCells}
-            <td class="c">${qty}</td>
+            <td class="c">${rowTotalPcs}</td>
             <td class="r">${rate.toFixed(2)}</td>
             <td class="r">${lineTotal.toFixed(2)}</td>
           </tr>
@@ -544,13 +620,13 @@ export class InvoiceService {
     @page { size: A4; margin: 8mm; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 11px; color: #111; background: #fff; }
     .sheet { width: 100%; border: 1px solid #111; }
-    .top-title { text-align: center; font-weight: 700; border-bottom: 1px solid #111; padding: 4px 8px; font-size: 12px; }
-    .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 110px; }
-    .head .left { border-right: 1px solid #111; padding: 8px; }
-    .head .right { padding: 8px; display: flex; align-items: center; justify-content: center; }
-    .company { font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: .4px; margin-bottom: 6px; text-transform: uppercase; }
-    .muted { color: #111; font-size: 12px; line-height: 1.2; }
-    .inv-title { text-align: center; font-weight: 700; padding: 4px; border-bottom: 1px solid #111; font-size: 30px; letter-spacing: .6px; text-transform: uppercase; }
+    .top-title { text-align: center; font-weight: 700; padding: 1px 8px 0 8px; font-size: 11px; line-height: 1.1; }
+    .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 100px; }
+    .head .left { border-right: none; padding: 5px 8px; }
+    .head .right { padding: 5px 8px; display: flex; align-items: flex-start; justify-content: center; }
+    .company { font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: .3px; margin-bottom: 4px; text-transform: uppercase; }
+    .muted { color: #111; font-size: 10px; line-height: 1.2; }
+    .inv-title { text-align: center; font-weight: 600; padding: 2px 4px; border-bottom: 1px solid #111; font-size: 20px; letter-spacing: .6px; text-transform: uppercase; }
     .meta { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
     .meta .box { min-height: 84px; padding: 6px 8px; }
     .meta .box:first-child { border-right: 1px solid #111; }
@@ -591,7 +667,7 @@ export class InvoiceService {
         <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
       </div>
       <div class="right">
-        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:170px;max-height:90px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
+        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:160px;max-height:82px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
       </div>
     </div>
 
@@ -606,7 +682,6 @@ export class InvoiceService {
       <div class="box">
         <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
         <div class="kv"><strong>Trans. Gst No</strong><span>: -</span></div>
-        <div class="kv"><strong>LR No</strong><span>: -</span></div>
         <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
         <div class="kv"><strong>Agent</strong><span>: ${(data.customer as any)?.agencyName || "-"}</span></div>
       </div>
@@ -673,7 +748,7 @@ export class InvoiceService {
           .join("")}
         <tr>
           <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
-          <td class="c"><strong>${data.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0)}</strong></td>
+          <td class="c"><strong>${grandTotalPcs}</strong></td>
           <td></td>
           <td class="r"><strong>${grandTotal.toFixed(2)}</strong></td>
         </tr>
