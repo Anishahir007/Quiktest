@@ -218,15 +218,21 @@
       <div class="shopify-card">
         <h5 class="mb-3">Tax Information</h5>
         <div class="row">
-          <div class="col-md-6 mb-3">
+          <div class="col-md-4 mb-3">
             <label class="form-label">PAN Number</label>
-            <input type="text" class="form-control" [(ngModel)]="agent.pan" name="pan" 
-                   placeholder="ABCDE1234F" maxlength="10" />
+            <input type="text" class="form-control" [(ngModel)]="agent.pan" name="pan"
+                   placeholder="ABCDE1234F" maxlength="10" autocomplete="off" />
           </div>
-          <div class="col-md-6 mb-3">
+          <div class="col-md-4 mb-3">
+            <label class="form-label">GSTIN</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.gstin" name="gstin"
+                   placeholder="15-character GST number" maxlength="15" autocomplete="off"
+                   style="text-transform: uppercase;" />
+          </div>
+          <div class="col-md-4 mb-3">
             <label class="form-label">Aadhaar Number</label>
-            <input type="text" class="form-control" [(ngModel)]="agent.aadhaar" name="aadhaar" 
-                   placeholder="12-digit Aadhaar" maxlength="12" />
+            <input type="text" class="form-control" [(ngModel)]="agent.aadhaar" name="aadhaar"
+                   placeholder="12-digit Aadhaar" maxlength="12" autocomplete="off" />
           </div>
         </div>
       </div>

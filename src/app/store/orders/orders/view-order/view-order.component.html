@@ -95,16 +95,6 @@
         >
           {{ uploadingAttachment ? 'Uploading…' : '📎 Upload document' }}
         </button>
-        @if (isManufacturerStore) {
-          <button
-            class="btn btn-outline-primary btn-sm"
-            type="button"
-            (click)="openBiltyDispatchModal()"
-            title="Full bilty form: courier, GST, LR, bilty file — then dispatch"
-          >
-            🚚 Send Bilty & Dispatch
-          </button>
-        }
       </div>
     </div>
     @if (attachmentError) {
@@ -128,13 +118,61 @@
                 <span class="badge bg-warning text-dark">🚚 Dispatched</span>
                 @if (order.trackingNumber || order.trackingLink) {
                   <div class="mt-2 small">
+                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Courier / dispatch tracking</div>
                     @if (order.trackingNumber) {
                       <div><strong>Tracking Number:</strong> {{ order.trackingNumber }}</div>
                     }
                     @if (order.trackingLink) {
                       <div>
-                        <strong>Tracking Link:</strong> 
+                        <strong>Tracking Link:</strong>
                         <a [href]="order.trackingLink" target="_blank" class="text-primary">{{ order.trackingLink }}</a>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl) {
+                  <div class="mt-2 small text-muted border-top pt-2">
+                    <div class="fw-semibold mb-1">Earlier bilty/transport (legacy)</div>
+                    @if (order.transporterName) {
+                      <div><strong>Courier:</strong> {{ order.transporterName }}</div>
+                    }
+                    @if (order.transporterGstNo) {
+                      <div><strong>Transport GST No:</strong> {{ order.transporterGstNo }}</div>
+                    }
+                    @if (order.lrNo) {
+                      <div><strong>LR/Bilty No:</strong> {{ order.lrNo }}</div>
+                    }
+                    @if (order.biltyUrl) {
+                      <div><strong>Bilty:</strong> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View Bilty' }}</a></div>
+                    }
+                  </div>
+                }
+              } @else if (order.status === "Delivered") {
+                <span class="badge bg-dark text-white">📬 Delivered</span>
+                @if (isManufacturerStore) {
+                  <div class="mt-2">
+                    <button
+                      type="button"
+                      class="btn btn-outline-primary btn-sm"
+                      (click)="openBiltyOnlyModal()"
+                      title="Save transport and bilty tracking (order stays Delivered)"
+                    >
+                      🚚 Send / update Bilty
+                    </button>
+                  </div>
+                }
+                @if (order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink) {
+                  <div class="mt-2 small border rounded p-2 bg-light">
+                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Bilty &amp; transport</div>
+                    @if (order.address || order.city || order.state || order.pin) {
+                      <div class="mb-2 pb-2 border-bottom small">
+                        <strong>Ship to:</strong>
+                        @if (order.address) {
+                          <div>{{ order.address }}</div>
+                        }
+                        <div>
+                          {{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}
+                        </div>
                       </div>
                     }
                     @if (order.transporterName) {
@@ -146,16 +184,20 @@
                     @if (order.lrNo) {
                       <div><strong>LR/Bilty No:</strong> {{ order.lrNo }}</div>
                     }
-                    @if (order.agentName) {
-                      <div><strong>Agent:</strong> {{ order.agentName }}</div>
-                    }
                     @if (order.biltyUrl) {
-                      <div><strong>Bilty:</strong> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View Bilty' }}</a></div>
+                      <div><strong>Bilty file:</strong> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View Bilty' }}</a></div>
+                    }
+                    @if (order?.biltyTrackingNumber) {
+                      <div><strong>Bilty tracking no.:</strong> {{ order.biltyTrackingNumber }}</div>
+                    }
+                    @if (order?.biltyTrackingLink) {
+                      <div>
+                        <strong>Bilty tracking link:</strong>
+                        <a [href]="order.biltyTrackingLink" target="_blank" class="text-primary">{{ order.biltyTrackingLink }}</a>
+                      </div>
                     }
                   </div>
                 }
-              } @else if (order.status === "Delivered") {
-                <span class="badge bg-dark text-white">📬 Delivered</span>
               } @else if (order.status === "Partially Returned") {
                 <span class="badge bg-warning text-dark">🔄 Partially Returned</span>
               } @else if (order.status === "Fully Returned") {
@@ -504,7 +546,7 @@
           @for (entry of order.timeline; track entry.createdAt?.seconds) {
             <div class="d-flex align-items-start gap-2 mb-2 small">
               <span class="badge bg-light border text-dark"
-                >{{ entry.type === "return" ? "🔄" : entry.type === "status-update" ? "📦" : "✏️" }}</span
+                >{{ entry.type === "return" ? "🔄" : entry.type === "status-update" ? "📦" : entry.type === "bilty-update" ? "🚚" : "✏️" }}</span
               >
               <div>
                 {{ entry.message }} –
@@ -769,10 +811,10 @@
         <div class="modal-content">
           <div class="modal-header">
             <h6 class="modal-title">
-              @if (dispatchModalMode === 'bilty') {
-                🚚 Send Bilty &amp; Dispatch
+              @if (dispatchModalMode === 'bilty-only') {
+                🚚 Bilty &amp; transport details
               } @else {
-                🚚 Add Tracking Details
+                🚚 Courier tracking (dispatch)
               }
             </h6>
             <button
@@ -782,7 +824,7 @@
             ></button>
           </div>
           <div class="modal-body small">
-            @if (isManufacturerStore && dispatchModalMode === 'bilty') {
+            @if (dispatchModalMode === 'bilty-only') {
               <div class="mb-3">
                 <label class="form-label">Courier / Transport Name</label>
                 <input
@@ -812,15 +854,24 @@
                   />
                 </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">Agent</label>
-                <input
-                  type="text"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.agentName"
-                  placeholder="Agent name"
-                />
-              </div>
+              @if (order?.address || order?.city || order?.state || order?.pin || order?.phone) {
+                <div class="mb-3 small border rounded p-2 bg-light">
+                  <div class="fw-semibold mb-1">Shipping address (bilty consignment)</div>
+                  <div class="text-muted">
+                    @if (order.address) {
+                      <div>{{ order.address }}</div>
+                    }
+                    @if (order.city || order.state || order.pin) {
+                      <div>
+                        {{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}
+                      </div>
+                    }
+                    @if (order.phone) {
+                      <div>Phone: {{ order.phone }}</div>
+                    }
+                  </div>
+                </div>
+              }
               <div class="mb-3">
                 <label class="form-label">Select Bilty Document</label>
                 <select
@@ -834,32 +885,50 @@
                   }
                 </select>
               </div>
+              <div class="mb-3">
+                <label class="form-label">Bilty tracking number <span class="text-muted">(optional)</span></label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="trackingData.biltyTrackingNumber"
+                  placeholder="LR / transporter tracking number"
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Bilty tracking link <span class="text-muted">(optional)</span></label>
+                <input
+                  type="url"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="trackingData.biltyTrackingLink"
+                  placeholder="https://..."
+                />
+              </div>
+              <div class="alert alert-info small mb-0">
+                <strong>Note:</strong> Order status stays <strong>Delivered</strong>. Email customer ke address par jayegi — bilty is shipping address ke liye. Courier dispatch tracking alag hai (Dispatched par).
+              </div>
+            } @else {
+              <div class="mb-3">
+                <label class="form-label">Tracking Number <span class="text-muted">(required — at least one)</span></label>
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="trackingData.trackingNumber"
+                  placeholder="Enter tracking number"
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Tracking Link</label>
+                <input
+                  type="url"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="trackingData.trackingLink"
+                  placeholder="https://tracking.example.com/..."
+                />
+              </div>
+              <div class="alert alert-info small mb-0">
+                <strong>Note:</strong> Save par order <strong>Dispatched</strong> hoga aur customer ko courier tracking email jayegi.
+              </div>
             }
-            <div class="mb-3">
-              <label class="form-label">Tracking Number <span class="text-muted">(optional)</span></label>
-              <input
-                type="text"
-                class="form-control form-control-sm"
-                [(ngModel)]="trackingData.trackingNumber"
-                placeholder="Enter tracking number"
-              />
-            </div>
-            <div class="mb-3">
-              <label class="form-label">Tracking Link <span class="text-muted">(optional)</span></label>
-              <input
-                type="url"
-                class="form-control form-control-sm"
-                [(ngModel)]="trackingData.trackingLink"
-                placeholder="https://tracking.example.com/..."
-              />
-            </div>
-            <div class="alert alert-info small mb-0">
-              @if (dispatchModalMode === 'bilty') {
-                <strong>Note:</strong> Save par order dispatch hoga aur customer ko courier, LR, bilty aur tracking email ho jayega.
-              } @else {
-                <strong>Note:</strong> Save par order dispatch hoga aur customer ko tracking details email ho jayengi.
-              }
-            </div>
           </div>
           <div class="modal-footer">
             <button
@@ -869,17 +938,33 @@
             >
               Cancel
             </button>
-            <button
-              class="btn btn-primary btn-sm"
-              (click)="saveTrackingDetails()"
-              [disabled]="savingTracking || !canSaveDispatchDetails"
-            >
-              @if (savingTracking) {
-                <span>Saving...</span>
-              } @else {
-                <span>Save & Dispatch</span>
-              }
-            </button>
+            @if (dispatchModalMode === 'bilty-only') {
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                (click)="saveBiltyOnlyDetails()"
+                [disabled]="savingTracking || !canSaveBiltyOnlyDetails"
+              >
+                @if (savingTracking) {
+                  <span>Saving...</span>
+                } @else {
+                  <span>Save &amp; email Bilty</span>
+                }
+              </button>
+            } @else {
+              <button
+                class="btn btn-primary btn-sm"
+                type="button"
+                (click)="saveTrackingDetails()"
+                [disabled]="savingTracking || !canSaveDispatchDetails"
+              >
+                @if (savingTracking) {
+                  <span>Saving...</span>
+                } @else {
+                  <span>Save &amp; Dispatch</span>
+                }
+              </button>
+            }
           </div>
         </div>
       </div>

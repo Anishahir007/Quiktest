@@ -2,8 +2,9 @@ import { Routes } from '@angular/router';
 import { CrmComponent } from './crm.component';
 import { AddComponent } from './add/add.component';
 import { ViewComponent } from './view/view.component';
+import { TransportMasterComponent } from './transport-master/transport-master.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
-
+import { manufacturerOnlyGuard } from '../guards/manufacturer-only.guard';
 
 export const crmRoutes: Routes = [
   {
@@ -44,4 +45,17 @@ export const crmRoutes: Routes = [
       ]
     }
   },
+  {
+    path: 'transport-master',
+    component: TransportMasterComponent,
+    canActivate: [moduleAccessGuard, manufacturerOnlyGuard],
+    data: {
+      moduleKey: 'crm',
+      title: 'Transport master',
+      breadcrumb: [
+        { label: 'CRM', link: '/crm' },
+        { label: 'Transport master', link: '' }
+      ]
+    }
+  }
 ];

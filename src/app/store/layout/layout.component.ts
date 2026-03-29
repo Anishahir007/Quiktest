@@ -218,6 +218,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
+    { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
     { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [

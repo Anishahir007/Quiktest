@@ -46,16 +46,26 @@ export interface InvoiceData {
       pin?: string;
       gstin?: string;
     };
+    /** From CRM / Transport master — print only, not receiver GSTIN. */
+    transporterName?: string;
+    transporterGstin?: string;
+    agencyName?: string;
   };
   items: Array<{
     name: string;
     sku?: string;
     size?: string;
+    /** Per-line size keys from POS product (single or set); drives manufacturer invoice columns. */
+    sizes?: string[];
+    selectedSetSizes?: string[];
     hsn?: string;
     quantity: number;
     unitPrice: number;
     total: number;
     taxRate?: number;
+    /** Sizes per set (manufacturer); used when deriving per-piece rate from set price. */
+    pieceCount?: number;
+    isSet?: boolean;
   }>;
   subtotal: number;
   shipping: number;
@@ -472,27 +482,55 @@ export class InvoiceService {
       .map((line) => `${line}<br>`)
       .join("");
 
-    const sizeOrder = [
-      "XXXS", "XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "4XL", "5XL", "6XL"
-    ];
-    const normalizeSize = (v: any): string => String(v || "").trim().toUpperCase();
-    const parseSizeTokens = (value: string): string[] => {
+    /** Collapse whitespace + case only — no synonym / category size table. */
+    const normalizeSize = (v: any): string =>
+      String(v || "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toUpperCase();
+
+    /** Order of sizes as defined on the line (product / variant) — used for column order and range expand. */
+    const sizeOrderFromItem = (item: any): string[] => {
+      const n = normalizeSize;
+      if (Array.isArray(item?.sizeQuantities) && item.sizeQuantities.length) {
+        const out: string[] = item.sizeQuantities
+          .map((sq: any) => n(sq?.label ?? sq?.size ?? sq?.name))
+          .filter((x: string) => !!x);
+        return [...new Set(out)];
+      }
+      const raw = Array.isArray(item?.selectedSetSizes)
+        ? item.selectedSetSizes
+        : Array.isArray(item?.sizes)
+        ? item.sizes
+        : [];
+      if (raw.length) {
+        const out: string[] = raw.map((s: any) => n(s)).filter((x: string) => !!x);
+        return [...new Set(out)];
+      }
+      return [];
+    };
+
+    /**
+     * Split label into tokens; expand "START-END" only if both appear in `rangeContext` (same order as on product).
+     * No global hardcoded size list — shoes/jeans/etc. keep their own sequences from data.
+     */
+    const parseSizeTokens = (value: string, rangeContext: string[] | null): string[] => {
       const rawTokens = String(value || "")
         .split(/[,/|\s]+/g)
         .map((s) => normalizeSize(s))
         .filter(Boolean);
       const expanded: string[] = [];
       for (const token of rawTokens) {
-        const rangeMatch = token.match(/^([A-Z0-9]+)\s*-\s*([A-Z0-9]+)$/);
-        if (rangeMatch) {
+        const rangeMatch = token.match(/^([A-Z0-9]+)-([A-Z0-9]+)$/);
+        if (rangeMatch && rangeContext && rangeContext.length) {
           const start = rangeMatch[1];
           const end = rangeMatch[2];
-          const startIdx = sizeOrder.indexOf(start);
-          const endIdx = sizeOrder.indexOf(end);
-          if (startIdx !== -1 && endIdx !== -1) {
-            const from = Math.min(startIdx, endIdx);
-            const to = Math.max(startIdx, endIdx);
-            for (let i = from; i <= to; i++) expanded.push(sizeOrder[i]);
+          const si = rangeContext.indexOf(start);
+          const ei = rangeContext.indexOf(end);
+          if (si !== -1 && ei !== -1) {
+            const lo = Math.min(si, ei);
+            const hi = Math.max(si, ei);
+            for (let i = lo; i <= hi; i++) expanded.push(rangeContext[i]);
             continue;
           }
         }
@@ -531,8 +569,12 @@ export class InvoiceService {
         return map;
       }
 
-      // Fallback: parse from size label string (e.g. "S, M, L" or "S-L").
-      const parsedFromLabel = parseSizeTokens(String(item?.size || ""));
+      // Fallback: parse from size label; range expansion uses product order when present.
+      const lineOrder = sizeOrderFromItem(item);
+      const parsedFromLabel = parseSizeTokens(
+        String(item?.size || ""),
+        lineOrder.length ? lineOrder : null
+      );
       if (parsedFromLabel.length > 1) {
         // For set-like labels, each size gets full set quantity.
         for (const s of parsedFromLabel) map[s] = qty;
@@ -546,20 +588,23 @@ export class InvoiceService {
     };
 
     const rowSizeMaps = data.items.map((item: any) => buildSizeMapForItem(item));
-    const sizeCols = Array.from(
-      new Set(
-        rowSizeMaps.flatMap((m) => Object.keys(m))
-      )
-    );
-    sizeCols.sort((a, b) => {
-      const ai = sizeOrder.indexOf(a);
-      const bi = sizeOrder.indexOf(b);
-      if (ai !== -1 && bi !== -1) return ai - bi;
-      if (ai !== -1) return -1;
-      if (bi !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    const finalSizeCols = sizeCols.length > 0 ? sizeCols : ["SIZE"];
+    const allSizeKeys = Array.from(new Set(rowSizeMaps.flatMap((m) => Object.keys(m))));
+
+    /** Column order: first-seen order from each line's product `sizes` / `sizeQuantities`, then any leftovers A–Z. */
+    const finalSizeColsOrdered: string[] = [];
+    const seenCol = new Set<string>();
+    for (const item of data.items) {
+      for (const k of sizeOrderFromItem(item)) {
+        if (allSizeKeys.includes(k) && !seenCol.has(k)) {
+          seenCol.add(k);
+          finalSizeColsOrdered.push(k);
+        }
+      }
+    }
+    const leftovers = allSizeKeys.filter((k) => !seenCol.has(k)).sort((a, b) => a.localeCompare(b));
+    finalSizeColsOrdered.push(...leftovers);
+
+    const finalSizeCols = finalSizeColsOrdered.length > 0 ? finalSizeColsOrdered : ["SIZE"];
 
     const rowTotals = data.items.map((item: any, idx) => {
       const sizeMap = rowSizeMaps[idx] || {};
@@ -571,10 +616,23 @@ export class InvoiceService {
     const itemRows = data.items
       .map((item: any, index) => {
         const qty = Number(item.quantity || 0);
-        const rate = Number(item.unitPrice || 0);
+        const listPrice = Number(item.unitPrice || 0);
         const lineTotal = Number(item.total || 0);
         const sizeMap = rowSizeMaps[index] || {};
         const rowTotalPcs = rowTotals[index] || qty;
+        const pcsForRate =
+          rowTotalPcs > 0
+            ? rowTotalPcs
+            : item?.isSet && Number(item?.pieceCount) > 1 && qty > 0
+              ? qty * Number(item.pieceCount)
+              : qty > 0
+                ? qty
+                : 0;
+        /** Per physical piece — not whole-set price when the row is a multi-size set. */
+        const ratePerPiece =
+          pcsForRate > 0 && lineTotal
+            ? lineTotal / pcsForRate
+            : listPrice;
         const sizeCells = finalSizeCols
           .map((sz) => `<td class="c">${sz === "SIZE" ? "-" : (sizeMap[sz] ?? "")}</td>`)
           .join("");
@@ -586,7 +644,7 @@ export class InvoiceService {
             <td class="c">${item.hsn || "620462"}</td>
             ${sizeCells}
             <td class="c">${rowTotalPcs}</td>
-            <td class="r">${rate.toFixed(2)}</td>
+            <td class="r">${ratePerPiece.toFixed(2)}</td>
             <td class="r">${lineTotal.toFixed(2)}</td>
           </tr>
         `;
@@ -681,7 +739,7 @@ export class InvoiceService {
       </div>
       <div class="box">
         <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
-        <div class="kv"><strong>Trans. Gst No</strong><span>: -</span></div>
+        <div class="kv"><strong>Trans. Gst No</strong><span>: ${String((data.customer as any)?.transporterGstin || "").trim() || "-"}</span></div>
         <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
         <div class="kv"><strong>Agent</strong><span>: ${(data.customer as any)?.agencyName || "-"}</span></div>
       </div>

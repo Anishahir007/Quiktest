@@ -44,6 +44,21 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   loading = true;
 
   customer: any = null;
+
+  /** Prefer `customerGstNumber`; older leads may only have `gstNumber` when no transporter is set. */
+  displayCustomerGstin(c: any): string {
+    if (!c) return '—';
+    const explicit = String(c.customerGstNumber || c.gstin || '').trim();
+    if (explicit) return explicit;
+    const hasTransporter = !!(
+      String(c.transporterName || '').trim() || String(c.transportMasterId || '').trim()
+    );
+    if (!hasTransporter) {
+      const legacy = String(c.gstNumber || '').trim();
+      if (legacy) return legacy;
+    }
+    return '—';
+  }
   currentUserRole: string = '';
   currentUserId: string = '';
   notes: any[] = [];
@@ -356,6 +371,12 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
       const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
       const snap = await getDoc(customerRef);
       this.customer = snap.exists() ? snap.data() : null;
+      if (this.customer) {
+        this.customer = {
+          ...this.customer,
+          activities: this.normalizeCustomerActivities((this.customer as any).activities)
+        };
+      }
       this.discountMeta = this.customer?.discount || null;
       this.creditPlanMeta = this.customer?.creditPlan || null;
 
@@ -752,6 +773,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
       const payload: any = {
         transporterName: this.customer?.transporterName || '',
+        customerGstNumber: this.customer?.customerGstNumber || '',
         gstNumber: this.customer?.gstNumber || '',
         gstPercent,
         agencyName: this.customer?.agencyName || ''
@@ -1192,5 +1214,107 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!last) return false;
     const days = (Date.now() - new Date(last).getTime()) / (1000 * 60 * 60 * 24);
     return days > 90;
+  }
+
+  private normalizeCustomerActivities(raw: any): any[] {
+    if (!raw || !Array.isArray(raw)) return [];
+    return raw.map((activity: any) => ({
+      ...activity,
+      timestamp:
+        activity?.timestamp?.toDate?.() ||
+        (activity?.timestamp instanceof Date ? activity.timestamp : activity?.timestamp ? new Date(activity.timestamp) : null)
+    }));
+  }
+
+  async markDnpActivity(): Promise<void> {
+    if (!this.customerId || !this.storeId) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
+      const snap = await getDoc(ref);
+      const current = snap.data() as any;
+      const activities: any[] = Array.isArray(current?.activities) ? [...current.activities] : [];
+      activities.push({
+        type: 'dnp-activity',
+        timestamp: Timestamp.now(),
+        by: this.currentUserId || 'system',
+        stage: String(this.pipelineStage || 'new').toLowerCase()
+      });
+      await updateDoc(ref, { activities, updatedAt: Timestamp.now() });
+      this.toast.show('DNP / Call Back activity marked', 'success');
+      await this.loadCustomerData();
+    } catch (e) {
+      console.error('markDnpActivity', e);
+      this.toast.show('Failed to mark DNP activity', 'error');
+    }
+  }
+
+  hasDnpActivity(): boolean {
+    const c = this.customer as any;
+    if (!c?.activities || !Array.isArray(c.activities)) return false;
+    return c.activities.some((a: any) => a?.type === 'dnp-activity');
+  }
+
+  getDnpCountForCurrentStage(): number {
+    const c = this.customer as any;
+    if (!c?.activities || !Array.isArray(c.activities)) return 0;
+    const current = String(this.pipelineStage || '').toLowerCase();
+    return c.activities.filter(
+      (a: any) => a?.type === 'dnp-activity' && String(a.stage || '').toLowerCase() === current
+    ).length;
+  }
+
+  getDnpCountByStage(): Record<string, number> {
+    const c = this.customer as any;
+    if (!c?.activities || !Array.isArray(c.activities)) return {};
+    const breakdown: Record<string, number> = {};
+    c.activities.forEach((activity: any) => {
+      if (activity?.type === 'dnp-activity' && activity.stage) {
+        const st = String(activity.stage).toLowerCase();
+        breakdown[st] = (breakdown[st] || 0) + 1;
+      }
+    });
+    return breakdown;
+  }
+
+  getTotalDnpCount(): number {
+    const c = this.customer as any;
+    if (!c?.activities || !Array.isArray(c.activities)) return 0;
+    return c.activities.filter((a: any) => a?.type === 'dnp-activity').length;
+  }
+
+  getDnpCountByStageEntries(): Array<{ stage: string; count: number }> {
+    const breakdown = this.getDnpCountByStage();
+    const current = String(this.pipelineStage || '').toLowerCase();
+    return Object.entries(breakdown)
+      .map(([stage, count]) => ({ stage, count }))
+      .sort((a, b) => {
+        if (a.stage === current) return -1;
+        if (b.stage === current) return 1;
+        return b.count - a.count;
+      });
+  }
+
+  getStoreStageLabel(stage: string): string {
+    const s = String(stage || '').toLowerCase();
+    const labels: Record<string, string> = {
+      new: 'New',
+      contacted: 'Contacted',
+      qualified: 'Qualified',
+      won: 'Won',
+      lost: 'Lost'
+    };
+    return labels[s] || stage;
+  }
+
+  getStoreStageColor(stage: string): string {
+    const s = String(stage || '').toLowerCase();
+    const colors: Record<string, string> = {
+      new: '#64748b',
+      contacted: '#3b82f6',
+      qualified: '#06b6d4',
+      won: '#16a34a',
+      lost: '#ef4444'
+    };
+    return colors[s] || '#6b7280';
   }
 }

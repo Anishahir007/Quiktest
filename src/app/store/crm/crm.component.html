@@ -7,7 +7,12 @@
       <button class="crm-tab" [class.active]="activeTab==='reports'" (click)="setTab('reports')">Intelligence & Reports</button>
     </div>
 
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      @if (isManufacturerStore) {
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="goToTransportMaster()" title="Transporter master (GST, mode, city)">
+          <i class="bi bi-truck-flatbed"></i> Transport master
+        </button>
+      }
       @if (canUseBulkUpload) {
         <button class="btn btn-outline-primary btn-sm" (click)="triggerBulkUpload()">
           <i class="bi bi-upload"></i> Bulk Upload (CSV)
@@ -182,6 +187,35 @@
                   <label>Created Date</label>
                   <input class="toolbar-select w-100" type="date" [(ngModel)]="leadCreatedDateFilter" />
                 </div>
+                <div class="filter-group">
+                  <label>Activity Type</label>
+                  <select
+                    class="toolbar-select w-100"
+                    [ngModel]="leadActivityTypeFilter"
+                    (ngModelChange)="onLeadActivityTypeChange($event)"
+                    name="filterActivityType"
+                  >
+                    <option value="">All Activities</option>
+                    <option value="dnp-activity">DNP / Call Back</option>
+                    <option value="stage-change">Stage Change</option>
+                    <option value="note-added">Note Added</option>
+                    <option value="reminder-added">Reminder Added</option>
+                  </select>
+                </div>
+                @if (leadActivityTypeFilter) {
+                  <div class="filter-group">
+                    <label>Activity Date</label>
+                    <input class="toolbar-select w-100" type="date" [(ngModel)]="leadActivityDateFilter" name="filterActivityDate" />
+                    <small class="text-muted d-block mt-1" style="font-size: 11px;">Filter by date when activity was marked</small>
+                  </div>
+                }
+                <div class="filter-group">
+                  <label class="d-flex align-items-start gap-2 mb-0">
+                    <input type="checkbox" [(ngModel)]="leadExcludeDnp" class="mt-1" />
+                    <span>Without DNP mark (exclude DNP marked leads)</span>
+                  </label>
+                  <small class="text-muted d-block mt-1" style="font-size: 11px;">Show only leads with no DNP / Do Not Pursue mark</small>
+                </div>
                 @if (isManufacturerStore) {
                   <div class="filter-group">
                     <label>Agent (Agency)</label>
@@ -287,16 +321,27 @@
                 @if (isColumnVisible('source')) { <td>{{ lead.source || '-' }}</td> }
                 @if (isColumnVisible('stage')) {
                 <td>
-                  <select
-                    class="form-select form-select-sm stage-select"
-                    [ngClass]="getStageBadgeClass(lead.stage)"
-                    [ngModel]="lead.stage"
-                    (ngModelChange)="updateLeadStage(lead, $event)"
-                  >
-                    @for (stg of stageOptions; track stg) {
-                      <option [value]="stg">{{ stg | titlecase }}</option>
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <select
+                      class="form-select form-select-sm stage-select"
+                      [ngClass]="getStageBadgeClass(lead.stage)"
+                      [ngModel]="lead.stage"
+                      (ngModelChange)="updateLeadStage(lead, $event)"
+                    >
+                      @for (stg of stageOptions; track stg) {
+                        <option [value]="stg">{{ stg | titlecase }}</option>
+                      }
+                    </select>
+                    @if (leadActivityTypeFilter === 'dnp-activity' && getDnpCountForCurrentStage(lead) > 0) {
+                      <span
+                        class="badge bg-danger text-white"
+                        style="font-size: 11px; padding: 2px 6px;"
+                        [title]="'DNP count in current stage: ' + getDnpCountForCurrentStage(lead)"
+                      >
+                        <i class="bi bi-x-circle me-1"></i>{{ getDnpCountForCurrentStage(lead) }}
+                      </span>
                     }
-                  </select>
+                  </div>
                 </td>
                 }
                 @if (isColumnVisible('score')) { <td>{{ lead.leadScore || 0 }}</td> }
@@ -309,9 +354,11 @@
                   <button class="btn btn-sm btn-success me-1" (click)="openEditLead(lead)" title="Edit Lead">
                     <i class="bi bi-pencil"></i>
                   </button>
-                  <button class="btn btn-sm btn-danger" (click)="deleteLead(lead)" title="Delete">
-                    <i class="bi bi-trash"></i>
-                  </button>
+                  @if (canDeleteLeads) {
+                    <button class="btn btn-sm btn-danger" (click)="deleteLead(lead)" title="Delete">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  }
                 </td>
               </tr>
             }
@@ -440,6 +487,16 @@
           </div>
 
           <div class="col-md-6">
+            <label class="form-label">Company Name</label>
+            <input
+              class="form-control"
+              [(ngModel)]="editLeadForm.companyName"
+              name="editCompanyName"
+              placeholder="Business / shop name"
+            />
+          </div>
+
+          <div class="col-md-6">
             <label class="form-label">Phone *</label>
             <input class="form-control" [(ngModel)]="editLeadForm.phone" name="editPhone" />
           </div>
@@ -447,6 +504,16 @@
           <div class="col-md-6">
             <label class="form-label">Email</label>
             <input class="form-control" [(ngModel)]="editLeadForm.email" name="editEmail" />
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Customer GSTIN</label>
+            <input
+              class="form-control"
+              [(ngModel)]="editLeadForm.customerGstNumber"
+              name="editCustomerGstNumber"
+              placeholder="Customer / business GSTIN"
+            />
           </div>
 
           <div class="col-md-6">
@@ -459,15 +526,30 @@
             <input class="form-control" [(ngModel)]="editLeadForm.state" name="editState" />
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label">Transporter Name</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.transporterName" name="editTransporterName" />
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">GST Number</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.gstNumber" name="editGstNumber" />
-          </div>
+          @if (isManufacturerStore) {
+            <div class="col-12">
+              <label class="form-label">Transporter (Transport master)</label>
+              <select
+                class="form-select"
+                [ngModel]="editLeadForm.transportMasterId"
+                (ngModelChange)="onEditTransportMasterSelect($event)"
+                name="editTransportMasterId"
+              >
+                <option value="">— Select transporter —</option>
+                @for (t of transportMastersList; track t.id) {
+                  <option [value]="t.id">{{ t.name }}{{ t.city ? ' · ' + t.city : '' }}</option>
+                }
+              </select>
+              <small class="text-muted"
+                ><a [routerLink]="['/stores', storeId, 'crm', 'transport-master']">Transport master</a></small
+              >
+            </div>
+          } @else {
+            <div class="col-md-6">
+              <label class="form-label">Transporter name</label>
+              <input class="form-control" [(ngModel)]="editLeadForm.transporterName" name="editTransporterName" />
+            </div>
+          }
 
           @if (isManufacturerStore) {
             <div class="col-md-6">
@@ -505,12 +587,9 @@
             <label class="form-label">Customer Source</label>
             <select class="form-select" [(ngModel)]="editLeadForm.source" name="editSource">
               <option value="">Select Source</option>
-              <option value="Online Store">Online Store</option>
-              <option value="Offline">Offline</option>
-              <option value="WhatsApp">WhatsApp</option>
-              <option value="Instagram">Instagram</option>
-              <option value="Referral">Referral</option>
-              <option value="Exhibition">Exhibition</option>
+              @for (src of leadSourceOptions; track src) {
+                <option [value]="src">{{ src }}</option>
+              }
             </select>
           </div>
 

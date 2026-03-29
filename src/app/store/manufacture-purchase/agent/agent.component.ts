@@ -634,7 +634,10 @@ export class ManufactureAgentComponent implements OnInit {
 
   addRowToPreview(): void {
     if (!this.csvHeaders.length) {
-      this.csvHeaders = ['name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'];
+      this.csvHeaders = [
+        'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
+        'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+      ];
     }
     const row: Record<string, string> = {};
     this.csvHeaders.forEach((h) => row[h] = '');
@@ -733,8 +736,14 @@ export class ManufactureAgentComponent implements OnInit {
   }
 
   downloadBulkTemplate(): void {
-    const headers = ['name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'];
-    const sample = ['Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', 'percentage', '10', '', 'active', 'Top performer'];
+    const headers = [
+      'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
+      'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+    ];
+    const sample = [
+      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
+      'percentage', '10', '', 'active', 'Top performer'
+    ];
     const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -760,6 +769,9 @@ export class ManufactureAgentComponent implements OnInit {
       city: pick('city'),
       state: pick('state'),
       pin: pick('pin'),
+      pan: pick('pan'),
+      gstin: pick('gstin') || pick('gstNumber'),
+      aadhaar: pick('aadhaar'),
       commissionType: this.bulkCommissionTypeOptions.includes(commissionType as any) ? commissionType : 'percentage',
       commissionRate: commissionType === 'percentage' ? commissionRate : 0,
       fixedAmount: commissionType === 'fixed' ? fixedAmount : 0,

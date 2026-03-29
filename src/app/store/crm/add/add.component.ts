@@ -1,5 +1,5 @@
 import { Component, OnInit, AfterViewInit, NgZone, ViewEncapsulation } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Firestore, doc, setDoc, getDoc, Timestamp, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -7,22 +7,39 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Loader } from '@googlemaps/js-api-loader';
 import { AuthService } from '../../../services/auth.service';
+import {
+  CrmTransportMasterRow,
+  fetchTransportMastersForStore
+} from '../crm-transport-masters.util';
 
+
+/** Keep in sync with `CrmComponent.leadSourceOptions` for dropdowns + bulk validation. */
+const LEAD_SOURCE_OPTIONS = [
+  'Online Store',
+  'Offline',
+  'WhatsApp',
+  'Meta',
+  'YouTube',
+  'Referral',
+  'Exhibition'
+];
 
 @Component({
   selector: 'app-add',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './add.component.html',
   styleUrl: './add.component.css',
   encapsulation: ViewEncapsulation.None
 
 })
 export class AddComponent implements OnInit {
+  readonly leadSourceOptions = LEAD_SOURCE_OPTIONS;
   storeId = '';
   loading = false;
   storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
   agentsList: Array<{ id: string; name: string }> = [];
+  transportMastersList: CrmTransportMasterRow[] = [];
   showSourceError = false;
   currentUserId = '';
   currentUserRole = '';
@@ -31,6 +48,7 @@ export class AddComponent implements OnInit {
   customer: any = {
     firstName: '',
     lastName: '',
+    companyName: '',
     phone: '',
     email: '',
     address: '',
@@ -42,7 +60,11 @@ export class AddComponent implements OnInit {
     referralDetails: '',
     stage: 'new',
     transporterName: '',
+    /** Customer / lead GSTIN (manual). */
+    customerGstNumber: '',
+    /** Transporter GSTIN — from Transport master when manufacturer selects transporter. */
     gstNumber: '',
+    transportMasterId: '',
     customerType: '',
     agencyName: '',
     agencyId: ''
@@ -76,6 +98,7 @@ export class AddComponent implements OnInit {
     this.storeId = slug;
     await this.loadCurrentUserContext();
     await this.loadStoreTypeAndAgents();
+    await this.loadTransportMasters();
   }
 
   get isManufacturerStore(): boolean {
@@ -99,6 +122,7 @@ export class AddComponent implements OnInit {
 
     if (!this.isManufacturerStore) {
       this.agentsList = [];
+      this.transportMastersList = [];
       return;
     }
 
@@ -116,6 +140,34 @@ export class AddComponent implements OnInit {
     } catch {
       this.agentsList = [];
     }
+  }
+
+  private async loadTransportMasters(): Promise<void> {
+    if (!this.isManufacturerStore || !this.storeId) {
+      return;
+    }
+    try {
+      this.transportMastersList = await fetchTransportMastersForStore(this.firestore, this.storeId);
+    } catch {
+      this.transportMastersList = [];
+    }
+  }
+
+  /** Manufacturer: Transport master — fills transporter name + transporter GST only (not customer GST). */
+  onTransportMasterSelect(masterId: string): void {
+    const id = String(masterId || '').trim();
+    this.customer.transportMasterId = id;
+    if (!id) {
+      this.customer.transporterName = '';
+      this.customer.gstNumber = '';
+      return;
+    }
+    const m = this.transportMastersList.find((t) => t.id === id);
+    if (!m) {
+      return;
+    }
+    this.customer.transporterName = m.name;
+    this.customer.gstNumber = m.gstNumber;
   }
 
   onAddAgencySelect(agentId: string): void {
@@ -288,9 +340,28 @@ export class AddComponent implements OnInit {
           delete payload.agencyName;
         }
         payload.customerType = String(this.customer.customerType || '').trim() || undefined;
+        const tmId = String(this.customer.transportMasterId || '').trim();
+        if (tmId) payload.transportMasterId = tmId;
+        else delete payload.transportMasterId;
+
+        const cGst = String(this.customer.customerGstNumber || '').trim();
+        if (cGst) payload.customerGstNumber = cGst;
+        else delete payload.customerGstNumber;
+
+        const tGst = String(this.customer.gstNumber || '').trim();
+        if (tGst) payload.gstNumber = tGst;
+        else delete payload.gstNumber;
       } else {
         delete payload.agencyId;
         delete payload.customerType;
+        delete payload.transportMasterId;
+        const cGst = String(this.customer.customerGstNumber || '').trim();
+        if (cGst) payload.customerGstNumber = cGst;
+        else delete payload.customerGstNumber;
+
+        const tGst = String(this.customer.gstNumber || '').trim();
+        if (tGst) payload.gstNumber = tGst;
+        else delete payload.gstNumber;
       }
 
       const source = String(this.customer.source || '').trim();
@@ -306,11 +377,17 @@ export class AddComponent implements OnInit {
         payload.assignedAt = now;
       }
 
-      await setDoc(docRef, payload);
+      // Firestore rejects `undefined`; optional fields (transporter, customer type, etc.) must be omitted.
+      await setDoc(docRef, this.stripUndefinedDeep(payload));
       this.toast.show('Lead added successfully', 'success');
       this.router.navigate([`/stores/${this.storeId}/crm`]);
-    } catch (err) {
-      this.toast.show('Error saving customer', 'error');
+    } catch (err: any) {
+      console.error('Add lead failed', err);
+      const hint =
+        typeof err?.message === 'string' && err.message.trim()
+          ? err.message.trim()
+          : 'Could not save. Check console or Firestore rules.';
+      this.toast.show(hint.length > 120 ? 'Error saving customer — see browser console' : hint, 'error');
     }
     this.loading = false;
   }
@@ -324,5 +401,23 @@ export class AddComponent implements OnInit {
       lost: 5
     };
     return stageScores[stage] ?? 20;
+  }
+
+  private stripUndefinedDeep<T>(value: T): T {
+    if (value === undefined) return value;
+    if (value === null) return value;
+    if (Array.isArray(value)) return value.map((v) => this.stripUndefinedDeep(v)) as unknown as T;
+    if (typeof value === 'object') {
+      const proto = Object.getPrototypeOf(value);
+      const isPlainObject = proto === Object.prototype || proto === null;
+      if (!isPlainObject) return value;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v === undefined) continue;
+        out[k] = this.stripUndefinedDeep(v);
+      }
+      return out as T;
+    }
+    return value;
   }
 }

@@ -13,7 +13,9 @@ import {
   Timestamp,
   deleteField
 } from '@angular/fire/firestore';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchTransportMastersForStore, CrmTransportMasterRow } from './crm-transport-masters.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
@@ -26,7 +28,7 @@ import { ChartData, ChartOptions } from 'chart.js';
 @Component({
   selector: 'app-crm',
   standalone: true,
-  imports: [FormsModule, CommonModule, DynamicTableComponent, BaseChartDirective],
+  imports: [FormsModule, CommonModule, RouterModule, DynamicTableComponent, BaseChartDirective],
   templateUrl: './crm.component.html',
   styleUrl: './crm.component.css'
 })
@@ -74,7 +76,15 @@ export class CrmComponent implements OnInit {
   ];
   activeTab: 'overview' | 'all-leads' | 'reports' = 'overview';
   readonly stageOptions = ['new', 'contacted', 'qualified', 'won', 'lost'];
-  readonly leadSourceOptions = ['Online Store', 'Offline', 'WhatsApp', 'Instagram', 'Referral', 'Exhibition'];
+  readonly leadSourceOptions = [
+    'Online Store',
+    'Offline',
+    'WhatsApp',
+    'Meta',
+    'YouTube',
+    'Referral',
+    'Exhibition'
+  ];
   readonly customerTypeDropdownOptions = [
     'Retailer',
     'Wholesaler',
@@ -93,14 +103,22 @@ export class CrmComponent implements OnInit {
   leadAgencyFilter = '';
   /** Manufacturer only: filter leads by customer type */
   leadCustomerTypeFilter = '';
+  /** Filter by CRM activity type on lead (e.g. dnp-activity) — same model as admin CRM */
+  leadActivityTypeFilter = '';
+  /** When activity type is set: optional date (YYYY-MM-DD) when activity was recorded */
+  leadActivityDateFilter = '';
+  /** Show only leads with no DNP / dnp-activity marks */
+  leadExcludeDnp = false;
   storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
   agentsList: Array<{ id: string; name: string }> = [];
+  transportMastersList: CrmTransportMasterRow[] = [];
   selectedLeadIds = new Set<string>();
   showEditLeadModal = false;
   editLeadId: string | null = null;
   editLeadForm: any = {
     firstName: '',
     lastName: '',
+    companyName: '',
     phone: '',
     email: '',
     city: '',
@@ -109,8 +127,10 @@ export class CrmComponent implements OnInit {
     referralDetails: '',
     stage: 'new',
     transporterName: '',
+    customerGstNumber: '',
     gstNumber: '',
     gstPercent: '',
+    transportMasterId: '',
     customerType: '',
     agencyName: '',
     agencyId: ''
@@ -166,9 +186,10 @@ export class CrmComponent implements OnInit {
   stageConversionRows: Array<{ stage: string; count: number; pct: number }> = [];
 
   constructor(
-    private router: Router, 
+    private router: Router,
     private authSvc: AuthService,
-    private toast: ToastService
+    private toast: ToastService,
+    private firestore: Firestore
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -209,6 +230,7 @@ export class CrmComponent implements OnInit {
 
     if (!this.isManufacturerStore) {
       this.agentsList = [];
+      this.transportMastersList = [];
       return;
     }
 
@@ -226,6 +248,12 @@ export class CrmComponent implements OnInit {
         .sort((a, b) => a.name.localeCompare(b.name));
     } catch {
       this.agentsList = [];
+    }
+
+    try {
+      this.transportMastersList = await fetchTransportMastersForStore(this.firestore, this.storeId);
+    } catch {
+      this.transportMastersList = [];
     }
   }
 
@@ -297,6 +325,14 @@ export class CrmComponent implements OnInit {
     return role === 'admin' || role === 'store admin' || role === 'store owner';
   }
 
+  /**
+   * Only store-level administrators may delete leads (UI + deleteLead guard).
+   * Matches typical store roles: admin, store admin, store owner.
+   */
+  get canDeleteLeads(): boolean {
+    return this.isAdminLikeRole;
+  }
+
   get canUseBulkUpload(): boolean {
     const role = this.normalizeRole(this.userRole);
     return (
@@ -348,6 +384,7 @@ export class CrmComponent implements OnInit {
           ...data,
           assignedToName,
           assignedToUserId,
+          activities: this.normalizeLeadActivities(data.activities),
           stage: String(data.stage || data.pipelineStage || 'new').toLowerCase(),
           leadScore: Number(data.leadScore ?? this.getScoreByStage(String(data.stage || data.pipelineStage || 'new').toLowerCase())),
           fullName: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
@@ -669,6 +706,50 @@ export class CrmComponent implements OnInit {
     return isNaN(parsed.getTime()) ? null : parsed;
   }
 
+  /** Normalize activities array from Firestore (timestamps → Date) for filtering — aligned with admin CRM */
+  private normalizeLeadActivities(raw: any): any[] {
+    if (!raw || !Array.isArray(raw)) return [];
+    return raw.map((activity: any) => ({
+      ...activity,
+      timestamp: this.ensureDate(activity?.timestamp) ?? activity?.timestamp
+    }));
+  }
+
+  getTotalDnpCount(lead: any): number {
+    if (!lead?.activities || !Array.isArray(lead.activities)) return 0;
+    return lead.activities.filter((a: any) => a?.type === 'dnp-activity').length;
+  }
+
+  getDnpCountForCurrentStage(lead: any): number {
+    if (!lead?.activities || !Array.isArray(lead.activities)) return 0;
+    const stage = String(lead.stage || '').toLowerCase();
+    return lead.activities.filter(
+      (a: any) => a?.type === 'dnp-activity' && String(a.stage || '').toLowerCase() === stage
+    ).length;
+  }
+
+  private leadMatchesActivityFilter(lead: any, activityType: string, activityDate: string): boolean {
+    if (!activityType) return true;
+    if (!lead?.activities || !Array.isArray(lead.activities)) return false;
+    if (activityDate) {
+      return lead.activities.some((activity: any) => {
+        if (activity?.type !== activityType) return false;
+        const ts = this.ensureDate(activity?.timestamp);
+        if (!ts) return false;
+        const y = ts.getFullYear();
+        const m = String(ts.getMonth() + 1).padStart(2, '0');
+        const d = String(ts.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}` === activityDate;
+      });
+    }
+    return lead.activities.some((a: any) => a?.type === activityType);
+  }
+
+  onLeadActivityTypeChange(value: string): void {
+    this.leadActivityTypeFilter = value || '';
+    if (!this.leadActivityTypeFilter) this.leadActivityDateFilter = '';
+  }
+
   private isDateWithin(date: Date | null, days: number): boolean {
     if (!date) return false;
     const threshold = new Date();
@@ -712,10 +793,17 @@ export class CrmComponent implements OnInit {
       }
       if (!this.matchesLeadAgencyFilter(lead)) return false;
       if (!this.matchesLeadCustomerTypeFilter(lead)) return false;
+      if (this.leadActivityTypeFilter) {
+        if (!this.leadMatchesActivityFilter(lead, this.leadActivityTypeFilter, this.leadActivityDateFilter)) {
+          return false;
+        }
+      }
+      if (this.leadExcludeDnp && this.getTotalDnpCount(lead) > 0) return false;
       if (!q) return true;
       const hay = [
         lead.fullName,
         lead.companyName,
+        lead.company,
         lead.phone,
         lead.email,
         lead.source,
@@ -857,6 +945,10 @@ export class CrmComponent implements OnInit {
   }
 
   async deleteLead(lead: any) {
+    if (!this.canDeleteLeads) {
+      this.toast.show('Only Admin / Store Admin can delete leads', 'error');
+      return;
+    }
     const yes = confirm(`Delete lead "${lead.fullName || lead.firstName || 'this lead'}"?`);
     if (!yes) return;
     try {
@@ -882,6 +974,10 @@ export class CrmComponent implements OnInit {
     this.router.navigate([`/stores/${this.storeId}/crm/add`]);
   }
 
+  goToTransportMaster() {
+    this.router.navigate([`/stores/${this.storeId}/crm/transport-master`]);
+  }
+
   openEditLead(lead: any) {
     this.editLeadId = lead?.id || null;
     let agencyId = String(lead?.agencyId || '').trim();
@@ -893,6 +989,7 @@ export class CrmComponent implements OnInit {
     this.editLeadForm = {
       firstName: lead?.firstName ?? this.splitFullNameFirst(lead?.fullName),
       lastName: lead?.lastName ?? this.splitFullNameLast(lead?.fullName),
+      companyName: lead?.companyName ?? lead?.company ?? '',
       phone: lead?.phone ?? '',
       email: lead?.email ?? '',
       city: lead?.city ?? '',
@@ -901,13 +998,31 @@ export class CrmComponent implements OnInit {
       referralDetails: lead?.referralDetails ?? '',
       stage: lead?.stage ?? lead?.pipelineStage ?? 'new',
       transporterName: lead?.transporterName ?? '',
+      customerGstNumber: lead?.customerGstNumber ?? '',
       gstNumber: lead?.gstNumber ?? '',
       gstPercent: lead?.gstPercent ?? '',
+      transportMasterId: lead?.transportMasterId ?? '',
       customerType: lead?.customerType ?? '',
       agencyName: agencyNameStr,
       agencyId
     };
     this.showEditLeadModal = true;
+  }
+
+  onEditTransportMasterSelect(masterId: string): void {
+    const id = String(masterId || '').trim();
+    this.editLeadForm.transportMasterId = id;
+    if (!id) {
+      this.editLeadForm.transporterName = '';
+      this.editLeadForm.gstNumber = '';
+      return;
+    }
+    const m = this.transportMastersList.find((t) => t.id === id);
+    if (!m) {
+      return;
+    }
+    this.editLeadForm.transporterName = m.name;
+    this.editLeadForm.gstNumber = m.gstNumber;
   }
 
   onEditAgencySelect(agentId: string): void {
@@ -958,6 +1073,7 @@ export class CrmComponent implements OnInit {
       const payload: any = {
         firstName: String(this.editLeadForm.firstName || '').trim(),
         lastName: String(this.editLeadForm.lastName || '').trim() || undefined,
+        companyName: String(this.editLeadForm.companyName || '').trim() || undefined,
         phone: String(this.editLeadForm.phone || '').trim(),
         email: String(this.editLeadForm.email || '').trim() || undefined,
         city: String(this.editLeadForm.city || '').trim() || undefined,
@@ -970,7 +1086,9 @@ export class CrmComponent implements OnInit {
         pipelineStage: stage,
         leadScore: this.getScoreByStage(stage),
         transporterName: String(this.editLeadForm.transporterName || '').trim() || undefined,
-        gstNumber: String(this.editLeadForm.gstNumber || '').trim() || undefined,
+        customerGstNumber:
+          String(this.editLeadForm.customerGstNumber || '').trim() || deleteField(),
+        gstNumber: String(this.editLeadForm.gstNumber || '').trim() || deleteField(),
         gstPercent,
         updatedAt: Timestamp.now()
       };
@@ -986,8 +1104,11 @@ export class CrmComponent implements OnInit {
           payload.agencyId = deleteField();
           payload.agencyName = deleteField();
         }
+        const tmId = String(this.editLeadForm.transportMasterId || '').trim();
+        payload.transportMasterId = tmId ? tmId : deleteField();
       } else {
         payload.agencyName = String(this.editLeadForm.agencyName || '').trim() || undefined;
+        payload.transportMasterId = deleteField();
       }
 
       // strip undefined (Firestore doesn't allow it)
@@ -1074,6 +1195,9 @@ export class CrmComponent implements OnInit {
     this.leadCreatedDateFilter = '';
     this.leadAgencyFilter = '';
     this.leadCustomerTypeFilter = '';
+    this.leadActivityTypeFilter = '';
+    this.leadActivityDateFilter = '';
+    this.leadExcludeDnp = false;
   }
 
   goToLeadsByStage(stage: string) {
@@ -1091,6 +1215,9 @@ export class CrmComponent implements OnInit {
     if (this.leadCreatedDateFilter) count++;
     if (this.isManufacturerStore && this.leadAgencyFilter) count++;
     if (this.isManufacturerStore && this.leadCustomerTypeFilter) count++;
+    if (this.leadActivityTypeFilter) count++;
+    if (this.leadActivityDateFilter) count++;
+    if (this.leadExcludeDnp) count++;
     return count;
   }
 
@@ -1202,7 +1329,7 @@ export class CrmComponent implements OnInit {
   addRowToPreview() {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'firstName', 'lastName', 'phone', 'email',
+        'firstName', 'lastName', 'companyName', 'phone', 'email', 'customerGstNumber',
         'address', 'apartment', 'city', 'state', 'pin',
         'transporterName', 'gstNumber', 'agencyName', 'customerType', 'referralDetails',
         'source', 'stage'
@@ -1365,6 +1492,8 @@ export class CrmComponent implements OnInit {
     return {
       firstName: (pick('firstName') || '').trim(),
       lastName: (pick('lastName') || '').trim() || undefined,
+      companyName:
+        String(pick('companyName') || pick('company') || '').trim() || undefined,
       phone: (pick('phone') || '').trim(),
       email: (pick('email') || '').trim() || undefined,
       address: (pick('address') || '').trim() || undefined,
@@ -1372,14 +1501,15 @@ export class CrmComponent implements OnInit {
       city: (pick('city') || '').trim() || undefined,
       state: (pick('state') || '').trim() || undefined,
       pin: (pick('pin') || '').trim() || undefined,
+      customerGstNumber: (pick('customerGstNumber') || '').trim() || undefined,
       transporterName: (pick('transporterName') || '').trim() || undefined,
-      gstNumber: (pick('gstNumber') || '').trim() || undefined,
+      gstNumber: (pick('gstNumber') || pick('transporterGstNumber') || '').trim() || undefined,
       agencyName: (pick('agencyName') || '').trim() || undefined,
       customerType: (pick('customerType') || '').trim() || undefined,
       source: (pick('source') || '').trim(),
       referralDetails: (pick('referralDetails') || '').trim() || undefined,
-      stage: ((pick('stage') || 'new').trim().toLowerCase()),
-      leadScore: this.getScoreByStage(((pick('stage') || 'new').trim().toLowerCase()))
+      stage: (pick('stage') || 'new').trim().toLowerCase(),
+      leadScore: this.getScoreByStage((pick('stage') || 'new').trim().toLowerCase())
     };
   }
 
@@ -1433,8 +1563,10 @@ export class CrmComponent implements OnInit {
     const headers = [
       'firstName',
       'lastName',
+      'companyName',
       'phone',
       'email',
+      'customerGstNumber',
       'address',
       'apartment',
       'city',
@@ -1452,15 +1584,17 @@ export class CrmComponent implements OnInit {
     const sample = [
       'John',
       'Doe',
+      'Acme Retail Pvt Ltd',
       '9876543210',
       'john.doe@example.com',
+      '27AAAAA0000A1Z5',
       '123 Main Street',
       'Apt 4B',
       'Mumbai',
       'Maharashtra',
       '400001',
       'FastTrack Logistics',
-      '27ABCDE1234F1Z5',
+      '27BBBBB0000B1Z5',
       'Sunrise Logistics',
       'Retail',
       'FR-REF-102',

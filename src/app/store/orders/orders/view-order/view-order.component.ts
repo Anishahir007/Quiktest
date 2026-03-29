@@ -59,17 +59,22 @@ export class ViewOrderComponent implements OnInit {
 
   // Tracking modal state
   showTrackingModal = false;
-  /** Status dropdown → Dispatched = simple tracking form; "Send Bilty & Dispatch" = full bilty form (manufacturer). */
-  dispatchModalMode: 'simple' | 'bilty' = 'simple';
+  /**
+   * `simple` = mark Dispatched with courier tracking only (number/link).
+   * `bilty-only` = after Delivered — transport + bilty document + bilty tracking (does NOT change status).
+   */
+  dispatchModalMode: 'simple' | 'bilty-only' = 'simple';
   trackingData = {
     trackingNumber: '',
     trackingLink: '',
     transporterName: '',
     transporterGstNo: '',
     lrNo: '',
-    agentName: '',
     biltyUrl: '',
-    biltyName: ''
+    biltyName: '',
+    /** Shown only in bilty-only modal — separate from dispatch tracking */
+    biltyTrackingNumber: '',
+    biltyTrackingLink: ''
   };
   savingTracking = false;
 
@@ -1118,9 +1123,10 @@ export class ViewOrderComponent implements OnInit {
         transporterName: '',
         transporterGstNo: '',
         lrNo: '',
-        agentName: '',
         biltyUrl: '',
-        biltyName: ''
+        biltyName: '',
+        biltyTrackingNumber: '',
+        biltyTrackingLink: ''
       };
       this.showTrackingModal = true;
       // Don't update status yet - wait for tracking details
@@ -1205,18 +1211,24 @@ export class ViewOrderComponent implements OnInit {
   }
 
   // Tracking modal functions
-  /** Full bilty + dispatch form (manufacturer only button). */
-  openBiltyDispatchModal() {
-    this.dispatchModalMode = 'bilty';
+  /** Manufacturer: send bilty details only after order is Delivered (no status change). */
+  openBiltyOnlyModal(): void {
+    if (!this.isManufacturerStore) return;
+    if (!this.order || String(this.order.status || '') !== 'Delivered') {
+      alert('Bilty can be sent only after the order is marked Delivered.');
+      return;
+    }
+    this.dispatchModalMode = 'bilty-only';
     this.trackingData = {
-      trackingNumber: this.order?.trackingNumber || '',
-      trackingLink: this.order?.trackingLink || '',
+      trackingNumber: '',
+      trackingLink: '',
       transporterName: this.order?.transporterName || '',
       transporterGstNo: this.order?.transporterGstNo || '',
       lrNo: this.order?.lrNo || '',
-      agentName: this.order?.agentName || '',
       biltyUrl: this.order?.biltyUrl || '',
-      biltyName: this.order?.biltyName || ''
+      biltyName: this.order?.biltyName || '',
+      biltyTrackingNumber: (this.order as any)?.biltyTrackingNumber || '',
+      biltyTrackingLink: (this.order as any)?.biltyTrackingLink || ''
     };
     this.showTrackingModal = true;
   }
@@ -1230,9 +1242,10 @@ export class ViewOrderComponent implements OnInit {
       transporterName: '',
       transporterGstNo: '',
       lrNo: '',
-      agentName: '',
       biltyUrl: '',
-      biltyName: ''
+      biltyName: '',
+      biltyTrackingNumber: '',
+      biltyTrackingLink: ''
     };
   }
 
@@ -1255,35 +1268,27 @@ export class ViewOrderComponent implements OnInit {
   }
 
   get canSaveDispatchDetails(): boolean {
-    if (this.dispatchModalMode === 'simple') {
-      return !!(this.trackingData.trackingNumber || this.trackingData.trackingLink);
-    }
+    if (this.dispatchModalMode !== 'simple') return false;
+    return !!(this.trackingData.trackingNumber || this.trackingData.trackingLink);
+  }
+
+  get canSaveBiltyOnlyDetails(): boolean {
+    if (this.dispatchModalMode !== 'bilty-only') return false;
     return !!(
-      this.trackingData.trackingNumber ||
-      this.trackingData.trackingLink ||
-      this.trackingData.lrNo ||
-      this.trackingData.transporterName ||
-      this.trackingData.biltyUrl
+      this.trackingData.transporterName?.trim() ||
+      this.trackingData.transporterGstNo?.trim() ||
+      this.trackingData.lrNo?.trim() ||
+      this.trackingData.biltyUrl?.trim() ||
+      this.trackingData.biltyTrackingNumber?.trim() ||
+      this.trackingData.biltyTrackingLink?.trim()
     );
   }
 
   async saveTrackingDetails() {
-    if (this.dispatchModalMode === 'simple') {
-      if (!this.trackingData.trackingNumber && !this.trackingData.trackingLink) {
-        alert('Please enter either tracking number or tracking link.');
-        return;
-      }
-    } else {
-      const hasBasicDispatchInfo =
-        !!this.trackingData.trackingNumber ||
-        !!this.trackingData.trackingLink ||
-        !!this.trackingData.lrNo ||
-        !!this.trackingData.transporterName ||
-        !!this.trackingData.biltyUrl;
-      if (!hasBasicDispatchInfo) {
-        alert('Please add at least one dispatch detail (tracking/LR/courier/bilty).');
-        return;
-      }
+    if (this.dispatchModalMode !== 'simple') return;
+    if (!this.trackingData.trackingNumber && !this.trackingData.trackingLink) {
+      alert('Please enter either tracking number or tracking link.');
+      return;
     }
 
     if (!this.canDispatchByAdvanceRule(true)) {
@@ -1293,16 +1298,13 @@ export class ViewOrderComponent implements OnInit {
     this.savingTracking = true;
     try {
       const now = Timestamp.now();
-      const isBiltyFlow = this.dispatchModalMode === 'bilty';
       const timelineEntry = {
         type: 'status-update',
-        message: isBiltyFlow
-          ? 'Status changed to Dispatched with bilty/dispatch details'
-          : 'Status changed to Dispatched with tracking details',
+        message: 'Status changed to Dispatched with tracking details',
         createdAt: now
       };
 
-      let updates: any = {
+      const updates: any = {
         status: 'Dispatched',
         trackingNumber: this.trackingData.trackingNumber || '',
         trackingLink: this.trackingData.trackingLink || '',
@@ -1310,44 +1312,18 @@ export class ViewOrderComponent implements OnInit {
         timeline: [...(this.order.timeline || []), timelineEntry]
       };
 
-      if (isBiltyFlow) {
-        updates = {
-          ...updates,
-          transporterName: this.trackingData.transporterName || '',
-          transporterGstNo: this.trackingData.transporterGstNo || '',
-          lrNo: this.trackingData.lrNo || '',
-          agentName: this.trackingData.agentName || '',
-          biltyUrl: this.trackingData.biltyUrl || '',
-          biltyName: this.trackingData.biltyName || ''
-        };
-      }
-
       const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
       await updateDoc(orderRef, updates);
 
-      // Update local order
       this.order.status = 'Dispatched';
       this.order.trackingNumber = this.trackingData.trackingNumber || '';
       this.order.trackingLink = this.trackingData.trackingLink || '';
-      if (isBiltyFlow) {
-        this.order.transporterName = this.trackingData.transporterName || '';
-        this.order.transporterGstNo = this.trackingData.transporterGstNo || '';
-        this.order.lrNo = this.trackingData.lrNo || '';
-        this.order.agentName = this.trackingData.agentName || '';
-        this.order.biltyUrl = this.trackingData.biltyUrl || '';
-        this.order.biltyName = this.trackingData.biltyName || '';
-      }
       this.order.timeline.push(timelineEntry);
 
-      // Send tracking email
       await this.sendTrackingEmail();
 
       this.closeTrackingModal();
-      alert(
-        isBiltyFlow
-          ? '✅ Order dispatched with bilty/dispatch details! Email sent to customer.'
-          : '✅ Order dispatched with tracking details! Email sent to customer.'
-      );
+      alert('✅ Order dispatched with tracking details! Email sent to customer.');
     } catch (error) {
       console.error('Error saving tracking details:', error);
       alert('Failed to save tracking details. Please try again.');
@@ -1356,6 +1332,67 @@ export class ViewOrderComponent implements OnInit {
     }
   }
 
+  /** Save transport + bilty document + bilty tracking — does not change order status (Delivered stays). */
+  async saveBiltyOnlyDetails(): Promise<void> {
+    if (this.dispatchModalMode !== 'bilty-only' || !this.order) return;
+    if (String(this.order.status || '') !== 'Delivered') {
+      alert('Bilty can only be saved while the order is Delivered.');
+      return;
+    }
+    if (!this.canSaveBiltyOnlyDetails) {
+      alert('Please add at least one transport or bilty detail.');
+      return;
+    }
+
+    this.savingTracking = true;
+    try {
+      const now = Timestamp.now();
+      const timelineEntry = {
+        type: 'bilty-update',
+        message: 'Bilty / transport details saved',
+        createdAt: now
+      };
+
+      const updates: any = {
+        transporterName: this.trackingData.transporterName || '',
+        transporterGstNo: this.trackingData.transporterGstNo || '',
+        lrNo: this.trackingData.lrNo || '',
+        agentName: '',
+        biltyUrl: this.trackingData.biltyUrl || '',
+        biltyName: this.trackingData.biltyName || '',
+        biltyTrackingNumber: this.trackingData.biltyTrackingNumber || '',
+        biltyTrackingLink: this.trackingData.biltyTrackingLink || '',
+        biltySentAt: now,
+        timeline: [...(this.order.timeline || []), timelineEntry]
+      };
+
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, updates);
+
+      this.order.transporterName = updates.transporterName;
+      this.order.transporterGstNo = updates.transporterGstNo;
+      this.order.lrNo = updates.lrNo;
+      this.order.agentName = '';
+      this.order.biltyUrl = updates.biltyUrl;
+      this.order.biltyName = updates.biltyName;
+      (this.order as any).biltyTrackingNumber = updates.biltyTrackingNumber;
+      (this.order as any).biltyTrackingLink = updates.biltyTrackingLink;
+      (this.order as any).biltySentAt = now;
+      this.order.timeline.push(timelineEntry);
+
+      await this.sendBiltyEmail();
+
+      this.closeTrackingModal();
+      alert('✅ Bilty details saved. Customer has been emailed.');
+    } catch (error) {
+      console.error('Error saving bilty details:', error);
+      alert('Failed to save bilty details. Please try again.');
+    } finally {
+      this.savingTracking = false;
+    }
+  }
+
+  /** Email for courier dispatch only (tracking number / link). Bilty uses sendBiltyEmail(). */
   async sendTrackingEmail() {
     try {
       const customerName = `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer';
@@ -1363,13 +1400,6 @@ export class ViewOrderComponent implements OnInit {
       const storeName = this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
       const trackingNumber = this.trackingData.trackingNumber || this.order?.trackingNumber || '';
       const trackingLink = this.trackingData.trackingLink || this.order?.trackingLink || '';
-      // After simple dispatch save, bilty fields stay only on order — merge for email body
-      const transporterName = this.trackingData.transporterName || this.order?.transporterName || '';
-      const transporterGstNo = this.trackingData.transporterGstNo || this.order?.transporterGstNo || '';
-      const lrNo = this.trackingData.lrNo || this.order?.lrNo || '';
-      const agentName = this.trackingData.agentName || this.order?.agentName || '';
-      const biltyUrl = this.trackingData.biltyUrl || this.order?.biltyUrl || '';
-      const biltyName = this.trackingData.biltyName || this.order?.biltyName || 'Bilty Document';
 
       let trackingInfo = '';
       if (trackingNumber && trackingLink) {
@@ -1379,24 +1409,71 @@ export class ViewOrderComponent implements OnInit {
       } else if (trackingLink) {
         trackingInfo = `Tracking Link: ${trackingLink}`;
       }
-      const dispatchLines = [
-        transporterName ? `Courier/Transport: ${transporterName}` : '',
-        transporterGstNo ? `Transport GST No: ${transporterGstNo}` : '',
-        lrNo ? `LR/Bilty No: ${lrNo}` : '',
-        agentName ? `Agent: ${agentName}` : '',
-        biltyUrl ? `Bilty: ${biltyName} - ${biltyUrl}` : ''
-      ].filter(Boolean);
-      const dispatchInfo = dispatchLines.length ? `\n\nDispatch Details:\n${dispatchLines.join('\n')}` : '';
 
       const emailSubject = `Track Your Order #${orderNumber} - ${storeName}`;
-      const emailBody = `Hello ${customerName},\n\nGreat news! Your order #${orderNumber} has been dispatched.\n\nYou can now track your order:\n${trackingInfo || '-'}` +
-        `${dispatchInfo}\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Status: Dispatched\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
+      const emailBody =
+        `Hello ${customerName},\n\nGreat news! Your order #${orderNumber} has been dispatched.\n\nCourier tracking:\n${trackingInfo || '-'}\n\n` +
+        `Order Details:\n- Order Number: ${orderNumber}\n- Status: Dispatched\n\nThank you for shopping with ${storeName}!\n\nBest regards,\n${storeName}`;
 
       if (this.order.email) {
         await this.sendStatusUpdateEmail(this.order.email, emailSubject, emailBody);
       }
     } catch (error) {
       console.error('Error sending tracking email:', error);
+    }
+  }
+
+  /** Shipping address on the order — bilty email ties consignment to this address (not agent). */
+  private getBiltyShippingAddressBlock(): string {
+    const o = this.order;
+    if (!o) return '';
+    const line1 = String(o.address || '').trim();
+    const cityState = [o.city, o.state].filter(Boolean).join(', ');
+    const pin = o.pin != null && String(o.pin).trim() !== '' ? ` – ${o.pin}` : '';
+    const line2 = (cityState || pin) ? `${cityState}${pin}`.trim() : '';
+    const phone = o.phone != null && String(o.phone).trim() !== '' ? `Phone: ${o.phone}` : '';
+    const lines = [line1, line2, phone].filter(Boolean);
+    if (!lines.length) return '';
+    return `Shipping address (bilty consignment):\n${lines.join('\n')}`;
+  }
+
+  async sendBiltyEmail(): Promise<void> {
+    try {
+      const customerName = `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer';
+      const orderNumber = this.order.orderNumber || this.orderId;
+      const storeName = this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store';
+      const transporterName = this.trackingData.transporterName || this.order?.transporterName || '';
+      const transporterGstNo = this.trackingData.transporterGstNo || this.order?.transporterGstNo || '';
+      const lrNo = this.trackingData.lrNo || this.order?.lrNo || '';
+      const biltyUrl = this.trackingData.biltyUrl || this.order?.biltyUrl || '';
+      const biltyName = this.trackingData.biltyName || this.order?.biltyName || 'Bilty document';
+      const biltyTrackingNumber = this.trackingData.biltyTrackingNumber || (this.order as any)?.biltyTrackingNumber || '';
+      const biltyTrackingLink = this.trackingData.biltyTrackingLink || (this.order as any)?.biltyTrackingLink || '';
+
+      const shippingBlock = this.getBiltyShippingAddressBlock();
+
+      const lines = [
+        transporterName ? `Courier / transport: ${transporterName}` : '',
+        transporterGstNo ? `Transport GST: ${transporterGstNo}` : '',
+        lrNo ? `LR / Bilty no.: ${lrNo}` : '',
+        biltyUrl ? `Bilty file: ${biltyName} — ${biltyUrl}` : '',
+        biltyTrackingNumber ? `Bilty tracking no.: ${biltyTrackingNumber}` : '',
+        biltyTrackingLink ? `Bilty tracking link: ${biltyTrackingLink}` : ''
+      ].filter(Boolean);
+
+      const emailSubject = `Bilty / transport details — Order #${orderNumber} - ${storeName}`;
+      const emailBody =
+        `Hello ${customerName},\n\n` +
+        `Your order #${orderNumber} bilty and transport details (Delivered). This consignment is for the shipping address on your order:\n\n` +
+        (shippingBlock ? `${shippingBlock}\n\n` : '') +
+        `Transport & bilty:\n${lines.join('\n') || '(details on file)'}\n\n` +
+        `Order status: Delivered\n\nThank you,\n${storeName}`;
+
+      if (this.order.email) {
+        await this.sendStatusUpdateEmail(this.order.email, emailSubject, emailBody);
+      }
+    } catch (error) {
+      console.error('Error sending bilty email:', error);
     }
   }
 

@@ -15,6 +15,11 @@
               <label class="form-label">Last Name</label>
               <input type="text" class="form-control" [(ngModel)]="customer.lastName" name="lastName" />
             </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Company Name</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.companyName" name="companyName" placeholder="Business / shop name" />
+            </div>
   
             <div class="col-md-6">
               <label class="form-label">Phone *</label>
@@ -24,6 +29,16 @@
             <div class="col-md-6">
               <label class="form-label">Email</label>
               <input type="email" class="form-control" [(ngModel)]="customer.email" name="email" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Customer GSTIN</label>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="customer.customerGstNumber"
+                name="customerGstNumber"
+                placeholder="Customer / business GSTIN"
+              />
             </div>
           </div>
         </div>
@@ -67,12 +82,9 @@
           <label class="form-label">Customer Source</label>
           <select class="form-select" [(ngModel)]="customer.source" name="source" (change)="onSourceChange()">
             <option value="">Select Source</option>
-            <option value="Online Store">Online Store</option>
-            <option value="Offline">Offline</option>
-            <option value="WhatsApp">WhatsApp</option>
-            <option value="Instagram">Instagram</option>
-            <option value="Referral">Referral</option>
-            <option value="Exhibition">Exhibition</option>
+            @for (src of leadSourceOptions; track src) {
+              <option [value]="src">{{ src }}</option>
+            }
           </select>
         </div>
 
@@ -96,15 +108,36 @@
           </select>
         </div>
 
-        <div class="shopify-card">
-          <label class="form-label">Transporter Name</label>
-          <input type="text" class="form-control" [(ngModel)]="customer.transporterName" name="transporterName" placeholder="Enter transporter name" />
-        </div>
-
-        <div class="shopify-card">
-          <label class="form-label">GST Number</label>
-          <input type="text" class="form-control" [(ngModel)]="customer.gstNumber" name="gstNumber" placeholder="Enter GSTIN" />
-        </div>
+        @if (isManufacturerStore) {
+          <div class="shopify-card">
+            <label class="form-label">Transporter</label>
+            <select
+              class="form-select"
+              [ngModel]="customer.transportMasterId"
+              (ngModelChange)="onTransportMasterSelect($event)"
+              name="transportMasterId"
+            >
+              <option value="">— Select transporter —</option>
+              @for (t of transportMastersList; track t.id) {
+                <option [value]="t.id">{{ t.name }}{{ t.city ? ' · ' + t.city : '' }}</option>
+              }
+            </select>
+            <small class="text-muted d-block mt-1"
+              ><a [routerLink]="['/stores', storeId, 'crm', 'transport-master']">Transport master</a></small
+            >
+          </div>
+        } @else {
+          <div class="shopify-card">
+            <label class="form-label">Transporter name</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customer.transporterName"
+              name="transporterName"
+              placeholder="Enter transporter name"
+            />
+          </div>
+        }
 
         @if (isManufacturerStore) {
           <div class="shopify-card">

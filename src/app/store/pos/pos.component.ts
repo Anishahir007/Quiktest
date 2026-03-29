@@ -29,6 +29,11 @@ import {
   totalInventoryFromColorVariants,
   variantStockKey
 } from '../products/product-color-variant.util';
+import {
+  CrmTransportMasterRow,
+  fetchTransportMastersForStore
+} from '../crm/crm-transport-masters.util';
+import { RouterModule } from '@angular/router';
 
 interface SizeOption {
   id: string;
@@ -77,6 +82,13 @@ export interface SalesPersonEntry {
 export interface AgentEntry {
   id: string;
   name: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pin?: string;
+  gstin?: string;
   commissionType?: 'percentage' | 'fixed' | 'tiered' | 'category';
   commissionRate?: number;
   fixedAmount?: number;
@@ -85,7 +97,7 @@ export interface AgentEntry {
 @Component({
   selector: 'app-pos',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './pos.component.html',
   styleUrls: ['./pos.component.css'],
   encapsulation: ViewEncapsulation.None
@@ -122,7 +134,6 @@ export class PosComponent implements OnInit {
   customerSearch = '';
   showCustomerDropdown = false;
   showAddCustomerModal = false;
-  showBillingAddressModal = false;
   billingAddressSaved = false;
   /** Last order (purchase) of selected customer for display below POS list */
   customerLastOrder: any = null;
@@ -167,6 +178,7 @@ export class PosComponent implements OnInit {
   selectedSalesPerson: SalesPersonEntry | null = null;
   agentsList: AgentEntry[] = [];
   selectedAgent: AgentEntry | null = null;
+  transportMastersList: CrmTransportMasterRow[] = [];
 
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
@@ -227,6 +239,8 @@ export class PosComponent implements OnInit {
     city: '',
     state: '',
     pin: '',
+    customerGstNumber: '',
+    transportMasterId: '',
     gstNumber: '',
     transporterName: '',
     agencyName: ''
@@ -313,6 +327,10 @@ export class PosComponent implements OnInit {
     await this.loadCurrentUserRoleContext();
     this.ensureValidStatusForRole();
     this.userLocationId = await this.authService.getCurrentUserLocationId();
+
+    if (this.isManufacturerStore) {
+      await this.loadTransportMastersForPos();
+    }
 
     // Then load everything else
     await Promise.all([
@@ -710,7 +728,9 @@ export class PosComponent implements OnInit {
       const lastName = ((customer.lastName || '') + '').toLowerCase();
       const phone = ((customer.phone || '') + '').replace(/\s+/g, '').toLowerCase();
       const email = ((customer.email || '') + '').toLowerCase();
-      const gstNumber = ((customer.gstNumber || customer.gstin || '') + '').toLowerCase();
+      const gstNumber = (
+        (customer.customerGstNumber || customer.gstin || customer.gstNumber || '') + ''
+      ).toLowerCase();
       const searchTermClean = searchTerm.replace(/\s+/g, '').toLowerCase();
 
       // Match by name (full name, first name, or last name)
@@ -749,6 +769,55 @@ export class PosComponent implements OnInit {
     if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
   }
 
+  /**
+   * Receiver GSTIN for invoice/billing — never treat transporter `gstNumber` as customer GST
+   * when a transporter is set on the lead (CRM Transport master).
+   */
+  private resolveCustomerGstinForInvoice(c: any): string {
+    if (!c) return '';
+    const explicit = String(c.customerGstNumber || c.gstin || '').trim();
+    if (explicit) return explicit;
+    const hasTransporter = !!(
+      String(c.transporterName || '').trim() || String(c.transportMasterId || '').trim()
+    );
+    if (!hasTransporter) {
+      return String(c.gstNumber || '').trim();
+    }
+    return '';
+  }
+
+  private resolveTransporterGstinForInvoice(c: any): string {
+    if (!c) return '';
+    const hasTransporter = !!(
+      String(c.transporterName || '').trim() || String(c.transportMasterId || '').trim()
+    );
+    if (!hasTransporter) return '';
+    return String(c.gstNumber || '').trim();
+  }
+
+  private async loadTransportMastersForPos(): Promise<void> {
+    if (!this.storeId) return;
+    try {
+      this.transportMastersList = await fetchTransportMastersForStore(this.firestore, this.storeId);
+    } catch {
+      this.transportMastersList = [];
+    }
+  }
+
+  onNewCustomerTransportSelect(masterId: string): void {
+    const id = String(masterId || '').trim();
+    this.newCustomer.transportMasterId = id;
+    if (!id) {
+      this.newCustomer.transporterName = '';
+      this.newCustomer.gstNumber = '';
+      return;
+    }
+    const m = this.transportMastersList.find((t) => t.id === id);
+    if (!m) return;
+    this.newCustomer.transporterName = m.name;
+    this.newCustomer.gstNumber = m.gstNumber;
+  }
+
   private prefillBillingAddressFromCustomer(customer: any): void {
     this.billingAddress = {
       firstName: customer?.firstName || '',
@@ -759,7 +828,28 @@ export class PosComponent implements OnInit {
       city: customer?.city || '',
       state: customer?.state || '',
       pin: customer?.pin || '',
-      gstin: customer?.gstNumber || customer?.gstin || ''
+      gstin: this.resolveCustomerGstinForInvoice(customer)
+    };
+  }
+
+  /** Split agent display name into first / last for billing fields */
+  private prefillBillingAddressFromAgent(agent: AgentEntry): void {
+    const c = this.selectedCustomer || {};
+    const full = String(agent?.name || '').trim();
+    const parts = full ? full.split(/\s+/) : [];
+    const firstFromAgent = parts[0] || '';
+    const lastFromAgent = parts.slice(1).join(' ') || '';
+
+    this.billingAddress = {
+      firstName: firstFromAgent || String(c.firstName || '').trim(),
+      lastName: lastFromAgent || String(c.lastName || '').trim(),
+      phone: String(agent.phone || c.phone || '').trim(),
+      email: String(agent.email || c.email || '').trim(),
+      address: String(agent.address || c.address || '').trim(),
+      city: String(agent.city || c.city || '').trim(),
+      state: String(agent.state || c.state || '').trim(),
+      pin: String(agent.pin || c.pin || '').trim(),
+      gstin: String(agent.gstin || this.resolveCustomerGstinForInvoice(c) || '').trim()
     };
   }
 
@@ -767,26 +857,60 @@ export class PosComponent implements OnInit {
     return !!this.billingAddressSaved;
   }
 
-  openBillingAddressModal(): void {
-    if (!this.selectedCustomer) {
-      this.toast.show('Please select customer first', 'info');
+  /**
+   * Manufacturer POS: apply billing address without a modal — uses the selected agent's
+   * address (GSTIN, etc.); missing fields fall back to the selected CRM customer.
+   * Requires customer + agent.
+   */
+  applyBillingAddressInline(): void {
+    if (!this.isManufacturerStore) {
       return;
     }
-    // Prefill for convenience while opening; still optional until explicit save.
-    if (!this.billingAddressSaved) {
-      this.prefillBillingAddressFromCustomer(this.selectedCustomer);
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select a customer first', 'info');
+      return;
     }
-    this.showBillingAddressModal = true;
-  }
-
-  closeBillingAddressModal(): void {
-    this.showBillingAddressModal = false;
-  }
-
-  saveBillingAddress(): void {
+    if (!this.selectedAgent) {
+      this.toast.show('Please select an agent', 'error');
+      return;
+    }
+    this.prefillBillingAddressFromAgent(this.selectedAgent);
     this.billingAddressSaved = true;
-    this.showBillingAddressModal = false;
-    this.toast.show('Billing address saved', 'success');
+    this.toast.show('Billing address applied from agent', 'success');
+  }
+
+  /** Remove applied billing — invoice/receiver uses CRM customer only until applied again. */
+  clearAppliedBillingAddress(): void {
+    if (!this.isManufacturerStore) return;
+    this.billingAddressSaved = false;
+    this.billingAddress = {
+      firstName: '',
+      lastName: '',
+      phone: '',
+      email: '',
+      address: '',
+      city: '',
+      state: '',
+      pin: '',
+      gstin: ''
+    };
+    this.toast.show('Billing address cleared', 'info');
+  }
+
+  /** Clear applied billing when user changes agent so totals/invoice stay consistent */
+  onAgentSelectionChange(): void {
+    this.billingAddressSaved = false;
+    this.billingAddress = {
+      firstName: '',
+      lastName: '',
+      phone: '',
+      email: '',
+      address: '',
+      city: '',
+      state: '',
+      pin: '',
+      gstin: ''
+    };
   }
 
   private getInvoiceCustomerData(): {
@@ -831,6 +955,7 @@ export class PosComponent implements OnInit {
     const billLastName = useBilling ? String(b.lastName || c.lastName || '').trim() : shipLastName;
     const billName = (`${billFirstName} ${billLastName}`.trim() || shipName).toString().trim();
 
+    const receiverGst = this.resolveCustomerGstinForInvoice(c);
     const shipTo = {
       name: shipName,
       phone: String(c.phone || ''),
@@ -839,7 +964,7 @@ export class PosComponent implements OnInit {
       city: String(c.city || ''),
       state: String(c.state || ''),
       pin: String(c.pin || ''),
-      gstin: String(c.gstin || c.gstNumber || '')
+      gstin: receiverGst
     };
 
     const billTo = {
@@ -850,7 +975,7 @@ export class PosComponent implements OnInit {
       city: String(useBilling ? b.city || c.city || '' : c.city || ''),
       state: String(useBilling ? b.state || c.state || '' : c.state || ''),
       pin: String(useBilling ? b.pin || c.pin || '' : c.pin || ''),
-      gstin: String(useBilling ? b.gstin || c.gstNumber || c.gstin || '' : c.gstin || c.gstNumber || '')
+      gstin: String(useBilling ? (b.gstin || '').trim() || receiverGst : receiverGst)
     };
 
     // Backward compatible top-level fields:
@@ -957,6 +1082,13 @@ export class PosComponent implements OnInit {
         return {
           id: d.id,
           name: String(data?.name || data?.fullName || '').trim(),
+          email: String(data?.email || '').trim(),
+          phone: String(data?.phone || '').trim(),
+          address: String(data?.address || '').trim(),
+          city: String(data?.city || '').trim(),
+          state: String(data?.state || '').trim(),
+          pin: String(data?.pin || '').trim(),
+          gstin: String(data?.gstin || data?.gstNumber || '').trim(),
           commissionType: data?.commissionType || 'percentage',
           commissionRate: Number(data?.commissionRate || 0),
           fixedAmount: Number(data?.fixedAmount || data?.fixedCommissionAmount || 0)
@@ -997,6 +1129,8 @@ export class PosComponent implements OnInit {
       city: '',
       state: '',
       pin: '',
+      customerGstNumber: '',
+      transportMasterId: '',
       gstNumber: '',
       transporterName: '',
       agencyName: ''
@@ -1024,9 +1158,11 @@ export class PosComponent implements OnInit {
         createdAt: Timestamp.now()
       };
       if (this.isManufacturerStore) {
-        payload.gstNumber = this.newCustomer.gstNumber || '';
-        payload.gstin = this.newCustomer.gstNumber || '';
-        payload.transporterName = this.newCustomer.transporterName || '';
+        payload.customerGstNumber = String(this.newCustomer.customerGstNumber || '').trim();
+        payload.gstin = payload.customerGstNumber;
+        payload.transportMasterId = String(this.newCustomer.transportMasterId || '').trim();
+        payload.transporterName = String(this.newCustomer.transporterName || '').trim();
+        payload.gstNumber = String(this.newCustomer.gstNumber || '').trim();
         payload.agencyName = this.newCustomer.agencyName || '';
       }
       await addDoc(customerRef, payload);
@@ -1478,6 +1614,16 @@ export class PosComponent implements OnInit {
 
   private getSelectedOption(item: OrderItem): SizeOption | undefined {
     return item.sizeOptions.find(option => option.id === item.selectedOptionId);
+  }
+
+  /**
+   * Actual size keys from the product line (single or set). Passed to the GST invoice so
+   * the grid shows one column per real size instead of a single "S–2XL" cell from the option label.
+   */
+  private invoiceLineSizeTokens(option: SizeOption | undefined): string[] | undefined {
+    if (!option?.sizes?.length) return undefined;
+    const tokens = option.sizes.map((s) => String(s).trim()).filter(Boolean);
+    return tokens.length ? tokens : undefined;
   }
 
   /** Display label for the selected size in order (no dropdown – size is fixed from barcode/card). */
@@ -2744,8 +2890,10 @@ export class PosComponent implements OnInit {
       // Download invoice immediately after order is saved
       try {
         const customerData = this.getInvoiceCustomerData();
-        (customerData as any).transporterName = this.selectedCustomer?.transporterName || '';
-        (customerData as any).agencyName = this.selectedCustomer?.agencyName || '';
+        const sel = this.selectedCustomer;
+        (customerData as any).transporterName = sel?.transporterName || '';
+        (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
+        (customerData as any).agencyName = sel?.agencyName || '';
 
         const invoiceData: InvoiceData = {
           orderId: savedOrderId,
@@ -2758,10 +2906,13 @@ export class PosComponent implements OnInit {
             const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
             // Calculate tax rate based on price slabs (effective price per piece)
             const taxRate = getGstRate(item.price, pieceCount) * 100;
+            const lineSizes = this.invoiceLineSizeTokens(option);
             return {
             name: item.name,
             sku: item.sku,
               size: option?.label || '',
+              sizes: lineSizes,
+              selectedSetSizes: lineSizes,
             hsn: '621142', // Default HSN for garments
             quantity: item.qty,
             unitPrice: item.price,
@@ -2935,8 +3086,10 @@ export class PosComponent implements OnInit {
       // Download invoice immediately (same as after payment)
       try {
         const customerData = this.getInvoiceCustomerData();
-        (customerData as any).transporterName = this.selectedCustomer?.transporterName || '';
-        (customerData as any).agencyName = this.selectedCustomer?.agencyName || '';
+        const sel = this.selectedCustomer;
+        (customerData as any).transporterName = sel?.transporterName || '';
+        (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
+        (customerData as any).agencyName = sel?.agencyName || '';
 
         const invoiceData: InvoiceData = {
           orderId: savedDraftId,
@@ -2948,10 +3101,13 @@ export class PosComponent implements OnInit {
             const option = this.getSelectedOption(item);
             const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
             const taxRate = getGstRate(item.price, pieceCount) * 100;
+            const lineSizes = this.invoiceLineSizeTokens(option);
             return {
               name: item.name,
               sku: item.sku,
               size: option?.label || '',
+              sizes: lineSizes,
+              selectedSetSizes: lineSizes,
               hsn: '621142',
               quantity: item.qty,
               unitPrice: item.price,

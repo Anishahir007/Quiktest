@@ -21,6 +21,8 @@ type Agent = {
   state: string;
   pin: string;
   pan?: string;
+  /** GSTIN (15-character GST number), optional */
+  gstin?: string;
   aadhaar?: string;
   bankAccountNumber?: string;
   bankIFSC?: string;
@@ -87,6 +89,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     state: '',
     pin: '',
     pan: '',
+    gstin: '',
     aadhaar: '',
     bankAccountNumber: '',
     bankIFSC: '',
@@ -422,7 +425,15 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
       this.toast.show('Invalid phone number', 'error'); 
       return; 
     }
-    
+    const gst = String(this.agent.gstin || '').trim().toUpperCase();
+    if (gst) {
+      if (gst.length !== 15 || !/^[0-9]{2}[A-Z0-9]{13}$/.test(gst)) {
+        this.toast.show('GSTIN must be 15 characters (e.g. 27AAAAA0000A1Z5)', 'error');
+        return;
+      }
+      this.agent.gstin = gst;
+    }
+
     // Validate commission configuration
     if (this.agent.commissionType === 'percentage' && (!this.agent.commissionRate || this.agent.commissionRate <= 0)) {
       this.toast.show('Please enter a valid commission percentage', 'error');
@@ -549,7 +560,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   addRowToPreview(): void {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'name', 'email', 'phone', 'address', 'city', 'state', 'pin',
+        'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
         'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
       ];
     }
@@ -653,8 +664,14 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   }
 
   downloadBulkTemplate(): void {
-    const headers = ['name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'];
-    const sample = ['Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', 'percentage', '10', '', 'active', 'Top performer'];
+    const headers = [
+      'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
+      'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+    ];
+    const sample = [
+      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
+      'percentage', '10', '', 'active', 'Top performer'
+    ];
     const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -680,8 +697,9 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
       city: pick('city'),
       state: pick('state'),
       pin: pick('pin'),
-      pan: '',
-      aadhaar: '',
+      pan: pick('pan'),
+      gstin: pick('gstin') || pick('gstNumber'),
+      aadhaar: pick('aadhaar'),
       bankAccountNumber: '',
       bankIFSC: '',
       bankName: '',

@@ -22,11 +22,15 @@
           @if (customer) {
             <div class="lead-extra-grid">
               <div class="lead-extra-item">
+                <div class="lead-extra-label">Customer GSTIN</div>
+                <div class="lead-extra-value">{{ displayCustomerGstin(customer) }}</div>
+              </div>
+              <div class="lead-extra-item">
                 <div class="lead-extra-label">Transporter</div>
                 <div class="lead-extra-value">{{ customer?.transporterName || '—' }}</div>
               </div>
               <div class="lead-extra-item">
-                <div class="lead-extra-label">GST Number</div>
+                <div class="lead-extra-label">Transporter GSTIN</div>
                 <div class="lead-extra-value">{{ customer?.gstNumber || '—' }}</div>
               </div>
               <div class="lead-extra-item">
@@ -178,6 +182,22 @@
             </div>
           </div>
 
+          <div class="activity-buttons" style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e5e7eb;">
+            <button
+              type="button"
+              class="btn"
+              [class.btn-secondary]="!hasDnpActivity()"
+              [class.btn-outline-secondary]="hasDnpActivity()"
+              (click)="markDnpActivity()"
+            >
+              <i class="bi bi-x-circle me-1"></i>
+              DNP / Call Back
+              @if (hasDnpActivity()) {
+                <i class="bi bi-check-circle ms-1" style="color: #10b981;"></i>
+              }
+            </button>
+          </div>
+
           <div class="pipeline">
             <div class="stage" [class.active]="pipelineStage==='new'">New</div>
             <div class="stage" [class.active]="pipelineStage==='contacted'">Contacted</div>
@@ -195,6 +215,61 @@
               <option value="won">Won</option>
               <option value="lost">Lost</option>
             </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h5>DNP / Call Back Activity</h5>
+          </div>
+          <div class="dnp-activity-content" style="padding: 0 4px 8px;">
+            @if (getTotalDnpCount() > 0) {
+              <div class="dnp-summary mb-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <span class="fw-bold">Total DNP Count:</span>
+                  <span class="badge bg-danger text-white px-3 py-2">
+                    <i class="bi bi-x-circle me-1"></i>{{ getTotalDnpCount() }}
+                  </span>
+                </div>
+                <div class="mb-2">
+                  <span class="fw-bold">Current stage ({{ getStoreStageLabel(pipelineStage) }}):</span>
+                  <span class="badge bg-warning text-dark ms-2 px-2 py-1">
+                    {{ getDnpCountForCurrentStage() }} time(s)
+                  </span>
+                </div>
+              </div>
+              <div class="dnp-breakdown">
+                <div class="fw-bold mb-2" style="font-size: 13px; color: #6b7280;">DNP count by stage</div>
+                <div class="stage-dnp-list">
+                  @for (stageEntry of getDnpCountByStageEntries(); track stageEntry.stage) {
+                    <div
+                      class="stage-dnp-item d-flex justify-content-between align-items-center mb-2 px-3 py-2 rounded"
+                      style="background: #f9fafb; border-left: 3px solid;"
+                      [style.border-left-color]="getStoreStageColor(stageEntry.stage)"
+                    >
+                      <div class="d-flex align-items-center gap-2">
+                        <span
+                          class="badge text-white"
+                          [style.background-color]="getStoreStageColor(stageEntry.stage)"
+                          style="font-size: 11px;"
+                        >{{ getStoreStageLabel(stageEntry.stage) }}</span>
+                        @if (stageEntry.stage === pipelineStage) {
+                          <span class="badge bg-warning text-dark" style="font-size: 10px;">Current</span>
+                        }
+                      </div>
+                      <span class="badge bg-danger text-white px-2 py-1">
+                        <i class="bi bi-x-circle me-1"></i>{{ stageEntry.count }}
+                      </span>
+                    </div>
+                  }
+                </div>
+              </div>
+            } @else {
+              <div class="text-center py-3">
+                <i class="bi bi-inbox fs-4 d-block mb-2" style="color: #9ca3af;"></i>
+                <p class="muted small mb-0">No DNP / Call Back activity marked yet</p>
+              </div>
+            }
           </div>
         </div>
 
