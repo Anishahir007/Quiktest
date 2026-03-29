@@ -795,6 +795,24 @@ export class PosComponent implements OnInit {
     return String(c.gstNumber || '').trim();
   }
 
+  /**
+   * GST invoice “Agent” row: use POS agent master (full name + phone). Falls back to CRM agencyName.
+   */
+  private applyInvoiceAgentMeta(customerData: any, crmCustomer: any): void {
+    if (this.isManufacturerStore && this.selectedAgent) {
+      const ag = this.selectedAgent;
+      customerData.agentName = String(ag.name || '').trim();
+      customerData.agentPhone = String(ag.phone || '').trim();
+      customerData.agencyName =
+        customerData.agentName || String(crmCustomer?.agencyName || '').trim();
+    } else {
+      const crmAg = String(crmCustomer?.agencyName || '').trim();
+      customerData.agencyName = crmAg;
+      customerData.agentName = crmAg;
+      customerData.agentPhone = '';
+    }
+  }
+
   private async loadTransportMastersForPos(): Promise<void> {
     if (!this.storeId) return;
     try {
@@ -2893,7 +2911,7 @@ export class PosComponent implements OnInit {
         const sel = this.selectedCustomer;
         (customerData as any).transporterName = sel?.transporterName || '';
         (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
-        (customerData as any).agencyName = sel?.agencyName || '';
+        this.applyInvoiceAgentMeta(customerData, sel);
 
         const invoiceData: InvoiceData = {
           orderId: savedOrderId,
@@ -3089,7 +3107,7 @@ export class PosComponent implements OnInit {
         const sel = this.selectedCustomer;
         (customerData as any).transporterName = sel?.transporterName || '';
         (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
-        (customerData as any).agencyName = sel?.agencyName || '';
+        this.applyInvoiceAgentMeta(customerData, sel);
 
         const invoiceData: InvoiceData = {
           orderId: savedDraftId,

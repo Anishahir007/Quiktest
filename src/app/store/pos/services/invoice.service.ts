@@ -49,7 +49,11 @@ export interface InvoiceData {
     /** From CRM / Transport master — print only, not receiver GSTIN. */
     transporterName?: string;
     transporterGstin?: string;
+    /** CRM / legacy single field */
     agencyName?: string;
+    /** POS agent master — full name */
+    agentName?: string;
+    agentPhone?: string;
   };
   items: Array<{
     name: string;
@@ -741,7 +745,7 @@ export class InvoiceService {
         <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
         <div class="kv"><strong>Trans. Gst No</strong><span>: ${String((data.customer as any)?.transporterGstin || "").trim() || "-"}</span></div>
         <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
-        <div class="kv"><strong>Agent</strong><span>: ${(data.customer as any)?.agencyName || "-"}</span></div>
+        <div class="kv"><strong>Agent</strong><span>: ${this.formatInvoiceAgentLine(data.customer)}</span></div>
       </div>
     </div>
 
@@ -1145,6 +1149,16 @@ export class InvoiceService {
       " Crore" +
       (num % 10000000 !== 0 ? " " + this.numberToWords(num % 10000000) : "")
     );
+  }
+
+  /** Manufacturer invoice meta: full agent name + mobile when available. */
+  private formatInvoiceAgentLine(customer: InvoiceData["customer"]): string {
+    const c = customer as any;
+    const name = String(c?.agentName || c?.agencyName || "").trim();
+    const phone = String(c?.agentPhone || "").trim();
+    if (!name && !phone) return "-";
+    if (name && phone) return `${name} — ${phone}`;
+    return name || phone;
   }
 
   private amountInWords(amount: number): string {
