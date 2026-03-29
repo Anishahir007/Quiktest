@@ -64,6 +64,88 @@
         </div>
       </div>
 
+      <!-- Owner = main agent (name/phone above). Additional org contacts -->
+      <div class="shopify-card">
+        <h5 class="mb-3">Additional contact info</h5>
+        <p class="text-muted small mb-3">Owner / primary agent uses <strong>Agent Name</strong> and <strong>Phone</strong> above. Add purchaser and accounts contacts here.</p>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Purchaser name</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.purchaserName" name="purchaserName" placeholder="Person name" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Purchaser mobile</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.purchaserPhone" name="purchaserPhone" placeholder="Mobile no." />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Accounts name</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.accountsName" name="accountsName" placeholder="Person name" />
+          </div>
+          <div class="col-md-6 mb-3">
+            <label class="form-label">Accounts mobile</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.accountsPhone" name="accountsPhone" placeholder="Mobile no." />
+          </div>
+        </div>
+      </div>
+
+      <div class="shopify-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+          <h5 class="mb-0">Reference info</h5>
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="addReferenceRow()">
+            <i class="bi bi-plus-lg"></i> Add reference
+          </button>
+        </div>
+        <p class="text-muted small mb-2">Firm / trade references (multiple rows).</p>
+        @if (!agent.referenceEntries?.length) {
+          <p class="text-muted small mb-0">No references yet. Click &quot;Add reference&quot;.</p>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th style="width:110px;">Date</th>
+                  <th>Firm name</th>
+                  <th>City / short address</th>
+                  <th>Person name</th>
+                  <th>Contact no.</th>
+                  <th>Ref. taken by</th>
+                  <th style="width:50px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ref of agent.referenceEntries; track $index; let ri = $index) {
+                  <tr>
+                    <td>
+                      <input type="date" class="form-control form-control-sm" [(ngModel)]="ref.date" [name]="'refDate' + ri" />
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" [(ngModel)]="ref.firmName" [name]="'refFirm' + ri" />
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" [(ngModel)]="ref.cityOrAddress" [name]="'refCity' + ri" />
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" [(ngModel)]="ref.personName" [name]="'refPerson' + ri" />
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" [(ngModel)]="ref.contactNo" [name]="'refContact' + ri" />
+                    </td>
+                    <td>
+                      <input type="text" class="form-control form-control-sm" [(ngModel)]="ref.refTakenBy" [name]="'refBy' + ri" />
+                    </td>
+                    <td class="text-center">
+                      <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeReferenceRow(ri)" title="Remove">×</button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
       <!-- Commission Configuration -->
       <div class="shopify-card">
         <h5 class="mb-3">Commission Configuration</h5>

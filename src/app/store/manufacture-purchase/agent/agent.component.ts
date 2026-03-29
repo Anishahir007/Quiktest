@@ -41,8 +41,10 @@ export class ManufactureAgentComponent implements OnInit {
   showCsvModal = false;
   importing = false;
   progress = 0;
-  readonly bulkCommissionTypeOptions: Array<'percentage' | 'fixed' | 'tiered' | 'category'> = ['percentage', 'fixed', 'tiered', 'category'];
   readonly bulkStatusOptions: Array<'active' | 'inactive'> = ['active', 'inactive'];
+  /** Shown in bulk CSV preview; bulk import still saves percentage-only agents (see validation). */
+  readonly bulkCommissionTypeOptions: Array<'percentage' | 'fixed' | 'tiered' | 'category'> =
+    ['percentage', 'fixed', 'tiered', 'category'];
 
   private rawPurchases: any[] = [];
   private rawSalesOrders: any[] = [];
@@ -73,6 +75,18 @@ export class ManufactureAgentComponent implements OnInit {
     {
       label: 'Contact',
       field: 'contact'
+    },
+    {
+      label: 'Purchaser',
+      field: 'purchaserDisplay'
+    },
+    {
+      label: 'Accounts',
+      field: 'accountsDisplay'
+    },
+    {
+      label: 'References',
+      field: 'referencesDisplay'
     },
     {
       label: 'City',
@@ -186,6 +200,9 @@ export class ManufactureAgentComponent implements OnInit {
         this.agents = (data || []).map(a => ({
           ...a,
           contact: a.phone ? a.phone : (a.email || ''),
+          purchaserDisplay: this.formatContactLine(a.purchaserName, a.purchaserPhone),
+          accountsDisplay: this.formatContactLine(a.accountsName, a.accountsPhone),
+          referencesDisplay: this.formatReferencesSummary(a.referenceEntries),
           createdAtDate: this.toDate(a.createdAt),
           totalSales: Number(a.totalSales || 0),
           totalCommissionEarned: Number(a.totalCommissionEarned || 0),
@@ -332,6 +349,27 @@ export class ManufactureAgentComponent implements OnInit {
     }
   }
 
+  private formatContactLine(name?: string, phone?: string): string {
+    const n = String(name || '').trim();
+    const p = String(phone || '').trim();
+    if (!n && !p) return '—';
+    return p ? `${n} · ${p}` : n;
+  }
+
+  private formatReferencesSummary(entries: unknown): string {
+    if (!Array.isArray(entries) || !entries.length) return '—';
+    const list = entries as Array<Record<string, unknown>>;
+    const first = list.find((e) => String(e['firmName'] || '').trim());
+    const fname = String(first?.['firmName'] || '').trim();
+    const n = list.length;
+    if (n === 1 && fname) return fname.length > 28 ? `${fname.slice(0, 25)}…` : fname;
+    if (fname) {
+      const short = fname.length > 20 ? `${fname.slice(0, 17)}…` : fname;
+      return n > 1 ? `${short} (+${n - 1})` : short;
+    }
+    return `${n} ref(s)`;
+  }
+
   private getCommissionTypeDisplay(type: string): string {
     const types: Record<string, string> = {
       'percentage': 'Percentage',
@@ -422,7 +460,19 @@ export class ManufactureAgentComponent implements OnInit {
     const to = this.dateTo ? new Date(`${this.dateTo}T23:59:59`) : null;
 
     this.filteredAgents = this.agents.filter((a) => {
-      const matchesSearch = !q || [a.name, a.contact, a.email, a.phone].some((v: any) => String(v || '').toLowerCase().includes(q));
+      const refText = Array.isArray(a.referenceEntries)
+        ? (a.referenceEntries as any[])
+            .map(
+              (e) =>
+                `${e?.firmName || ''} ${e?.cityOrAddress || ''} ${e?.personName || ''} ${e?.contactNo || ''} ${e?.refTakenBy || ''}`
+            )
+            .join(' ')
+        : '';
+      const matchesSearch =
+        !q ||
+        [a.name, a.contact, a.email, a.phone, a.purchaserName, a.purchaserPhone, a.accountsName, a.accountsPhone, refText].some(
+          (v: any) => String(v || '').toLowerCase().includes(q)
+        );
       const matchesAgentName = !this.selectedAgentNameFilter || String(a?.name || '').trim() === this.selectedAgentNameFilter;
       const matchesStatus =
         this.statusFilter === 'all'
@@ -635,8 +685,9 @@ export class ManufactureAgentComponent implements OnInit {
   addRowToPreview(): void {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
-        'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+        'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+        'address', 'city', 'state', 'pin', 'gstin',
+        'commissionType', 'commissionRate', 'status', 'notes'
       ];
     }
     const row: Record<string, string> = {};
@@ -668,6 +719,9 @@ export class ManufactureAgentComponent implements OnInit {
       if (phone && !/^[0-9+\-\s]{7,15}$/.test(phone)) return true;
       const cType = String(row['commissionType'] || 'percentage').trim().toLowerCase();
       if (!this.bulkCommissionTypeOptions.includes(cType as any)) return true;
+      if (cType !== 'percentage') return true;
+      const rate = Number(String(row['commissionRate'] || '').trim());
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 100) return true;
       const status = String(row['status'] || 'active').trim().toLowerCase();
       if (!this.bulkStatusOptions.includes(status as any)) return true;
       return false;
@@ -679,7 +733,14 @@ export class ManufactureAgentComponent implements OnInit {
     if (header === 'name') return !value;
     if (header === 'email') return !!value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
     if (header === 'phone') return !!value && !/^[0-9+\-\s]{7,15}$/.test(value);
-    if (header === 'commissionType') return !!value && !this.bulkCommissionTypeOptions.includes(value.toLowerCase() as any);
+    if (header === 'commissionType') {
+      const c = (value || 'percentage').trim().toLowerCase();
+      return !this.bulkCommissionTypeOptions.includes(c as any) || c !== 'percentage';
+    }
+    if (header === 'commissionRate') {
+      const n = Number(value);
+      return !Number.isFinite(n) || n <= 0 || n > 100;
+    }
     if (header === 'status') return !!value && !this.bulkStatusOptions.includes(value.toLowerCase() as any);
     return false;
   }
@@ -737,12 +798,14 @@ export class ManufactureAgentComponent implements OnInit {
 
   downloadBulkTemplate(): void {
     const headers = [
-      'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
-      'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+      'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+      'address', 'city', 'state', 'pin', 'gstin',
+      'commissionType', 'commissionRate', 'status', 'notes'
     ];
     const sample = [
-      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
-      'percentage', '10', '', 'active', 'Top performer'
+      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'Meena Patil', '9123456789', 'Amit Shah', '9988776655',
+      'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
+      'percentage', '10', 'active', 'Top performer'
     ];
     const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -756,15 +819,18 @@ export class ManufactureAgentComponent implements OnInit {
 
   private normalizeBulkRow(row: Record<string, string>): any {
     const pick = (k: string) => String(row[k] || '').trim();
-    const commissionType = (pick('commissionType') || 'percentage').toLowerCase();
     const status = (pick('status') || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
     const commissionRate = Number(pick('commissionRate') || 0);
-    const fixedAmount = Number(pick('fixedAmount') || 0);
 
     return {
       name: pick('name'),
       email: pick('email'),
       phone: pick('phone'),
+      purchaserName: pick('purchaserName'),
+      purchaserPhone: pick('purchaserPhone'),
+      accountsName: pick('accountsName'),
+      accountsPhone: pick('accountsPhone'),
+      referenceEntries: [],
       address: pick('address'),
       city: pick('city'),
       state: pick('state'),
@@ -772,9 +838,9 @@ export class ManufactureAgentComponent implements OnInit {
       pan: pick('pan'),
       gstin: pick('gstin') || pick('gstNumber'),
       aadhaar: pick('aadhaar'),
-      commissionType: this.bulkCommissionTypeOptions.includes(commissionType as any) ? commissionType : 'percentage',
-      commissionRate: commissionType === 'percentage' ? commissionRate : 0,
-      fixedAmount: commissionType === 'fixed' ? fixedAmount : 0,
+      commissionType: 'percentage',
+      commissionRate: Number.isFinite(commissionRate) ? commissionRate : 0,
+      fixedAmount: 0,
       tieredRanges: [],
       categoryRates: [],
       minTransactionValue: 0,

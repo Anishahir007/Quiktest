@@ -12,6 +12,15 @@ import { Loader } from '@googlemaps/js-api-loader';
 import { AuthService } from '../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../payment-approvals/payment-approvals-role.guard';
 
+export type AgentReferenceEntry = {
+  date: string;
+  firmName: string;
+  cityOrAddress: string;
+  personName: string;
+  contactNo: string;
+  refTakenBy: string;
+};
+
 type Agent = {
   name: string;
   email: string;
@@ -20,6 +29,14 @@ type Agent = {
   city: string;
   state: string;
   pin: string;
+  /** Purchaser contact (separate from agent / owner). */
+  purchaserName?: string;
+  purchaserPhone?: string;
+  /** Accounts contact. */
+  accountsName?: string;
+  accountsPhone?: string;
+  /** Trade / firm references — multiple rows. */
+  referenceEntries?: AgentReferenceEntry[];
   pan?: string;
   /** GSTIN (15-character GST number), optional */
   gstin?: string;
@@ -88,6 +105,11 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     city: '',
     state: '',
     pin: '',
+    purchaserName: '',
+    purchaserPhone: '',
+    accountsName: '',
+    accountsPhone: '',
+    referenceEntries: [],
     pan: '',
     gstin: '',
     aadhaar: '',
@@ -128,7 +150,10 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   selectedExistingUrls: string[] = [];
   searchExisting = '';
   sortAsc = true;
-  
+
+  readonly bulkCommissionTypeOptions: Array<'percentage' | 'fixed' | 'tiered' | 'category'> =
+    ['percentage', 'fixed', 'tiered', 'category'];
+
   // Bulk upload state
   csvPreview: Record<string, string>[] = [];
   csvHeaders: string[] = [];
@@ -384,6 +409,23 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     }
   }
 
+  addReferenceRow(): void {
+    if (!this.agent.referenceEntries) this.agent.referenceEntries = [];
+    this.agent.referenceEntries.push({
+      date: '',
+      firmName: '',
+      cityOrAddress: '',
+      personName: '',
+      contactNo: '',
+      refTakenBy: ''
+    });
+  }
+
+  removeReferenceRow(index: number): void {
+    if (!this.agent.referenceEntries) return;
+    this.agent.referenceEntries.splice(index, 1);
+  }
+
   // ---------- Load / Save ----------
   async loadAgent(id: string) {
     this.loading = true;
@@ -399,6 +441,9 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
           data.joiningDate = new Date(data.joiningDate);
         }
         this.agent = { ...this.agent, ...data };
+        if (!Array.isArray(this.agent.referenceEntries)) {
+          this.agent.referenceEntries = [];
+        }
         this.previewUrls = [...(this.agent.photos || [])];
         if (this.agent.commissionType === 'tiered' && this.agent.tieredRanges?.length) {
           this.showTieredConfig = true;
@@ -478,6 +523,13 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
       const payload: Agent = {
         ...this.agent,
+        referenceEntries: (this.agent.referenceEntries || []).filter(
+          (r) =>
+            String(r?.firmName || '').trim() ||
+            String(r?.personName || '').trim() ||
+            String(r?.contactNo || '').trim() ||
+            String(r?.cityOrAddress || '').trim()
+        ),
         photos: this.previewUrls.slice(0, 1),
         updatedAt: new Date(),
         ...(this.agentId ? {} : { 
@@ -560,8 +612,9 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   addRowToPreview(): void {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
-        'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+        'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+        'address', 'city', 'state', 'pin', 'gstin',
+        'commissionType', 'commissionRate', 'status', 'notes'
       ];
     }
     const row: Record<string, string> = {};
@@ -584,8 +637,12 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
       const phone = String(row['phone'] || '').trim();
       if (phone && !/^[0-9+\-\s]{7,15}$/.test(phone)) return true;
 
-      const commissionType = String(row['commissionType'] || 'percentage').trim().toLowerCase();
-      if (!['percentage', 'fixed', 'tiered', 'category'].includes(commissionType)) return true;
+      const cType = String(row['commissionType'] || 'percentage').trim().toLowerCase();
+      if (!this.bulkCommissionTypeOptions.includes(cType as any)) return true;
+      if (cType !== 'percentage') return true;
+
+      const rate = Number(String(row['commissionRate'] || '').trim());
+      if (!Number.isFinite(rate) || rate <= 0 || rate > 100) return true;
 
       const status = String(row['status'] || 'active').trim().toLowerCase();
       if (status && !['active', 'inactive'].includes(status)) return true;
@@ -599,7 +656,14 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     if (header === 'name') return !value;
     if (header === 'email') return !!value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
     if (header === 'phone') return !!value && !/^[0-9+\-\s]{7,15}$/.test(value);
-    if (header === 'commissionType') return !!value && !['percentage', 'fixed', 'tiered', 'category'].includes(value.toLowerCase());
+    if (header === 'commissionType') {
+      const c = (value || 'percentage').trim().toLowerCase();
+      return !this.bulkCommissionTypeOptions.includes(c as any) || c !== 'percentage';
+    }
+    if (header === 'commissionRate') {
+      const n = Number(value);
+      return !Number.isFinite(n) || n <= 0 || n > 100;
+    }
     if (header === 'status') return !!value && !['active', 'inactive'].includes(value.toLowerCase());
     return false;
   }
@@ -665,12 +729,14 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
   downloadBulkTemplate(): void {
     const headers = [
-      'name', 'email', 'phone', 'address', 'city', 'state', 'pin', 'gstin',
-      'commissionType', 'commissionRate', 'fixedAmount', 'status', 'notes'
+      'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+      'address', 'city', 'state', 'pin', 'gstin',
+      'commissionType', 'commissionRate', 'status', 'notes'
     ];
     const sample = [
-      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
-      'percentage', '10', '', 'active', 'Top performer'
+      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'Meena Patil', '9123456789', 'Amit Shah', '9988776655',
+      'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
+      'percentage', '10', 'active', 'Top performer'
     ];
     const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -684,15 +750,18 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
   private normalizeBulkRow(row: Record<string, string>): Agent {
     const pick = (k: string) => String(row[k] || '').trim();
-    const commissionType = (pick('commissionType') || 'percentage').toLowerCase() as Agent['commissionType'];
     const status = (pick('status') || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active';
     const commissionRate = Number(pick('commissionRate') || 0);
-    const fixedAmount = Number(pick('fixedAmount') || 0);
 
     return {
       name: pick('name'),
       email: pick('email'),
       phone: pick('phone'),
+      purchaserName: pick('purchaserName'),
+      purchaserPhone: pick('purchaserPhone'),
+      accountsName: pick('accountsName'),
+      accountsPhone: pick('accountsPhone'),
+      referenceEntries: [],
       address: pick('address'),
       city: pick('city'),
       state: pick('state'),
@@ -704,9 +773,9 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
       bankIFSC: '',
       bankName: '',
       accountHolderName: '',
-      commissionType,
-      commissionRate: commissionType === 'percentage' ? commissionRate : 0,
-      fixedAmount: commissionType === 'fixed' ? fixedAmount : 0,
+      commissionType: 'percentage',
+      commissionRate: Number.isFinite(commissionRate) ? commissionRate : 0,
+      fixedAmount: 0,
       tieredRanges: [],
       categoryRates: [],
       minTransactionValue: 0,
