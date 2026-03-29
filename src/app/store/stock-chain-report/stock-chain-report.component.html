@@ -1,0 +1,163 @@
+<div class="scr-root" #rootEl>
+  <header class="scr-top scr-animate-head">
+    <div class="scr-top__text">
+      <h1 class="scr-title">Stock chain report</h1>
+      <p class="scr-sub">
+        Division → department activity summary with qty &amp; value (same fields as Excel stock working sheet).
+        @if (storeId) { <span class="scr-store">Store: {{ storeId }}</span> }
+      </p>
+    </div>
+    <div class="scr-top__actions">
+      <button type="button" class="scr-btn scr-btn--ghost" (click)="refresh()" [disabled]="loading">Refresh</button>
+      <button type="button" class="scr-btn scr-btn--primary" (click)="exportExcel()" [disabled]="loading || !displayRows.length">
+        Export Excel
+      </button>
+    </div>
+  </header>
+
+  <section class="scr-toolbar scr-animate-head">
+    <div class="scr-toolbar__grid">
+      <label class="scr-field">
+        <span>From</span>
+        <input type="date" [(ngModel)]="startStr" (change)="onDateChange()" />
+      </label>
+      <label class="scr-field">
+        <span>To</span>
+        <input type="date" [(ngModel)]="endStr" (change)="onDateChange()" />
+      </label>
+      <div class="scr-presets">
+        <button type="button" class="scr-chip" (click)="setPresetDays(7)">7d</button>
+        <button type="button" class="scr-chip" (click)="setPresetDays(30)">30d</button>
+        <button type="button" class="scr-chip" (click)="setPresetDays(90)">90d</button>
+      </div>
+      <label class="scr-field scr-field--grow">
+        <span>Search rows</span>
+        <input type="search" [(ngModel)]="tableQuery" placeholder="Division or department…" />
+      </label>
+    </div>
+    <p class="scr-hint">
+      Live data: product categories (split with <code>&gt;</code> or <code>/</code> for division → department), current stock &amp; cost,
+      sales from orders / boutique POS, returns from order return history (+ credit notes only when not already counted), receipts from retail or manufacture GRN (<code>purchases</code> collection), purchase returns (pending/approved/completed; rejected excluded).
+      Opening is derived: current stock + sales + purchase returns − GRN receipts − sales returns (period). Transfers &amp; manual stock adjust: not tracked yet (0).
+    </p>
+  </section>
+
+  <div class="scr-sheet">
+    @if (loading) {
+      <div class="scr-loading">Building report…</div>
+    } @else {
+      <div class="scr-table-wrap">
+        <table class="scr-table" aria-label="Stock chain activity summary">
+          <thead>
+            <tr class="scr-tr-title">
+              <th class="scr-th-corner" colspan="2" scope="colgroup">
+                <span class="scr-sheet-title">{{ title }}</span>
+              </th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Opening</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Sales</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Sales Return</th>
+              <th colspan="2" class="scr-th-group scr-th-em" scope="colgroup">Net Sales</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Purchase Receipt</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Purchase Return</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Transfer In</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">Transfer Out</th>
+              <th colspan="2" class="scr-th-group" scope="colgroup">SAdj.</th>
+            </tr>
+            <tr class="scr-tr-sub">
+              <th class="scr-sticky scr-col-div" scope="col">Division</th>
+              <th class="scr-sticky scr-col-dep" scope="col">Department</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num scr-th-em">Qty</th>
+              <th scope="col" class="scr-num scr-th-em">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+              <th scope="col" class="scr-num">Qty</th>
+              <th scope="col" class="scr-num">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of viewRows(); track $index) {
+              <tr
+                class="scr-animate-row"
+                [class.scr-row--sub]="r.kind === 'subtotal'"
+                [class.scr-row--dept]="r.kind === 'department'"
+              >
+                @if (r.showDivisionCell) {
+                  <td class="scr-sticky scr-col-div scr-division-cell" [attr.rowspan]="r.divisionRowSpan">
+                    {{ r.division }}
+                  </td>
+                }
+                <td class="scr-sticky scr-col-dep scr-dept-cell" [class.scr-dept--sub]="r.kind === 'subtotal'">
+                  {{ r.department }}
+                </td>
+                <td class="scr-num">{{ formatQty(r.opening.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.opening.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.sales.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.sales.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.salesReturn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.salesReturn.value) }}</td>
+                <td class="scr-num scr-net">{{ formatQty(r.netSales.qty) }}</td>
+                <td class="scr-num scr-net">{{ formatValue(r.netSales.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.purchaseReceipt.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.purchaseReceipt.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.purchaseReturn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.purchaseReturn.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.transferIn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.transferIn.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.transferOut.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.transferOut.value) }}</td>
+                <td class="scr-num">{{ formatQty(r.stockAdj.qty) }}</td>
+                <td class="scr-num">{{ formatValue(r.stockAdj.value) }}</td>
+              </tr>
+            }
+            @if (grandTotals && !tableQuery.trim()) {
+              <tr class="scr-animate-row scr-row--grand">
+                <td class="scr-sticky scr-col-div scr-grand-label" colspan="2">{{ grandTotals.department }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.opening.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.opening.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.sales.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.sales.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.salesReturn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.salesReturn.value) }}</td>
+                <td class="scr-num scr-net">{{ formatQty(grandTotals.netSales.qty) }}</td>
+                <td class="scr-num scr-net">{{ formatValue(grandTotals.netSales.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.purchaseReceipt.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.purchaseReceipt.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.purchaseReturn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.purchaseReturn.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.transferIn.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.transferIn.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.transferOut.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.transferOut.value) }}</td>
+                <td class="scr-num">{{ formatQty(grandTotals.stockAdj.qty) }}</td>
+                <td class="scr-num">{{ formatValue(grandTotals.stockAdj.value) }}</td>
+              </tr>
+            }
+            @if (!loading && !viewRows().length) {
+              <tr>
+                <td colspan="20" class="scr-empty">
+                  @if (tableQuery.trim()) {
+                    No rows match your search.
+                  } @else {
+                    No stock activity for this range. Add products with categories, record sales/GRN/returns, or widen the dates.
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

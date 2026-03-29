@@ -58,15 +58,12 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'boutique', label: 'Boutique (POS & Orders)', group: 'Boutique', minPlan: 'pro', retailerWholesalerOnly: true },
   { key: 'customise', label: 'Customise (Designer & Saved Designs)', group: 'Customise', minPlan: 'starter' },
 
-  { key: 'purchase.view', label: 'View Purchases', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
-  { key: 'purchase.create', label: 'Create/Edit Purchases', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
-  { key: 'purchase.returns', label: 'Purchase Returns', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
-  { key: 'purchase.vendors', label: 'Vendors', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
-  { key: 'purchase.agents', label: 'Agents', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
+  { key: 'purchase.view', label: 'View Purchases', group: 'Purchases', minPlan: 'starter' },
+  { key: 'purchase.create', label: 'Create/Edit Purchases', group: 'Purchases', minPlan: 'starter' },
+  { key: 'purchase.returns', label: 'Purchase Returns', group: 'Purchases', minPlan: 'starter' },
+  { key: 'purchase.vendors', label: 'Vendors (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
+  { key: 'purchase.agents', label: 'Agents (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
 
-  { key: 'manufacture-purchase.view', label: 'Manufacture View Purchases', group: 'Manufacture', manufacturerOnly: true },
-  { key: 'manufacture-purchase.create', label: 'Manufacture Create/Edit Purchases', group: 'Manufacture', manufacturerOnly: true },
-  { key: 'manufacture-purchase.returns', label: 'Manufacture Purchase Returns', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-purchase.vendors', label: 'Manufacture Vendors', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-purchase.agents', label: 'Manufacture Agents', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-inventory', label: 'Manufacture Inventory', group: 'Manufacture', manufacturerOnly: true },
@@ -87,6 +84,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'report', label: 'Analytics Report', group: 'Reports', minPlan: 'starter' },
   { key: 'store-wise-report', label: 'Store Wise Report', group: 'Reports', minPlan: 'starter' },
   { key: 'sales-person-report', label: 'Sales Person Report', group: 'Reports', minPlan: 'starter' },
+  { key: 'stock-chain-report', label: 'Stock Chain Report', group: 'Reports', minPlan: 'starter' },
   { key: 'manufacture-agent-report', label: 'Manufacture Agent Report', group: 'Reports', manufacturerOnly: true },
   { key: 'gst-report', label: 'GST Report', group: 'Reports', minPlan: 'starter' },
 

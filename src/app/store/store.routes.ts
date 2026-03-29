@@ -12,6 +12,7 @@ import { SalesPersonReportComponent } from './sales-person-report/sales-person-r
 import { StoreWiseReportComponent } from './store-wise-report/store-wise-report.component';
 import { ReportsIndexComponent } from './reports-index/reports-index.component';
 import { ManufactureAgentReportComponent } from './manufacture-agent-report/manufacture-agent-report.component';
+import { StockChainReportComponent } from './stock-chain-report/stock-chain-report.component';
 import { ManufacturerGuard } from './guards/manufacturer.guard';
 import { RetailerGuard } from './guards/retailer.guard';
 import { WholesalerGuard } from './guards/wholesaler.guard';
@@ -205,6 +206,16 @@ export const dashboardRoutes: Routes = [
         component: SalesPersonReportComponent,
         canActivate: [moduleAccessGuard],
         data: { moduleKey: 'sales-person-report', title: 'Sales Person Report', breadcrumb: [{ label: 'Sales Person Report', link: '' }] }
+      },
+      {
+        path: 'stock-chain-report',
+        component: StockChainReportComponent,
+        canActivate: [moduleAccessGuard],
+        data: {
+          moduleKey: 'stock-chain-report',
+          title: 'Stock Chain Report',
+          breadcrumb: [{ label: 'Stock Chain Report', link: '' }]
+        }
       },
       {
         path: 'manufacture-agent-report',

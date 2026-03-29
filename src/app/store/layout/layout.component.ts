@@ -193,16 +193,21 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Purchases', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], children: [
         { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Add Purchase', route: '/purchase/add', moduleKey: 'purchase.create', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.vendors', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.agents', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.vendors', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], retailerWholesalerOnly: true },
+        { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.agents', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], retailerWholesalerOnly: true }
       ]
     },
     {
-      label: 'Manufacture Purchase', icon: 'bi-truck', isOpen: false, allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true, children: [
-        { label: 'All Purchases', route: '/manufacture-purchase', moduleKey: 'manufacture-purchase.view', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+      label: 'Manufacture vendors & agents',
+      icon: 'bi-building',
+      isOpen: false,
+      allowedRoles: ['store-admin','store-owner'],
+      manufacturerOnly: true,
+      children: [
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true }
       ]
     },
     { label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', moduleKey: 'manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
@@ -226,6 +231,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Analytics Report', route: '/report', moduleKey: 'report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Store Wise Report', route: '/store-wise-report', moduleKey: 'store-wise-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Sales Person Report', route: '/sales-person-report', moduleKey: 'sales-person-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Stock Chain Report', route: '/stock-chain-report', moduleKey: 'stock-chain-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Manufacture Agent Report', route: '/manufacture-agent-report', moduleKey: 'manufacture-agent-report', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'GST Report', route: '/gst-report', moduleKey: 'gst-report', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
       ]
@@ -290,7 +296,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           getDoc(doc(this.firestore, `stores/${slug}/roles/${this.roleProfileId}`)).then(roleSnap => {
             if (roleSnap.exists()) {
               const mods = roleSnap.data()['modules'] as string[] | undefined;
-              this.allowedModules = new Set(mods || []);
+              this.allowedModules = this.expandRoleModulesWithLegacyManufacture(mods);
             } else {
               this.allowedModules = null;
             }
@@ -475,7 +481,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
             const roleSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/roles/${this.roleProfileId}`));
             if (roleSnap.exists()) {
               const mods = roleSnap.data()['modules'] as string[] | undefined;
-              this.allowedModules = new Set(mods || []);
+              this.allowedModules = this.expandRoleModulesWithLegacyManufacture(mods);
             } else {
               this.allowedModules = null;
             }
@@ -675,6 +681,23 @@ export class LayoutComponent implements OnInit, OnDestroy {
     };
   }
 
+  /**
+   * Old roles used `manufacture-purchase` for PO/GRN; those screens live under `/purchase` now.
+   * Expand so nav + guards still work for legacy role profiles.
+   */
+  private expandRoleModulesWithLegacyManufacture(mods: string[] | undefined): Set<string> {
+    const s = new Set(mods || []);
+    if (s.has('manufacture-purchase')) {
+      s.add('purchase.view');
+      s.add('purchase.create');
+      s.add('purchase.returns');
+    }
+    if (s.has('manufacture-purchase.view')) s.add('purchase.view');
+    if (s.has('manufacture-purchase.create')) s.add('purchase.create');
+    if (s.has('manufacture-purchase.returns')) s.add('purchase.returns');
+    return s;
+  }
+
   /** Apply role filter */
   applyRoleToNav() {
     const role = this.userRole;
@@ -689,8 +712,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
         if (!this.isManufacturer) return false;
         return this.canSeePaymentApprovalsNav();
       }
-      // Hide "Purchases" menu if store is a manufacturer (they should use "Manufacture Purchase" instead)
-      if (this.isManufacturer && it.label === 'Purchases') {
+      // Retail/wholesale-only nav rows (e.g. purchase vendors on /purchase, Karigar, Job Slips)
+      if (it.retailerWholesalerOnly && this.isManufacturer) {
         return false;
       }
       // Karigar Khata & Job Slips:
@@ -727,10 +750,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
           ) {
             return true;
           }
-          // Backward compatibility: legacy manufacture purchase module keys.
+          // Legacy bundle `manufacture-purchase` granted PO UI; those routes now use purchase.* keys.
           if (
             this.allowedModules.has('manufacture-purchase') &&
-            ['manufacture-purchase.view', 'manufacture-purchase.create', 'manufacture-purchase.returns'].includes(it.moduleKey)
+            ['purchase.view', 'purchase.create', 'purchase.returns'].includes(it.moduleKey)
           ) {
             return true;
           }
@@ -749,15 +772,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       return it.allowedRoles.includes(role!);
     };
 
-    this.visibleNavItems = this.navItems
-      .filter(it => {
-        // Hide "Purchases" if manufacturer (they use "Manufacture Purchase")
-        if (this.isManufacturer && it.label === 'Purchases') {
-          return false;
-        }
-        return true;
-      })
-      .map(it => {
+    this.visibleNavItems = this.navItems.map(it => {
         if (!it.children) return { ...it };
         // Filter children based on role and theme
         const children = (it.children || []).filter(c => {

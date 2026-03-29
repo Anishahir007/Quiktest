@@ -47,6 +47,14 @@ export class ReportsIndexComponent implements OnInit {
       color: 'green'
     },
     {
+      title: 'Stock Chain Report',
+      description:
+        'Activity summary by division & department: opening, sales, returns, net sales, purchases, transfers & stock adjustment (qty & value), Excel export',
+      route: '/stock-chain-report',
+      icon: 'bi-diagram-3',
+      color: 'green'
+    },
+    {
       title: 'GST Report',
       description: 'Sales register, HSN summary, GSTR-1, GSTR-3B and compliance reports',
       route: '/gst-report',

@@ -69,19 +69,26 @@ export const moduleAccessGuard: CanActivateFn = (route) => {
         ]);
         const hasLegacyManufacturePurchase = moduleList.includes('manufacture-purchase');
         const hasLegacyManufactureVendor = moduleList.includes('manufacture-purchase.vendor');
-        const manufacturePurchaseLegacyMapped = new Set([
-          'manufacture-purchase.view',
-          'manufacture-purchase.create',
-          'manufacture-purchase.returns'
-        ]);
         const manufactureVendorLegacyMapped = new Set([
           'manufacture-purchase.vendors',
           'manufacture-purchase.agents'
         ]);
+        /** Legacy manufacture PO module keys → `/purchase` routes (same Firestore as retail). */
+        const legacyManufactureGrantsRetailPurchase = (key: string): boolean => {
+          if (!['purchase.view', 'purchase.create', 'purchase.returns'].includes(key)) return false;
+          if (hasLegacyManufacturePurchase) return true;
+          const granular: Record<string, string> = {
+            'purchase.view': 'manufacture-purchase.view',
+            'purchase.create': 'manufacture-purchase.create',
+            'purchase.returns': 'manufacture-purchase.returns'
+          };
+          const legacy = granular[key];
+          return legacy ? moduleList.includes(legacy) : false;
+        };
         const allowed =
           moduleList.includes(requiredKey) ||
           (hasLegacyPurchaseEdit && purchaseLegacyMapped.has(requiredKey)) ||
-          (hasLegacyManufacturePurchase && manufacturePurchaseLegacyMapped.has(requiredKey)) ||
+          legacyManufactureGrantsRetailPurchase(requiredKey) ||
           (hasLegacyManufactureVendor && manufactureVendorLegacyMapped.has(requiredKey));
         if (!allowed) {
           router.navigate(['/stores', storeSlug, 'no-access']);
