@@ -1,18 +1,18 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { AddVendorComponent } from './add-vendor.component';
+import { AddManufactureVendorComponent } from './add-vendor.component';
 
-describe('AddVendorComponent', () => {
-  let component: AddVendorComponent;
-  let fixture: ComponentFixture<AddVendorComponent>;
+describe('AddManufactureVendorComponent', () => {
+  let component: AddManufactureVendorComponent;
+  let fixture: ComponentFixture<AddManufactureVendorComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AddVendorComponent]
+      imports: [AddManufactureVendorComponent]
     })
     .compileComponents();
 
-    fixture = TestBed.createComponent(AddVendorComponent);
+    fixture = TestBed.createComponent(AddManufactureVendorComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });

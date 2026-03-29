@@ -1,18 +1,18 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { AddAgentComponent } from './add-agent.component';
+import { AddManufactureAgentComponent } from './add-agent.component';
 
-describe('AddAgentComponent', () => {
-  let component: AddAgentComponent;
-  let fixture: ComponentFixture<AddAgentComponent>;
+describe('AddManufactureAgentComponent', () => {
+  let component: AddManufactureAgentComponent;
+  let fixture: ComponentFixture<AddManufactureAgentComponent>;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AddAgentComponent]
+      imports: [AddManufactureAgentComponent]
     })
     .compileComponents();
 
-    fixture = TestBed.createComponent(AddAgentComponent);
+    fixture = TestBed.createComponent(AddManufactureAgentComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
