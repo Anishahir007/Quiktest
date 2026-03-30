@@ -21,6 +21,11 @@ import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/re
 import { CrmPlanGuard, CrmPlanCanMatch } from './guards/crm-plan.guard';
 import { BoutiquePlanGuard, BoutiquePlanCanMatch } from './guards/boutique-plan.guard';
 import { moduleAccessGuard } from './guards/module-access.guard';
+import {
+  RetailerPosCanMatch,
+  WholesalerPosCanMatch,
+  ManufacturerPosCanMatch
+} from './guards/pos-store-type-can-match.guard';
 import { NoAccessComponent } from './no-access/no-access.component';
 import { paymentApprovalsRoleGuard } from './payment-approvals/payment-approvals-role.guard';
 
@@ -231,7 +236,20 @@ export const dashboardRoutes: Routes = [
       {
         path: 'pos',
         loadChildren: () =>
-          import('./pos/pos.routes').then((m) => m.posRoutes)
+          import('./pos/pos.routes').then((m) => m.posRoutes),
+        canMatch: [RetailerPosCanMatch]
+      },
+      {
+        path: 'pos',
+        loadChildren: () =>
+          import('./pos-wholesaler/pos.routes').then((m) => m.posRoutes),
+        canMatch: [WholesalerPosCanMatch]
+      },
+      {
+        path: 'pos',
+        loadChildren: () =>
+          import('./pos-manufacture/pos.routes').then((m) => m.posRoutes),
+        canMatch: [ManufacturerPosCanMatch]
       },
       {
         path: 'boutique',

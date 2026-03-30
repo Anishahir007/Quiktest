@@ -29,12 +29,12 @@
   </div>
 
   @if (activeTab === 'overview') {
-    <div class="lead-summary-grid">
-      <div class="summary-card total-leads">
+  <div class="lead-summary-grid">
+    <div class="summary-card total-leads">
         <div class="summary-icon"><i class="bi bi-people"></i></div>
-        <div>
-          <p class="summary-label">Total Leads</p>
-          <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
+      <div>
+        <p class="summary-label">Total Leads</p>
+        <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
           <small class="summary-trend text-success">+{{ leadSummary.total.delta }} new this week</small>
         </div>
       </div>
@@ -664,9 +664,9 @@
                 <option [value]="stg">{{ stg | titlecase }}</option>
               }
             </select>
-          </div>
-        </div>
       </div>
+    </div>
+  </div>
 
       <div class="crm-modal-footer">
         <button type="button" class="btn btn-outline-secondary" (click)="closeEditLead()">Cancel</button>

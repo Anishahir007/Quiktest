@@ -111,6 +111,9 @@ export class ProductsComponent implements OnInit {
   imagePreviews: { [key: string]: string[] } = {}; // Track preview URLs per row:column
 
   userRole: string | null = null;
+  /** Dynamic permission check: controls visibility of Add Product button */
+  canAddProduct = false;
+  private roleProfileId: string | null = null;
   userLocationId: string | null = null;
   locationIdToName: Record<string, string> = {};
   locationIdToAddress: Record<string, string> = {};
@@ -235,6 +238,7 @@ export class ProductsComponent implements OnInit {
     await this.loadStoreProfileForDeliveryNote();
     await this.loadLocationMap();
     await this.loadUserContext();
+    await this.loadCanAddProductPermission();
     this.loadProducts();
   }
 
@@ -267,6 +271,49 @@ export class ProductsComponent implements OnInit {
   private async loadUserContext() {
     this.userRole = await this.authSvc.getCurrentUserRole();
     this.userLocationId = await this.authSvc.getCurrentUserLocationId();
+  }
+
+  /**
+   * Show "Add Product" when either:
+   * - userRole is in legacy hardcoded set (store-admin / inventory-manager / sales-person), OR
+   * - the dynamic role modules contain `products.edit`.
+   *
+   * This aligns with `moduleAccessGuard` used on `/products/add`.
+   */
+  private async loadCanAddProductPermission(): Promise<void> {
+    const legacyAllowed = ['store-admin', 'inventory-manager', 'sales-person'];
+    const legacyOk = legacyAllowed.includes(String(this.userRole || '').toLowerCase());
+    if (legacyOk) {
+      this.canAddProduct = true;
+      return;
+    }
+
+    try {
+      const uid = await this.authSvc.getCurrentUserId();
+      if (!uid) {
+        this.canAddProduct = false;
+        return;
+      }
+
+      // Users/{uid} contains roleProfileId used by moduleAccessGuard
+      const userSnap = await getDoc(doc(this.db, 'Users', uid));
+      const userData = userSnap.exists() ? (userSnap.data() as any) : null;
+      this.roleProfileId = userData?.roleProfileId ? String(userData.roleProfileId) : null;
+      if (!this.roleProfileId) {
+        this.canAddProduct = false;
+        return;
+      }
+
+      const roleSnap = await getDoc(doc(this.db, `stores/${this.storeId}/roles/${this.roleProfileId}`));
+      const roleData = roleSnap.exists() ? (roleSnap.data() as any) : null;
+      const modules = Array.isArray(roleData?.modules) ? roleData.modules : [];
+
+      // Primary permission for add/edit product
+      this.canAddProduct = modules.includes('products.edit');
+    } catch (e) {
+      console.warn('Failed to resolve products permission; hiding Add Product', e);
+      this.canAddProduct = false;
+    }
   }
 
   private async loadLocationMap() {

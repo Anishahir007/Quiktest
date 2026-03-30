@@ -127,7 +127,7 @@
   [buttonRoute]="addProductRoute"
   [enableBulkStatusToggle]="true"
   [actionViewUrlBuilder]="viewUrlBuilder"
-  [showAddButton]="['store-admin','inventory-manager'].includes(userRole || '')"
+  [showAddButton]="canAddProduct"
   [customBulkButton]="getPriceMarkdownButton()"
   [customActions]="productCustomActions"
   (bulkSetActive)="onBulkSetActive($event)"
