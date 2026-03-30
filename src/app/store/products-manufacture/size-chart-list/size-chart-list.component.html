@@ -1,0 +1,18 @@
+@if (storeId) {
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h4>Size Charts</h4>
+  </div>
+
+  <app-dynamic-table
+    [data]="sizeCharts"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="true"
+    [buttonLabel]="'Add Size Chart'"
+    [buttonRoute]="'/stores/' + storeId + '/products/size-charts/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/products/size-charts/edit'"
+    [rowIdField]="'id'"
+  ></app-dynamic-table>
+}
+
+

@@ -1,0 +1,58 @@
+@if (storeId) {
+  <div class="category-summary-grid">
+    <div class="summary-card all-categories">
+      <div class="summary-icon">
+        <i class="bi bi-grid"></i>
+      </div>
+      <div>
+        <p class="summary-label">All Categories</p>
+        <h3 class="summary-value">{{ categorySummary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ categorySummary.total.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card active-categories">
+      <div class="summary-icon">
+        <i class="bi bi-check2-square"></i>
+      </div>
+      <div>
+        <p class="summary-label">Active Categories</p>
+        <h3 class="summary-value">{{ categorySummary.active.count }}</h3>
+        <small class="summary-trend text-success">+{{ categorySummary.active.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card inactive-categories">
+      <div class="summary-icon">
+        <i class="bi bi-slash-circle"></i>
+      </div>
+      <div>
+        <p class="summary-label">Inactive Categories</p>
+        <h3 class="summary-value">{{ categorySummary.inactive.count }}</h3>
+        <small class="summary-trend text-success">+{{ categorySummary.inactive.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card top-category">
+      <div class="summary-icon">
+        <i class="bi bi-trophy"></i>
+      </div>
+      <div>
+        <p class="summary-label">Top Selling Category</p>
+        <h3 class="summary-value">{{ categorySummary.topCategory.name }}</h3>
+        <small class="summary-trend text-primary">{{ categorySummary.topCategory.orders }} orders</small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="categories"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="false"
+    [buttonLabel]="'Add Category'"
+    [buttonRoute]="'/stores/' + storeId + '/products/categories/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/products/categories/edit'"
+    [rowIdField]="'id'"
+  ></app-dynamic-table>
+}

@@ -24,7 +24,10 @@ import { moduleAccessGuard } from './guards/module-access.guard';
 import {
   RetailerPosCanMatch,
   WholesalerPosCanMatch,
-  ManufacturerPosCanMatch
+  ManufacturerPosCanMatch,
+  RetailerProductCanMatch,
+  WholesalerProductCanMatch,
+  ManufacturerProductCanMatch
 } from './guards/pos-store-type-can-match.guard';
 import { NoAccessComponent } from './no-access/no-access.component';
 import { paymentApprovalsRoleGuard } from './payment-approvals/payment-approvals-role.guard';
@@ -59,7 +62,20 @@ export const dashboardRoutes: Routes = [
       {
         path: 'products',
         loadChildren: () =>
-          import('./products/products.routes').then((m) => m.productRoutes)
+          import('./products/products.routes').then((m) => m.productRoutes),
+        canMatch: [RetailerProductCanMatch]
+      },
+      {
+        path: 'products',
+        loadChildren: () =>
+          import('./products-wholesaler/products.routes').then((m) => m.productRoutes),
+        canMatch: [WholesalerProductCanMatch]
+      },
+      {
+        path: 'products',
+        loadChildren: () =>
+          import('./products-manufacture/products.routes').then((m) => m.productRoutes),
+        canMatch: [ManufacturerProductCanMatch]
       },
       {
         path: 'no-access',

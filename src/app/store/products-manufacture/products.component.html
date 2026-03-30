@@ -1,0 +1,689 @@
+<div class="product-list-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+    <div class="d-flex gap-2">
+      @if (['store-admin', 'inventory-manager', 'sales-person'].includes(userRole || '')) {
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-primary"
+          (click)="triggerBulkUpload()"
+        >
+          <i class="bi bi-upload"></i> Bulk Upload (CSV)
+        </button>
+        <input
+          #fileInput
+          type="file"
+          accept=".csv"
+          class="d-none"
+          (change)="handleBulkFile($event)"
+        />
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-secondary"
+          (click)="downloadTemplate()"
+        >
+          <i class="bi bi-filetype-csv"></i> Template
+        </button>
+      } @else {
+        <span class="text-muted small">You don’t have permission to bulk upload.</span>
+      }
+    </div>
+    @if ((userRole || '') === 'store-admin') {
+      <div class="d-flex gap-2">
+        <button
+          type="button"
+          class="btn btn-outline-primary"
+          style="font-size: 12px !important;"
+          [disabled]="selectedProducts.length === 0"
+          (click)="openStockTransferModal()"
+          title="Select one or more products to transfer stock"
+        >
+          <i class="bi bi-arrow-left-right"></i>
+          Stock Transfer
+          @if (selectedProducts.length > 0) { <span>({{ selectedProducts.length }})</span> }
+        </button>
+      </div>
+    }
+  </div>
+
+<div class="product-summary-grid mb-3">
+  <div 
+    class="summary-card all-products" 
+    [class.active]="isFilterActive('all')"
+    (click)="onFilterClick('all')"
+    style="cursor: pointer;"
+  >
+   
+    <div>
+      <p class="summary-label">All Products</p>
+      <h3 class="summary-value">{{ inventorySummary.total.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.total.delta }} this week</small>
+    </div>
+    <div class="summary-icon">
+      <i class="bi bi-grid-3x3-gap"></i>
+    </div>
+  </div>
+
+  <div 
+    class="summary-card active-products" 
+    [class.active]="isFilterActive('active')"
+    (click)="onFilterClick('active')"
+    style="cursor: pointer;"
+  >
+   
+    <div>
+      <p class="summary-label">Active Products</p>
+      <h3 class="summary-value">{{ inventorySummary.active.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.active.delta }} this week</small>
+    </div>
+    <div class="summary-icon">
+      <i class="bi bi-check2-circle"></i>
+    </div>
+  </div>
+
+  <div 
+    class="summary-card inactive-products"
+    [class.active]="isFilterActive('inactive')"
+    (click)="onFilterClick('inactive')"
+    style="cursor: pointer;"
+  >
+  
+    <div>
+      <p class="summary-label">Inactive Products</p>
+      <h3 class="summary-value">{{ inventorySummary.inactive.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.inactive.delta }} this week</small>
+    </div>
+    <div class="summary-icon">
+      <i class="bi bi-slash-circle"></i>
+    </div>
+  </div>
+
+  <div 
+    class="summary-card low-stock"
+    [class.active]="isFilterActive('lowStock')"
+    (click)="onFilterClick('lowStock')"
+    style="cursor: pointer;"
+  >
+    
+    <div>
+      <p class="summary-label">Low Stock (&lt; {{ LOW_STOCK_THRESHOLD }})</p>
+      <h3 class="summary-value">{{ inventorySummary.lowStock.count }}</h3>
+      <small class="summary-trend text-success">+{{ inventorySummary.lowStock.delta }} this week</small>
+    </div>
+    <div class="summary-icon">
+      <i class="bi bi-exclamation-triangle"></i>
+    </div>
+  </div>
+</div>
+
+<app-dynamic-table
+  [data]="products"
+  [columns]="tableColumns"
+  [filters]="productFilters"
+  [hasActions]="true"
+  [rowRouteBase]="rowRouteBase"
+  [rowIdField]="'id'"
+  [rememberState]="false"
+  [buttonLabel]="'Add Product'"
+  [buttonRoute]="addProductRoute"
+  [enableBulkStatusToggle]="true"
+  [actionViewUrlBuilder]="viewUrlBuilder"
+  [showAddButton]="canAddProduct"
+  [customBulkButton]="getPriceMarkdownButton()"
+  [customActions]="productCustomActions"
+  (bulkSetActive)="onBulkSetActive($event)"
+  (selectionChange)="onSelectionChange($event)"
+>
+</app-dynamic-table>
+</div>
+
+@if (showInventoryModal && inventoryModalProduct) {
+  <div class="inventory-modal-backdrop" (click)="closeInventoryModal()"></div>
+  <div class="inventory-modal">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Inventory by location</h5>
+      <button type="button" class="btn-close" (click)="closeInventoryModal()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <p class="text-muted small mb-2">{{ inventoryModalProduct.name }} ({{ inventoryModalProduct.sku || '—' }})</p>
+      <table class="table table-sm table-bordered">
+        <thead class="table-light">
+          <tr>
+            <th>Location</th>
+            <th class="text-end">Total</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="main-store-row">
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <span class="main-store-badge">Main store</span>
+                <span class="text-muted small">Inventory lives here</span>
+              </div>
+            </td>
+            <td class="text-end fw-semibold">{{ getInventoryTotalForLocation(inventoryModalProduct, 'main') }}</td>
+            <td class="text-end">
+              <button type="button" class="btn btn-sm btn-outline-primary" (click)="toggleLocationExpand('main')">
+                <i class="bi bi-list-ul me-1"></i>
+                {{ expandedLocationInModal === 'main' ? 'Hide' : 'Size-wise' }}
+              </button>
+            </td>
+          </tr>
+          @if (expandedLocationInModal === 'main') {
+            <tr class="size-wise-row">
+              <td colspan="3" class="bg-light pt-2 pb-2">
+                <table class="table table-sm mb-0 ms-3">
+                  <thead><tr><th>Size</th><th class="text-end">Qty</th></tr></thead>
+                  <tbody>
+                    @for (s of getSizeWiseForLocation(inventoryModalProduct, 'main'); track s.label) {
+                      <tr><td>{{ s.label }}</td><td class="text-end">{{ s.inventory }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </td>
+            </tr>
+          }
+          @for (locId of getInventoryModalBranchLocationIds(); track locId) {
+            <tr>
+              <td>{{ locationIdToName[locId] || locId }}</td>
+              <td class="text-end">{{ getInventoryTotalForLocation(inventoryModalProduct, locId) }}</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleLocationExpand(locId)">
+                  {{ expandedLocationInModal === locId ? 'Hide' : 'Size-wise' }}
+                </button>
+              </td>
+            </tr>
+            @if (expandedLocationInModal === locId) {
+              <tr class="size-wise-row">
+                <td colspan="3" class="bg-light pt-1 pb-2">
+                  <table class="table table-sm mb-0 ms-3">
+                    <thead><tr><th>Size</th><th class="text-end">Qty</th></tr></thead>
+                    <tbody>
+                      @for (s of getSizeWiseForLocation(inventoryModalProduct, locId); track s.label) {
+                        <tr><td>{{ s.label }}</td><td class="text-end">{{ s.inventory }}</td></tr>
+                      }
+                    </tbody>
+                  </table>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      <div class="inventory-modal-footnote">
+        <i class="bi bi-info-circle me-1"></i>
+        Branch inventory will remain <strong>0</strong> until you add the stock transfer feature.
+      </div>
+    </div>
+  </div>
+}
+
+@if (showStockTransferModal && transferProducts?.length) {
+  <div class="inventory-modal-backdrop" (click)="closeStockTransferModal()"></div>
+  <div class="inventory-modal">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Stock transfer ({{ transferProducts.length }} products)</h5>
+      <button type="button" class="btn-close" (click)="closeStockTransferModal()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <div class="mb-3">
+        <label class="form-label small">Target location</label>
+        <select class="form-select form-select-sm" [(ngModel)]="transferTargetLocationId" name="transferTargetLocationId">
+          <option value="" disabled>Select target</option>
+          @for (opt of getTransferTargetOptions(); track opt.id) {
+            <option [value]="opt.id">{{ opt.name }}</option>
+          }
+        </select>
+        <small class="text-muted d-block mt-1">Only branch locations selected on this product are available.</small>
+      </div>
+
+      <div class="mb-2 d-flex justify-content-between align-items-center">
+        <strong>Size-wise quantities</strong>
+        <span class="text-muted small">Main → branch (applied to all selected products)</span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle">
+          <thead class="table-light">
+            <tr>
+              <th>Size</th>
+              <th class="text-end">Main available</th>
+              <th class="text-end" style="width: 160px;">Send qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of transferProducts; track p.id) {
+              <tr class="table-secondary">
+                <td colspan="3">
+                  <strong>{{ p.name }}</strong>
+                  <span class="text-muted small ms-2">({{ p.sku || p.id }})</span>
+                </td>
+              </tr>
+              @for (s of (p.sizes || []); track s.label) {
+                <tr>
+                  <td>{{ s.label }}</td>
+                  <td class="text-end">{{ s.inventory }}</td>
+                  <td class="text-end">
+                    <input
+                      type="number"
+                      class="form-control form-control-sm text-end"
+                      min="0"
+                      [max]="s.inventory"
+                      [ngModel]="transferQtyBySize[p.id]?.[s.label] || 0"
+                      (ngModelChange)="setTransferQty(p.id, s.label, $event)"
+                      [name]="'send_' + p.id + '_' + s.label"
+                    />
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="closeStockTransferModal()" [disabled]="transferringStock">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="confirmStockTransfer()" [disabled]="transferringStock">
+          @if (transferringStock) { Sending… } @else { Send stock }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showDeliveryNoteModal && transferProducts?.length) {
+  <div class="inventory-modal-backdrop" (click)="cancelDeliveryNote()"></div>
+  <div class="inventory-modal" (click)="$event.stopPropagation()">
+    <div class="inventory-modal-header">
+      <h5 class="mb-0">Delivery Note details</h5>
+      <button type="button" class="btn-close" (click)="cancelDeliveryNote()" aria-label="Close"></button>
+    </div>
+    <div class="inventory-modal-body">
+      <p class="text-muted small mb-2">
+        This form will be used only to generate the delivery note PDF. It will not be saved in reports.
+      </p>
+
+      <div class="row g-2">
+        <div class="col-6">
+          <label class="form-label small">Delivery Note No. (auto)</label>
+          <input class="form-control form-control-sm" [readOnly]="true" [(ngModel)]="deliveryForm.deliveryNoteNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Dispatch Doc No. (auto, editable)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchDocNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">e-Way Bill No. (GST portal)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.eWayBillNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Reference No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.referenceNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Dispatched Through</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchedThrough" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Destination</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.destination" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">LR No. (from transport)</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.lrNo" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small">Vehicle No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.vehicleNo" />
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelDeliveryNote()" [disabled]="transferringStock">
+          Back
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="submitDeliveryNoteAndTransfer()" [disabled]="transferringStock">
+          @if (transferringStock) { Processing… } @else { Confirm & generate note }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showCsvModal && ['store-admin','inventory-manager', 'sales-person'].includes(userRole || '')) {
+  <div class="csv-modal">
+    <div class="csv-modal-content">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5>CSV Preview ({{ csvPreview.length }} rows)</h5>
+        <button class="btn btn-outline-success btn-sm" (click)="addRowToPreview()">
+            <i class="bi bi-plus-lg"></i> Add Row
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm">
+          <thead class="table-light">
+            <tr>
+              @for (h of csvHeaders; track h) {
+                <th [title]="h === 'sizeInventory' ? 'Example: S:10, M:20, L:30' : h">{{ h }}</th>
+              }
+              <th>Actions</th> 
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of csvPreview; let i = $index; track i) {
+              <tr>
+                @for (h of csvHeaders; track h) {
+                  <td>
+                    @if (h === 'description') {
+                      <textarea
+                        class="form-control form-control-sm"
+                        rows="2"
+                        [(ngModel)]="csvPreview[i][h]"
+                      ></textarea>
+                    } @else if (h === 'costPerItem' || h === 'price' || h === 'totalInventory') {
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                      />
+                    } @else if (h === 'sku') {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        [placeholder]="row['id'] ? 'Leave empty to keep existing SKU' : (row['category'] ? 'Leave empty or enter manually' : 'Enter SKU or select category')"
+                        title="Enter SKU manually or leave empty/use '_GENERATE_SKU_' for auto-generation"
+                      />
+                    } @else if (h === 'category') {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        (ngModelChange)="onCategoryChangeInPreview(i)"
+                        list="categoryOptions"
+                      />
+                    } @else if (h === 'photos' || h === 'image' || h === 'imageUrl' || h === 'imageUrls') {
+                      <div class="photos-upload-container">
+                        <textarea
+                          class="form-control form-control-sm mb-2"
+                          rows="2"
+                          [(ngModel)]="csvPreview[i][h]"
+                          [class.is-invalid]="isCellInvalid(row, h)"
+                          placeholder="Enter image URLs separated by comma or newline&#10;Or upload images using button below"
+                        ></textarea>
+                        
+                        <!-- Image Preview -->
+                        @if (getImagePreviews(i, h) && getImagePreviews(i, h).length > 0) {
+                          <div class="image-preview-grid mb-2">
+                            @for (previewUrl of getImagePreviews(i, h); track previewUrl) {
+                              <div class="image-preview-item">
+                                <img [src]="previewUrl" alt="Preview" />
+                                <button 
+                                  type="button" 
+                                  class="btn-close-preview" 
+                                  (click)="removeImagePreview(i, h, previewUrl)"
+                                  title="Remove"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            }
+                          </div>
+                        }
+                        
+                        <!-- Upload Button -->
+                        <div class="d-flex gap-2 align-items-center">
+                          <input
+                            type="file"
+                            [id]="'fileInput_' + i + '_' + h"
+                            [accept]="'image/*'"
+                            multiple
+                            class="d-none"
+                            (change)="handleImageUpload($event, i, h)"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary"
+                            [disabled]="isUploadingImages(i, h)"
+                            (click)="triggerFileInput(i, h)"
+                          >
+                            @if (isUploadingImages(i, h)) {
+                              <span class="spinner-border spinner-border-sm me-1"></span>
+                              Uploading...
+                            } @else {
+                              <i class="bi bi-cloud-upload"></i> Upload Images
+                            }
+                          </button>
+                          <small class="text-muted">Upload from device or paste URLs</small>
+                        </div>
+                      </div>
+                    } @else if (h === 'fabric' || h === 'color' || h === 'fit' || h === 'pattern' || h === 'neckline' || h === 'sleeveType') {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                        [attr.list]="h + 'Options'"
+                      />
+                    } @else {
+                      <input
+                        class="form-control form-control-sm"
+                        [(ngModel)]="csvPreview[i][h]"
+                        [class.is-invalid]="isCellInvalid(row, h)"
+                      />
+                    }
+                  </td>
+                }
+                <td class="text-center">
+                    <button 
+                        class="btn btn-sm btn-outline-danger" 
+                        title="Delete Row" 
+                        (click)="deleteRowFromPreview(i)"
+                    >
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      
+      <datalist id="categoryOptions">
+        @for (cat of allCategories; track cat) {
+          <option [value]="cat"></option>
+        }
+      </datalist>
+
+      <div class="modal-footer">
+        @if (importing) {
+          <div class="flex-grow-1">
+            <div class="progress" style="height: 6px;">
+              <div
+                class="progress-bar progress-bar-striped progress-bar-animated"
+                [style.width.%]="progress"
+              ></div>
+            </div>
+          </div>
+        }
+
+        <button class="btn btn-secondary btn-sm" (click)="cancelBulkUpload()">
+          Cancel
+        </button>
+        <button
+          class="btn btn-success btn-sm"
+          (click)="confirmBulkUpload()"
+          [disabled]="importing || hasValidationErrors()"
+        >
+          Import
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Price Update Modal -->
+@if (showPriceUpdateModal) {
+  <div class="modal-overlay" (click)="closePriceUpdateModal()">
+    <div class="modal-dialog modal-md" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header bg-warning text-dark">
+          <h5 class="modal-title">
+            <i class="bi bi-tag me-2"></i>Bulk Price Update
+          </h5>
+          <button type="button" class="btn-close" (click)="closePriceUpdateModal()"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-info">
+            <i class="bi bi-info-circle me-2"></i>
+            <strong>{{ selectedProducts.length }}</strong> product(s) selected for price update
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">Update Type</label>
+            <div class="btn-group w-100" role="group">
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceIncrease" 
+                name="priceUpdateType" 
+                [checked]="priceUpdateType === 'increase'"
+                (change)="priceUpdateType = 'increase'"
+              >
+              <label class="btn btn-outline-success" for="priceIncrease">
+                <i class="bi bi-arrow-up"></i> Increase
+              </label>
+
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceDecrease" 
+                name="priceUpdateType" 
+                [checked]="priceUpdateType === 'decrease'"
+                (change)="priceUpdateType = 'decrease'"
+              >
+              <label class="btn btn-outline-danger" for="priceDecrease">
+                <i class="bi bi-arrow-down"></i> Decrease
+              </label>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">Update Mode</label>
+            <div class="btn-group w-100" role="group">
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="priceAbsolute" 
+                name="priceUpdateMode" 
+                [checked]="priceUpdateMode === 'absolute'"
+                (change)="priceUpdateMode = 'absolute'"
+              >
+              <label class="btn btn-outline-primary" for="priceAbsolute">
+                <i class="bi bi-currency-rupee"></i> Absolute (₹)
+              </label>
+
+              <input 
+                type="radio" 
+                class="btn-check" 
+                id="pricePercentage" 
+                name="priceUpdateMode" 
+                [checked]="priceUpdateMode === 'percentage'"
+                (change)="priceUpdateMode = 'percentage'"
+              >
+              <label class="btn btn-outline-primary" for="pricePercentage">
+                <i class="bi bi-percent"></i> Percentage (%)
+              </label>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold">
+              @if (priceUpdateMode === 'absolute') {
+                Amount (₹)
+              } @else {
+                Percentage (%)
+              }
+            </label>
+            <input 
+              type="number" 
+              class="form-control form-control-lg" 
+              [(ngModel)]="priceUpdateValue"
+              [min]="0"
+              [step]="priceUpdateMode === 'absolute' ? '0.01' : '0.1'"
+              placeholder="@if (priceUpdateMode === 'absolute') { Enter amount } @else { Enter percentage }"
+            >
+            <small class="text-muted">
+              @if (priceUpdateMode === 'absolute') {
+                Enter the amount to {{ priceUpdateType === 'increase' ? 'add' : 'subtract' }} from current price
+              } @else {
+                Enter the percentage to {{ priceUpdateType === 'increase' ? 'increase' : 'decrease' }} (e.g., 10 for 10%)
+              }
+            </small>
+          </div>
+
+          <div class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            <strong>Important:</strong> Selling price will never exceed compare price. If the update would cause this, those products will be skipped with an error message.
+          </div>
+
+          <!-- Preview for first product -->
+          @if (selectedProducts.length > 0) {
+            <div class="card bg-light">
+              <div class="card-body">
+                <h6 class="card-title">Preview (First Product: {{ selectedProducts[0].name || 'N/A' }})</h6>
+                @if (priceUpdateValue > 0) {
+                  @let firstProduct = selectedProducts[0];
+                  @let currentPrice = toNumber(firstProduct.price);
+                  @let newPrice = calculateNewPrice(currentPrice, priceUpdateValue, priceUpdateType, priceUpdateMode);
+                  <div class="d-flex justify-content-between align-items-center">
+                    <span>Current Price:</span>
+                    <strong>₹{{ currentPrice | number:'1.2-2' }}</strong>
+                  </div>
+                  <div class="d-flex justify-content-between align-items-center mt-2">
+                    <span>New Price:</span>
+                    <strong class="text-primary">₹{{ newPrice | number:'1.2-2' }}</strong>
+                  </div>
+                  @if (newPrice < 0) {
+                    <div class="alert alert-danger mt-2 mb-0 py-2">
+                      <i class="bi bi-exclamation-triangle me-1"></i>Price cannot be negative
+                    </div>
+                  }
+                } @else {
+                  <p class="text-muted mb-0">Enter a value to see preview</p>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <div class="modal-footer">
+          <button 
+            type="button" 
+            class="btn btn-secondary" 
+            (click)="closePriceUpdateModal()"
+            [disabled]="updatingPrices"
+          >
+            Cancel
+          </button>
+          <button 
+            type="button" 
+            class="btn btn-warning" 
+            (click)="confirmPriceUpdate()"
+            [disabled]="updatingPrices || !priceUpdateValue || priceUpdateValue <= 0"
+          >
+            @if (updatingPrices) {
+              <span class="spinner-border spinner-border-sm me-2"></span>
+              Updating...
+            } @else {
+              <i class="bi bi-check-circle me-2"></i>
+              Update Prices
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

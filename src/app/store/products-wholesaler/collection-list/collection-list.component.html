@@ -1,0 +1,60 @@
+@if (storeId) {
+  <div class="collection-summary-grid">
+    <div class="summary-card locked-card">
+      <div class="summary-icon">
+        <i class="bi bi-shield-lock"></i>
+      </div>
+      <div>
+        <p class="summary-label">Locked Collections</p>
+        <h3 class="summary-value">{{ collectionSummary.locked.count }}</h3>
+        <small class="summary-trend text-warning">+{{ collectionSummary.locked.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card hidden-card">
+      <div class="summary-icon">
+        <i class="bi bi-eye-slash"></i>
+      </div>
+      <div>
+        <p class="summary-label">Hidden Collections</p>
+        <h3 class="summary-value">{{ collectionSummary.hidden.count }}</h3>
+        <small class="summary-trend text-danger">+{{ collectionSummary.hidden.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card featured-card">
+      <div class="summary-icon">
+        <i class="bi bi-star-fill"></i>
+      </div>
+      <div>
+        <p class="summary-label">Featured Collections</p>
+        <h3 class="summary-value">{{ collectionSummary.featured.count }}</h3>
+        <small class="summary-trend text-success">+{{ collectionSummary.featured.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card performer-card">
+      <div class="summary-icon">
+        <i class="bi bi-graph-up-arrow"></i>
+      </div>
+      <div>
+        <p class="summary-label">High Performing</p>
+        <h3 class="summary-value">{{ collectionSummary.topPerformer.title }}</h3>
+        <small class="summary-trend text-primary">
+          {{ collectionSummary.topPerformer.productCount }} products · ₹{{ collectionSummary.topPerformer.estimatedValue | number:'1.0-0' }}
+        </small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="collections"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="false"
+    [buttonLabel]="'Add Collection'"
+    [buttonRoute]="'/stores/' + storeId + '/products/collections/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/products/collections/edit'"
+    [rowIdField]="'id'"
+  ></app-dynamic-table>
+}

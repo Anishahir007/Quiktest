@@ -1,0 +1,122 @@
+<div class="container-fluid">
+  <form (ngSubmit)="saveSizeChart()" enctype="multipart/form-data" class="row gx-5 gy-4">
+    <div class="col-lg-8">
+      <div class="shopify-card">
+        <div class="mb-3">
+          <label class="form-label">Size Chart Name</label>
+          <input type="text" class="form-control" [(ngModel)]="sizeChart.name" name="name" required 
+                 placeholder="e.g., Saree Sizes, Jeans Sizes, Shoe Sizes" />
+        </div>
+      </div>
+
+      <div class="shopify-card mt-3">
+        <label class="form-label">Size Chart Image</label>
+        <div class="media-dropzone text-center" 
+             (dragover)="onDragOver($event)" 
+             (drop)="onDrop($event)" 
+             (dragleave)="onDragLeave($event)" 
+             [class.dragover]="isDragOver">
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="fileInput.click()">Upload Image</button>
+          <small class="d-block text-muted mt-2">Upload a size chart image (JPG, PNG or WebP). Max 1200px width.</small>
+          <input #fileInput type="file" accept="image/*" class="d-none" (change)="handleImageUpload($event)" />
+        </div>
+
+        @if (previewUrl) {
+          <div class="media-preview-wrapper mt-3">
+            <img [src]="previewUrl" class="media-preview-img" alt="Size Chart" />
+            <button type="button" class="remove-btn" (click)="removePreview()">×</button>
+          </div>
+        }
+      </div>
+
+      <div class="shopify-card mt-3">
+        <label class="form-label mb-3">Sizes</label>
+        
+        <div class="mb-3">
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            @for (size of commonSizes; track size) {
+              <button 
+                type="button" 
+                class="btn btn-sm"
+                [class.btn-primary]="sizeChart.sizes.includes(size)"
+                [class.btn-outline-primary]="!sizeChart.sizes.includes(size)"
+                (click)="toggleSize(size)">
+                {{ size }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="d-flex gap-2 mb-3">
+          <input 
+            type="text" 
+            class="form-control" 
+            [(ngModel)]="customSizeInput" 
+            name="customSize"
+            placeholder="Add custom size (e.g., 28, 30, 32)"
+            (keydown.enter)="addCustomSize(); $event.preventDefault()"
+          />
+          <button type="button" class="btn btn-outline-primary" (click)="addCustomSize()">Add</button>
+        </div>
+
+        @if (sizeChart.sizes.length > 0) {
+          <div class="selected-sizes">
+            <label class="form-label small">Selected Sizes:</label>
+            <div class="d-flex flex-wrap gap-2">
+              @for (size of sizeChart.sizes; track size) {
+                <span class="badge bg-primary d-flex align-items-center gap-1">
+                  {{ size }}
+                  <button 
+                    type="button" 
+                    class="btn-close btn-close-white btn-sm" 
+                    (click)="removeSize(size)"
+                    aria-label="Remove"></button>
+                </span>
+              }
+            </div>
+          </div>
+        } @else {
+          <div class="alert alert-warning">
+            Please select at least one size for this chart.
+          </div>
+        }
+      </div>
+
+      <div class="shopify-card mt-3">
+        <label class="form-label mb-3">Hide Product Attributes</label>
+        <small class="text-muted d-block mb-3">Toggle to hide these fields when this size chart is selected in a product</small>
+        
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="hideNeckline" [(ngModel)]="sizeChart.hideNeckline" name="hideNeckline">
+          <label class="form-check-label" for="hideNeckline">
+            Hide Neckline Field
+          </label>
+        </div>
+
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="hideSleeveType" [(ngModel)]="sizeChart.hideSleeveType" name="hideSleeveType">
+          <label class="form-check-label" for="hideSleeveType">
+            Hide Sleeve Type Field
+          </label>
+        </div>
+
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" id="hideFitType" [(ngModel)]="sizeChart.hideFitType" name="hideFitType">
+          <label class="form-check-label" for="hideFitType">
+            Hide Fit Type Field
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="shopify-card text-end mt-3">
+        <button type="submit" class="btn btn-primary px-4 w-100" [disabled]="loading || sizeChart.sizes.length === 0">
+          {{ sizeChartId ? (loading ? 'Updating...' : 'Update Size Chart') : (loading ? 'Saving...' : 'Add Size Chart') }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+
+

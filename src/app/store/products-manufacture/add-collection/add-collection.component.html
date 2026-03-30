@@ -1,0 +1,175 @@
+<div class="container-fluid">
+  <form (ngSubmit)="saveCollection()" class="row gy-4 gx-4">
+    <div class="col-lg-8">
+      <div class="shopify-card">
+        <h5 class="mb-3 fw-semibold">Collection Details</h5>
+
+        <div class="mb-3">
+          <label class="form-label">Collection Title</label>
+          <input type="text" class="form-control" [(ngModel)]="collection.title" name="title" required />
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Description</label>
+          <textarea class="form-control" rows="3" [(ngModel)]="collection.description" name="description"></textarea>
+        </div>
+      </div>
+
+      <div class="shopify-card">
+        <h5 class="mb-3 fw-semibold">Visibility & Lock</h5>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Visibility</label>
+            <select class="form-select" [(ngModel)]="collection.excluded" name="excluded">
+              <option [ngValue]="false">Visible</option>
+              <option [ngValue]="true">Hidden</option>
+            </select>
+            <div class="form-text">Hidden = not listed on storefront navigation/search.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Lock Collection</label>
+            <div class="form-check form-switch mt-1">
+              <input class="form-check-input" type="checkbox" id="lockSwitch" [(ngModel)]="collection.locked" name="locked">
+              <label class="form-check-label" for="lockSwitch">
+                @if (collection.locked) { <span class="text-danger fw-semibold">Locked</span> } @else { <span class="text-success fw-semibold">Unlocked</span> }
+              </label>
+            </div>
+            <div class="form-text">Locked = products in this collection are not shown to shoppers via this collection.</div>
+          </div>
+
+          @if (collection.locked) {
+            <div class="col-12">
+              <label class="form-label">Lock reason (optional)</label>
+              <input class="form-control" [(ngModel)]="collection.lockReason" name="lockReason" placeholder="e.g., Under review / seasonal pause" />
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="shopify-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="mb-0 fw-semibold">Conditions</h5>
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="addCondition()">Add Condition</button>
+        </div>
+
+        @if (collection.conditions.length === 0) {
+          <p class="text-muted small">No conditions added yet.</p>
+        }
+
+        @for (cond of collection.conditions; track cond; let i = $index) {
+          <div class="row align-items-end mb-3">
+            <div class="col-md-4">
+              <label class="form-label small">Field</label>
+              <select class="form-select form-select-sm" [(ngModel)]="cond.field" [name]="'field' + i" (change)="onConditionChange(cond)">
+                @for (field of conditionFields; track field.value) {
+                  <option [value]="field.value">{{ field.label }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label small">Operator</label>
+              <select class="form-select form-select-sm" [(ngModel)]="cond.operator" [name]="'operator' + i" (change)="onConditionChange(cond)">
+                @for (op of operatorsMap[cond.field]; track op) {
+                  <option [value]="op">{{ op }}</option>
+                }
+              </select>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label small">Value</label>
+              <input
+                type="text"
+                class="form-control form-control-sm"
+                [(ngModel)]="cond.value"
+                [name]="'value' + i"
+                (input)="onConditionChange(cond)"
+              />
+            </div>
+
+            <div class="col-md-1 text-end">
+              <button class="btn btn-link text-danger p-0" type="button" (click)="removeCondition(i)">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (collection.conditions.length > 0) {
+        <div class="shopify-card mt-3">
+          <h6 class="fw-semibold mb-2">
+            {{ matchedProducts.length }} products match these conditions
+            @if (collection.locked) {
+              <span class="badge text-bg-danger ms-2">Locked (hidden on storefront)</span>
+            }
+          </h6>
+
+          @if (matchedProducts.length > 0) {
+            <ul class="list-group small">
+              @for (prod of matchedProducts; track prod.id) {
+                <li  class="list-group-item d-flex align-items-center" (click)="onResultClick(prod)">
+                  <img
+                    [src]="prod.photos?.[0] || 'https://via.placeholder.com/40'"
+                    width="40"
+                    height="40"
+                    class="rounded me-2"
+                    alt=""
+                  />
+                  <div>
+                    <div class="fw-semibold">{{ prod.name }}</div>
+                    <div class="text-muted small">₹{{ prod.price }}</div>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="text-muted">No matching products found.</div>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="col-lg-4">
+      <div class="shopify-card">
+        <label class="form-label fw-semibold">Collection Image</label>
+
+        <div
+          class="media-dropzone text-center"
+          (dragover)="onDragOver($event)"
+          (drop)="onDrop($event)"
+          (dragleave)="onDragLeave($event)"
+          [class.dragover]="isDragOver"
+        >
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="fileInput.click()">
+            Upload Image
+          </button>
+          <small class="d-block text-muted mt-2">Drag or upload 1 image. Max width 800px.</small>
+          <input #fileInput type="file" accept="image/*" class="d-none" (change)="handleImageUpload($event)" />
+        </div>
+
+        @if (previewUrls.length > 0) {
+          <div class="mt-3 media-preview-wrapper position-relative">
+            <img [src]="previewUrls[0]" class="media-preview-img rounded border" alt="" />
+            <button
+              type="button"
+              class="remove-btn position-absolute top-0 end-0 btn btn-sm btn-danger"
+              (click)="removePreview()"
+              title="Remove"
+            >
+              ×
+            </button>
+          </div>
+        }
+      </div>
+
+      <div class="shopify-card text-end">
+        <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+          {{ collectionId ? (loading ? 'Updating...' : 'Update Collection') : (loading ? 'Saving...' : 'Add Collection') }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

@@ -1,0 +1,981 @@
+<div class="">
+  <form (ngSubmit)="createProduct()" enctype="multipart/form-data" class="row gx-5 gy-4">
+    <div class="col-lg-8">
+      <div class="shopify-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <label class="form-label mb-0">Media</label>
+          <label class="form-check form-switch mb-0 small">
+            <input class="form-check-input" type="checkbox"
+                   [ngModel]="useColorVariants"
+                   (ngModelChange)="onUseColorVariantsChange($event)"
+                   name="useColorVariants" />
+            <span class="form-check-label ms-1">Multiple colors (per-color photos &amp; stock)</span>
+          </label>
+        </div>
+
+        @if (!useColorVariants) {
+          <div class="media-dropzone text-center"
+               (dragover)="onDragOver($event)"
+               (drop)="onDrop($event)"
+               (dragleave)="onDragLeave($event)"
+               [class.dragover]="isDragOver">
+            <div class="d-flex gap-2 justify-content-center mb-2">
+              <button type="button" class="btn btn-outline-primary btn-sm" (click)="mediaInput.click()">Upload new</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" (click)="onAiSuggest()" [disabled]="!mediaItems.length || isGenerating">
+                <i class="bi bi-robot"></i> AI Suggest
+              </button>
+            </div>
+            <small class="text-muted d-block">Upload images, then click <strong>AI Suggest</strong> (applies to featured image ★).</small>
+            <input #mediaInput type="file" multiple accept="image/*" class="d-none" (change)="onImageSelected($event)" />
+            @if (isGenerating) {
+              <div class="siri-advance-loader-container"><div class="siri-advance-loader"></div></div>
+            }
+          </div>
+
+          @if (mediaItems.length > 0) {
+            <div class="mt-3 d-flex flex-wrap gap-3">
+              @for (m of mediaItems; let i = $index; track m.id) {
+                <div class="media-preview-wrapper" [class.featured]="i===featureIndex">
+                  <img [src]="m.url" class="media-preview-img" />
+                  <div class="media-actions">
+                    <button type="button" class="btn btn-xs" [class.active]="i===featureIndex" (click)="setFeature(i)" title="Set featured">★</button>
+                    <button type="button" class="btn btn-xs btn-danger" (click)="removePreview(i)" title="Remove">×</button>
+                  </div>
+                  @if (i===featureIndex) { <span class="badge feature-badge">Featured</span> }
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="text-muted small mt-2">No images uploaded yet</div>
+          }
+        }
+
+        @if (useColorVariants) {
+          <div class="cv-builder">
+            <div class="cv-builder__intro">
+              <span class="cv-builder__intro-icon" aria-hidden="true"><i class="bi bi-palette-fill"></i></span>
+              <div>
+                <p class="cv-builder__intro-title">Color variants</p>
+                <p class="cv-builder__intro-text">Each color gets its own photos, size-level stock &amp; price, and optional <strong>Sell as Set</strong> under that color’s inventory table (different sets or prices per color).</p>
+              </div>
+            </div>
+
+            <div class="cv-builder__toolbar">
+              <button type="button" class="cv-btn cv-btn--accent" (click)="addColorVariant()">
+                <i class="bi bi-plus-lg"></i> Add color
+              </button>
+              <span class="cv-builder__count">{{ colorVariants.length }} variant{{ colorVariants.length === 1 ? '' : 's' }}</span>
+            </div>
+
+            <div class="cv-color-tabs" role="tablist" aria-label="Color variants">
+              @for (v of colorVariants; let vIdx = $index; track v.id || vIdx) {
+                <button type="button" class="cv-color-tab" role="tab"
+                        [class.cv-color-tab--active]="activeColorVariantIndex === vIdx"
+                        [attr.aria-selected]="activeColorVariantIndex === vIdx"
+                        (click)="activeColorVariantIndex = vIdx">
+                  @if (v.mediaItems?.[0]?.url) {
+                    <span class="cv-color-tab__thumb"><img [src]="v.mediaItems[0].url" alt="" /></span>
+                  } @else {
+                    <span class="cv-color-tab__thumb cv-color-tab__thumb--empty"><i class="bi bi-image"></i></span>
+                  }
+                  <span class="cv-color-tab__label">{{ v.color || 'Color ' + (vIdx + 1) }}</span>
+                </button>
+              }
+            </div>
+
+            @for (v of colorVariants; let vIdx = $index; track v.id || vIdx) {
+              @if (activeColorVariantIndex === vIdx) {
+                <div class="cv-panel" role="tabpanel">
+                  <div class="cv-panel__header">
+                    <div class="cv-panel__header-main">
+                      <label class="cv-field-label" [attr.for]="'cv_color_' + v.id">Variant name</label>
+                      <input type="text" class="form-control cv-input" [id]="'cv_color_' + v.id"
+                             [(ngModel)]="v.color" [name]="'cv_color_' + v.id" placeholder="e.g. Pale Blue, Black" />
+                    </div>
+                    @if (colorVariants.length > 1) {
+                      <button type="button" class="cv-btn-remove" (click)="removeColorVariant(vIdx)" title="Remove this color">
+                        <i class="bi bi-trash3"></i> Remove
+                      </button>
+                    }
+                  </div>
+
+                  <section class="cv-section">
+                    <h3 class="cv-section__title"><i class="bi bi-images"></i> Gallery for this color</h3>
+                    <div class="cv-dropzone media-dropzone text-center"
+                         (dragover)="onVariantDragOver($event)"
+                         (drop)="onVariantDrop($event, vIdx)"
+                         (dragleave)="onVariantDragLeave($event)"
+                         [class.dragover]="isDragOver">
+                      <div class="cv-dropzone__actions">
+                        <button type="button" class="cv-btn cv-btn--primary-ghost" (click)="variantMediaInput.click()">
+                          <i class="bi bi-cloud-upload"></i> Upload images
+                        </button>
+                        <button type="button" class="cv-btn cv-btn--neutral" (click)="onAiSuggestVariant(vIdx)" [disabled]="!v.mediaItems.length || isGenerating">
+                          <i class="bi bi-magic"></i> AI suggest
+                        </button>
+                      </div>
+                      <p class="cv-dropzone__hint">Drag &amp; drop images here, or use Upload. Set the <strong>featured</strong> image with the star — it appears first in storefront.</p>
+                      <input #variantMediaInput type="file" multiple accept="image/*" class="d-none" (change)="onVariantImageSelected($event, vIdx)" />
+                      @if (isGenerating) {
+                        <div class="siri-advance-loader-container"><div class="siri-advance-loader"></div></div>
+                      }
+                    </div>
+
+                    @if (v.mediaItems.length > 0) {
+                      <div class="cv-gallery">
+                        @for (m of v.mediaItems; let i = $index; track m.id) {
+                          <div class="cv-media-card" [class.cv-media-card--featured]="i === v.featureIndex">
+                            <img [src]="m.url" class="cv-media-card__img" alt="" />
+                            <div class="cv-media-card__toolbar">
+                              <button type="button" class="cv-icon-btn" [class.cv-icon-btn--on]="i === v.featureIndex"
+                                      (click)="setVariantFeature(vIdx, i)" title="Featured image">
+                                <i class="bi bi-star-fill"></i>
+                              </button>
+                              <button type="button" class="cv-icon-btn cv-icon-btn--danger" (click)="removeVariantPreview(vIdx, i)" title="Remove image">
+                                <i class="bi bi-x-lg"></i>
+                              </button>
+                            </div>
+                            @if (i === v.featureIndex) {
+                              <span class="cv-media-card__badge">Featured</span>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </section>
+
+                  <section class="cv-section">
+                    <h3 class="cv-section__title"><i class="bi bi-tags"></i> Sizes &amp; pricing</h3>
+                    <p class="cv-section__hint">Tap sizes to sell for <strong>{{ v.color || 'this variant' }}</strong>. Then set stock, price, and MOQ per row.</p>
+
+                    <div class="cv-size-chips">
+                      @for (s of availableSizes; track s) {
+                        <button type="button" class="cv-chip"
+                                [class.cv-chip--on]="hasVariantSize(vIdx, s)"
+                                (click)="toggleVariantSizePill(vIdx, s)">{{ s }}</button>
+                      }
+                    </div>
+
+                    <div class="cv-add-size-row">
+                      <select class="form-select form-select-sm cv-select" [(ngModel)]="selectedVariantSizeToAdd" [name]="'cv_addsize_' + v.id">
+                        <option value="" disabled selected>Custom size from chart…</option>
+                        @for (size of getVariantAvailableSizes(vIdx); track size) {
+                          <option [value]="size">{{ size }}</option>
+                        }
+                      </select>
+                      <button type="button" class="cv-btn cv-btn--sm cv-btn--neutral" (click)="addVariantSize(vIdx)">Add</button>
+                    </div>
+
+                    @if (v.sizes.length > 0) {
+                      <div class="cv-table-wrap">
+                        <table class="cv-table">
+                          <thead>
+                            <tr>
+                              <th>Size</th>
+                              <th>Inventory</th>
+                              <th>Price (₹)</th>
+                              <th>MOQ</th>
+                              <th class="cv-table__col-action"></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (size of v.sizes; let si = $index; track size.label) {
+                              <tr>
+                                <td><span class="cv-table__size-pill">{{ size.label }}</span></td>
+                                <td>
+                                  @if (userLocationId) {
+                                    <span class="cv-table__readonly">{{ getBranchStockForVariantSize(v.id, size.label) ?? 0 }}</span>
+                                  } @else {
+                                    <input type="number" class="form-control form-control-sm cv-input" inputmode="numeric"
+                                           [(ngModel)]="size.inventory" [name]="'cv_inv_' + v.id + '_' + si"
+                                           (ngModelChange)="refreshVariantSetGrouping(vIdx)"
+                                           [disabled]="!trackInventory" />
+                                  }
+                                </td>
+                                <td>
+                                  <input type="number" class="form-control form-control-sm cv-input" inputmode="decimal"
+                                         [(ngModel)]="size.price" [name]="'cv_price_' + v.id + '_' + si" />
+                                </td>
+                                <td>
+                                  <input type="number" class="form-control form-control-sm cv-input" inputmode="numeric" min="1"
+                                         [(ngModel)]="size.moq" [name]="'cv_moq_' + v.id + '_' + si"
+                                         (ngModelChange)="refreshVariantSetGrouping(vIdx)" />
+                                </td>
+                                <td class="cv-table__col-action">
+                                  <button type="button" class="cv-icon-btn cv-icon-btn--danger cv-icon-btn--ghost" (click)="removeVariantSize(vIdx, si)" title="Remove size">
+                                    <i class="bi bi-trash3"></i>
+                                  </button>
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    } @else {
+                      <div class="cv-empty-hint">
+                        <i class="bi bi-info-circle"></i> Select at least one size above to add inventory and price.
+                      </div>
+                    }
+                  </section>
+
+                  @if (trackInventory) {
+                    <section class="cv-section cv-section--sell-set">
+                      <h3 class="cv-section__title"><i class="bi bi-box-seam"></i> Sell as Set (optional)</h3>
+                      <p class="cv-section__hint small text-muted mb-2">Only for <strong>{{ v.color || 'this color' }}</strong>. Uses inventory &amp; MOQ from the table above (3+ adjacent sizes with stock).</p>
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <span class="small fw-semibold">Enable for this color</span>
+                        <label class="form-check form-switch m-0">
+                          <input class="form-check-input" type="checkbox"
+                                 [(ngModel)]="v.setConfig.enabled"
+                                 (ngModelChange)="onVariantSetEnabledChange(vIdx, $event)"
+                                 [name]="'cv_setEn_' + v.id" />
+                          <span class="form-check-label ms-2 small">Enabled</span>
+                        </label>
+                      </div>
+
+                      @if (v.setConfig.enabled) {
+                        <div class="row g-2 g-md-3">
+                          <div class="col-md-6">
+                            <label class="form-label small">Select set (sizes included)</label>
+                            <select class="form-select form-select-sm"
+                                    [(ngModel)]="v.selectedSetIndex"
+                                    (ngModelChange)="onVariantSelectedSetChange(vIdx)"
+                                    [name]="'cv_setPick_' + v.id">
+                              @for (s of getDetectedSetsForVariant(v); let si = $index; track si) {
+                                <option [ngValue]="si">{{ s.join(', ') }}</option>
+                              }
+                            </select>
+                            @if (getDetectedSetsForVariant(v).length === 0) {
+                              <div class="text-muted small mt-1">No contiguous 3+ in-stock sizes yet — add stock &amp; MOQ for adjacent sizes.</div>
+                            }
+                          </div>
+                          <div class="col-md-3">
+                            <label class="form-label small">MOQ (sets)</label>
+                            <input type="number" class="form-control form-control-sm" min="1"
+                                   [(ngModel)]="v.setConfig.moqSets" [name]="'cv_setMoq_' + v.id" />
+                          </div>
+                          <div class="col-md-3">
+                            <label class="form-label small">Price per set (optional)</label>
+                            <input type="number" class="form-control form-control-sm"
+                                   [(ngModel)]="v.setConfig.pricePerSet" [name]="'cv_setPrice_' + v.id"
+                                   placeholder="e.g. 1999" />
+                          </div>
+                        </div>
+
+                        <div class="alert alert-info p-2 mt-2 mb-0 small">
+                          <div><strong>Chosen set:</strong> {{ getVariantSelectedSetLabels(v).join(', ') || '—' }}</div>
+                          <div><strong>Full sets available:</strong> {{ maxFullSetsForVariant(v) }}</div>
+                          <div class="small text-muted mt-1">min( floor(inventory / MOQ) ) per size in this color.</div>
+                        </div>
+
+                        <div class="form-check form-switch mt-2 mb-0">
+                          <input class="form-check-input" type="checkbox"
+                                 [(ngModel)]="v.setConfig.showFreeSizes"
+                                 [name]="'cv_showFree_' + v.id" [id]="'cv_showFree_' + v.id" />
+                          <label class="form-check-label small" [attr.for]="'cv_showFree_' + v.id">Show individual sizes on storefront (when set is on)</label>
+                        </div>
+
+                        @if (v.setConfig.moqSets > maxFullSetsForVariant(v)) {
+                          <div class="alert alert-warning p-2 mt-2 mb-0 small">
+                            MOQ ({{ v.setConfig.moqSets }}) exceeds current availability ({{ maxFullSetsForVariant(v) }}).
+                          </div>
+                        }
+                      }
+                    </section>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      </div>
+
+      <div class="shopify-card mt-3">
+        <div class="row ">
+          <div class="col-md-8">
+            <label class="form-label">Product Title</label>
+            <input type="text" class="form-control" [(ngModel)]="product.name" name="name" required />
+            <small class="text-muted d-block">Hint: upload an image then click AI Suggest to auto-suggest details.</small>
+            @if (titleVariants.length) {
+              <div class="mt-2 d-flex flex-wrap gap-2">
+                @for (t of titleVariants; track t) {
+                  <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.name = t">{{ t }}</button>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">SKU Code</label>
+            <div class="input-group">
+              <input type="text" class="form-control" [(ngModel)]="product.sku" name="sku" 
+                     placeholder="Enter SKU or leave empty for auto-generation"
+                     (input)="onSkuInput()" />
+              @if (!productId && product.category) {
+                <button type="button" class="btn btn-outline-secondary" 
+                        (click)="generateAutoSku()" 
+                        title="Auto-generate SKU based on category">
+                  <i class="bi bi-arrow-clockwise"></i> Auto
+                </button>
+              }
+            </div>
+            <small class="text-muted d-block mt-1">
+              @if (productId) {
+                You can edit the SKU code manually.
+              } @else {
+                Leave empty to auto-generate, or enter manually. Auto-generate uses category-based format.
+              }
+            </small>
+          </div>
+
+          <div class="col-12 mt-2">
+            <label class="form-label">Description</label>
+            <textarea class="form-control" rows="4" [(ngModel)]="product.description" name="description"></textarea>
+          </div>
+
+          <div class="col-12 mt-2">
+            <label class="form-label">Video URL (Optional)</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              [(ngModel)]="product.videoUrl" 
+              name="videoUrl"
+              placeholder="Enter YouTube or Instagram video URL"
+            />
+            <small class="text-muted d-block mt-1">
+              Paste YouTube or Instagram video URL. The video will appear in the product gallery.
+            </small>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-md-6">
+              <label class="form-label">Category</label>
+              <select class="form-select" [(ngModel)]="product.category" name="category" (change)="onCategoryChange()">
+                <option value="" disabled>Select Category</option>
+                @for (cat of categories; track cat) {
+                  <option [value]="cat">{{ cat }}</option>
+                }
+              </select>
+              @if (attrSuggestions.category?.length) {
+                <div class="ai-pills">
+                  @for (s of attrSuggestions.category!.slice(0,3); track s.value) {
+                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.category = s.value">
+                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Cost per Item</label>
+              <input type="number" class="form-control" [(ngModel)]="product.costPerItem" name="costPerItem" />
+            </div>
+
+            @if (!useColorVariants) {
+              <div class="col-md-4">
+                <label class="form-label">Color</label>
+                @if (!showCustomColor) {
+                  <select class="form-select" [(ngModel)]="product.color" name="color" (ngModelChange)="onAttributeSelectChange('color', $event)">
+                    <option value="" disabled>Select Color</option>
+                    @for (c of colorOptions; track c) { <option [value]="c">{{ c }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Color</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customColorInput" 
+                    name="customColor"
+                    (blur)="addCustomOption('color', customColorInput)"
+                    placeholder="Enter new color"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.color?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.color!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.color = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <div class="col-md-4">
+              <label class="form-label">Fabric</label>
+              @if (!showCustomFabric) {
+                <select class="form-select" [(ngModel)]="product.fabric" name="fabric" (ngModelChange)="onAttributeSelectChange('fabric', $event)">
+                  <option value="" disabled>Select Fabric</option>
+                  @for (f of fabricOptions; track f) { <option [value]="f">{{ f }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Fabric</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customFabricInput" 
+                  name="customFabric"
+                  (blur)="addCustomOption('fabric', customFabricInput)"
+                  placeholder="Enter new fabric"
+                  autofocus
+                />
+              }
+              @if (attrSuggestions.fabric?.length) {
+                <div class="ai-pills">
+                  @for (s of attrSuggestions.fabric!.slice(0,3); track s.value) {
+                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.fabric = s.value">
+                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            @if (!hideFitType) {
+              <div class="col-md-4">
+                <label class="form-label">Fit Type</label>
+                @if (!showCustomFit) {
+                  <select class="form-select" [(ngModel)]="product.fit" name="fit" (ngModelChange)="onAttributeSelectChange('fit', $event)">
+                    <option value="" disabled>Select Fit</option>
+                    @for (f of fitOptions; track f) { <option [value]="f">{{ f }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Fit</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customFitInput" 
+                    name="customFit"
+                    (blur)="addCustomOption('fit', customFitInput)"
+                    placeholder="Enter new fit type"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.fit?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.fit!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.fit = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            @if (!hideNeckline) {
+              <div class="col-md-4">
+                <label class="form-label">Neckline</label>
+                @if (!showCustomNeckline) {
+                  <select class="form-select" [(ngModel)]="product.neckline" name="neckline" (ngModelChange)="onAttributeSelectChange('neckline', $event)">
+                    <option value="" disabled>Select Neckline</option>
+                    @for (n of necklineOptions; track n) { <option [value]="n">{{ n }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Neckline</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customNecklineInput" 
+                    name="customNeckline"
+                    (blur)="addCustomOption('neckline', customNecklineInput)"
+                    placeholder="Enter new neckline"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.neckline?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.neckline!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.neckline = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            @if (!hideSleeveType) {
+              <div class="col-md-4">
+                <label class="form-label">Sleeve Type</label>
+                @if (!showCustomSleeveType) {
+                  <select class="form-select" [(ngModel)]="product.sleeveType" name="sleeveType" (ngModelChange)="onAttributeSelectChange('sleeveType', $event)">
+                    <option value="" disabled>Select Sleeve</option>
+                    @for (s of sleeveTypeOptions; track s) { <option [value]="s">{{ s }}</option> }
+                    <option value="_ADD_CUSTOM_">+ Add Custom Sleeve Type</option>
+                  </select>
+                } @else {
+                  <input 
+                    type="text" 
+                    class="form-control" 
+                    [(ngModel)]="customSleeveTypeInput" 
+                    name="customSleeveType"
+                    (blur)="addCustomOption('sleeveType', customSleeveTypeInput)"
+                    placeholder="Enter new sleeve type"
+                    autofocus
+                  />
+                }
+                @if (attrSuggestions.sleeveType?.length) {
+                  <div class="ai-pills">
+                    @for (s of attrSuggestions.sleeveType!.slice(0,3); track s.value) {
+                      <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.sleeveType = s.value">
+                        {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <div class="col-md-4">
+              <label class="form-label">Pattern</label>
+              @if (!showCustomPattern) {
+                <select class="form-select" [(ngModel)]="product.pattern" name="pattern" (ngModelChange)="onAttributeSelectChange('pattern', $event)">
+                  <option value="" disabled>Select Pattern</option>
+                  @for (p of patternOptions; track p) { <option [value]="p">{{ p }}</option> }
+                  <option value="_ADD_CUSTOM_">+ Add Custom Pattern</option>
+                </select>
+              } @else {
+                <input 
+                  type="text" 
+                  class="form-control" 
+                  [(ngModel)]="customPatternInput" 
+                  name="customPattern"
+                  (blur)="addCustomOption('pattern', customPatternInput)"
+                  placeholder="Enter new pattern"
+                  autofocus
+                />
+              }
+              @if (attrSuggestions.pattern?.length) {
+                <div class="ai-pills">
+                  @for (s of attrSuggestions.pattern!.slice(0,3); track s.value) {
+                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="product.pattern = s.value">
+                      {{ s.value }} <span class="pill-score">{{ (s.score*100)|number:'1.0-0' }}%</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (cropSuggestions.length || bgSuggestions.length) {
+            <div class="mt-3 small text-muted">
+              @if (cropSuggestions.length) { <div><strong>Crop advice:</strong> {{ cropSuggestions.join(' • ') }}</div> }
+              @if (bgSuggestions.length) { <div><strong>Background advice:</strong> {{ bgSuggestions.join(' • ') }}</div> }
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="shopify-card mt-3">
+        <div class="row">
+          <div class="col-md-4">
+            <label class="form-label">Price (Selling)</label>
+            <input type="number" class="form-control" [(ngModel)]="product.price" name="price" />
+            @if (useColorVariants) {
+              <small class="text-muted d-block mt-1">Default price for new sizes; each color · size can have its own price below (in Media section).</small>
+            }
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Compare-at Price</label>
+            <input type="number" class="form-control" [(ngModel)]="product.discount" name="discount" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Track Inventory</label>
+            <select class="form-select" [(ngModel)]="trackInventory" name="trackInventory">
+              <option [ngValue]="true">Yes</option>
+              <option [ngValue]="false">No</option>
+            </select>
+          </div>
+        </div>
+
+        <hr class="my-3" />
+
+        <div class="mb-3">
+          <label class="form-label">Select Size Chart (Optional)</label>
+          <select class="form-select" [(ngModel)]="selectedSizeChartId" name="sizeChartId" (change)="onSizeChartChange()">
+            <option [ngValue]="null">None (Use Default Sizes)</option>
+            @for (chart of sizeCharts; track chart.id) {
+              <option [ngValue]="chart.id">{{ chart.name }}</option>
+            }
+          </select>
+          <small class="text-muted d-block mt-1">
+            Select a size chart to use predefined sizes. If none selected, default sizes (XS-6XL) will be used.
+          </small>
+          @if (selectedSizeChart) {
+            <div class="alert alert-info mt-2 p-2">
+              <strong>Selected:</strong> {{ selectedSizeChart.name }}
+              @if (selectedSizeChart.image) {
+                <div class="mt-2">
+                  <img [src]="selectedSizeChart.image" alt="Size Chart" style="max-width: 200px; border-radius: 4px;" />
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (currentPlan === 'classic' || currentPlan === 'pro') {
+          <div class="mb-3">
+            <label class="form-label">Location, Floor, Room & Rack / Row</label>
+            <small class="text-muted d-block mb-2">
+              Define floors, rooms, racks and rows in Store Settings → Locations. Then select here.
+            </small>
+            <div class="row g-2">
+              <div class="col-12 col-md-6 col-lg-4">
+                <label class="form-label small">Location</label>
+                <select
+                  class="form-select"
+                  [(ngModel)]="product.locationId"
+                  name="locationId"
+                  (ngModelChange)="onLocationChange()"
+                >
+                  <option value="">Select Location</option>
+                  @for (loc of locationsList; track loc.id) {
+                    <option [value]="loc.id">{{ loc.name }}</option>
+                  }
+                </select>
+              </div>
+              @if (locationFloors.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Floor</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.floorName"
+                    name="floorName"
+                    (ngModelChange)="onFloorChange()"
+                  >
+                    <option value="">Select Floor</option>
+                    @for (f of locationFloors; track f.name) {
+                      <option [value]="f.name">{{ f.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRooms.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Room</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.roomName"
+                    name="roomName"
+                    (ngModelChange)="onRoomChange()"
+                  >
+                    <option value="">Select Room</option>
+                    @for (r of locationRooms; track r.name) {
+                      <option [value]="r.name">{{ r.name }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRacks.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Rack</label>
+                  <select
+                    class="form-select"
+                    [(ngModel)]="product.rack"
+                    (ngModelChange)="onRackChange()"
+                    name="rack"
+                  >
+                    <option value="">Select Rack</option>
+                    @for (r of locationRacks; track r) {
+                      <option [value]="r">{{ r }}</option>
+                    }
+                  </select>
+                </div>
+              }
+              @if (locationRows.length) {
+                <div class="col-12 col-md-6 col-lg-4">
+                  <label class="form-label small">Row</label>
+                  <select class="form-select" [(ngModel)]="product.row" name="row">
+                    <option value="">Select Row</option>
+                    @for (r of locationRows; track r) {
+                      <option [value]="r">{{ r }}</option>
+                    }
+                  </select>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="mb-3">
+          <label class="form-label">Business Locations (where to show this product)</label>
+          <small class="text-muted d-block mb-2">Main store is always included. Select additional branch locations where this product should be visible.</small>
+          @if (!locationsList.length) {
+            <p class="small text-muted mb-0">No locations found. Create locations in <strong>Store Settings → Locations</strong>.</p>
+          } @else {
+            <p class="small text-muted mb-1">Main store — always included</p>
+            <div class="d-flex flex-wrap gap-2">
+              @for (loc of locationsList; track loc.id) {
+                @if (!loc.isDefault) {
+                  <label class="badge bg-light text-dark border small px-2 py-1" style="cursor:pointer;">
+                    <input
+                      type="checkbox"
+                      class="form-check-input me-1"
+                      [ngModel]="isBusinessLocationSelected(loc.id)"
+                      (ngModelChange)="toggleBusinessLocation(loc.id, $event)"
+                      [name]="'bloc_' + loc.id"
+                    />
+                    {{ loc.name }}
+                  </label>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        @if (!useColorVariants) {
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label mb-0">Sizes, Inventory & MOQ</label>
+          </div>
+
+          <div class="size-pills mb-3">
+            @for (s of availableSizes; track s) {
+              <button type="button" class="btn btn-outline-primary btn-sm me-1 mb-1"
+                      [class.active]="hasSize(s)"
+                      (click)="toggleSizePill(s)">
+                {{ s }}
+              </button>
+            }
+          </div>
+
+          <div class="d-flex gap-2 mb-3">
+            <select class="form-select" [(ngModel)]="selectedSizeToAdd" name="selectedSizeToAdd">
+              <option value="" disabled selected>Select Size</option>
+              @for (size of getAvailableSizes(); track size) {
+                <option [value]="size">{{ size }}</option>
+              }
+            </select>
+            <button type="button" class="btn btn-outline-primary btn-sm" (click)="addSize()">Add</button>
+          </div>
+
+          @if (product.sizes.length > 0) {
+            <div class="row fw-bold text-muted small mb-2">
+              <div class="col-2">Size</div>
+              <div class="col-3">Inventory</div>
+              <div class="col-3">Price</div>
+              <div class="col-2">MOQ</div>
+              <div class="col-2">Remove</div>
+            </div>
+
+            @for (size of product.sizes; let i = $index; track size.label) {
+              <div class="row mb-2 align-items-center">
+                <div class="col-2">{{ size.label }}</div>
+                <div class="col-3">
+                  @if (userLocationId) {
+                    <div class="form-control-plaintext text-end">
+                      {{ getBranchAvailableForSize(size.label) ?? 0 }}
+                    </div>
+                  } @else {
+                    <input type="number" class="form-control"
+                           [(ngModel)]="size.inventory" [name]="'inventory_' + i"
+                           (ngModelChange)="updateGroupedSizes()"
+                           [disabled]="!trackInventory" />
+                  }
+                </div>
+                <div class="col-3">
+                  <input type="number" class="form-control" [(ngModel)]="size.price" [name]="'price_' + i" />
+                </div>
+                <div class="col-2">
+                  <input type="number" class="form-control"
+                         min="1"
+                         [(ngModel)]="size.moq" [name]="'moq_' + i"
+                         (ngModelChange)="updateGroupedSizes()" />
+                </div>
+                <div class="col-2">
+                  <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSize(i)">×</button>
+                </div>
+              </div>
+            }
+          }
+        }
+
+        @if (!useColorVariants && groupedSizes.free.length > 0) {
+            <div class="mt-3">
+              <div class="alert alert-secondary p-2">
+                <div class="d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong>Available Sizes (Individual):</strong> 
+                    @for (freeSize of groupedSizes.free; track freeSize.label) {
+                      <span>{{ freeSize.label }} ({{ freeSize.leftover }} available)</span>
+                      @if (!$last) {<span>, </span>}
+                    }
+                  </div>
+                  @if (product.setConfig?.enabled) {
+                    <label class="form-check form-switch m-0 ms-3">
+                      <input class="form-check-input" type="checkbox"
+                             [(ngModel)]="product.setConfig.showFreeSizes"
+                             name="showFreeSizes">
+                      <span class="form-check-label ms-2 small">Show on Storefront</span>
+                    </label>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+          
+          @if (!useColorVariants && product.setConfig?.enabled && groupedSizes.sets.length > 0) {
+            <div class="mt-3">
+              <div class="alert alert-info p-2">
+                <strong>Detected Sets (MOQ-aware):</strong>
+                @for (set of groupedSizes.sets; track set) {
+                  <div>
+                    {{ set.join(', ') }}
+                    — <strong>{{ getSetAvailability(set) }}</strong> full set(s) available
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          @if (!useColorVariants) {
+          <div class="shopify-card mt-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <h6 class="mb-0">Sell as Set (optional)</h6>
+              <label class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox"
+                       [(ngModel)]="product.setConfig.enabled"
+                       name="setEnabled"
+                       (ngModelChange)="onSetEnabledChange()">
+                <span class="ms-2">Enabled</span>
+              </label>
+            </div>
+
+            @if (product.setConfig.enabled) {
+              <div class="mt-3">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Select Set (sizes included)</label>
+                    <select class="form-select"
+                            [(ngModel)]="selectedSetIndex"
+                            name="selectedSetIndex"
+                            (change)="onSelectedSetChange()">
+                      @for (s of groupedSizes.sets; let i = $index; track i) {
+                        <option [ngValue]="i">{{ s.join(', ') }}</option>
+                      }
+                    </select>
+                    @if (groupedSizes.sets.length===0) {
+                      <div class="text-muted small mt-1">
+                        No contiguous size sets detected (need 3+ adjacent sizes with inventory & MOQ). 
+                        <br>
+                        <strong>Note:</strong> All sizes will be sold individually. Sets are optional and only created when enabled.
+                      </div>
+                    }
+                  </div>
+
+                  <div class="col-md-3">
+                    <label class="form-label">MOQ (Sets)</label>
+                    <input type="number" class="form-control"
+                           min="1"
+                           [(ngModel)]="product.setConfig.moqSets"
+                           name="moqSets"
+                           placeholder="e.g., 3">
+                  </div>
+
+                  <div class="col-md-3">
+                    <label class="form-label">Price per Set (optional)</label>
+                    <input type="number" class="form-control"
+                           [(ngModel)]="product.setConfig.pricePerSet"
+                           name="pricePerSet"
+                           placeholder="e.g., 1999">
+                  </div>
+                </div>
+
+                <div class="alert alert-info mt-3 p-2">
+                  <div><strong>Chosen Set:</strong> {{ getSelectedSet().join(', ') || 'None' }}</div>
+                  <div><strong>Full Sets Available (from stock & per-size MOQ):</strong> {{ maxSetsAvailableForSelected() }}</div>
+                  <div class="small text-muted mt-1">
+                    Availability = min( floor(size.inventory / size.moq) ) over sizes in the set.
+                  </div>
+                </div>
+
+                @if (product.setConfig.moqSets && product.setConfig.moqSets > maxSetsAvailableForSelected()) {
+                  <div class="alert alert-warning p-2 mt-2">
+                    The entered MOQ ({{ product.setConfig.moqSets }}) exceeds current availability ({{ maxSetsAvailableForSelected() }}).
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          }
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="shopify-card">
+        <label class="form-label">Status</label>
+        <select class="form-select" [(ngModel)]="product.activeStatus" name="activeStatus">
+          <option [ngValue]="true">Active</option>
+          <option [ngValue]="false">Inactive</option>
+        </select>
+      </div>
+      
+      <div class="shopify-card mt-3">
+        <label class="form-label d-block">Price Visibility</label>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch"
+                 id="showPriceSwitch"
+                 [(ngModel)]="product.showPrice"
+                 name="showPrice">
+          <label class="form-check-label" for="showPriceSwitch">
+            {{ product.showPrice ? 'Price is Visible' : 'Price is Hidden' }}
+          </label>
+        </div>
+        <small class="text-muted d-block mt-1">
+          Controls if the product price is shown to customers.
+        </small>
+      </div>
+      <div class="shopify-card mt-3">
+        <label class="form-label">Tags</label>
+        <div class="form-control d-flex flex-wrap align-items-center gap-2 p-2">
+          @for (tag of product.tags; track tag) {
+            <span class="tag-badge">
+              {{ tag }}
+              <button type="button" class="btn-close" (click)="removeTag(tag)">×</button>
+            </span>
+          }
+          <input type="text"
+                 class="border-0 flex-grow-1 bg-transparent"
+                 style="min-width: 120px; outline: none;"
+                 placeholder="Type and press enter"
+                 [(ngModel)]="tagInput"
+                 name="tagInput"
+                 (input)="onTagInputChange()"
+                 (keydown)="onKeyDown($event)"
+                 autocomplete="off" />
+        </div>
+
+        @if (filteredTags.length > 0) {
+          <ul class="list-group mt-1 shadow-sm z-3">
+            @for (tag of filteredTags; let i = $index; track tag) {
+              <li class="list-group-item list-group-item-action py-2 px-3"
+                  [class.active]="i === selectedSuggestionIndex"
+                  (click)="selectTag(tag)">
+                {{ tag }}
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="text-muted small mt-1">No tag suggestions</div>
+        }
+      </div>
+
+      <div class="shopify-card text-end">
+        @if (uploadProgress > 0 && uploadProgress < 100) {
+          <div class="mb-3">
+            <label class="form-label">Uploading Images: {{ uploadProgress }}%</label>
+            <div class="progress">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" [style.width.%]="uploadProgress"></div>
+            </div>
+          </div>
+        }
+        <button type="submit" class="btn btn-primary px-4 w-100" [disabled]="loading">
+          {{ productId ? (loading ? 'Updating...' : 'Update Product') : (loading ? 'Saving...' : 'Add Product') }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
