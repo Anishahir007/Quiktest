@@ -113,6 +113,11 @@ export class CrmComponent implements OnInit {
   agentsList: Array<{ id: string; name: string }> = [];
   transportMastersList: CrmTransportMasterRow[] = [];
   selectedLeadIds = new Set<string>();
+
+  /** Store users for bulk assign (same source as lead view → Assign owner). */
+  assignableStoreUsers: Array<{ id: string; name: string; email?: string }> = [];
+  showBulkAssignModal = false;
+  bulkAssignSelectedUserId = '';
   showEditLeadModal = false;
   editLeadId: string | null = null;
   editLeadForm: any = {
@@ -204,6 +209,7 @@ export class CrmComponent implements OnInit {
     // 1. Load user role and ID before loading customers
     await this.loadUserContext();
     await this.loadStoreTypeAndAgents();
+    await this.loadAssignableStoreUsers();
 
     this.loadCustomers();
   }
@@ -320,6 +326,28 @@ export class CrmComponent implements OnInit {
     return this.normalizeRole(this.userRole) === 'sales person';
   }
 
+  /** Team members that can receive lead assignment (aligned with `view.component` loadTeam). */
+  async loadAssignableStoreUsers(): Promise<void> {
+    try {
+      const db = getFirestore();
+      const ref = collection(db, 'stores', this.storeId, 'users');
+      const snap = await getDocs(ref);
+      this.assignableStoreUsers = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) }))
+        .filter((u) => u.active !== false)
+        .map((u) => ({
+          id: u.id,
+          name: String(u.name || u.fullName || u.email || 'User').trim(),
+          email: u.email ? String(u.email) : undefined
+        }))
+        .filter((u) => !!u.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) {
+      console.warn('Failed to load assignable store users', e);
+      this.assignableStoreUsers = [];
+    }
+  }
+
   private get isAdminLikeRole(): boolean {
     const role = this.normalizeRole(this.userRole);
     return role === 'admin' || role === 'store admin' || role === 'store owner';
@@ -331,6 +359,15 @@ export class CrmComponent implements OnInit {
    */
   get canDeleteLeads(): boolean {
     return this.isAdminLikeRole;
+  }
+
+  /** Same idea as admin CRM: only managers/admins may bulk assign or unassign. */
+  get canBulkAssignLeads(): boolean {
+    return this.isAdminLikeRole || this.isSalesManagerRole;
+  }
+
+  get selectedBulkLeadCount(): number {
+    return this.selectedLeadIds.size;
   }
 
   get canUseBulkUpload(): boolean {
@@ -1184,6 +1221,156 @@ export class CrmComponent implements OnInit {
 
   isLeadSelected(leadId: string): boolean {
     return this.selectedLeadIds.has(leadId);
+  }
+
+  openBulkAssignModal(): void {
+    if (!this.canBulkAssignLeads) {
+      this.toast.show('You do not have permission to assign leads', 'error');
+      return;
+    }
+    if (this.selectedLeadIds.size === 0) {
+      this.toast.show('Please select leads to assign', 'info');
+      return;
+    }
+    this.bulkAssignSelectedUserId = '';
+    this.showBulkAssignModal = true;
+  }
+
+  closeBulkAssignModal(): void {
+    this.showBulkAssignModal = false;
+    this.bulkAssignSelectedUserId = '';
+  }
+
+  async bulkAssignLeadsConfirm(): Promise<void> {
+    const assigneeId = (this.bulkAssignSelectedUserId || '').trim();
+    if (!assigneeId) {
+      this.toast.show('Please select a team member', 'error');
+      return;
+    }
+    const ids = Array.from(this.selectedLeadIds);
+    if (!ids.length) {
+      this.toast.show('Please select leads to assign', 'info');
+      return;
+    }
+    const assignee =
+      this.assignableStoreUsers.find((u) => u.id === assigneeId) ||
+      ({ id: assigneeId, name: 'User' } as { id: string; name: string });
+    const displayName = assignee.name || 'User';
+
+    try {
+      const db = getFirestore();
+      let batch = writeBatch(db);
+      let ops = 0;
+
+      for (const id of ids) {
+        const ref = doc(db, 'stores', this.storeId, 'customers', id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) continue;
+        const data = snap.data() as any;
+        const prevId = String(
+          data.assignedToUserId || data.assignedUserId || data.ownerUserId || ''
+        ).trim();
+        const activities: any[] = Array.isArray(data.activities) ? [...data.activities] : [];
+        activities.push({
+          type: 'assignment-change',
+          timestamp: Timestamp.now(),
+          from: prevId || 'unassigned',
+          to: assigneeId,
+          by: this.currentUserId || 'system'
+        });
+        batch.update(ref, {
+          assignedToUserId: assigneeId,
+          assignedToName: displayName,
+          assignedAt: Timestamp.now(),
+          activities,
+          updatedAt: Timestamp.now()
+        });
+        ops++;
+        if (ops >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          ops = 0;
+        }
+      }
+
+      if (ops > 0) await batch.commit();
+
+      this.toast.show(`Successfully assigned ${ids.length} lead(s)`, 'success');
+      this.selectedLeadIds.clear();
+      this.closeBulkAssignModal();
+      await this.loadCustomers();
+    } catch (e) {
+      console.error('Bulk assign failed', e);
+      this.toast.show('Failed to assign leads', 'error');
+    }
+  }
+
+  async bulkUnassignLeads(): Promise<void> {
+    if (!this.canBulkAssignLeads) {
+      this.toast.show('You do not have permission to unassign leads', 'error');
+      return;
+    }
+    const ids = Array.from(this.selectedLeadIds);
+    if (!ids.length) {
+      this.toast.show('Please select leads to unassign', 'info');
+      return;
+    }
+    if (!confirm(`Are you sure you want to unassign ${ids.length} lead(s)?`)) {
+      return;
+    }
+
+    try {
+      const db = getFirestore();
+      let batch = writeBatch(db);
+      let ops = 0;
+      let unassignedCount = 0;
+
+      for (const id of ids) {
+        const ref = doc(db, 'stores', this.storeId, 'customers', id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) continue;
+        const data = snap.data() as any;
+        const prevId = String(
+          data.assignedToUserId || data.assignedUserId || data.ownerUserId || ''
+        ).trim();
+        if (!prevId) continue;
+        const activities: any[] = Array.isArray(data.activities) ? [...data.activities] : [];
+        activities.push({
+          type: 'assignment-change',
+          timestamp: Timestamp.now(),
+          from: prevId,
+          to: 'unassigned',
+          by: this.currentUserId || 'system'
+        });
+        batch.update(ref, {
+          assignedToUserId: '',
+          assignedToName: '',
+          assignedAt: null,
+          activities,
+          updatedAt: Timestamp.now()
+        });
+        ops++;
+        unassignedCount++;
+        if (ops >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          ops = 0;
+        }
+      }
+
+      if (ops > 0) await batch.commit();
+
+      if (unassignedCount === 0) {
+        this.toast.show('No assigned leads in the selection', 'info');
+      } else {
+        this.toast.show(`Successfully unassigned ${unassignedCount} lead(s)`, 'success');
+      }
+      this.selectedLeadIds.clear();
+      await this.loadCustomers();
+    } catch (e) {
+      console.error('Bulk unassign failed', e);
+      this.toast.show('Failed to unassign leads', 'error');
+    }
   }
 
   resetLeadFilters() {

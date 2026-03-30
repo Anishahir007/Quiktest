@@ -1572,6 +1572,46 @@ export class ProductsComponent implements OnInit {
         });
       }
 
+      // Ledger for stock chain report (Transfer In / Out by division–department)
+      const transferLedgerItems: Array<{
+        productId: string;
+        productName: string;
+        sizeLabel: string;
+        quantity: number;
+        unitCost: number;
+        lineValue: number;
+      }> = [];
+      for (const p of this.pendingTransferProducts) {
+        const perProductQty = qtyBySize[p.id] || {};
+        const cost =
+          Number((p as any).costPerItem ?? (p as any).cost ?? 0) || 0;
+        for (const [sizeLabel, rawQty] of Object.entries(perProductQty)) {
+          const q = Math.max(0, Number(rawQty) || 0);
+          if (q <= 0) continue;
+          const lineValue = Math.round(q * cost * 100) / 100;
+          transferLedgerItems.push({
+            productId: p.id,
+            productName: String((p as any).name || ''),
+            sizeLabel: String(sizeLabel),
+            quantity: q,
+            unitCost: cost,
+            lineValue
+          });
+        }
+      }
+      if (transferLedgerItems.length > 0) {
+        const ledgerRef = doc(collection(this.db, 'stores', this.storeId, 'stockTransfers'));
+        await setDoc(ledgerRef, {
+          createdAt: Timestamp.now(),
+          fromLocationId: 'primary',
+          toLocationId: targetLocId,
+          toLocationName: this.locationIdToName[targetLocId] || targetLocId,
+          items: transferLedgerItems,
+          deliveryNoteNo: this.deliveryForm.deliveryNoteNo || '',
+          source: 'product-stock-transfer'
+        });
+      }
+
       // === 2) Build combined delivery note (no DB persistence) ===
       const items: StockTransferDeliveryNoteItem[] = [];
       let totalQty = 0;

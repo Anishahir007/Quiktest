@@ -27,6 +27,12 @@ type Bucket = {
   purchaseReceiptValue: number;
   purchaseReturnQty: number;
   purchaseReturnValue: number;
+  /** Main store: stock sent to branch locations */
+  transferOutQty: number;
+  transferOutValue: number;
+  /** Main store: stock received back from branches */
+  transferInQty: number;
+  transferInValue: number;
 };
 
 const EMPTY_METRIC = (): StockMetric => ({ qty: 0, value: 0 });
@@ -54,8 +60,10 @@ export class StockChainDataService {
    * - Purchase receipt: `purchases.grn.batches[].items` where batch date in range; if no batches,
    *   legacy `grn.items` + `grn.createdAt` / invoice date (same idea as GST purchase register).
    * - Purchase returns: `purchase-returns` in range (pending/approved/completed; rejected/cancelled skipped)
-   * Opening qty/value ≈ closing − net movement in period (see component docs).
-   * Transfer & stock adjustment: 0 (no first-class collection yet).
+   * - Inter-location stock moves: `stockTransfers` (written when Products → stock transfer completes).
+   *   `fromLocationId` / `toLocationId` use `primary` for main-store stock (`sizes`); branch → main = transfer in, main → branch = transfer out.
+   * Opening qty/value ≈ closing − net movement in period including transfers (see UI hint).
+   * Stock adjustment: still 0 (no ledger yet).
    */
   async loadRows(storeId: string, startStr: string, endStr: string): Promise<StockChainSourceRow[]> {
     const start = this.parseStart(startStr);
@@ -101,7 +109,11 @@ export class StockChainDataService {
           purchaseReceiptQty: 0,
           purchaseReceiptValue: 0,
           purchaseReturnQty: 0,
-          purchaseReturnValue: 0
+          purchaseReturnValue: 0,
+          transferOutQty: 0,
+          transferOutValue: 0,
+          transferInQty: 0,
+          transferInValue: 0
         };
         buckets.set(k, b);
       }
@@ -284,12 +296,59 @@ export class StockChainDataService {
       console.warn('Stock chain: purchase-returns read failed', e);
     }
 
+    // —— Inter-location stock transfers (main ↔ branch, persisted under stockTransfers) ——
+    const MAIN_LOC = 'primary';
+    try {
+      const stSnap = await getDocs(collection(this.firestore, `stores/${storeId}/stockTransfers`));
+      stSnap.forEach((d) => {
+        const v = d.data() as DocumentData;
+        const ts = v['createdAt'] || v['transferredAt'];
+        if (!inRange(ts)) return;
+        const from = String(v['fromLocationId'] ?? MAIN_LOC).trim() || MAIN_LOC;
+        const to = String(v['toLocationId'] ?? '').trim();
+        const items: any[] = Array.isArray(v['items']) ? v['items'] : [];
+        for (const it of items) {
+          const pid = String(it.productId ?? it.id ?? '').trim();
+          const qty =
+            Number(it.quantity ?? it.qty ?? 0) ||
+            Number(it.sendQty ?? 0) ||
+            0;
+          if (qty <= 0 || !pid) continue;
+          const meta = productMeta.get(pid);
+          if (!meta) continue;
+          const unitCost =
+            Number(it.unitCost ?? it.costPerItem ?? 0) ||
+            meta.cost ||
+            0;
+          const lineVal =
+            Number(it.lineValue ?? it.value ?? 0) ||
+            Math.round(qty * unitCost * 100) / 100;
+          const b = ensureBucket(meta.division, meta.department);
+          if (from === MAIN_LOC && to && to !== MAIN_LOC) {
+            b.transferOutQty += qty;
+            b.transferOutValue += lineVal;
+          } else if (to === MAIN_LOC && from && from !== MAIN_LOC) {
+            b.transferInQty += qty;
+            b.transferInValue += lineVal;
+          }
+        }
+      });
+    } catch (e) {
+      console.warn('Stock chain: stockTransfers read failed', e);
+    }
+
     // —— Build source rows (drop buckets with absolutely no activity & no stock) ——
     const rows: StockChainSourceRow[] = [];
     for (const b of buckets.values()) {
       const openingQty = Math.max(
         0,
-        b.currentQty + b.salesQty + b.purchaseReturnQty - b.purchaseReceiptQty - b.salesReturnQty
+        b.currentQty +
+          b.salesQty +
+          b.purchaseReturnQty -
+          b.purchaseReceiptQty -
+          b.salesReturnQty +
+          b.transferOutQty -
+          b.transferInQty
       );
       const useCost =
         b.currentQty > 1e-6 ? b.currentValue / b.currentQty : this.avgCostForBucket(productMeta, b);
@@ -299,7 +358,9 @@ export class StockChainDataService {
         b.salesQty > 0 ||
         b.salesReturnQty > 0 ||
         b.purchaseReceiptQty > 0 ||
-        b.purchaseReturnQty > 0;
+        b.purchaseReturnQty > 0 ||
+        b.transferOutQty > 0 ||
+        b.transferInQty > 0;
       if (b.currentQty <= 0 && !hasMovement) continue;
 
       rows.push({
@@ -310,8 +371,8 @@ export class StockChainDataService {
         salesReturn: { qty: b.salesReturnQty, value: b.salesReturnValue },
         purchaseReceipt: { qty: b.purchaseReceiptQty, value: b.purchaseReceiptValue },
         purchaseReturn: { qty: b.purchaseReturnQty, value: b.purchaseReturnValue },
-        transferIn: EMPTY_METRIC(),
-        transferOut: EMPTY_METRIC(),
+        transferIn: { qty: b.transferInQty, value: b.transferInValue },
+        transferOut: { qty: b.transferOutQty, value: b.transferOutValue },
         stockAdj: EMPTY_METRIC()
       });
     }
