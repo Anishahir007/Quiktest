@@ -27,7 +27,10 @@ import {
   ManufacturerPosCanMatch,
   RetailerProductCanMatch,
   WholesalerProductCanMatch,
-  ManufacturerProductCanMatch
+  ManufacturerProductCanMatch,
+  RetailerOrdersCanMatch,
+  WholesalerOrdersCanMatch,
+  ManufacturerOrdersCanMatch
 } from './guards/pos-store-type-can-match.guard';
 import { NoAccessComponent } from './no-access/no-access.component';
 import { paymentApprovalsRoleGuard } from './payment-approvals/payment-approvals-role.guard';
@@ -90,7 +93,20 @@ export const dashboardRoutes: Routes = [
       {
         path: 'orders',
         loadChildren: () =>
-          import('./orders/orders.routes').then((m) => m.orderRoutes)
+          import('./orders/orders.routes').then((m) => m.orderRoutes),
+        canMatch: [RetailerOrdersCanMatch]
+      },
+      {
+        path: 'orders',
+        loadChildren: () =>
+          import('./orders-wholesaler/orders.routes').then((m) => m.orderRoutes),
+        canMatch: [WholesalerOrdersCanMatch]
+      },
+      {
+        path: 'orders',
+        loadChildren: () =>
+          import('./orders-manufacture/orders.routes').then((m) => m.orderRoutes),
+        canMatch: [ManufacturerOrdersCanMatch]
       },
       {
         path: 'payment-approvals',

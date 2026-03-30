@@ -1,0 +1,300 @@
+<div class="">
+  @if (loading) {
+    <div class="d-flex justify-content-center align-items-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+      <span class="ms-2">Loading order...</span>
+    </div>
+  } @else if (order) {
+    <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3 border-bottom pb-3">
+      <div>
+        <h5 class="fw-semibold mb-1">Return Items - Order #{{ orderId }}</h5>
+        <div class="text-muted small">
+          {{ order.createdAt?.toDate() | date: "MMM d, y 'at' h:mm a" }} ·
+          {{ order.customerName || 'Customer' }}
+        </div>
+      </div>
+      <button class="btn btn-outline-secondary btn-sm" (click)="cancel()">
+        <i class="bi bi-x-lg"></i> Cancel
+      </button>
+    </div>
+
+    <div class="row gx-4">
+      <div class="col-lg-8">
+        <div class="shopify-card mb-4">
+          <div class="card-header bg-light">
+            <h6 class="fw-semibold mb-0">Select Items to Return</h6>
+          </div>
+          <div class="card-body">
+            @if (returnItems.length === 0) {
+              <div class="text-center py-4 text-muted">
+                <i class="bi bi-box-seam fs-1"></i>
+                <p class="mt-2 mb-0">No items available for return</p>
+              </div>
+            } @else {
+              @for (item of returnItems; track item.id) {
+                <div class="border rounded p-3 mb-3">
+                  <div class="form-check mb-3">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      [id]="'return-item-' + item.id"
+                      [checked]="isItemSelected(item.id)"
+                      (change)="onReturnItemToggle(item.id, $event)"
+                    />
+                    <label class="form-check-label fw-semibold" [for]="'return-item-' + item.id">
+                      {{ item.name }}
+                    </label>
+                  </div>
+                  
+                  @if (isItemSelected(item.id)) {
+                    <div class="row g-3">
+                      <div class="col-md-6">
+                        <div class="d-flex align-items-center gap-3">
+                          <img
+                            [src]="item.photos?.[0] || fallbackImage"
+                            width="60"
+                            height="60"
+                            class="rounded border"
+                          />
+                          <div>
+                            <div class="small text-muted">
+                              Available: {{ item.availableQuantity }} / {{ item.quantity }}
+                            </div>
+                            <div class="small text-muted">
+                              @if (item.selectedSize) {
+                                Size: {{ item.selectedSize }}
+                              } @else if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
+                                Size: {{ item.selectedSetSizes.join(', ') }}
+                              }
+                            </div>
+                            <div class="small text-muted">
+                              ₹{{ item.unitPrice }} × {{ item.quantity }} = ₹{{ item.unitPrice * item.quantity }}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small">Quantity to Return</label>
+                        <input
+                          type="number"
+                          class="form-control form-control-sm"
+                          [value]="getSelectedQuantity(item.id)"
+                          [max]="item.availableQuantity"
+                          min="1"
+                          (input)="onReturnQuantityChange(item.id, $event)"
+                        />
+                        <small class="text-muted">Max: {{ item.availableQuantity }}</small>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small">Size</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [value]="item.selectedSize || getAvailableSizes(item)[0] || 'N/A'"
+                          readonly
+                          disabled
+                        />
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small">Reason <span class="text-danger">*</span></label>
+                        <select
+                          class="form-select form-select-sm"
+                          [value]="getSelectedReason(item.id) || ''"
+                          (change)="onReturnReasonChange(item.id, $event)"
+                        >
+                          <option value="">Select Reason</option>
+                          @for (reason of returnReasons; track reason.value) {
+                            <option [value]="reason.value">{{ reason.label }}</option>
+                          }
+                        </select>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small">Description (Optional)</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [value]="getSelectedDescription(item.id)"
+                          placeholder="Additional details"
+                          (input)="onReturnDescriptionChange(item.id, $event)"
+                        />
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="d-flex align-items-center gap-3">
+                      <img
+                        [src]="item.photos?.[0] || fallbackImage"
+                        width="60"
+                        height="60"
+                        class="rounded border"
+                      />
+                      <div>
+                        <div class="small text-muted">
+                          Available: {{ item.availableQuantity }} / {{ item.quantity }}
+                        </div>
+                        <div class="small text-muted">
+                          @if (item.selectedSize) {
+                            Size: {{ item.selectedSize }}
+                          } @else if (item.selectedSetSizes && item.selectedSetSizes.length > 0) {
+                            Size: {{ item.selectedSetSizes.join(', ') }}
+                          }
+                        </div>
+                        <div class="small text-muted">
+                          ₹{{ item.unitPrice }} × {{ item.quantity }} = ₹{{ item.unitPrice * item.quantity }}
+                        </div>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        </div>
+
+        @if (returnCalculation) {
+          <div class="shopify-card mb-4">
+            <div class="card-header bg-light">
+              <h6 class="fw-semibold mb-0">Return Summary</h6>
+            </div>
+            <div class="card-body">
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Subtotal (Before Discount):</span>
+                <span>₹{{ (returnCalculation.subtotal + (returnCalculation.discount || 0)) | number: "1.0-2" }}</span>
+              </div>
+              @if (returnCalculation.discount && returnCalculation.discount > 0) {
+                <div class="d-flex justify-content-between small mb-2 text-success">
+                  <span>Discount Applied:</span>
+                  <span>-₹{{ returnCalculation.discount | number: "1.0-2" }}</span>
+                </div>
+              }
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Subtotal (After Discount):</span>
+                <span>₹{{ returnCalculation.subtotal | number: "1.0-2" }}</span>
+              </div>
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Tax (CGST):</span>
+                <span>₹{{ returnCalculation.tax.cgst | number: "1.0-2" }}</span>
+              </div>
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Tax (SGST):</span>
+                <span>₹{{ returnCalculation.tax.sgst | number: "1.0-2" }}</span>
+              </div>
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Tax (IGST):</span>
+                <span>₹{{ returnCalculation.tax.igst | number: "1.0-2" }}</span>
+              </div>
+              <div class="d-flex justify-content-between small mb-2">
+                <span>Return Tax Total:</span>
+                <span>₹{{ returnCalculation.tax.total | number: "1.0-2" }}</span>
+              </div>
+              <hr class="my-2" />
+              <div class="d-flex justify-content-between fw-semibold">
+                <span>Return Total:</span>
+                <span class="text-danger">₹{{ returnCalculation.total | number: "1.0-2" }}</span>
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="shopify-card mb-4">
+          <div class="card-header bg-light">
+            <h6 class="fw-semibold mb-0">Refund Details</h6>
+          </div>
+          <div class="card-body">
+            <div class="mb-3">
+              <label class="form-label">Refund Method <span class="text-danger">*</span></label>
+              <select class="form-select" [(ngModel)]="refundMethod">
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="upi">UPI</option>
+                <option value="wallet">Wallet</option>
+                <option value="credit-note">Credit Note</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Transaction ID (Optional)</label>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="refundTransactionId"
+                placeholder="Enter transaction ID if applicable"
+              />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Notes (Optional)</label>
+              <textarea
+                class="form-control"
+                rows="3"
+                [(ngModel)]="returnNotes"
+                placeholder="Additional notes about the return"
+              ></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="shopify-card mb-4">
+          <h6 class="fw-semibold mb-3">Order Summary</h6>
+          <div class="d-flex justify-content-between small mb-2">
+            <span>Order Total:</span>
+            <span>₹{{ order.total | number: "1.0-2" }}</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-2">
+            <span>Return Total:</span>
+            <span class="text-danger">₹{{ returnCalculation?.total || 0 | number: "1.0-2" }}</span>
+          </div>
+          <hr class="my-2" />
+          <div class="d-flex justify-content-between fw-semibold">
+            <span>New Order Total:</span>
+            <span>₹{{ ((order.total || 0) - (returnCalculation?.total || 0)) | number: "1.0-2" }}</span>
+          </div>
+        </div>
+
+        <div class="shopify-card mb-4">
+          <h6 class="fw-semibold mb-3">Customer Info</h6>
+          <div class="small text-muted">
+            <div class="fw-semibold mb-1">
+              {{ order.customerName || order.firstName + ' ' + order.lastName }}
+            </div>
+            <div>Email: {{ order.email || "Not provided" }}</div>
+            <div>Phone: {{ order.phone || "Not provided" }}</div>
+          </div>
+        </div>
+
+        <div class="d-grid gap-2">
+          <button
+            class="btn btn-warning"
+            (click)="processReturn()"
+            [disabled]="!canProcessReturn()"
+          >
+            @if (processing) {
+              <span class="spinner-border spinner-border-sm me-2"></span>
+              Processing...
+            } @else {
+              <i class="bi bi-arrow-return-left me-2"></i>
+              Process Return
+            }
+          </button>
+          <button
+            class="btn btn-outline-secondary"
+            (click)="cancel()"
+            [disabled]="processing"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <div class="text-center py-5">
+      <i class="bi bi-exclamation-triangle fs-1 text-warning"></i>
+      <p class="mt-3 text-muted">Order not found</p>
+      <button class="btn btn-outline-primary" (click)="cancel()">
+        Back to Orders
+      </button>
+    </div>
+  }
+</div>
+

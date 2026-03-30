@@ -1,0 +1,148 @@
+:root {
+    --primary: #009245;
+    --bg: #f9fafb;
+    --card-bg: #ffffff;
+    --border: #e5e7eb;
+    --text-muted: #6b7280;
+  }
+  
+  body {
+    background-color: var(--bg);
+    font-family: 'Inter', sans-serif;
+  }
+  
+  .shopify-card {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  }
+  
+  .shopify-card h6 {
+    font-size: 14px;
+    color: var(--primary);
+  }
+  
+  .card-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+  
+  input,
+  select {
+    font-size: 14px !important;
+  }
+  
+  .badge {
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+  
+  address {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  
+
+  /* Invoice Styles */
+.invoice-container {
+  font-family: 'Inter', sans-serif;
+  color: #333;
+  padding: 20px;
+  background: #fff;
+  width: 210mm; /* A4 width */
+  min-height: 297mm; /* A4 height */
+}
+
+.invoice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.invoice-header h2 {
+  font-size: 20px;
+  margin: 0;
+  color: #111;
+}
+
+.logo-box {
+  text-align: right;
+}
+
+.logo-box img {
+  max-width: 100px;
+  margin-bottom: 4px;
+}
+
+.store-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.invoice-info {
+  display: flex;
+  justify-content: space-between;
+  margin: 20px 0;
+}
+
+.invoice-info h6 {
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #555;
+}
+
+.invoice-info p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+}
+
+.invoice-table th,
+.invoice-table td {
+  border: 1px solid #ddd;
+  padding: 8px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.invoice-table th {
+  background: #f5f5f5;
+  font-weight: 600;
+}
+
+.invoice-totals {
+  margin-top: 10px;
+  width: 40%;
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.invoice-totals div {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.invoice-totals .total-row {
+  border-top: 2px solid #333;
+  margin-top: 6px;
+  padding-top: 6px;
+  font-size: 14px;
+}
+
+.invoice-footer {
+  text-align: center;
+  margin-top: 40px;
+  font-size: 12px;
+  color: #666;
+}
+

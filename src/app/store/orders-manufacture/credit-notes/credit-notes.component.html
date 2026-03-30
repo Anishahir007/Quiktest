@@ -1,0 +1,63 @@
+<div class="credit-notes-page">
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-icon issued">
+        <i class="bi bi-journal-check"></i>
+      </div>
+      <div>
+        <p class="metric-label">Total Credit Notes Issued</p>
+        <h3 class="metric-value">{{ stats.totalIssued }}</h3>
+        <small class="metric-trend text-success">+{{ stats.issuedThisWeek }} this week</small>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon value">
+        <i class="bi bi-currency-rupee"></i>
+      </div>
+      <div>
+        <p class="metric-label">Total Value Issued</p>
+        <h3 class="metric-value">₹{{ stats.totalValueIssued | number:'1.0-0' }}</h3>
+        <small class="metric-trend text-success">+₹{{ stats.issuedValueThisWeek | number:'1.0-0' }} this week</small>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon redeemed">
+        <i class="bi bi-hand-thumbs-up"></i>
+      </div>
+      <div>
+        <p class="metric-label">Credit Notes Redeemed</p>
+        <h3 class="metric-value">{{ stats.redeemedCount }}</h3>
+        <small class="metric-trend text-primary">{{ stats.utilizationRate }}% utilization rate</small>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon pending">
+        <i class="bi bi-hourglass-split"></i>
+      </div>
+      <div>
+        <p class="metric-label">Remaining Credit Balance</p>
+        <h3 class="metric-value">₹{{ stats.pendingAmount | number:'1.0-0' }}</h3>
+        <small class="metric-trend text-warning">+{{ stats.pendingNewThisWeek }} new this week</small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="creditNotes"
+    [filters]="creditNoteFilters"
+    [columns]="tableColumns"
+    [pageSize]="itemsPerPage"
+    [rememberState]="false"
+    [buttonLabel]="'Add Order'"
+    [buttonRoute]="addOrderRoute"
+    [rowRouteBase]="rowRouteBase"
+    [rowIdField]="rowIdField"
+    [hasActions]="true"
+    [customActions]="creditNoteActions"
+    [showAddButton]="true">
+  </app-dynamic-table>
+</div>
+

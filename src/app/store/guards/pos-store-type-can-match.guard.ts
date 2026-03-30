@@ -81,3 +81,8 @@ export const RetailerProductCanMatch: CanMatchFn = RetailerPosCanMatch;
 export const WholesalerProductCanMatch: CanMatchFn = WholesalerPosCanMatch;
 export const ManufacturerProductCanMatch: CanMatchFn = ManufacturerPosCanMatch;
 
+// Orders matchers (same logic, exported separately)
+export const RetailerOrdersCanMatch: CanMatchFn = RetailerPosCanMatch;
+export const WholesalerOrdersCanMatch: CanMatchFn = WholesalerPosCanMatch;
+export const ManufacturerOrdersCanMatch: CanMatchFn = ManufacturerPosCanMatch;
+

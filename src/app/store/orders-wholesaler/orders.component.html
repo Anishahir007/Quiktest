@@ -1,0 +1,63 @@
+@if (storeId) {
+  <div class="order-summary-grid">
+    <div class="summary-card all-orders">
+      <div class="summary-icon">
+        <i class="bi bi-receipt"></i>
+      </div>
+      <div>
+        <p class="summary-label">All Orders</p>
+        <h3 class="summary-value">{{ orderSummary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ orderSummary.total.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card pending-orders">
+      <div class="summary-icon">
+        <i class="bi bi-hourglass-split"></i>
+      </div>
+      <div>
+        <p class="summary-label">Pending Orders</p>
+        <h3 class="summary-value">{{ orderSummary.pending.count }}</h3>
+        <small class="summary-trend text-warning">+{{ orderSummary.pending.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card returned-orders">
+      <div class="summary-icon">
+        <i class="bi bi-arrow-return-left"></i>
+      </div>
+      <div>
+        <p class="summary-label">Returned Orders</p>
+        <h3 class="summary-value">{{ orderSummary.returned.count }}</h3>
+        <small class="summary-trend text-danger">+{{ orderSummary.returned.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card abandoned-orders">
+      <div class="summary-icon">
+        <i class="bi bi-cart-x"></i>
+      </div>
+      <div>
+        <p class="summary-label">Abandoned Orders</p>
+        <h3 class="summary-value">{{ orderSummary.abandoned.count }}</h3>
+        <small class="summary-trend text-primary">+{{ orderSummary.abandoned.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
+  <app-dynamic-table
+    [data]="orders"
+    [filters]="orderFilters"
+    [columns]="tableColumns"
+    [defaultVisibleColumns]="defaultOrderVisibleColumns"
+    [pageSize]="itemsPerPage"
+    [rememberState]="false"
+    [buttonLabel]="'Add Order'"
+    [buttonRoute]="addOrderRoute"
+    [rowRouteBase]="rowRouteBase"
+    [rowIdField]="'id'"
+    [hasActions]="true"
+    [customActions]="orderActions"
+    [showAddButton]="['store-admin','sales-person'].includes(userRole || '')">
+  </app-dynamic-table>
+}

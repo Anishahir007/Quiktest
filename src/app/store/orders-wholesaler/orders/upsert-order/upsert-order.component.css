@@ -1,0 +1,90 @@
+:root {
+  --brand: #009245;
+  --border: #e5e7eb;
+  --bg: #fafafa;
+  --muted: #6b7280;
+  --radius: 10px;
+  --card: #ffffff;
+}
+
+/* Layout */
+.add-order-container {
+  background: var(--bg);
+  padding: 20px;
+  font-family: "Inter", "SF Pro Display", sans-serif;
+}
+
+/* Cards */
+.shopify-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03);
+}
+.shopify-card + .shopify-card {
+  margin-top: 16px;
+}
+.form-label {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+/* Dropdown Product List */
+.dropdown-menu-list {
+  width: 100%;
+  background: #fff;
+  list-style: none;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  max-height: 250px;
+  overflow-y: auto;
+  z-index: 50;
+}
+.dropdown-menu-list li:hover {
+  background: rgba(0, 146, 69, 0.08);
+}
+
+/* Buttons */
+.btn-outline-primary {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.btn-outline-primary:hover {
+  background: var(--brand);
+  color: #fff;
+}
+.btn-success {
+  background: var(--brand);
+  border: none;
+}
+.btn-success:hover {
+  background: #00b65c;
+}
+
+/* Tables */
+.table {
+  font-size: 13px;
+  border-collapse: collapse;
+  width: 100%;
+}
+.table th {
+  background: #f9fafb;
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.table td,
+.table th {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.badge {
+  font-weight: 500;
+}
+
+/* Utilities */
+.text-muted {
+  color: var(--muted);
+}
