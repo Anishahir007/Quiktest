@@ -1,0 +1,11 @@
+.expense-header h2 {
+  font-weight: 600;
+}
+
+/* Ensure action dropdown menus inside the table are not clipped */
+.expense-page,
+.expense-table {
+  position: relative;
+  overflow: visible;
+}
+

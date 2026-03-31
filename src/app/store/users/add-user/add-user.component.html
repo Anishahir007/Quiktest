@@ -92,7 +92,7 @@
               [(ngModel)]="model.locationId"
               (ngModelChange)="onLocationSelect($event)"
             >
-              <option [value]="defaultLocation?.id ?? ''">Main store</option>
+              <option value="">Main store</option>
               @for (loc of locations; track loc.id) {
                 @if (!loc.isDefault) {
                   <option [value]="loc.id">{{ loc.name }}</option>

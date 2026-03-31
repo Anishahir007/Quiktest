@@ -1,0 +1,330 @@
+<div class="container-fluid">
+  <form (ngSubmit)="savePurchase()" class="row gy-4 gx-4">
+
+    <!-- LEFT -->
+    <div class="col-lg-8">
+      <!-- Vendor & Invoice -->
+      <div class="shopify-card">
+        <div class="row">
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Vendor</label>
+            <select class="form-select form-select-sm" [(ngModel)]="selectedVendorId" name="vendorId" (ngModelChange)="onVendorChange()" required>
+              <option value="">-- Select Vendor --</option>
+              @for (v of vendors; track v.id) {
+                <option [value]="v.id">{{ v.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Agent (Optional)</label>
+            <select class="form-select form-select-sm" [(ngModel)]="selectedAgentId" name="agentId" (ngModelChange)="onAgentChange()">
+              <option value="">-- Select Agent --</option>
+              @for (a of agents; track a.id) {
+                <option [value]="a.id">{{ a.name }}</option>
+              }
+            </select>
+            @if (selectedAgentId && calculatedCommission.amount > 0) {
+              <small class="text-success d-block mt-1">
+                <i class="bi bi-cash-coin"></i> Commission: ₹{{ calculatedCommission.amount | number:'1.2-2' }}
+                <br><small class="text-muted" style="font-size: 0.7rem;">{{ calculatedCommission.details }}</small>
+              </small>
+            }
+          </div>
+          <div class="col-md-2 mb-3">
+            <label class="form-label">Invoice No.</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceNo" name="invoiceNo" />
+            <small class="text-muted" style="font-size: 0.75rem;">Keep it blank, it will auto-generate</small>
+          </div>
+          <div class="col-md-2 mb-3">
+            <label class="form-label">Date</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="invoiceDate" name="invoiceDate" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="col-md-8">
+            <div class="mb-3">
+              <label class="form-label">Notes</label>
+              <textarea rows="2" class="form-control form-control-sm" [(ngModel)]="notes" name="notes"></textarea>
+            </div>
+          </div>
+
+          <!-- Label preferences -->
+          <div class="col-md-4">
+            <div class="label-pref">
+              <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="labelsPerUnit" [(ngModel)]="labelsPerUnit" name="labelsPerUnit">
+                <label class="form-check-label" for="labelsPerUnit">
+                  One label per unit (qty)
+                </label>
+              </div>
+
+              <label class="form-label small mb-1">Label Size</label>
+              <select class="form-select form-select-sm mb-2" [(ngModel)]="labelFormat" name="labelFormat">
+                <option value="small">Small (38×21 mm)</option>
+                <option value="medium">Medium (50×30 mm)</option>
+                <option value="large">Large (62×38 mm)</option>
+              </select>
+
+              <label class="form-label small mb-1">Output</label>
+              <select class="form-select form-select-sm" [(ngModel)]="labelOutput" name="labelOutput">
+                <option value="pdf">PDF (download)</option>
+                <option value="print">Print dialog</option>
+              </select>
+              <div class="tiny mt-2">Labels auto-generate after save.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Product picker -->
+      <div class="shopify-card position-relative">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <label class="form-label mb-0">Add Products</label>
+      <a
+  class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1"
+  [routerLink]="['/stores', storeId, 'products', 'add']"
+  href="/stores/{{ storeId }}/products/add" 
+  target="_blank"
+  (click)="rememberProductCount()"
+>
+  <i class="bi bi-plus-lg"></i> New Product
+</a>
+        </div>
+
+        <input
+          type="text"
+          class="form-control form-control-sm"
+          placeholder="Search by product name or article no..."
+          [(ngModel)]="productSearch"
+          name="productSearch"
+          (focus)="dropdownOpen = true"
+          (input)="onSearchChange()"
+          (keydown.escape)="dropdownOpen = false"
+          (blur)="closeSearchDropdownLater()"
+        />
+
+        @if (dropdownOpen && displayProducts().length > 0) {
+          <ul
+            class="list-group position-absolute z-3 mt-1 shadow"
+            style="max-height: 260px; overflow-y: auto; width: 50% !important;"
+          >
+            @for (p of displayProducts(); track p.id) {
+              <li
+                class="list-group-item list-group-item-action d-flex align-items-center gap-2 px-2 py-2 small"
+                (mousedown)="$event.preventDefault(); selectProduct(p)"
+              >
+                <img
+                  [src]="p.photos?.[0] || 'https://via.placeholder.com/40'"
+                  width="40"
+                  height="40"
+                  class="rounded object-fit-cover"
+                />
+                <div>
+                  <div class="fw-semibold text-dark d-flex align-items-center gap-2">
+                    <span>{{ p.name }}</span>
+                    @if (p.article) {
+                      <span class="badge bg-light text-dark border">ART: {{ p.article }}</span>
+                    }
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+
+      <!-- Lines -->
+      @if (lines.length > 0) {
+        <div class="shopify-card">
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="small text-muted">
+                <tr>
+                  <th style="width: 260px;">Product</th>
+                  <th>Unit Cost</th>
+                  <th>Sizes & Qty</th>
+                  <th style="width: 120px;">Line Total</th>
+                  <th style="width: 40px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ln of lines; track ln.productId) {
+                  <tr>
+                    <td>
+                      <div class="d-flex align-items-start gap-2">
+                        <img
+                          [src]="ln.photo || 'https://via.placeholder.com/40'"
+                          width="40"
+                          height="40"
+                          class="rounded"
+                        />
+                        <div>
+                          <div class="fw-medium d-flex align-items-center gap-2">
+                            <span>{{ ln.productName }}</span>
+                            @if (ln.article) {
+                              <span class="badge bg-light text-dark border">ART: {{ ln.article }}</span>
+                            }
+                          </div>
+                          <div class="text-muted tiny">SKU Base: {{ ln.skuBase || '—' }}</div>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td style="width: 120px;">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="form-control form-control-sm"
+                        [(ngModel)]="ln.unitCost"
+                        [ngModelOptions]="{standalone:true}"
+                        (ngModelChange)="recalcLine(ln)"
+                      />
+                    </td>
+
+                    <td>
+                      <div class="d-flex flex-wrap gap-2">
+                        @for (sq of ln.sizeQuantities; track sq.label) {
+                          <div class="input-group input-group-sm" style="width: 120px;">
+                            <span class="input-group-text">{{ sq.label }}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              class="form-control"
+                              [(ngModel)]="sq.qty"
+                              [ngModelOptions]="{standalone:true}"
+                              (ngModelChange)="recalcLine(ln)"
+                            />
+                          </div>
+                        }
+                      </div>
+                    </td>
+
+                    <td class="fw-semibold">₹{{ ln.lineTotal | number:'1.2-2' }}</td>
+
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-danger"
+                        (click)="removeLine(ln)"
+                      >
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- RIGHT -->
+    <div class="col-lg-4">
+      <div class="shopify-card">
+        <div class="mb-2">
+          <label class="form-label small">Costing Method</label>
+          <select class="form-select form-select-sm" [(ngModel)]="costingMethod" name="costingMethod">
+            <option value="average">Weighted Average</option>
+            <option value="replace">Replace Existing Cost</option>
+          </select>
+        </div>
+
+        <div class="d-flex justify-content-between small mb-1">
+          <span>Subtotal</span><span>₹{{ subtotal | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center small mb-1">
+          <span>Shipping</span>
+          <input
+            type="number"
+            class="form-control form-control-sm w-auto"
+            [(ngModel)]="shippingCharge"
+            name="shippingCharge"
+            (ngModelChange)="recalcTotals()"
+            min="0"
+          />
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center small mb-1">
+          <span>Other Charges</span>
+          <input
+            type="number"
+            class="form-control form-control-sm w-auto"
+            [(ngModel)]="otherCharge"
+            name="otherCharge"
+            (ngModelChange)="recalcTotals()"
+            min="0"
+          />
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center small mb-2">
+          <span>Discount</span>
+          <input
+            type="number"
+            class="form-control form-control-sm w-auto"
+            [(ngModel)]="discount"
+            name="discount"
+            (ngModelChange)="recalcTotals()"
+            min="0"
+          />
+        </div>
+
+        <hr class="my-2"/>
+
+        <!-- GST Section -->
+        @if (totalTax > 0) {
+          <div class="mb-2">
+            <div class="small mb-1 text-muted" style="font-size: 0.75rem;">
+              <i class="bi bi-info-circle"></i> GST: 5% (< ₹2500) or 18% (≥ ₹2500)
+            </div>
+          </div>
+
+          @if (taxIgst > 0) {
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>IGST</span><span>₹{{ taxIgst | number:'1.2-2' }}</span>
+            </div>
+          } @else {
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>CGST</span><span>₹{{ taxCgst | number:'1.2-2' }}</span>
+            </div>
+            <div class="d-flex justify-content-between small mb-1 text-muted">
+              <span>SGST</span><span>₹{{ taxSgst | number:'1.2-2' }}</span>
+            </div>
+          }
+
+          <div class="d-flex justify-content-between small mb-2 fw-semibold">
+            <span>Total Tax (GST)</span><span>₹{{ totalTax | number:'1.2-2' }}</span>
+          </div>
+
+          <hr class="my-2"/>
+        }
+
+        @if (selectedAgentId && calculatedCommission.amount > 0) {
+          <div class="d-flex justify-content-between small mb-2 text-success">
+            <span><i class="bi bi-cash-coin"></i> Agent Commission</span>
+            <span class="fw-semibold">₹{{ calculatedCommission.amount | number:'1.2-2' }}</span>
+          </div>
+          <small class="text-muted d-block mb-2" style="font-size: 0.75rem;">{{ calculatedCommission.details }}</small>
+          <hr class="my-2"/>
+        }
+
+        <div class="d-flex justify-content-between fw-bold small">
+          <span>Total</span><span>₹{{ grandTotal | number:'1.2-2' }}</span>
+        </div>
+      </div>
+
+      <div class="text-end">
+        <button
+          type="submit"
+          class="btn btn-primary w-100"
+          [disabled]="loading || !selectedVendorId || lines.length === 0"
+        >
+          {{ loading ? (purchaseId ? 'Updating...' : 'Saving...') : (purchaseId ? 'Update Purchase' : 'Save Purchase') }}
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

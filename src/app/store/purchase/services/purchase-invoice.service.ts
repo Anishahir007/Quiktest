@@ -79,23 +79,37 @@ export class PurchaseInvoiceService {
 
       // Create PDF
       const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      // Add image to PDF
       const imgData = canvas.toDataURL("image/png");
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, "", "FAST");
+      const pageHeightMm = pdf.internal.pageSize.getHeight();
+      const pageWidthMm = pdf.internal.pageSize.getWidth();
+      const imgHeightMm = (canvas.height * pageWidthMm) / canvas.width;
+      const totalPages = Math.ceil(imgHeightMm / pageHeightMm);
+
+      for (let i = 0; i < totalPages; i++) {
+        if (i > 0) pdf.addPage();
+        pdf.addImage(
+          imgData,
+          "PNG",
+          0,
+          -(i * pageHeightMm),
+          pageWidthMm,
+          imgHeightMm,
+          "",
+          "FAST"
+        );
+      }
 
       // Download PDF
       const fileName = `Purchase-Invoice-${data.invoiceNo || data.purchaseId}-${new Date().getTime()}.pdf`;
       pdf.save(fileName);
 
-      // Clean up
-      document.body.removeChild(tempDiv);
     } catch (error) {
       console.error("Error generating PDF:", error);
-      document.body.removeChild(tempDiv);
       throw error;
+    } finally {
+      if (document.body.contains(tempDiv)) {
+        document.body.removeChild(tempDiv);
+      }
     }
   }
 
@@ -130,25 +144,37 @@ export class PurchaseInvoiceService {
 
       // Create PDF
       const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      // Add image to PDF
       const imgData = canvas.toDataURL("image/png");
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, "", "FAST");
+      const pageHeightMm = pdf.internal.pageSize.getHeight();
+      const pageWidthMm = pdf.internal.pageSize.getWidth();
+      const imgHeightMm = (canvas.height * pageWidthMm) / canvas.width;
+      const totalPages = Math.ceil(imgHeightMm / pageHeightMm);
+
+      for (let i = 0; i < totalPages; i++) {
+        if (i > 0) pdf.addPage();
+        pdf.addImage(
+          imgData,
+          "PNG",
+          0,
+          -(i * pageHeightMm),
+          pageWidthMm,
+          imgHeightMm,
+          "",
+          "FAST"
+        );
+      }
 
       // Generate PDF as Blob
       const blob = pdf.output("blob");
 
-      // Clean up
-      document.body.removeChild(tempDiv);
-      
       return blob;
     } catch (error) {
-      console.error("Error generating PDF blob:", error);
-      // Clean up
-      document.body.removeChild(tempDiv);
+      console.error("Error generating PDF:", error);
       throw error;
+    } finally {
+      if (document.body.contains(tempDiv)) {
+        document.body.removeChild(tempDiv);
+      }
     }
   }
 

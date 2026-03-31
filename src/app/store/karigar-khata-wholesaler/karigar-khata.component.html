@@ -1,0 +1,440 @@
+<div class="karigar-khata-container">
+  <!-- Left Panel: Worker List -->
+  <div class="worker-list-panel">
+    <div class="panel-header">
+      <h3>Karigar Khata</h3>
+      <button class="btn btn-primary btn-sm" (click)="openAddKarigarModal()" title="Add New Karigar">
+        <i class="bi bi-plus-circle"></i>
+      </button>
+    </div>
+    
+    <div class="search-bar">
+      <i class="bi bi-search"></i>
+      <input 
+        type="text" 
+        placeholder="Search worker..." 
+        [(ngModel)]="searchQuery"
+        (input)="filterKarigars()"
+        class="form-control">
+    </div>
+    
+    <div class="worker-list">
+      <div 
+        *ngFor="let karigar of filteredKarigars" 
+        class="worker-item"
+        [class.active]="selectedKarigar?.id === karigar.id"
+        (click)="selectKarigar(karigar)">
+        <div class="worker-info">
+          <div class="worker-name">{{ karigar.fullName }}</div>
+          <div class="worker-meta">
+            <span class="process-badge">{{ karigar.primaryProcess }}</span>
+            <span class="wip">WIP: {{ karigar.wip || 0 }} pcs</span>
+          </div>
+        </div>
+        <div class="worker-balance" [ngClass]="getBalanceClass(karigar.balance || 0)">
+          Bal: {{ karigar.balance || 0 | currency:'INR':'symbol':'1.0-0' }}
+        </div>
+      </div>
+      
+      <div *ngIf="filteredKarigars.length === 0" class="empty-state">
+        <p>No karigars found</p>
+        <button class="btn btn-primary btn-sm" (click)="openAddKarigarModal()">
+          <i class="bi bi-plus"></i> Add First Karigar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Panel: Worker Details -->
+  <div class="worker-details-panel" *ngIf="selectedKarigar">
+    <!-- Worker Profile Header -->
+    <div class="worker-profile-header">
+      <div class="avatar">{{ getAvatarText(selectedKarigar) }}</div>
+      <div class="worker-info-header">
+        <h2>{{ selectedKarigar.fullName }}</h2>
+        <div class="contact-info">
+          <span><i class="bi bi-telephone"></i> {{ selectedKarigar.mobileNumber }}</span>
+          <span *ngIf="selectedKarigar.city"><i class="bi bi-geo-alt"></i> {{ selectedKarigar.city }}</span>
+        </div>
+      </div>
+      <div class="summary-stats">
+        <div class="stat-item">
+          <label>CURRENT WIP</label>
+          <div class="stat-value text-primary">{{ selectedKarigar.wip || 0 }} pcs</div>
+        </div>
+        <div class="stat-item">
+          <label>LEDGER BALANCE</label>
+          <div class="stat-value" [ngClass]="getBalanceClass(selectedKarigar.balance || 0)">
+            {{ selectedKarigar.balance || 0 | currency:'INR':'symbol':'1.0-0' }} 
+            <span class="balance-type">({{ (selectedKarigar.balance || 0) >= 0 ? 'Payable' : 'Receivable' }})</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="action-buttons">
+      <button class="btn btn-primary" (click)="openPaymentModal()">
+        <i class="bi bi-wallet2"></i> Make Payment
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button 
+        class="tab-btn" 
+        [class.active]="activeTab === 'workHistory'"
+        (click)="setActiveTab('workHistory')">
+        Work History
+      </button>
+      <button 
+        class="tab-btn" 
+        [class.active]="activeTab === 'payments'"
+        (click)="setActiveTab('payments')">
+        Payments
+      </button>
+      <button 
+        class="tab-btn" 
+        [class.active]="activeTab === 'issuedMaterials'"
+        (click)="setActiveTab('issuedMaterials')">
+        Issued Materials
+      </button>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+      <!-- Work History Tab -->
+      <div class="tab-pane" [style.display]="activeTab === 'workHistory' ? 'block' : 'none'">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+          <div>
+            <strong class="text-gray-700">Total Entries: {{ workHistory?.length || 0 }}</strong>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" (click)="refreshWorkHistory()">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
+          </button>
+        </div>
+        
+        <div *ngIf="workHistory && workHistory.length > 0" class="table-responsive">
+          <table class="table">
+            <thead class="table-light">
+              <tr>
+                <th>DATE</th>
+                <th>JOBSLIP</th>
+                <th>ITEM</th>
+                <th>GIVEN</th>
+                <th>RECVD</th>
+                <th>RATE</th>
+                <th>TOTAL</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let work of workHistory; trackBy: trackByWorkId">
+                <td>{{ getFormattedDate(work.date) }}</td>
+                <td>
+                  <a (click)="navigateToJobSlip(work.jobslipId || '')" class="jobslip-link" *ngIf="work.jobslipId">
+                    {{ work.jobslip }}
+                  </a>
+                  <span *ngIf="!work.jobslipId">{{ work.jobslip || '—' }}</span>
+                </td>
+                <td>{{ work.item }}</td>
+                <td>{{ work.given }}</td>
+                <td>{{ work.received }}</td>
+                <td>{{ work.rate | currency:'INR':'symbol':'1.0-0' }}</td>
+                <td class="total-amount">{{ work.total | currency:'INR':'symbol':'1.0-0' }}</td>
+                <td>
+                  <span class="badge" [ngClass]="getStatusClass(work.status)">
+                    {{ work.status }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div *ngIf="!workHistory || workHistory.length === 0" class="text-center text-muted p-4">
+          <p>No work history found</p>
+        </div>
+      </div>
+
+      <!-- Payments Tab -->
+      <div class="tab-pane" [style.display]="activeTab === 'payments' ? 'block' : 'none'">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <strong>Total Payments: {{ payments?.length || 0 }}</strong>
+          </div>
+          <button class="btn btn-sm btn-outline-primary" (click)="loadPayments()">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
+          </button>
+        </div>
+        
+        <div *ngIf="payments && payments.length > 0" class="table-responsive">
+          <table class="table">
+            <thead class="table-light">
+              <tr>
+                <th>DATE</th>
+                <th>DESCRIPTION</th>
+                <th>MODE</th>
+                <th>REMAINING PAYMENT</th>
+                <th>PAID AMOUNT</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let payment of payments; trackBy: trackByPaymentId">
+                <td>{{ getFormattedDate(payment.date) }}</td>
+                <td>{{ payment.description }}</td>
+                <td>{{ payment.mode }}</td>
+                <td  class="text-danger">{{ getRemainingPayment(payment) | currency:'INR':'symbol':'1.0-0' }}</td>
+                <td class="text-success">{{ payment.paidAmount | currency:'INR':'symbol':'1.0-0' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div *ngIf="!payments || payments.length === 0" class="text-center text-muted p-4">
+          <p>No payments found</p>
+        </div>
+      </div>
+
+      <!-- Issued Materials Tab -->
+      <div class="tab-pane" [style.display]="activeTab === 'issuedMaterials' ? 'block' : 'none'">
+      
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <strong>Total Materials: {{ issuedMaterials?.length || 0 }}</strong>
+          </div>
+          <div>
+            <button class="btn btn-sm btn-outline-primary me-2" (click)="loadIssuedMaterials()">
+              <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+            <button class="btn btn-primary" (click)="openIssueMaterialModal()">
+              <i class="bi bi-box"></i> Issue Material
+            </button>
+          </div>
+        </div>
+        
+        <div *ngIf="issuedMaterials && issuedMaterials.length > 0" class="table-responsive">
+          <table class="table">
+            <thead class="table-light">
+              <tr>
+                <th>DATE ISSUED</th>
+                <th>MATERIAL NAME</th>
+                <th>QTY ISSUED</th>
+                <th>RETURNED</th>
+                <th>BALANCE</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let material of issuedMaterials; trackBy: trackByMaterialId">
+                <td>{{ getFormattedDate(material.dateIssued) }}</td>
+                <td>{{ material.materialName }}</td>
+                <td>{{ material.qtyIssued }} {{ material.unit }}</td>
+                <td>{{ material.returned }} {{ material.unit }}</td>
+                <td>{{ material.balance }} {{ material.unit }}</td>
+                <td>
+                  <span class="badge" [ngClass]="getStatusClass(material.status)">
+                    {{ material.status }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div *ngIf="!issuedMaterials || issuedMaterials.length === 0" class="text-center text-muted p-4">
+          <p>No materials issued</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty State when no karigar selected -->
+  <div class="empty-selection" *ngIf="!selectedKarigar && karigars.length > 0">
+    <p>Select a karigar to view details</p>
+  </div>
+</div>
+
+<!-- Add Karigar Modal -->
+<div class="modal" [class.show]="showAddKarigarModal" (click)="closeAddKarigarModal()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Add New Karigar</h5>
+        <button type="button" class="btn-close" (click)="closeAddKarigarModal()"></button>
+      </div>
+      <div class="modal-body">
+        <form>
+          <div class="mb-3">
+            <label class="form-label">Full Name</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              placeholder="e.g. Mohan Lal"
+              [(ngModel)]="newKarigar.fullName"
+              name="fullName"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Mobile Number</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              placeholder="e.g. 9876543210"
+              [(ngModel)]="newKarigar.mobileNumber"
+              name="mobileNumber"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">City / Location</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              placeholder="e.g. Karol Bagh"
+              [(ngModel)]="newKarigar.city"
+              name="city">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Primary Process</label>
+            <select 
+              class="form-select" 
+              [(ngModel)]="newKarigar.primaryProcess"
+              name="primaryProcess">
+              <option *ngFor="let process of processOptions" [value]="process">
+                {{ process }}
+              </option>
+            </select>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeAddKarigarModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="saveKarigar()">
+          <i class="bi bi-person-plus"></i> Add Karigar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Make Payment Modal -->
+<div class="modal" [class.show]="showPaymentModal" (click)="closePaymentModal()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Make Payment</h5>
+        <button type="button" class="btn-close" (click)="closePaymentModal()"></button>
+      </div>
+      <div class="modal-body">
+        <form>
+          <div class="mb-3">
+            <label class="form-label">Amount (₹)</label>
+            <input 
+              type="number" 
+              class="form-control" 
+              placeholder="0.00"
+              [(ngModel)]="paymentData.amount"
+              name="amount"
+              step="0.01"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Date</label>
+            <input 
+              type="date" 
+              class="form-control" 
+              [(ngModel)]="paymentData.date"
+              name="date"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Payment Mode</label>
+            <select 
+              class="form-select" 
+              [(ngModel)]="paymentData.paymentMode"
+              name="paymentMode">
+              <option *ngFor="let mode of paymentModes" [value]="mode">
+                {{ mode }}
+              </option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Remarks</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              placeholder="e.g. Weekly advance"
+              [(ngModel)]="paymentData.remarks"
+              name="remarks">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closePaymentModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="recordPayment()">
+          <i class="bi bi-check-circle"></i> Record Payment
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Issue Material Modal -->
+<div class="modal" [class.show]="showIssueMaterialModal" (click)="closeIssueMaterialModal()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Issue Material</h5>
+        <button type="button" class="btn-close" (click)="closeIssueMaterialModal()"></button>
+      </div>
+      <div class="modal-body">
+        <form>
+          <div class="mb-3">
+            <label class="form-label">Material Name</label>
+            <input 
+              type="text" 
+              class="form-control" 
+              placeholder="e.g. Thread, Needles, Scissors"
+              [(ngModel)]="materialData.materialName"
+              name="materialName"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Quantity</label>
+            <input 
+              type="number" 
+              class="form-control" 
+              placeholder="0"
+              [(ngModel)]="materialData.quantity"
+              name="quantity"
+              min="0"
+              required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Unit</label>
+            <select 
+              class="form-select" 
+              [(ngModel)]="materialData.unit"
+              name="unit">
+              <option *ngFor="let unit of materialUnits" [value]="unit">
+                {{ unit }}
+              </option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Date</label>
+            <input 
+              type="date" 
+              class="form-control" 
+              [(ngModel)]="materialData.date"
+              name="date"
+              required>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeIssueMaterialModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="issueMaterial()">
+          <i class="bi bi-box"></i> Issue Material
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

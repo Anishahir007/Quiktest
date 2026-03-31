@@ -1,0 +1,28 @@
+@if (storeId) {
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="mb-0">Coupons</h5>
+    <a [routerLink]="'/stores/' + storeId + '/users/coupons/add'" class="btn btn-primary">
+      <i class="bi bi-plus-lg"></i> Add Coupon
+    </a>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+    </div>
+  } @else {
+    <app-dynamic-table
+      [data]="coupons"
+      [columns]="tableColumns"
+      [pageSize]="10"
+      [hasActions]="true"
+      [buttonLabel]="''"
+      [buttonRoute]="''"
+      [rowRouteBase]="'/stores/' + storeId + '/users/coupons/add'"
+      [rowIdField]="'id'">
+    </app-dynamic-table>
+  }
+}
+

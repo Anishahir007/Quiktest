@@ -1,0 +1,68 @@
+@if (storeId) {
+  <div class="purchase-summary-grid">
+    <div class="summary-card all">
+      <div class="summary-icon"><i class="bi bi-bag-check"></i></div>
+      <div>
+        <p class="summary-label">All Purchases</p>
+        <h3 class="summary-value">{{ summary.all.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.all.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card cancelled">
+      <div class="summary-icon"><i class="bi bi-x-circle"></i></div>
+      <div>
+        <p class="summary-label">Cancelled</p>
+        <h3 class="summary-value">{{ summary.cancelled.count }}</h3>
+        <small class="summary-trend text-danger">+{{ summary.cancelled.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card returned">
+      <div class="summary-icon"><i class="bi bi-arrow-return-left"></i></div>
+      <div>
+        <p class="summary-label">Returned to Supplier</p>
+        <h3 class="summary-value">{{ summary.returned.count }}</h3>
+        <small class="summary-trend text-warning">+{{ summary.returned.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card high-value">
+      <div class="summary-icon"><i class="bi bi-cash-stack"></i></div>
+      <div>
+        <p class="summary-label">High Value (≥ ₹{{ HIGH_VALUE_THRESHOLD | number:'1.0-0' }})</p>
+        <h3 class="summary-value">{{ summary.highValue.count }}</h3>
+        <small class="summary-trend text-primary">+{{ summary.highValue.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Migration Button -->
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="alert alert-info mb-0 me-3 flex-grow-1" role="alert" style="font-size: 0.9rem;">
+      <i class="bi bi-info-circle"></i> 
+      <strong>GSTR-2A Fix:</strong> If old purchases don't appear in GSTR-2A report, click "Fix GSTIN Migration" to add vendor GSTIN to existing purchases.
+    </div>
+    <button 
+      class="btn btn-warning btn-sm" 
+      (click)="migrateGstinToPurchases()" 
+      [disabled]="migrating || loading"
+      style="white-space: nowrap;">
+      <i class="bi" [ngClass]="migrating ? 'bi-arrow-repeat spin' : 'bi-database-fill-gear'"></i>
+      {{ migrating ? 'Migrating...' : 'Fix GSTIN Migration' }}
+    </button>
+  </div>
+
+  <app-dynamic-table
+    [data]="purchases"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="true"
+    [customActions]="customActions"
+    [buttonLabel]="'Add Purchase'"
+    [buttonRoute]="'/stores/' + storeId + '/purchase/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/purchase/add'"
+    [rowIdField]="'id'">
+  </app-dynamic-table>
+}
+  

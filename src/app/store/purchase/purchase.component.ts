@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
@@ -8,6 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from './services/purchase-invoice.service';
 import { migratePurchaseGstin } from '../../utils/migrate-purchase-gstin';
+import { Subscription } from 'rxjs';
 
 type PurchaseDoc = {
   id?: string;
@@ -39,9 +40,10 @@ type PurchaseDoc = {
   styleUrls: ['./purchase.component.css'],
   encapsulation: ViewEncapsulation.None
 })
-export class PurchaseComponent implements OnInit {
+export class PurchaseComponent implements OnInit, OnDestroy {
   storeId = '';
   purchases: any[] = [];
+  private purchasesSub?: Subscription;
   loading = true;
   migrating = false;
   summary = {
@@ -131,10 +133,14 @@ export class PurchaseComponent implements OnInit {
     this.loadPurchases();
   }
 
+  ngOnDestroy(): void {
+    this.purchasesSub?.unsubscribe();
+  }
+
   private loadPurchases() {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    collectionData(ref, { idField: 'id' }).subscribe({
+    this.purchasesSub = collectionData(ref, { idField: 'id' }).subscribe({
       next: (rows: any[]) => {
         this.purchases = rows.map((raw: PurchaseDoc) => this.mapRow(raw));
         this.computeSummary();
@@ -373,76 +379,101 @@ export class PurchaseComponent implements OnInit {
     return Math.round((Number(n) || 0) * 100) / 100;
   }
 
+  private async loadStoreAndVendor(purchase: any): Promise<[any, any]> {
+    // Load store profile
+    const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
+    const storeProfileSnap = await getDoc(storeProfileRef);
+    const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+
+    // Load vendor details
+    let vendorData: any = { name: purchase.vendorName };
+    if (purchase.vendorId) {
+      try {
+        const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${purchase.vendorId}`);
+        const vendorSnap = await getDoc(vendorRef);
+        if (vendorSnap.exists()) {
+          vendorData = vendorSnap.data();
+        }
+      } catch (e) {
+        console.warn('Could not load vendor details:', e);
+      }
+    }
+
+    return [storeProfile, vendorData];
+  }
+
+  private buildInvoiceData(
+    purchase: any,
+    storeProfile: any,
+    vendorData: any,
+    forGrn: boolean
+  ): PurchaseInvoiceData {
+    const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
+    const { items: invoiceItems, subtotal: grnSubtotal } = this.buildInvoiceItemsFromPurchase(purchase);
+
+    const originalSubtotal = Number(purchase.subtotal || 0);
+    const originalTax = Number(purchase.tax?.total || 0);
+    const originalShipping = Number(purchase.charges?.shipping || 0);
+    const originalOther = Number(purchase.charges?.other || 0);
+    const originalDiscount = Number(purchase.charges?.discount || 0);
+
+    const hasGrnItems = !!purchase?.grn?.items?.length;
+
+    let subtotal = originalSubtotal;
+    let tax = originalTax;
+    let shipping = originalShipping;
+    let other = originalOther;
+    let discount = originalDiscount;
+
+    if (forGrn && hasGrnItems) {
+      subtotal = grnSubtotal;
+      const ratio = originalSubtotal > 0 ? grnSubtotal / originalSubtotal : 1;
+      tax = this.round2(originalTax * ratio);
+      shipping = this.round2(originalShipping * ratio);
+      other = this.round2(originalOther * ratio);
+      discount = this.round2(originalDiscount * ratio);
+    }
+
+    const total = this.round2(subtotal + tax + shipping + other - discount);
+    const paidAmount = this.getPurchasePaidAmount(purchase);
+    const balancePending = Math.max(0, this.round2(total - paidAmount));
+
+    return {
+      purchaseId: purchase.id || '',
+      invoiceNo: purchase.invoiceNo || purchase.id || '',
+      invoiceDate,
+      vendor: {
+        name: vendorData.name || purchase.vendorName,
+        phone: vendorData.phone || '',
+        email: vendorData.email || '',
+        address: vendorData.address || '',
+        gstin: vendorData.gstin || ''
+      },
+      agent: purchase.agentName ? { name: purchase.agentName } : undefined,
+      items: invoiceItems,
+      subtotal,
+      shipping,
+      other,
+      discount,
+      total,
+      storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+      storeAddress: (storeProfile as any)?.address || '',
+      storePhone: (storeProfile as any)?.contactNo || '',
+      storeEmail: (storeProfile as any)?.email || '',
+      storeGstin: (storeProfile as any)?.gstNo || '',
+      storeState: (storeProfile as any)?.state || '',
+      storeStateCode: (storeProfile as any)?.stateCode || '',
+      paidAmount,
+      balancePending
+    };
+  }
+
   async downloadInvoice(purchase: any) {
     try {
       this.toast.show('Generating invoice...', 'info');
-      
-      // Load store profile
-      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      const storeProfileSnap = await getDoc(storeProfileRef);
-      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
-
-      // Load vendor details
-      let vendorData: any = { name: purchase.vendorName };
-      if (purchase.vendorId) {
-        try {
-          const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${purchase.vendorId}`);
-          const vendorSnap = await getDoc(vendorRef);
-          if (vendorSnap.exists()) {
-            vendorData = vendorSnap.data();
-          }
-        } catch (e) {
-          console.warn('Could not load vendor details:', e);
-        }
-      }
-
-      // Prepare invoice items (prefer GRN received quantities)
-      const { items: invoiceItems, subtotal } = this.buildInvoiceItemsFromPurchase(purchase);
-
-      // Recalculate GST based on original tax rate but using received subtotal
-      const originalSubtotal = Number(purchase.subtotal || 0);
-      const originalTaxTotal = Number(purchase.tax?.total || 0);
-      let taxTotal = 0;
-      if (originalSubtotal > 0 && originalTaxTotal > 0) {
-        const rate = originalTaxTotal / originalSubtotal;
-        taxTotal = this.round2(subtotal * rate);
-      }
-
-      // Prepare invoice data
-      const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
-      const invoiceData: PurchaseInvoiceData = {
-        purchaseId: purchase.id || '',
-        invoiceNo: purchase.invoiceNo || purchase.id || '',
-        invoiceDate: invoiceDate,
-        vendor: {
-          name: vendorData.name || purchase.vendorName,
-          phone: vendorData.phone || '',
-          email: vendorData.email || '',
-          address: vendorData.address || '',
-          gstin: vendorData.gstin || ''
-        },
-        agent: purchase.agentName ? { name: purchase.agentName } : undefined,
-        items: invoiceItems,
-        subtotal: subtotal,
-        shipping: Number(purchase.charges?.shipping || 0),
-        other: Number(purchase.charges?.other || 0),
-        discount: Number(purchase.charges?.discount || 0),
-        total:
-          subtotal +
-          taxTotal +
-          Number(purchase.charges?.shipping || 0) +
-          Number(purchase.charges?.other || 0) -
-          Number(purchase.charges?.discount || 0),
-        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
-        storeAddress: (storeProfile as any)?.address || '',
-        storePhone: (storeProfile as any)?.contactNo || '',
-        storeEmail: (storeProfile as any)?.email || '',
-        storeGstin: (storeProfile as any)?.gstNo || '',
-        storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || '',
-        paidAmount: this.getPurchasePaidAmount(purchase),
-        balancePending: Math.max(0, (subtotal + taxTotal + Number(purchase.charges?.shipping || 0) + Number(purchase.charges?.other || 0) - Number(purchase.charges?.discount || 0)) - this.getPurchasePaidAmount(purchase))
-      };
+      const [storeProfile, vendorData] = await this.loadStoreAndVendor(purchase);
+      const hasGrn = !!purchase?.grn?.items?.length;
+      const invoiceData = this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
 
       await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
       this.toast.show('Invoice downloaded successfully', 'success');
@@ -714,82 +745,17 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
 
     try {
       this.toast.show('Preparing invoice...', 'info');
-      
-      // Load store profile
-      const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      const storeProfileSnap = await getDoc(storeProfileRef);
-      const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
-
-      // Load vendor details
-      let vendorData: any = { name: purchase.vendorName };
-      if (purchase.vendorId) {
-        try {
-          const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${purchase.vendorId}`);
-          const vendorSnap = await getDoc(vendorRef);
-          if (vendorSnap.exists()) {
-            vendorData = vendorSnap.data();
-          }
-        } catch (e) {
-          console.warn('Could not load vendor details:', e);
-        }
-      }
+      const [storeProfile, vendorData] = await this.loadStoreAndVendor(purchase);
 
       const vendorEmail = vendorData?.email || purchase.vendorEmail || '';
       if (!vendorEmail) {
         this.toast.show('Vendor email not found. Cannot send invoice via Email.', 'error');
         return;
       }
-
-      // Prepare invoice items (prefer GRN received quantities)
-      const { items: invoiceItems, subtotal } = this.buildInvoiceItemsFromPurchase(purchase);
-
-      // Recalculate GST based on original tax rate but using received subtotal
-      const originalSubtotal = Number(purchase.subtotal || 0);
-      const originalTaxTotal = Number(purchase.tax?.total || 0);
-      let taxTotal = 0;
-      if (originalSubtotal > 0 && originalTaxTotal > 0) {
-        const rate = originalTaxTotal / originalSubtotal;
-        taxTotal = this.round2(subtotal * rate);
-      }
-
-      // Prepare invoice data
-      const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
-      const invoiceData: PurchaseInvoiceData = {
-        purchaseId: purchase.id || '',
-        invoiceNo: purchase.invoiceNo || purchase.id || '',
-        invoiceDate: invoiceDate,
-        vendor: {
-          name: vendorData.name || purchase.vendorName,
-          phone: vendorData.phone || '',
-          email: vendorEmail,
-          address: vendorData.address || '',
-          gstin: vendorData.gstin || ''
-        },
-        agent: purchase.agentName ? { name: purchase.agentName } : undefined,
-        items: invoiceItems,
-        subtotal: subtotal,
-        shipping: Number(purchase.charges?.shipping || 0),
-        other: Number(purchase.charges?.other || 0),
-        discount: Number(purchase.charges?.discount || 0),
-        total:
-          subtotal +
-          taxTotal +
-          Number(purchase.charges?.shipping || 0) +
-          Number(purchase.charges?.other || 0) -
-          Number(purchase.charges?.discount || 0),
-        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
-        storeAddress: (storeProfile as any)?.address || '',
-        storePhone: (storeProfile as any)?.contactNo || '',
-        storeEmail: (storeProfile as any)?.email || '',
-        storeGstin: (storeProfile as any)?.gstNo || '',
-        storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || '',
-        paidAmount: this.getPurchasePaidAmount(purchase),
-        balancePending: Math.max(
-          0,
-          subtotal + taxTotal + Number(purchase.charges?.shipping || 0) + Number(purchase.charges?.other || 0) - Number(purchase.charges?.discount || 0) - this.getPurchasePaidAmount(purchase)
-        )
-      };
+      const hasGrn = !!purchase?.grn?.items?.length;
+      const invoiceData = this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
+      invoiceData.vendor.email = vendorEmail;
+      const invoiceDate = invoiceData.invoiceDate;
 
       // Generate invoice PDF as blob
       const pdfBlob = await this.purchaseInvoiceService.generatePurchaseInvoiceBlob(invoiceData, this.storeId);

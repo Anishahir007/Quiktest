@@ -6,7 +6,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
 import {
-  Firestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs
+  Firestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, deleteField
 } from '@angular/fire/firestore';
 import { FirebaseApp } from '@angular/fire/app';
 
@@ -112,10 +112,8 @@ export class AddUserComponent implements OnInit {
     if (this.userId) {
       await this.loadForEdit(this.userId);
     } else {
-      if (this.defaultLocation) {
-        this.model.locationId = this.defaultLocation.id;
-        this.model.locationName = this.defaultLocation.name;
-      }
+      this.model.locationId = null;
+      this.model.locationName = null;
       this.loading = false;
     }
   }
@@ -229,16 +227,12 @@ export class AddUserComponent implements OnInit {
 
   /** 🔹 Save/Update BOTH store user doc and root mirror */
   private async saveOrUpdateUser(uid: string) {
-    // Resolve business location: if none selected, use main (default) location
+    // Main store must stay location-less (null) so user is not branch-filtered.
+    // Branch users only when an explicit location is selected.
     let locationId = this.model.locationId || null;
     let locationName = this.model.locationName || null;
-    if (!locationId && this.locations.length > 0) {
-      const main = this.locations.find(l => l.isDefault) ?? this.locations[0];
-      locationId = main.id;
-      locationName = main.name;
-    }
 
-    const payload: UserDoc = {
+    const payload: any = {
       name: this.model.name.trim(),
       email: this.model.email.trim().toLowerCase(),
       phone: (this.model.phone || '').trim(),
@@ -246,8 +240,13 @@ export class AddUserComponent implements OnInit {
       authUid: uid,
       updatedAt: serverTimestamp(),
     };
-    if (locationId) payload.locationId = locationId;
-    if (locationName) payload.locationName = locationName;
+    if (locationId) {
+      payload.locationId = locationId;
+      payload.locationName = locationName;
+    } else {
+      payload.locationId = deleteField();
+      payload.locationName = deleteField();
+    }
     if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) {
       payload.roleProfileId = this.model.roleProfileId;
       payload.roleProfileName = this.model.roleProfileName;
@@ -278,8 +277,13 @@ export class AddUserComponent implements OnInit {
     };
     if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID) rootPayload['roleProfileId'] = this.model.roleProfileId;
     if (this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) rootPayload['roleProfileName'] = this.model.roleProfileName;
-    if (locationId) rootPayload['locationId'] = locationId;
-    if (locationName) rootPayload['locationName'] = locationName;
+    if (locationId) {
+      rootPayload['locationId'] = locationId;
+      rootPayload['locationName'] = locationName;
+    } else {
+      rootPayload['locationId'] = deleteField();
+      rootPayload['locationName'] = deleteField();
+    }
     if (this.model.role === 'sales-person') {
       rootPayload['commissionType'] = payload.commissionType;
       rootPayload['commissionRate'] = payload.commissionRate;
@@ -331,6 +335,7 @@ export class AddUserComponent implements OnInit {
 
   onLocationSelect(locationId: string | null): void {
     if (!locationId) {
+      this.model.locationId = null;
       this.model.locationName = null;
       return;
     }

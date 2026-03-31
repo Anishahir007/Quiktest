@@ -1,0 +1,89 @@
+@if (storeId) {
+  @if (planLimit() && !planLimit()!.canAddMore) {
+    <div class="alert alert-warning d-flex align-items-center gap-2 mb-3" role="alert">
+      <i class="bi bi-exclamation-triangle-fill"></i>
+      <div>
+        <strong>User Limit Reached!</strong> You have reached the maximum limit of {{ isUnlimited(planLimit()!.maxUsers) ? 'unlimited' : planLimit()!.maxUsers }} users for your current plan. 
+        @if (!isUnlimited(planLimit()!.maxUsers)) {
+          Please upgrade your plan to add more users.
+        }
+      </div>
+    </div>
+  }
+  
+  @if (planLimit() && planLimit()!.canAddMore && !isUnlimited(planLimit()!.maxUsers)) {
+    <div class="alert alert-info d-flex align-items-center gap-2 mb-3" role="alert">
+      <i class="bi bi-info-circle-fill"></i>
+      <div>
+        <strong>Plan Limit:</strong> {{ planLimit()!.currentUsers }} / {{ planLimit()!.maxUsers }} users used.
+      </div>
+    </div>
+  }
+
+  <div class="user-summary-grid">
+    <div class="summary-card total-users">
+      <div class="summary-icon"><i class="bi bi-people"></i></div>
+      <div>
+        <p class="summary-label">Total Users</p>
+        <h3 class="summary-value">{{ summary.total.count }}</h3>
+        <small class="summary-trend text-success">+{{ summary.total.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card roles">
+      <div class="summary-icon"><i class="bi bi-diagram-3"></i></div>
+      <div>
+        <p class="summary-label">Unique Roles</p>
+        <h3 class="summary-value">{{ summary.roles.count }}</h3>
+        <small class="summary-trend text-warning">+{{ summary.roles.delta }} new</small>
+      </div>
+    </div>
+
+    <div class="summary-card deactivated">
+      <div class="summary-icon"><i class="bi bi-slash-circle"></i></div>
+      <div>
+        <p class="summary-label">Deactivated</p>
+        <h3 class="summary-value">{{ summary.deactivated.count }}</h3>
+        <small class="summary-trend text-danger">+{{ summary.deactivated.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card recent">
+      <div class="summary-icon"><i class="bi bi-stars"></i></div>
+      <div>
+        <p class="summary-label">Recent (30d)</p>
+        <h3 class="summary-value">{{ summary.recent.count }}</h3>
+        <small class="summary-trend text-primary">+{{ summary.recent.delta }} this week</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="user-list-header d-flex justify-content-between align-items-center mb-3">
+    <div>
+      <h5 class="mb-0">Team members</h5>
+      <p class="user-list-subtitle mb-0 text-muted">
+        Manage access for your store staff and partners.
+      </p>
+    </div>
+    @if (planLimit() && !planLimit()!.canAddMore) {
+      <button class="btn btn-secondary" disabled title="User limit reached. Please upgrade your plan.">
+        <i class="bi bi-plus-lg"></i> Add User (Limit Reached)
+      </button>
+    } @else {
+      <a [routerLink]="'/stores/' + storeId + '/users/add'" class="btn btn-primary">
+        <i class="bi bi-plus-lg"></i> Add User
+      </a>
+    }
+  </div>
+
+  <app-dynamic-table
+    [data]="users"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="false"
+    [buttonLabel]="''"
+    [buttonRoute]="''"
+    [rowRouteBase]="'/stores/' + storeId + '/users/edit'"
+    [rowIdField]="'id'">
+  </app-dynamic-table>
+}

@@ -1,0 +1,130 @@
+<div class="job-slips-container">
+  <div class="page-header">
+    <div>
+      <h2>Job Slips</h2>
+      <p class="subtitle">Manage production job cards and tracking</p>
+    </div>
+    <button class="btn btn-primary" (click)="navigateToCreate()">
+      <i class="bi bi-plus-circle"></i> Create Job Slip
+    </button>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters-section">
+    <div class="search-bar">
+      <i class="bi bi-search"></i>
+      <input 
+        type="text" 
+        placeholder="Search Job No, Style..." 
+        [(ngModel)]="searchQuery"
+        (input)="applyFilters()"
+        class="form-control">
+    </div>
+    
+    <div class="filter-row">
+      <input 
+        type="date" 
+        [(ngModel)]="fromDate"
+        (change)="applyFilters()"
+        class="form-control"
+        placeholder="From Date">
+      <input 
+        type="date" 
+        [(ngModel)]="toDate"
+        (change)="applyFilters()"
+        class="form-control"
+        placeholder="To Date">
+      
+      <select 
+        [(ngModel)]="statusFilter"
+        (change)="applyFilters()"
+        class="form-select">
+        <option *ngFor="let status of statuses" [value]="status">
+          {{ status }}
+        </option>
+      </select>
+      
+      <select 
+        [(ngModel)]="processFilter"
+        (change)="applyFilters()"
+        class="form-select">
+        <option *ngFor="let process of processes" [value]="process">
+          {{ process }}
+        </option>
+      </select>
+      
+      <select 
+        [(ngModel)]="karigarFilter"
+        (change)="applyFilters()"
+        class="form-select">
+        <option *ngFor="let karigar of karigars" [value]="karigar">
+          {{ karigar }}
+        </option>
+      </select>
+      
+      <button class="btn btn-outline-secondary" (click)="resetFilters()">
+        <i class="bi bi-arrow-clockwise"></i> Reset
+      </button>
+    </div>
+  </div>
+
+  <!-- Job Slips Table -->
+  <div class="table-container">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>JOB SLIP #</th>
+          <th>STYLE</th>
+          <th>TYPE</th>
+          <th>KARIGAR</th>
+          <th>ISSUED</th>
+          <th>PENDING</th>
+          <th>DUE DATE</th>
+          <th>STATUS</th>
+          <th>ACTIONS</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let jobSlip of filteredJobSlips">
+          <td>
+            <a (click)="navigateToEdit(jobSlip.id || '')" class="jobslip-link">
+              {{ jobSlip.jobSlipNo }}
+            </a>
+          </td>
+          <td>{{ jobSlip.style || jobSlip.garmentStyle || '—' }}</td>
+          <td>
+            <div>{{ jobSlip.jobType || '—' }}</div>
+          </td>
+          <td>
+            {{ jobSlip.karigarName || '—' }}
+            <small class="text-muted" *ngIf="jobSlip.process">({{ jobSlip.process }})</small>
+          </td>
+          <td>{{ jobSlip.issuedQty || 0 }}</td>
+          <td>{{ jobSlip.pendingQty || 0 }}</td>
+          <td>{{ getFormattedDueDate(jobSlip) }}</td>
+          <td>
+            <span class="badge" [ngClass]="getStatusClass(jobSlip.status)">
+              {{ jobSlip.status || '—' }}
+            </span>
+          </td>
+          <td>
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary" (click)="navigateToView(jobSlip.id || '')" title="View">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-secondary" (click)="navigateToEdit(jobSlip.id || '')" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+        <tr *ngIf="filteredJobSlips.length === 0">
+          <td colspan="9" class="text-center text-muted">
+            No job slips found
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+

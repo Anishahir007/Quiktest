@@ -1,0 +1,156 @@
+<div class="tm-wrap">
+  <div class="tm-toolbar">
+    <div class="tm-head">
+      <button type="button" class="btn btn-link btn-sm tm-back" (click)="backToCrm()">
+        <i class="bi bi-arrow-left"></i> CRM
+      </button>
+      <div>
+        <h4 class="tm-title mb-0">Transport master</h4>
+        <p class="text-muted small mb-0">Manufacturer: save transporter name, contact, GST, mode &amp; city — reuse when dispatching / bilty.</p>
+      </div>
+    </div>
+    <div class="tm-actions">
+      <div class="search-box">
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          class="form-control form-control-sm"
+          placeholder="Search name, phone, GST, city..."
+          [(ngModel)]="searchTerm"
+          (ngModelChange)="applyFilter()"
+        />
+      </div>
+      <select
+        class="form-select form-select-sm tm-mode-filter"
+        [(ngModel)]="modeFilter"
+        (ngModelChange)="applyFilter()"
+      >
+        <option value="">All modes</option>
+        @for (m of modeOptions; track m) {
+          <option [value]="m">{{ m }}</option>
+        }
+      </select>
+      <button type="button" class="btn btn-success btn-sm" (click)="openAdd()">
+        <i class="bi bi-plus-lg"></i> Add transporter
+      </button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="text-center py-5 text-muted">Loading…</div>
+  } @else if (filtered.length === 0) {
+    <div class="tm-empty card border-0 shadow-sm">
+      <div class="card-body text-center py-5">
+        <i class="bi bi-truck-flatbed tm-empty-icon"></i>
+        <p class="mb-2 fw-semibold">No transporters yet</p>
+        <p class="text-muted small mb-3">Add your logistics partners with GST and preferred mode (Road, Courier, FTL…).</p>
+        <button type="button" class="btn btn-primary btn-sm" (click)="openAdd()">Add transporter</button>
+      </div>
+    </div>
+  } @else {
+    <div class="table-responsive card border-0 shadow-sm">
+      <table class="table table-hover table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Name</th>
+            <th>Phone</th>
+            <th>GST No.</th>
+            <th>Mode</th>
+            <th>City</th>
+            <th>State</th>
+            <th class="text-center">Active</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of filtered; track row.id) {
+            <tr [class.table-secondary]="!row.active">
+              <td class="fw-medium">{{ row.name }}</td>
+              <td>{{ row.phone || '—' }}</td>
+              <td class="text-nowrap">{{ row.gstNumber || '—' }}</td>
+              <td><span class="badge bg-light text-dark border">{{ row.mode }}</span></td>
+              <td>{{ row.city || '—' }}</td>
+              <td>{{ row.state || '—' }}</td>
+              <td class="text-center">
+                @if (row.active) {
+                  <span class="badge bg-success">Yes</span>
+                } @else {
+                  <span class="badge bg-secondary">No</span>
+                }
+              </td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-outline-primary btn-sm py-0" (click)="openEdit(row)">Edit</button>
+                <button type="button" class="btn btn-outline-danger btn-sm py-0 ms-1" (click)="remove(row)">Delete</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="small text-muted mt-2 mb-0">{{ filtered.length }} record(s)</p>
+  }
+</div>
+
+@if (showModal) {
+  <div class="tm-modal-backdrop" (click)="closeModal()"></div>
+  <div class="tm-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <div class="tm-modal-card card shadow">
+      <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <strong>{{ editingId ? 'Edit transporter' : 'Add transporter' }}</strong>
+        <button type="button" class="btn-close btn-sm" aria-label="Close" (click)="closeModal()"></button>
+      </div>
+      <div class="card-body small">
+        <div class="row g-2">
+          <div class="col-12">
+            <label class="form-label">Transport name <span class="text-danger">*</span></label>
+            <input class="form-control form-control-sm" [(ngModel)]="form.name" placeholder="e.g. FastTrack Logistics" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Phone / mobile</label>
+            <input class="form-control form-control-sm" [(ngModel)]="form.phone" placeholder="Contact number" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">GST number</label>
+            <input class="form-control form-control-sm" [(ngModel)]="form.gstNumber" placeholder="Transporter GSTIN" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Mode</label>
+            <select class="form-select form-select-sm" [(ngModel)]="form.mode">
+              @for (m of modeOptions; track m) {
+                <option [ngValue]="m">{{ m }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">City</label>
+            <input class="form-control form-control-sm" [(ngModel)]="form.city" placeholder="City" />
+          </div>
+          <div class="col-12">
+            <label class="form-label">State</label>
+            <input class="form-control form-control-sm" [(ngModel)]="form.state" placeholder="State" />
+          </div>
+          <div class="col-12">
+            <label class="form-label">Address</label>
+            <textarea class="form-control form-control-sm" rows="2" [(ngModel)]="form.address" placeholder="Office / branch address (optional)"></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Notes</label>
+            <textarea class="form-control form-control-sm" rows="2" [(ngModel)]="form.notes" placeholder="Internal notes"></textarea>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="tmActive" [(ngModel)]="form.active" />
+              <label class="form-check-label" for="tmActive">Active</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer d-flex justify-content-end gap-2 py-2">
+        <button type="button" class="btn btn-secondary btn-sm" (click)="closeModal()" [disabled]="saving">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" (click)="save()" [disabled]="saving">
+          {{ saving ? 'Saving…' : 'Save' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

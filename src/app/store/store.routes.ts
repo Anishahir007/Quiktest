@@ -18,7 +18,7 @@ import { RetailerGuard } from './guards/retailer.guard';
 import { WholesalerGuard } from './guards/wholesaler.guard';
 import { DashboardRedirectGuard } from './guards/dashboard-redirect.guard';
 import { RetailerWholesalerGuard, retailerWholesalerCanMatch } from './guards/retailer-wholesaler.guard';
-import { CrmPlanGuard, CrmPlanCanMatch } from './guards/crm-plan.guard';
+import { CrmPlanGuard } from './guards/crm-plan.guard';
 import { BoutiquePlanGuard, BoutiquePlanCanMatch } from './guards/boutique-plan.guard';
 import { moduleAccessGuard } from './guards/module-access.guard';
 import {
@@ -30,7 +30,28 @@ import {
   ManufacturerProductCanMatch,
   RetailerOrdersCanMatch,
   WholesalerOrdersCanMatch,
-  ManufacturerOrdersCanMatch
+  ManufacturerOrdersCanMatch,
+  RetailerPurchaseCanMatch,
+  WholesalerPurchaseCanMatch,
+  ManufacturerPurchaseCanMatch,
+  RetailerCrmCanMatch,
+  WholesalerCrmCanMatch,
+  ManufacturerCrmCanMatch,
+  RetailerUsersCanMatch,
+  WholesalerUsersCanMatch,
+  ManufacturerUsersCanMatch,
+  RetailerKarigarKhataCanMatch,
+  WholesalerKarigarKhataCanMatch,
+  ManufacturerKarigarKhataCanMatch,
+  RetailerJobSlipsCanMatch,
+  WholesalerJobSlipsCanMatch,
+  ManufacturerJobSlipsCanMatch,
+  RetailerExpensesCanMatch,
+  WholesalerExpensesCanMatch,
+  ManufacturerExpensesCanMatch,
+  RetailerCreditManagementCanMatch,
+  WholesalerCreditManagementCanMatch,
+  ManufacturerCreditManagementCanMatch
 } from './guards/pos-store-type-can-match.guard';
 import { NoAccessComponent } from './no-access/no-access.component';
 import { paymentApprovalsRoleGuard } from './payment-approvals/payment-approvals-role.guard';
@@ -121,12 +142,38 @@ export const dashboardRoutes: Routes = [
        {
         path: 'purchase',
         loadChildren: () =>
-          import('./purchase/purchase.routes').then((m) => m.purchaseRoutes)
+          import('./purchase/purchase.routes').then((m) => m.purchaseRoutes),
+        canMatch: [RetailerPurchaseCanMatch]
+      },
+      {
+        path: 'purchase',
+        loadChildren: () =>
+          import('./purchase-wholesaler/purchase.routes').then((m) => m.purchaseRoutes),
+        canMatch: [WholesalerPurchaseCanMatch]
+      },
+      {
+        path: 'purchase',
+        loadChildren: () =>
+          import('./purchase-manufacture/purchase.routes').then((m) => m.purchaseRoutes),
+        canMatch: [ManufacturerPurchaseCanMatch]
       },
       {
         path: 'expenses',
         loadChildren: () =>
-          import('./expenses/expenses.routes').then((m) => m.expensesRoutes)
+          import('./expenses/expenses.routes').then((m) => m.expensesRoutes),
+        canMatch: [RetailerExpensesCanMatch]
+      },
+      {
+        path: 'expenses',
+        loadChildren: () =>
+          import('./expenses-wholesaler/expenses.routes').then((m) => m.expensesRoutes),
+        canMatch: [WholesalerExpensesCanMatch]
+      },
+      {
+        path: 'expenses',
+        loadChildren: () =>
+          import('./expenses-manufacture/expenses.routes').then((m) => m.expensesRoutes),
+        canMatch: [ManufacturerExpensesCanMatch]
       },
       {
         path: 'manufacture-purchase',
@@ -192,27 +239,76 @@ export const dashboardRoutes: Routes = [
         path: 'karigar-khata',
         loadChildren: () =>
           import('./karigar-khata/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
-        canMatch: [retailerWholesalerCanMatch],
-        canActivate: [RetailerWholesalerGuard]
+        canMatch: [RetailerKarigarKhataCanMatch]
+      },
+      {
+        path: 'karigar-khata',
+        loadChildren: () =>
+          import('./karigar-khata-wholesaler/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
+        canMatch: [WholesalerKarigarKhataCanMatch]
+      },
+      {
+        path: 'karigar-khata',
+        loadChildren: () =>
+          import('./karigar-khata-manufacture/karigar-khata.routes').then((m) => m.karigarKhataRoutes),
+        canMatch: [ManufacturerKarigarKhataCanMatch]
       },
       {
         path: 'job-slips',
         loadChildren: () =>
           import('./job-slip/job-slips.routes').then((m) => m.jobSlipsRoutes),
-        canMatch: [retailerWholesalerCanMatch],
-        canActivate: [RetailerWholesalerGuard]
+        canMatch: [RetailerJobSlipsCanMatch]
+      },
+      {
+        path: 'job-slips',
+        loadChildren: () =>
+          import('./job-slip-wholesaler/job-slips.routes').then((m) => m.jobSlipsRoutes),
+        canMatch: [WholesalerJobSlipsCanMatch]
+      },
+      {
+        path: 'job-slips',
+        loadChildren: () =>
+          import('./job-slip-manufacture/job-slips.routes').then((m) => m.jobSlipsRoutes),
+        canMatch: [ManufacturerJobSlipsCanMatch]
       },
       {
         path: 'crm',
         loadChildren: () =>
           import('./crm/crm.routes').then((m) => m.crmRoutes),
-        canMatch: [CrmPlanCanMatch],
+        canMatch: [RetailerCrmCanMatch],
+        canActivate: [CrmPlanGuard]
+      },
+      {
+        path: 'crm',
+        loadChildren: () =>
+          import('./crm-wholesaler/crm.routes').then((m) => m.crmRoutes),
+        canMatch: [WholesalerCrmCanMatch],
+        canActivate: [CrmPlanGuard]
+      },
+      {
+        path: 'crm',
+        loadChildren: () =>
+          import('./crm-manufacture/crm.routes').then((m) => m.crmRoutes),
+        canMatch: [ManufacturerCrmCanMatch],
         canActivate: [CrmPlanGuard]
       },
        {
         path: 'users',
         loadChildren: () =>
-          import('./users/user.routes').then((m) => m.userRoute)
+          import('./users/user.routes').then((m) => m.userRoute),
+        canMatch: [RetailerUsersCanMatch]
+      },
+      {
+        path: 'users',
+        loadChildren: () =>
+          import('./users-wholesaler/user.routes').then((m) => m.userRoute),
+        canMatch: [WholesalerUsersCanMatch]
+      },
+      {
+        path: 'users',
+        loadChildren: () =>
+          import('./users-manufacture/user.routes').then((m) => m.userRoute),
+        canMatch: [ManufacturerUsersCanMatch]
       },
       
       {
@@ -298,7 +394,20 @@ export const dashboardRoutes: Routes = [
       {
         path: 'credit-management',
         loadChildren: () =>
-          import('./credit-management').then((m) => m.creditManagementRoutes)
+          import('./credit-management').then((m) => m.creditManagementRoutes),
+        canMatch: [RetailerCreditManagementCanMatch]
+      },
+      {
+        path: 'credit-management',
+        loadChildren: () =>
+          import('./credit-management-wholesaler').then((m) => m.creditManagementRoutes),
+        canMatch: [WholesalerCreditManagementCanMatch]
+      },
+      {
+        path: 'credit-management',
+        loadChildren: () =>
+          import('./credit-management-manufacture').then((m) => m.creditManagementRoutes),
+        canMatch: [ManufacturerCreditManagementCanMatch]
       },
     ]
   }

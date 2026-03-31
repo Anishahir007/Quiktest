@@ -1,0 +1,10 @@
+.card-header {
+  font-weight: 600;
+}
+.table th {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.table td {
+  font-size: 0.9rem;
+}

@@ -90,6 +90,9 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   /** Row ids where product photo failed to load – show placeholder to avoid broken icon and blink */
   photoErrorRowIds = new Set<string>();
 
+  /** Popper fixed strategy escapes scroll parents (e.g. .table-scroll-wrapper overflow:auto) so Actions menu is not clipped */
+  readonly actionDropdownPopperConfig = JSON.stringify({ strategy: 'fixed' });
+
   constructor(private router: Router, private cdr: ChangeDetectorRef) {}
 
   ngOnInit(): void {

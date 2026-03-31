@@ -1,0 +1,186 @@
+<div>
+    <form (ngSubmit)="saveCustomer()" class="row gx-5 gy-4">
+      <!-- LEFT SECTION -->
+      <div class="col-lg-8">
+        <!-- Customer Info -->
+        <div class="shopify-card">
+            <label class="form-label">Customer Information</label>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">First Name *</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.firstName" name="firstName" required />
+            </div>
+  
+            <div class="col-md-6">
+              <label class="form-label">Last Name</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.lastName" name="lastName" />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Company Name</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.companyName" name="companyName" placeholder="Business / shop name" />
+            </div>
+  
+            <div class="col-md-6">
+              <label class="form-label">Phone *</label>
+              <input type="tel" class="form-control" [(ngModel)]="customer.phone" name="phone" required />
+            </div>
+  
+            <div class="col-md-6">
+              <label class="form-label">Email</label>
+              <input type="email" class="form-control" [(ngModel)]="customer.email" name="email" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Customer GSTIN</label>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="customer.customerGstNumber"
+                name="customerGstNumber"
+                placeholder="Customer / business GSTIN"
+              />
+            </div>
+          </div>
+        </div>
+  
+        <!-- Address Info -->
+        <div class="shopify-card">
+            <div class="mb-3">
+              <label class="form-label">Search Address</label>
+              <input type="text" id="autocomplete" class="form-control" placeholder="Start typing address..." />
+            </div>
+            <div class="row gy-3">
+              <div class="col-md-6">
+                <label class="form-label">Address</label>
+                <input type="text" class="form-control" [(ngModel)]="customer.address" name="address" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Apartment</label>
+                <input type="text" class="form-control" [(ngModel)]="customer.apartment" name="apartment" />
+              </div>
+              <div class="col-md-6">
+              <label class="form-label">City *</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.city" name="city" required />
+              </div>
+              <div class="col-md-6">
+              <label class="form-label">State *</label>
+              <input type="text" class="form-control" [(ngModel)]="customer.state" name="state" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">PIN Code</label>
+                <input type="text" class="form-control" [(ngModel)]="customer.pin" name="pin" />
+              </div>
+            </div>
+          </div>
+     
+      </div>
+  
+      <!-- RIGHT PANEL -->
+      <div class="col-lg-4">
+        <!-- Source Info -->
+        <div class="shopify-card">
+          <label class="form-label">Customer Source</label>
+          <select class="form-select" [(ngModel)]="customer.source" name="source" (change)="onSourceChange()">
+            <option value="">Select Source</option>
+            @for (src of leadSourceOptions; track src) {
+              <option [value]="src">{{ src }}</option>
+            }
+          </select>
+        </div>
+
+        @if ((customer.source || '').toLowerCase() === 'referral') {
+          <div class="shopify-card">
+            <label class="form-label">Referral Code / Name</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customer.referralDetails"
+              name="referralDetails"
+              placeholder="Enter referral code or person name"
+            />
+          </div>
+        }
+
+        <div class="shopify-card">
+          <label class="form-label">Lead Stage *</label>
+          <select class="form-select" [(ngModel)]="customer.stage" name="stage" required>
+            <option *ngFor="let stg of stageOptions" [value]="stg">{{ stg | titlecase }}</option>
+          </select>
+        </div>
+
+        @if (isManufacturerStore) {
+          <div class="shopify-card">
+            <label class="form-label">Transporter</label>
+            <select
+              class="form-select"
+              [ngModel]="customer.transportMasterId"
+              (ngModelChange)="onTransportMasterSelect($event)"
+              name="transportMasterId"
+            >
+              <option value="">— Select transporter —</option>
+              @for (t of transportMastersList; track t.id) {
+                <option [value]="t.id">{{ t.name }}{{ t.city ? ' · ' + t.city : '' }}</option>
+              }
+            </select>
+            <small class="text-muted d-block mt-1"
+              ><a [routerLink]="['/stores', storeId, 'crm', 'transport-master']">Transport master</a></small
+            >
+          </div>
+        } @else {
+          <div class="shopify-card">
+            <label class="form-label">Transporter name</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="customer.transporterName"
+              name="transporterName"
+              placeholder="Enter transporter name"
+            />
+          </div>
+        }
+
+        @if (isManufacturerStore) {
+          <div class="shopify-card">
+            <label class="form-label">Customer Type</label>
+            <select class="form-select" [(ngModel)]="customer.customerType" name="customerType">
+              <option value="">Select customer type</option>
+              @for (ct of customerTypeDropdownOptions; track ct) {
+                <option [value]="ct">{{ ct }}</option>
+              }
+            </select>
+          </div>
+        }
+
+        <div class="shopify-card">
+          @if (isManufacturerStore) {
+            <label class="form-label">Agent (Agency)</label>
+            <select
+              class="form-select"
+              [(ngModel)]="customer.agencyId"
+              (ngModelChange)="onAddAgencySelect($event)"
+              name="agencyId"
+            >
+              <option value="">Select agent</option>
+              @for (ag of agentsList; track ag.id) {
+                <option [value]="ag.id">{{ ag.name }}</option>
+              }
+            </select>
+            @if (!agentsList.length) {
+              <small class="text-muted d-block mt-1">No agents found. Add agents under your store settings first.</small>
+            }
+          } @else {
+            <label class="form-label">Agency Name</label>
+            <input type="text" class="form-control" [(ngModel)]="customer.agencyName" name="agencyName" placeholder="Enter agency name" />
+          }
+        </div>
+  
+        <!-- Action -->
+        <div class="shopify-card text-end">
+          <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
+            {{ loading ? 'Saving...' : 'Add Lead' }}
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+  

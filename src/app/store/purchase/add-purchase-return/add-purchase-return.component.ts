@@ -57,7 +57,7 @@ export class AddPurchaseReturnComponent implements OnInit {
 
     if (!slug || !this.purchaseId) {
       this.toast.show('Invalid purchase ID', 'error');
-      this.router.navigate(['/purchase']);
+      this.router.navigate([`/stores/${this.storeId}/purchase`]);
       return;
     }
 
@@ -73,7 +73,7 @@ export class AddPurchaseReturnComponent implements OnInit {
 
       if (!purchaseSnap.exists()) {
         this.toast.show('Purchase not found', 'error');
-        this.router.navigate(['/purchase']);
+        this.router.navigate([`/stores/${this.storeId}/purchase`]);
         return;
       }
 

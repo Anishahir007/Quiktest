@@ -288,6 +288,27 @@ export class GrnComponent implements OnInit {
         }
       }
 
+      const perProductRejected: Record<string, {
+        totalRejected: number;
+        sizes: { label: string; qty: number }[];
+      }> = {};
+
+      for (const r of this.rows) {
+        // Only deduct if items were previously received into inventory
+        if (r.rejectedQty <= 0 || r.receivedSoFar <= 0) continue;
+        // Deduct the min of rejectedQty and receivedSoFar
+        // (can't deduct more than what was actually received)
+        const deductQty = Math.min(r.rejectedQty, r.receivedSoFar);
+        if (!perProductRejected[r.productId]) {
+          perProductRejected[r.productId] = { totalRejected: 0, sizes: [] };
+        }
+        const agg = perProductRejected[r.productId];
+        agg.totalRejected += deductQty;
+        const existing = agg.sizes.find(s => s.label === r.sizeLabel);
+        if (existing) existing.qty += deductQty;
+        else agg.sizes.push({ label: r.sizeLabel, qty: deductQty });
+      }
+
       const costingMethod: 'average' | 'replace' =
         (this.purchaseData?.costingMethod === 'replace' ? 'replace' : 'average');
 
@@ -346,6 +367,37 @@ export class GrnComponent implements OnInit {
         }
 
         batch.update(pRef, updatePayload);
+      }
+
+      for (const productId of Object.keys(perProductRejected)) {
+        const agg = perProductRejected[productId];
+        const pRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+        const pSnap = await getDoc(pRef);
+        if (!pSnap.exists()) continue;
+
+        const prod = pSnap.data() as any;
+        const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
+        const currentTotal = Number(prod.totalInventory || 0);
+
+        let updatedSizes = currentSizes.map((s: any) => ({ ...s }));
+        agg.sizes.forEach(sq => {
+          const idx = updatedSizes.findIndex((s: any) => s.label === sq.label);
+          if (idx !== -1) {
+            updatedSizes[idx].inventory = Math.max(
+              0,
+              Number(updatedSizes[idx].inventory || 0) - sq.qty
+            );
+          }
+        });
+
+        const newTotal = updatedSizes.length > 0
+          ? updatedSizes.reduce((s: any, sz: any) => s + (Number(sz.inventory) || 0), 0)
+          : Math.max(0, currentTotal - agg.totalRejected);
+
+        batch.update(pRef, {
+          totalInventory: newTotal,
+          ...(updatedSizes.length > 0 ? { sizes: updatedSizes } : {})
+        });
       }
 
       await batch.commit();

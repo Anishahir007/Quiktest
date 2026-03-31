@@ -1,0 +1,47 @@
+@if (!loading && expense) {
+  <div class="card shadow-sm expense-detail-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h5 class="mb-0">Expense Details</h5>
+      <span class="badge bg-light text-muted">{{ expense.dateStr }}</span>
+    </div>
+    <div class="card-body">
+      <div class="row mb-3">
+        <div class="col-md-4">
+          <small class="text-muted d-block">Type</small>
+          <strong>{{ expense.customType || expense.type }}</strong>
+        </div>
+        <div class="col-md-4">
+          <small class="text-muted d-block">Expense name</small>
+          <strong>{{ expense.name }}</strong>
+        </div>
+        <div class="col-md-4">
+          <small class="text-muted d-block">GST type</small>
+          <strong>{{ expense.gstCategoryLabel }}</strong>
+        </div>
+      </div>
+
+      <div class="row mb-3">
+        <div class="col-md-4">
+          <small class="text-muted d-block">GST %</small>
+          <strong>{{ expense.gstRateLabel }}</strong>
+        </div>
+        <div class="col-md-4">
+          <small class="text-muted d-block">Amount (before GST)</small>
+          <strong>{{ expense.amountStr }}</strong>
+        </div>
+        <div class="col-md-4">
+          <small class="text-muted d-block">Total (incl. GST)</small>
+          <strong>{{ expense.totalAmountStr }}</strong>
+        </div>
+      </div>
+
+      @if (expense.notes) {
+        <div class="mb-3">
+          <small class="text-muted d-block">Notes</small>
+          <p class="mb-0">{{ expense.notes }}</p>
+        </div>
+      }
+    </div>
+  </div>
+}
+

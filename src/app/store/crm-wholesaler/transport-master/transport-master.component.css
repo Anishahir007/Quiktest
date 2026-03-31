@@ -1,0 +1,110 @@
+@import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css');
+
+:host {
+  display: block;
+}
+
+.tm-wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 14px;
+  background: linear-gradient(180deg, #f8fafc 0%, #f3f6f8 100%);
+  min-height: 100vh;
+}
+
+.tm-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 768px) {
+  .tm-toolbar {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+}
+
+.tm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.tm-back {
+  padding-left: 0;
+  text-decoration: none;
+  color: #009245 !important;
+}
+
+.tm-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.tm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tm-mode-filter {
+  width: 140px;
+  min-width: 120px;
+}
+
+.search-box {
+  position: relative;
+  min-width: 200px;
+  flex: 1;
+  max-width: 320px;
+}
+
+.search-box i {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.search-box input {
+  padding-left: 2rem;
+}
+
+.tm-empty-icon {
+  font-size: 2.5rem;
+  color: #d1d5db;
+}
+
+.tm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1040;
+}
+
+.tm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.tm-modal-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  overflow: auto;
+}

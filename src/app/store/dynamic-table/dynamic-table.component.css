@@ -161,14 +161,16 @@
   height: calc(100vh - 260px); /* adjust as needed */
   border: 1px solid var(--theme-border);
   border-radius: 8px;
-  overflow: auto !important; /* ✅ allow dropdowns to escape */
+  overflow-x: auto !important;
+  overflow-y: visible !important;
 }
 .table-body-scroll {
   overflow: visible !important; /* ✅ no clipping */
   position: relative;
   border: 1px solid #eef2f7;
   border-radius: 8px;
-  -webkit-mask-image: linear-gradient(#000, #000);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 /* Sortable header */
@@ -489,12 +491,12 @@ td .badge[title]:hover::after {
   position: relative;             /* anchor the menu */
 }
 
-/* Make sure the menu stacks above rows and positions from the cell */
-.table td .dropdown-menu {
-  position: absolute;             /* avoid scroll-context weirdness */
-  right: 0;                       /* align to button's right */
-  left: auto;
-  z-index: 2000;                  /* above sticky headers/rows */
+/* Row actions menu: placement is handled by Bootstrap Popper (strategy fixed in template). Do not force position — breaks overflow escape. */
+.table td .dropdown-menu.dropdown-menu-actions {
+  min-width: 9rem !important;
+  max-width: min(90vw, 280px);
+  max-height: min(70vh, 400px);
+  z-index: 2000;
 }
 
 /* If your table body wrapper also clips, ensure it's not hiding menus */

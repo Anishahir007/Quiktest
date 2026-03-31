@@ -348,10 +348,11 @@
   type="button"
   data-bs-toggle="dropdown"
   data-bs-boundary="viewport"
+  [attr.data-bs-popper-config]="actionDropdownPopperConfig"
   data-bs-auto-close="outside">
   Actions
 </button>
-                        <ul style="min-width: 120px !important;" class="dropdown-menu dropdown-menu-end">
+                        <ul style="min-width: 120px !important;" class="dropdown-menu dropdown-menu-end dropdown-menu-actions">
                           @if(actionViewUrlBuilder){
                             <li><a class="dropdown-item" [href]="actionViewUrlBuilder!(row)" target="_blank">View</a></li>
                           }

@@ -1,0 +1,99 @@
+<div class="grn-page" *ngIf="!loading; else loadingTpl">
+  <div class="page-header">
+    <h1>Goods Receipt (GRN)</h1>
+    <p class="text-muted">
+      Vendor: <strong>{{ vendorName || '—' }}</strong> ·
+      Invoice: <strong>{{ invoiceNo || '—' }}</strong> ·
+      Date: <strong>{{ invoiceDateStr }}</strong>
+    </p>
+  </div>
+
+  <div class="mb-3" *ngIf="rows.length">
+    <label class="form-label small">GRN Invoice No.</label>
+    <input
+      type="text"
+      class="form-control form-control-sm"
+      [(ngModel)]="grnInvoiceNo"
+      placeholder="Enter GRN invoice no. (optional, will auto-generate if blank)"
+    />
+  </div>
+
+  <div class="summary-row" *ngIf="rows.length">
+    <div>Total ordered: <strong>{{ totalOrdered }}</strong></div>
+    <div *ngIf="hasExistingGrn">Already received: <strong>{{ totalReceivedSoFar }}</strong></div>
+    <div *ngIf="totalRejected">Total rejected: <strong>{{ totalRejected }}</strong></div>
+    <div class="fw-medium text-primary">Pending to receive: <strong>{{ totalPendingToReceive }}</strong> <small class="text-muted">(ordered − received − rejected)</small></div>
+    <div>Receive now: <strong>{{ totalReceiveNow }}</strong></div>
+    <div>Total received (after save): <strong>{{ totalReceived }}</strong></div>
+  </div>
+
+  <div class="table-responsive" *ngIf="rows.length; else emptyTpl">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th>SKU</th>
+          <th>Size</th>
+          <th class="text-end">Ordered</th>
+          <th class="text-end" *ngIf="hasExistingGrn">Already received</th>
+          <th class="text-end">Receive now</th>
+          <th class="text-end" *ngIf="!hasExistingGrn">Rejected</th>
+          <th class="text-end">Unit Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let r of rows">
+          <td>{{ r.productName }}</td>
+          <td>{{ r.sku }}</td>
+          <td>{{ r.sizeLabel || '—' }}</td>
+          <td class="text-end">{{ r.orderedQty }}</td>
+          <td class="text-end" *ngIf="hasExistingGrn">{{ r.receivedSoFar }}</td>
+          <td class="text-end">
+            <input
+              type="number"
+              class="form-control form-control-sm text-end"
+              [(ngModel)]="r.receiveNow"
+              (ngModelChange)="onReceiveNowChange(r)"
+              min="0"
+              [max]="getPending(r)"
+            />
+            <small class="text-muted">(max {{ getPending(r) }})</small>
+          </td>
+          <td class="text-end" *ngIf="!hasExistingGrn">
+            <input
+              type="number"
+              class="form-control form-control-sm text-end"
+              [(ngModel)]="r.rejectedQty"
+              (ngModelChange)="onRejectedChange(r)"
+              min="0"
+              [max]="r.orderedQty"
+            />
+          </td>
+          <td class="text-end">₹{{ r.unitCost | number:'1.2-2' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="actions" *ngIf="rows.length">
+    <button class="btn btn-secondary me-2" type="button" [disabled]="saving" (click)="goBack()">
+      Cancel
+    </button>
+    <button class="btn btn-primary" type="button" [disabled]="saving" (click)="saveGrn()">
+      {{ saving ? 'Saving…' : 'Save GRN & Update Status' }}
+    </button>
+  </div>
+</div>
+
+<ng-template #loadingTpl>
+  <div class="d-flex justify-content-center align-items-center" style="min-height: 200px;">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #emptyTpl>
+  <p class="text-muted mt-3">No line items found for this purchase.</p>
+</ng-template>
+

@@ -1,0 +1,28 @@
+:root {
+  --border-color:#e1e3e5;
+  --text-muted:#6b7280;
+  --primary:#009245;
+  --radius:8px;
+}
+
+/* Reuse the same card style you shared */
+.shopify-card{
+  background:#fff;
+  border:1px solid var(--border-color);
+  border-radius:var(--radius);
+  padding:16px;
+  margin-bottom:12px;
+}
+.form-label{font-weight:500}
+.table thead th{white-space:nowrap}
+
+/* Switch (same visual language as your purchase page) */
+.switch{position:relative;display:inline-block;width:44px;height:24px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#e5e7eb;border-radius:999px;transition:.2s}
+.slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;top:3px;background:#fff;border-radius:999px;transition:.2s}
+.switch input:checked + .slider{background:#a7f3d0}
+.switch input:checked + .slider:before{transform:translateX(20px)}
+
+/* Tighten inputs to match your small controls usage */
+.form-control-sm, .form-select-sm{font-size:.875rem}

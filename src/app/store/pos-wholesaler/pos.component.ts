@@ -1217,51 +1217,68 @@ export class PosComponent implements OnInit {
   }
 
   async searchProducts(): Promise<void> {
-    const searchTerm = this.productSearch.trim().toLowerCase();
-    if (searchTerm.length < 2) {
+    const rawSearch = this.productSearch.trim();
+    const searchTerm = rawSearch.toLowerCase();
+    const compactSearch = searchTerm.replace(/[\s-]+/g, '');
+    if (searchTerm.length < 1) {
       this.searchResults = [];
       this.showSearchResults = false;
+      this.restoreGridProductsByCurrentFilter();
       return;
     }
 
     try {
-      const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
-      
-      // Search by name keywords
-      const nameQuery = query(
-        productsRef,
-        where('nameKeywords', 'array-contains', searchTerm),
-        limit(10)
-      );
-      const nameSnap = await getDocs(nameQuery);
-      
-      // Search by SKU
-      const skuQuery = query(
-        productsRef,
-        where('sku', '==', this.productSearch.toUpperCase()),
-        limit(5)
-      );
-      const skuSnap = await getDocs(skuQuery);
-
-      const results = new Map<string, any>();
-      
-      nameSnap.docs.forEach(d => {
-        const data = d.data();
-        results.set(d.id, this.attachSizeOptions({ id: d.id, ...data }));
-      });
-      
-      skuSnap.docs.forEach(d => {
-        const data = d.data();
-        results.set(d.id, this.attachSizeOptions({ id: d.id, ...data }));
+      // Use already-loaded product list so name/SKU/barcode search always works
+      // even when nameKeywords are missing or partially indexed.
+      const source = Array.isArray(this.allProducts) ? this.allProducts : [];
+      const matches = source.filter((p: any) => {
+        const name = String(p?.name || '').toLowerCase();
+        const sku = String(p?.sku || '').toLowerCase();
+        const barcode = String(p?.barcode || '').toLowerCase();
+        const nameCompact = name.replace(/[\s-]+/g, '');
+        const skuCompact = sku.replace(/[\s-]+/g, '');
+        const barcodeCompact = barcode.replace(/[\s-]+/g, '');
+        return (
+          name.includes(searchTerm) ||
+          sku.includes(searchTerm) ||
+          barcode.includes(searchTerm) ||
+          nameCompact.includes(compactSearch) ||
+          skuCompact.includes(compactSearch) ||
+          barcodeCompact.includes(compactSearch)
+        );
       });
 
-      this.searchResults = Array.from(results.values());
+      this.searchResults = matches.slice(0, 20);
       this.showSearchResults = this.searchResults.length > 0;
+      // Keep right-side product grid in sync with search box.
+      this.filteredProducts = this.searchResults;
     } catch (error) {
       console.error('Search error:', error);
       this.searchResults = [];
       this.showSearchResults = false;
     }
+  }
+
+  private restoreGridProductsByCurrentFilter(): void {
+    if (this.selectedFilter === 'category' && this.selectedCategoryId) {
+      const category = this.categories.find(c => c.id === this.selectedCategoryId);
+      const categoryName = (category?.name || '').trim().toLowerCase();
+      this.filteredProducts = this.allProducts.filter(p =>
+        String(p?.category || '').trim().toLowerCase() === categoryName
+      );
+      return;
+    }
+
+    if (this.selectedFilter === 'collection' && this.selectedCollectionId) {
+      const collection = this.collections.find(c => c.id === this.selectedCollectionId);
+      this.filteredProducts = (collection && Array.isArray(collection.conditions))
+        ? this.allProducts.filter(p => this.matchesCollection(p, collection))
+        : [];
+      return;
+    }
+
+    // For "all", and list modes ("categories"/"collections"), keep existing behavior.
+    this.filteredProducts = this.selectedFilter === 'all' ? this.allProducts : [];
   }
 
   /** Parse size from barcode-style search (e.g. TESKUR-0014-3XL -> 3XL). Use when adding from search result click. */
