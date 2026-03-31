@@ -313,11 +313,6 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
-Package: gsap
-License: "Standard 'no charge' license: https://gsap.com/standard-license."
-
-
---------------------------------------------------------------------------------
 Package: @googlemaps/js-api-loader
 License: "Apache-2.0"
 
@@ -523,6 +518,11 @@ License: "Apache-2.0"
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+--------------------------------------------------------------------------------
+Package: gsap
+License: "Standard 'no charge' license: https://gsap.com/standard-license."
+
 
 --------------------------------------------------------------------------------
 Package: @angular/animations
