@@ -23,6 +23,13 @@
         >
           <i class="bi bi-filetype-csv"></i> Template
         </button>
+        <button
+          style="font-size: 12px !important;"
+          class="btn btn-outline-secondary"
+          (click)="downloadColorVariationTemplate()"
+        >
+          <i class="bi bi-palette"></i> Color Variation Template (Easy)
+        </button>
       } @else {
         <span class="text-muted small">You don’t have permission to bulk upload.</span>
       }
@@ -406,7 +413,13 @@
                         (ngModelChange)="onCategoryChangeInPreview(i)"
                         list="categoryOptions"
                       />
-                    } @else if (h === 'photos' || h === 'image' || h === 'imageUrl' || h === 'imageUrls') {
+                    } @else if (
+                      h === 'photos' ||
+                      h === 'image' ||
+                      h === 'imageUrl' ||
+                      h === 'imageUrls' ||
+                      h.toLowerCase().includes('photos')
+                    ) {
                       <div class="photos-upload-container">
                         <textarea
                           class="form-control form-control-sm mb-2"

@@ -46,6 +46,7 @@ type ProductRow = {
   selectedSizes?: string[];
   sizes?: { label: string; inventory: number; price?: number }[];
   sizeInventory?: string;
+  colorVariantsJson?: string;
   tags?: string[];
   trackInventory?: boolean;
   totalInventory?: number;
@@ -930,15 +931,16 @@ export class ProductsComponent implements OnInit {
       let batch = writeBatch(this.db);
       let ops = 0;
 
-      for (const row of normalized) {
+      for (let i = 0; i < normalized.length; i++) {
+        const row = normalized[i];
+        const rawPreview = this.csvPreview[i] || {};
         // --- Apply Generated SKU (only if it was marked for generation) ---
-        const index = normalized.indexOf(row); // Get the current row index
-        const originalSku = (this.csvPreview[index]?.['sku'] || '').trim();
+        const originalSku = (rawPreview['sku'] || '').trim();
         
         // Only use generated SKU if it was marked for generation (placeholder)
         // If user manually entered a SKU, keep that instead
-        if (generatedSkus[index] && originalSku === '_GENERATE_SKU_') {
-            row.sku = generatedSkus[index]; // Use the guaranteed unique SKU
+        if (generatedSkus[i] && originalSku === '_GENERATE_SKU_') {
+            row.sku = generatedSkus[i]; // Use the guaranteed unique SKU
         } else if (originalSku && originalSku !== '_GENERATE_SKU_') {
             // User manually entered a SKU, use that
             row.sku = originalSku;
@@ -950,17 +952,26 @@ export class ProductsComponent implements OnInit {
           ? doc(this.db, `stores/${this.storeId}/products/${id}`)
           : doc(colRef);
 
-        const { id: _omit, discount: _omitDiscount, sizeInventory, photos: photosRaw, ...rowData } = row; 
+        const { id: _omit, discount: _omitDiscount, sizeInventory, colorVariantsJson: _omitColorVariantsJson, photos: photosRaw, ...rowData } = row; 
         const tagsLower = (row.tags || []).map((t: string) => t.toLowerCase());
         
         // 💡 FIX: Get selling price for variants
         const defaultPrice = rowData.price || 0; 
 
         // 💡 FIX: Pass the selling price to the size parser
-        const sizes = this.parseSizeInventory(sizeInventory, defaultPrice);
+        const parsedColorVariants =
+          this.parseColorVariantsJson(row.colorVariantsJson, defaultPrice).length > 0
+            ? this.parseColorVariantsJson(row.colorVariantsJson, defaultPrice)
+            : this.parseColorVariantsFromEasyColumns(rawPreview, defaultPrice);
+        const useColorVariants = parsedColorVariants.length > 0;
+        const sizes = useColorVariants
+          ? this.aggregateSizesFromColorVariantsForBulk(parsedColorVariants)
+          : this.parseSizeInventory(sizeInventory, defaultPrice);
         
         const trackInventory = rowData.trackInventory ?? (sizes.length > 0);
-        const totalInventory = sizes.reduce((sum, s) => sum + s.inventory, 0);
+        const totalInventory = useColorVariants
+          ? totalInventoryFromColorVariants(parsedColorVariants as any)
+          : sizes.reduce((sum, s) => sum + s.inventory, 0);
         
         // Ensure photos is always an array and properly formatted
         let photos: string[] = [];
@@ -985,6 +996,8 @@ export class ProductsComponent implements OnInit {
           tags: tagsLower,
           photos: photos, // Always set photos as array
           sizes, 
+          useColorVariants,
+          ...(useColorVariants ? { colorVariants: parsedColorVariants } : { colorVariants: [] }),
           trackInventory,
           totalInventory,
           setConfig: { enabled: false, setLabels: [], moqSets: 1, pricePerSet: null },
@@ -1125,6 +1138,7 @@ export class ProductsComponent implements OnInit {
       activeStatus: toBool(pick('activeStatus')),
       // Handle photos from multiple possible field names
       photos: toArray(pick('photos') || pick('image') || pick('imageUrl') || pick('imageUrls')),
+      colorVariantsJson: (pick('colorVariantsJson') || '').trim() || undefined,
       createdAt:
         createdAt && !isNaN(createdAt.getTime()) ? createdAt : undefined,
       // NOTE: We don't fully parse setConfig here, we only ensure moqSets > 0 if present.
@@ -1253,6 +1267,224 @@ export class ProductsComponent implements OnInit {
     a.download = 'products_template.csv';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  downloadColorVariationTemplate() {
+    const headers = [
+      'id',
+      'name',
+      'sku',
+      'category',
+      'description',
+      'fabric',
+      'fit',
+      'pattern',
+      'neckline',
+      'sleeveType',
+      'price',
+      'costPerItem',
+      'tags',
+      'activeStatus',
+      'photos',
+      'variant1Color',
+      'variant1SizeInventory',
+      'variant1Photos',
+      'variant2Color',
+      'variant2SizeInventory',
+      'variant2Photos',
+      'variant3Color',
+      'variant3SizeInventory',
+      'variant3Photos',
+      'colorVariantsJson',
+      'createdAt'
+    ];
+
+    const sample = [
+      '',
+      'Example Multi Color Kurta',
+      '',
+      'Kurta',
+      'This is a sample multi-color product',
+      'Cotton',
+      'Regular',
+      'Printed',
+      'Round Neck',
+      'Half Sleeves',
+      '1999',
+      '700',
+      'Festive,New Arrival',
+      'true',
+      'https://example.com/main-1.jpg,https://example.com/main-2.jpg',
+      'Red',
+      'S:10,M:15,L:8',
+      'https://example.com/red-1.jpg,https://example.com/red-2.jpg',
+      'Blue',
+      'S:6,M:12',
+      'https://example.com/blue-1.jpg',
+      'Green',
+      'M:5,L:7',
+      'https://example.com/green-1.jpg',
+      '',
+      new Date().toISOString()
+    ];
+
+    const csv =
+      [headers.join(','), sample.map((v) => this.escapeCSV(String(v))).join(',')].join('\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'products_color_variation_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private parseColorVariantsFromEasyColumns(
+    rawRow: Record<string, string>,
+    fallbackPrice: number
+  ): Array<{
+    id: string;
+    color: string;
+    photos: string[];
+    sizes: Array<{ label: string; inventory: number; price: number; moq: number }>;
+    setConfig: { enabled: boolean; setLabels: string[]; moqSets: number; pricePerSet: number | null; showFreeSizes: boolean };
+  }> {
+    const variants: Array<{
+      id: string;
+      color: string;
+      photos: string[];
+      sizes: Array<{ label: string; inventory: number; price: number; moq: number }>;
+      setConfig: { enabled: boolean; setLabels: string[]; moqSets: number; pricePerSet: number | null; showFreeSizes: boolean };
+    }> = [];
+
+    const readList = (v: any) =>
+      String(v || '')
+        .split(/[,;\n\r]+/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+
+    for (let i = 1; i <= 6; i++) {
+      const color = String(rawRow[`variant${i}Color`] || '').trim();
+      const sizeInventory = String(rawRow[`variant${i}SizeInventory`] || '').trim();
+      const photos = readList(rawRow[`variant${i}Photos`] || '');
+      if (!color || !sizeInventory) continue;
+
+      const sizes = this.parseSizeInventory(sizeInventory, fallbackPrice);
+      if (!sizes.length) continue;
+
+      variants.push({
+        id: `cv-${i}-${color.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        color,
+        photos,
+        sizes,
+        setConfig: {
+          enabled: false,
+          setLabels: [],
+          moqSets: 1,
+          pricePerSet: null,
+          showFreeSizes: true
+        }
+      });
+    }
+
+    return variants;
+  }
+
+  private parseColorVariantsJson(
+    raw: any,
+    fallbackPrice: number
+  ): Array<{
+    id: string;
+    color: string;
+    photos: string[];
+    sizes: Array<{ label: string; inventory: number; price: number; moq: number }>;
+    setConfig: { enabled: boolean; setLabels: string[]; moqSets: number; pricePerSet: number | null; showFreeSizes: boolean };
+  }> {
+    if (!raw) return [];
+    const txt = String(raw).trim();
+    if (!txt) return [];
+
+    try {
+      const parsed = JSON.parse(txt);
+      if (!Array.isArray(parsed)) return [];
+
+      const variants = parsed
+        .map((v: any, idx: number) => {
+          const color = String(v?.color || '').trim();
+          if (!color) return null;
+
+          const photos = Array.isArray(v?.photos)
+            ? v.photos.map((x: any) => String(x || '').trim()).filter(Boolean)
+            : [];
+
+          const sizes = Array.isArray(v?.sizes)
+            ? v.sizes
+                .map((s: any) => {
+                  const label = String(s?.label || '').trim().toUpperCase();
+                  const inventory = Math.max(0, Math.floor(Number(s?.inventory || 0)));
+                  const price = Number(s?.price || fallbackPrice || 0);
+                  const moq = Math.max(1, Math.floor(Number(s?.moq || 1)));
+                  if (!label) return null;
+                  return { label, inventory, price: Math.max(0, price), moq };
+                })
+                .filter(Boolean)
+            : [];
+
+          if (!sizes.length) return null;
+
+          return {
+            id: String(v?.id || `cv-${idx + 1}-${color.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`),
+            color,
+            photos,
+            sizes,
+            setConfig: {
+              enabled: false,
+              setLabels: [],
+              moqSets: 1,
+              pricePerSet: null,
+              showFreeSizes: true
+            }
+          };
+        })
+        .filter(Boolean) as Array<{
+          id: string;
+          color: string;
+          photos: string[];
+          sizes: Array<{ label: string; inventory: number; price: number; moq: number }>;
+          setConfig: { enabled: boolean; setLabels: string[]; moqSets: number; pricePerSet: number | null; showFreeSizes: boolean };
+        }>;
+
+      return variants;
+    } catch (e) {
+      console.warn('Invalid colorVariantsJson in CSV row, skipping variants parse:', e);
+      return [];
+    }
+  }
+
+  private aggregateSizesFromColorVariantsForBulk(
+    variants: Array<{ sizes: Array<{ label: string; inventory: number; price: number; moq: number }> }>
+  ): Array<{ label: string; inventory: number; price: number; moq: number }> {
+    const sizeMap = new Map<string, { inventory: number; price: number; moq: number }>();
+    for (const v of variants || []) {
+      for (const s of v.sizes || []) {
+        const label = String(s.label || '').trim().toUpperCase();
+        if (!label) continue;
+        const inv = Math.max(0, Number(s.inventory) || 0);
+        const price = Math.max(0, Number(s.price) || 0);
+        const moq = Math.max(1, Number(s.moq) || 1);
+        const cur = sizeMap.get(label);
+        if (!cur) {
+          sizeMap.set(label, { inventory: inv, price, moq });
+        } else {
+          cur.inventory += inv;
+          if (price > 0 && cur.price > 0) cur.price = Math.min(cur.price, price);
+          else cur.price = cur.price || price;
+          cur.moq = Math.min(cur.moq, moq);
+        }
+      }
+    }
+    return Array.from(sizeMap.entries()).map(([label, x]) => ({ label, ...x }));
   }
 
   private escapeCSV(val: string) {
