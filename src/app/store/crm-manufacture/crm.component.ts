@@ -41,6 +41,7 @@ export class CrmComponent implements OnInit {
 
   userRole: string | null = null; // 👈 Track user role
   currentUserId: string | null = null; // 👈 Track user ID
+  allowedModules: Set<string> | null = null;
 
   // CSV modal state
   csvPreview: Record<string, string>[] = [];
@@ -296,9 +297,22 @@ export class CrmComponent implements OnInit {
           const roleProfileName = String(userData?.roleProfileName || '').trim();
           const storeRole = String(userData?.role || '').trim();
           resolvedRole = this.normalizeRole(roleProfileName || storeRole || resolvedRole);
+          const roleProfileId = String(userData?.roleProfileId || '').trim();
+          if (roleProfileId) {
+            const roleSnap = await getDoc(doc(db, 'stores', this.storeId, 'roles', roleProfileId));
+            if (roleSnap.exists()) {
+              const modules = (roleSnap.data() as any)?.modules;
+              this.allowedModules = new Set(Array.isArray(modules) ? modules : []);
+            } else {
+              this.allowedModules = null;
+            }
+          } else {
+            this.allowedModules = null;
+          }
         }
       } catch {
         // keep root role fallback
+        this.allowedModules = null;
       }
     }
 
@@ -353,17 +367,40 @@ export class CrmComponent implements OnInit {
     return role === 'admin' || role === 'store admin' || role === 'store owner';
   }
 
+  private hasModuleAccess(moduleKey: string): boolean {
+    if (!this.allowedModules || this.allowedModules.size === 0) return true;
+    if (this.allowedModules.has(moduleKey)) return true;
+    if (moduleKey.startsWith('crm.') && this.allowedModules.has('crm')) return true;
+    return false;
+  }
+
+  get canCreateLeads(): boolean {
+    return this.hasModuleAccess('crm.create');
+  }
+
+  get canEditLeads(): boolean {
+    return this.hasModuleAccess('crm.edit');
+  }
+
+  get canViewCrmReports(): boolean {
+    return this.hasModuleAccess('crm.reports');
+  }
+
+  get canAccessTransportMaster(): boolean {
+    return this.hasModuleAccess('crm.transportMaster');
+  }
+
   /**
    * Only store-level administrators may delete leads (UI + deleteLead guard).
    * Matches typical store roles: admin, store admin, store owner.
    */
   get canDeleteLeads(): boolean {
-    return this.isAdminLikeRole;
+    return this.hasModuleAccess('crm.delete') && this.isAdminLikeRole;
   }
 
   /** Same idea as admin CRM: only managers/admins may bulk assign or unassign. */
   get canBulkAssignLeads(): boolean {
-    return this.isAdminLikeRole || this.isSalesManagerRole;
+    return this.hasModuleAccess('crm.bulkAssign') && (this.isAdminLikeRole || this.isSalesManagerRole);
   }
 
   get selectedBulkLeadCount(): number {
@@ -371,6 +408,7 @@ export class CrmComponent implements OnInit {
   }
 
   get canUseBulkUpload(): boolean {
+    if (!this.hasModuleAccess('crm.bulkUpload')) return false;
     const role = this.normalizeRole(this.userRole);
     return (
       role === 'admin' ||
@@ -795,6 +833,10 @@ export class CrmComponent implements OnInit {
   }
 
   setTab(tab: 'overview' | 'all-leads' | 'reports') {
+    if (tab === 'reports' && !this.canViewCrmReports) {
+      this.toast.show('You do not have access to CRM reports', 'error');
+      return;
+    }
     this.activeTab = tab;
   }
 
@@ -958,6 +1000,10 @@ export class CrmComponent implements OnInit {
   }
 
   async updateLeadStage(lead: any, stage: string) {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     try {
       const db = getFirestore();
       await setDoc(
@@ -1008,14 +1054,26 @@ export class CrmComponent implements OnInit {
   }
 
   goToAddLead() {
+    if (!this.canCreateLeads) {
+      this.toast.show('You do not have permission to add leads', 'error');
+      return;
+    }
     this.router.navigate([`/stores/${this.storeId}/crm/add`]);
   }
 
   goToTransportMaster() {
+    if (!this.canAccessTransportMaster) {
+      this.toast.show('You do not have permission to access transport master', 'error');
+      return;
+    }
     this.router.navigate([`/stores/${this.storeId}/crm/transport-master`]);
   }
 
   openEditLead(lead: any) {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     this.editLeadId = lead?.id || null;
     let agencyId = String(lead?.agencyId || '').trim();
     const agencyNameStr = String(lead?.agencyName || '').trim();
@@ -1092,6 +1150,10 @@ export class CrmComponent implements OnInit {
   }
 
   async saveEditLead() {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     if (!this.editLeadId) return;
     if (!this.editLeadForm.firstName || !this.editLeadForm.phone || !this.editLeadForm.city || !this.editLeadForm.state) {
       this.toast.show('Please fill required fields: Name, Phone, City, State', 'error');

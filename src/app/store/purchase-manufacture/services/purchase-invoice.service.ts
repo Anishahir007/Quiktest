@@ -7,6 +7,7 @@ export interface PurchaseInvoiceData {
   purchaseId: string;
   invoiceNo?: string;
   invoiceDate: Date;
+  deliveryDate?: Date;
   vendor: {
     name: string;
     phone?: string;
@@ -248,6 +249,7 @@ export class PurchaseInvoiceService {
           <h3>Invoice Details:</h3>
           <p><strong>Invoice No.:</strong> ${data.invoiceNo || data.purchaseId}</p>
           <p><strong>Date:</strong> ${formatDate(data.invoiceDate)}</p>
+          ${data.deliveryDate ? `<p><strong>Delivery Date:</strong> ${formatDate(data.deliveryDate)}</p>` : ""}
           ${data.agent ? `<p><strong>Agent:</strong> ${data.agent.name}</p>` : ""}
         </div>
       </div>

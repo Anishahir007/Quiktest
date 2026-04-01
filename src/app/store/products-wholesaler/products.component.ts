@@ -277,7 +277,7 @@ export class ProductsComponent implements OnInit {
   /**
    * Show "Add Product" when either:
    * - userRole is in legacy hardcoded set (store-admin / inventory-manager / sales-person), OR
-   * - the dynamic role modules contain `products.edit`.
+   * - the dynamic role modules contain `products.create` (or legacy `products.edit`).
    *
    * This aligns with `moduleAccessGuard` used on `/products/add`.
    */
@@ -310,7 +310,7 @@ export class ProductsComponent implements OnInit {
       const modules = Array.isArray(roleData?.modules) ? roleData.modules : [];
 
       // Primary permission for add/edit product
-      this.canAddProduct = modules.includes('products.edit');
+      this.canAddProduct = modules.includes('products.create') || modules.includes('products.edit');
     } catch (e) {
       console.warn('Failed to resolve products permission; hiding Add Product', e);
       this.canAddProduct = false;

@@ -27,7 +27,7 @@ export const productRoutes: Routes = [
     component: AddProductComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.create',
       title: 'Add Product',
       breadcrumb: [
         { label: 'Products', link: '/products' },
@@ -51,7 +51,9 @@ export const productRoutes: Routes = [
   {
     path: 'collections',
     component: CollectionListComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.collections.view',
       title: 'Collections',
       breadcrumb: [
         { label: 'Collections', link: '' }
@@ -63,7 +65,7 @@ export const productRoutes: Routes = [
     component: AddCollectionComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.collections.create',
       title: 'Add Collection',
       breadcrumb: [
         { label: 'Collections', link: '/products/collections' },
@@ -76,7 +78,7 @@ export const productRoutes: Routes = [
     component: AddCollectionComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.collections.edit',
       title: 'Edit Collection',
       breadcrumb: [
         { label: 'Collections', link: '/products/collections' },
@@ -87,7 +89,9 @@ export const productRoutes: Routes = [
   {
     path: 'categories',
     component: CategoryListComponent,
+    canActivate: [moduleAccessGuard],
     data: {
+      moduleKey: 'products.categories.view',
       title: 'Categories',
       breadcrumb: [
         { label: 'Categories', link: '' }
@@ -99,7 +103,7 @@ export const productRoutes: Routes = [
     component: AddCategoryComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.categories.create',
       title: 'Add Category',
       breadcrumb: [
         { label: 'Categories', link: '/products/categories' },
@@ -112,7 +116,7 @@ export const productRoutes: Routes = [
     component: AddCategoryComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.categories.edit',
       title: 'Edit Category',
       breadcrumb: [
         { label: 'Categories', link: '/products/categories' },
@@ -135,7 +139,7 @@ export const productRoutes: Routes = [
     component: AddSizeChartComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'products.edit',
+      moduleKey: 'products.create',
       title: 'Add Size Chart',
       breadcrumb: [
         { label: 'Size Charts', link: '/products/size-charts' },

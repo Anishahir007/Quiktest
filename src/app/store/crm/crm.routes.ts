@@ -12,7 +12,7 @@ export const crmRoutes: Routes = [
     component: CrmComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'crm',
+      moduleKey: 'crm.view',
       title: 'CRM',
       breadcrumb: [
         { label: 'CRM', link: '' }
@@ -24,7 +24,7 @@ export const crmRoutes: Routes = [
     component: AddComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'crm',
+      moduleKey: 'crm.create',
       title: 'Add Customer',
       breadcrumb: [
         { label: 'CRM', link: '/crm' },
@@ -37,7 +37,7 @@ export const crmRoutes: Routes = [
     component: ViewComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'crm',
+      moduleKey: 'crm.view',
       title: 'View',
       breadcrumb: [
         { label: 'CRM', link: '/crm' },
@@ -50,7 +50,7 @@ export const crmRoutes: Routes = [
     component: TransportMasterComponent,
     canActivate: [moduleAccessGuard, manufacturerOnlyGuard],
     data: {
-      moduleKey: 'crm',
+      moduleKey: 'crm.transportMaster',
       title: 'Transport master',
       breadcrumb: [
         { label: 'CRM', link: '/crm' },

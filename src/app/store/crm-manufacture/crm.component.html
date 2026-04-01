@@ -4,11 +4,13 @@
     <div class="crm-tabs">
       <button class="crm-tab" [class.active]="activeTab==='overview'" (click)="setTab('overview')">Overview</button>
       <button class="crm-tab" [class.active]="activeTab==='all-leads'" (click)="setTab('all-leads')">All Leads</button>
-      <button class="crm-tab" [class.active]="activeTab==='reports'" (click)="setTab('reports')">Intelligence & Reports</button>
+      @if (canViewCrmReports) {
+        <button class="crm-tab" [class.active]="activeTab==='reports'" (click)="setTab('reports')">Intelligence & Reports</button>
+      }
     </div>
 
     <div class="d-flex gap-2 flex-wrap align-items-center">
-      @if (isManufacturerStore) {
+      @if (isManufacturerStore && canAccessTransportMaster) {
         <button type="button" class="btn btn-outline-secondary btn-sm" (click)="goToTransportMaster()" title="Transporter master (GST, mode, city)">
           <i class="bi bi-truck-flatbed"></i> Transport master
         </button>
@@ -22,9 +24,11 @@
           <i class="bi bi-filetype-csv"></i> Template
         </button>
       }
-      <button class="btn btn-success btn-sm" (click)="goToAddLead()">
-        <i class="bi bi-plus-circle"></i> Add New Lead
-      </button>
+      @if (canCreateLeads) {
+        <button class="btn btn-success btn-sm" (click)="goToAddLead()">
+          <i class="bi bi-plus-circle"></i> Add New Lead
+        </button>
+      }
     </div>
   </div>
 
@@ -342,6 +346,7 @@
                       class="form-select form-select-sm stage-select"
                       [ngClass]="getStageBadgeClass(lead.stage)"
                       [ngModel]="lead.stage"
+                      [disabled]="!canEditLeads"
                       (ngModelChange)="updateLeadStage(lead, $event)"
                     >
                       @for (stg of stageOptions; track stg) {
@@ -367,9 +372,11 @@
                 @if (isManufacturerStore && isColumnVisible('agency')) { <td>{{ lead.agencyName || '—' }}</td> }
                 @if (isManufacturerStore && isColumnVisible('customerType')) { <td>{{ lead.customerType || '—' }}</td> }
                 <td class="text-end">
-                  <button class="btn btn-sm btn-success me-1" (click)="openEditLead(lead)" title="Edit Lead">
-                    <i class="bi bi-pencil"></i>
-                  </button>
+                  @if (canEditLeads) {
+                    <button class="btn btn-sm btn-success me-1" (click)="openEditLead(lead)" title="Edit Lead">
+                      <i class="bi bi-pencil"></i>
+                    </button>
+                  }
                   @if (canDeleteLeads) {
                     <button class="btn btn-sm btn-danger" (click)="deleteLead(lead)" title="Delete">
                       <i class="bi bi-trash"></i>

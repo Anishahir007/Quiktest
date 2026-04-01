@@ -27,7 +27,7 @@ export const orderRoutes: Routes = [
     component: UpsertOrderComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'orders.edit',
+      moduleKey: 'orders.create',
       title: 'Add Order',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
@@ -53,7 +53,7 @@ export const orderRoutes: Routes = [
     component: ReturnOrderComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'orders.edit',
+      moduleKey: 'orders.return',
       title: 'Return Order',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },

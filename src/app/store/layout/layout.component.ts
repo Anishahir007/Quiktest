@@ -31,6 +31,7 @@ import {
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
+import { expandLegacyRoleModules } from '../../services/role-modules.config';
 import { FormsModule } from '@angular/forms';
 import {
   normalizeStoreUserRole,
@@ -68,6 +69,7 @@ interface NotificationDoc {
     title: string;
     message: string;
     orderId?: string;
+    purchaseId?: string;
     isRead: boolean;
     createdAt: any; // Firestore Timestamp
 }
@@ -153,8 +155,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Products', icon: 'bi-box-seam', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Products', route: '/products', moduleKey: 'products.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Size Charts', route: '/products/size-charts', moduleKey: 'products.sizeCharts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Rack & Row Position', route: '/products/rack-row-position', moduleKey: 'products.rackRow', allowedRoles: ['store-admin','inventory-manager','store-owner'], minPlan: 'classic' },
       ]
@@ -220,10 +222,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Procurement & Sourcing', icon: 'bi-truck', route: '/manufacture-procurement', moduleKey: 'manufacture-procurement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Job Cards', icon: 'bi-kanban', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Expenses', icon: 'bi-wallet2', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
-    { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
+    { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm.view', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
+    { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm.transportMaster', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
     { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
@@ -379,9 +381,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
       try {
           await updateDoc(notifRef, { isRead: true });
 
-          // Optional: Navigate to the order details page
           if (notification.orderId) {
-             this.router.navigate([`/stores/${this.slug}/orders`], { queryParams: { orderId: notification.orderId } });
+            this.router.navigate([`/stores/${this.slug}/orders`], { queryParams: { orderId: notification.orderId } });
+          } else if (notification.purchaseId) {
+            this.router.navigate([`/stores/${this.slug}/purchase/view/${notification.purchaseId}`]);
           }
       } catch(e) {
           console.error("Failed to mark notification as read:", e);
@@ -686,16 +689,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
    * Expand so nav + guards still work for legacy role profiles.
    */
   private expandRoleModulesWithLegacyManufacture(mods: string[] | undefined): Set<string> {
-    const s = new Set(mods || []);
-    if (s.has('manufacture-purchase')) {
-      s.add('purchase.view');
-      s.add('purchase.create');
-      s.add('purchase.returns');
-    }
-    if (s.has('manufacture-purchase.view')) s.add('purchase.view');
-    if (s.has('manufacture-purchase.create')) s.add('purchase.create');
-    if (s.has('manufacture-purchase.returns')) s.add('purchase.returns');
-    return s;
+    return expandLegacyRoleModules(mods);
   }
 
   /** Apply role filter */
@@ -743,11 +737,25 @@ export class LayoutComponent implements OnInit, OnDestroy {
         }
         if (it.moduleKey) {
           if (this.allowedModules.has(it.moduleKey)) return true;
+          const collKeys = ['products.collections.view', 'products.collections.create', 'products.collections.edit'];
+          if (it.moduleKey === 'products.collections.view' && collKeys.some((k) => this.allowedModules!.has(k))) {
+            return true;
+          }
+          const catKeys = ['products.categories.view', 'products.categories.create', 'products.categories.edit'];
+          if (it.moduleKey === 'products.categories.view' && catKeys.some((k) => this.allowedModules!.has(k))) {
+            return true;
+          }
           // Backward compatibility: old roles with purchase.edit should still see split purchase nav.
           if (
             this.allowedModules.has('purchase.edit') &&
-            ['purchase.create', 'purchase.returns', 'purchase.vendors', 'purchase.agents'].includes(it.moduleKey)
+            ['purchase.create', 'purchase.edit', 'purchase.returns', 'purchase.vendors', 'purchase.agents'].includes(it.moduleKey)
           ) {
+            return true;
+          }
+          if (this.allowedModules.has('karigar-khata') && String(it.moduleKey).startsWith('karigar-khata.')) {
+            return true;
+          }
+          if (this.allowedModules.has('job-slips') && String(it.moduleKey).startsWith('job-slips.')) {
             return true;
           }
           // Legacy bundle `manufacture-purchase` granted PO UI; those routes now use purchase.* keys.
@@ -761,6 +769,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
             this.allowedModules.has('manufacture-purchase.vendor') &&
             ['manufacture-purchase.vendors', 'manufacture-purchase.agents'].includes(it.moduleKey)
           ) {
+            return true;
+          }
+          if (this.allowedModules.has('crm') && String(it.moduleKey).startsWith('crm.')) {
             return true;
           }
           return false;
@@ -798,7 +809,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (!this.isManufacturer) return false;
       return this.canSeePaymentApprovalsNav();
     }
-    if (this.allowedModules && this.allowedModules.size > 0) return this.allowedModules.has(moduleKey);
+    if (this.allowedModules && this.allowedModules.size > 0) {
+      if (this.allowedModules.has(moduleKey)) return true;
+      if (moduleKey.startsWith('crm.') && this.allowedModules.has('crm')) return true;
+      if (moduleKey.startsWith('karigar-khata.') && this.allowedModules.has('karigar-khata')) return true;
+      if (moduleKey.startsWith('job-slips.') && this.allowedModules.has('job-slips')) return true;
+      return false;
+    }
     return true; // legacy mode: keep existing behavior
   }
 

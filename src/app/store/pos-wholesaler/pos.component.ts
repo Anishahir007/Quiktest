@@ -185,6 +185,18 @@ export class PosComponent implements OnInit {
   get isManufacturerStore(): boolean {
     return this.storeType === 'manufacturer';
   }
+  get isWholesalerStore(): boolean {
+    return this.storeType === 'wholesaler';
+  }
+  /** Agent master dropdown (manufacturer + wholesaler). */
+  get usesAgentMaster(): boolean {
+    return this.isManufacturerStore || this.isWholesalerStore;
+  }
+  /**
+   * When a CRM lead already has agencyId / agencyName, POS keeps that agent and locks the control
+   * so billing and orders stay aligned with CRM.
+   */
+  crmAgentLocked = false;
 
   // Credit notes
   creditNoteInput = '';
@@ -243,7 +255,8 @@ export class PosComponent implements OnInit {
     transportMasterId: '',
     gstNumber: '',
     transporterName: '',
-    agencyName: ''
+    agencyName: '',
+    agencyId: ''
   };
 
   billingAddress: any = {
@@ -464,12 +477,14 @@ export class PosComponent implements OnInit {
         if (customer) {
           this.selectedCustomer = customer;
           this.customerSearch = customer.fullName || '';
+          this.syncAgentFromCrmCustomer(customer);
           this.applyCustomerDiscount(customer);
           this.loadCustomerLastOrder();
           if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
         }
       } else {
         this.selectedCustomer = null;
+        this.resetAgentAfterCustomerCleared();
         this.customerSearch = '';
         this.customerAutoDiscountPct = null;
       }
@@ -703,6 +718,7 @@ export class PosComponent implements OnInit {
     // Clear selected customer if user is typing a new search
     if (this.selectedCustomer && searchTerm !== (this.selectedCustomer.fullName || '').toLowerCase()) {
       this.selectedCustomer = null;
+      this.resetAgentAfterCustomerCleared();
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
       this.customerAutoDiscountPct = null;
@@ -746,7 +762,8 @@ export class PosComponent implements OnInit {
       // Match by email
       const emailMatch = email.includes(searchTerm);
       // Match by GST number
-      const gstMatch = this.isManufacturerStore ? gstNumber.includes(searchTerm) : false;
+      const gstMatch =
+        (this.isManufacturerStore || this.isWholesalerStore) ? gstNumber.includes(searchTerm) : false;
 
       return nameMatch || phoneMatch || emailMatch || gstMatch;
     });
@@ -758,6 +775,7 @@ export class PosComponent implements OnInit {
     this.selectedCustomer = customer;
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
+    this.syncAgentFromCrmCustomer(customer);
     this.applyCustomerDiscount(customer);
     // Shipping address remains CRM customer address.
     // Billing is optional and only considered when user explicitly saves billing popup.
@@ -767,6 +785,54 @@ export class PosComponent implements OnInit {
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
     if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+  }
+
+  /** Align POS agent with CRM lead; lock when CRM already assigned an agent. */
+  private syncAgentFromCrmCustomer(customer: any): void {
+    this.crmAgentLocked = false;
+    if (!this.usesAgentMaster) {
+      this.selectedAgent = null;
+      return;
+    }
+    const aid = String(customer?.agencyId || '').trim();
+    if (aid) {
+      const ag = this.agentsList.find((a) => a.id === aid);
+      if (ag) {
+        this.selectedAgent = ag;
+        this.crmAgentLocked = true;
+        return;
+      }
+    }
+    const aname = String(customer?.agencyName || '').trim();
+    if (aname) {
+      const byName = this.agentsList.find(
+        (a) => String(a.name || '').trim().toLowerCase() === aname.toLowerCase()
+      );
+      if (byName) {
+        this.selectedAgent = byName;
+        this.crmAgentLocked = true;
+        return;
+      }
+    }
+    if (this.isManufacturerStore && this.agentsList.length > 0 && !this.selectedAgent) {
+      this.selectedAgent = this.agentsList[0];
+    }
+    if (this.isWholesalerStore) {
+      this.selectedAgent = null;
+    }
+  }
+
+  private resetAgentAfterCustomerCleared(): void {
+    this.crmAgentLocked = false;
+    if (!this.usesAgentMaster) {
+      this.selectedAgent = null;
+      return;
+    }
+    if (this.isManufacturerStore && this.agentsList.length > 0) {
+      this.selectedAgent = this.agentsList[0];
+    } else {
+      this.selectedAgent = null;
+    }
   }
 
   /**
@@ -799,7 +865,7 @@ export class PosComponent implements OnInit {
    * GST invoice “Agent” row: use POS agent master (full name + phone). Falls back to CRM agencyName.
    */
   private applyInvoiceAgentMeta(customerData: any, crmCustomer: any): void {
-    if (this.isManufacturerStore && this.selectedAgent) {
+    if (this.usesAgentMaster && this.selectedAgent) {
       const ag = this.selectedAgent;
       customerData.agentName = String(ag.name || '').trim();
       customerData.agentPhone = String(ag.phone || '').trim();
@@ -820,6 +886,17 @@ export class PosComponent implements OnInit {
     } catch {
       this.transportMastersList = [];
     }
+  }
+
+  onNewCustomerAgencySelect(agentId: string): void {
+    const id = String(agentId || '').trim();
+    this.newCustomer.agencyId = id;
+    if (!id) {
+      this.newCustomer.agencyName = '';
+      return;
+    }
+    const ag = this.agentsList.find((a) => a.id === id);
+    this.newCustomer.agencyName = ag?.name || '';
   }
 
   onNewCustomerTransportSelect(masterId: string): void {
@@ -917,6 +994,9 @@ export class PosComponent implements OnInit {
 
   /** Clear applied billing when user changes agent so totals/invoice stay consistent */
   onAgentSelectionChange(): void {
+    if (this.crmAgentLocked) {
+      return;
+    }
     this.billingAddressSaved = false;
     this.billingAddress = {
       firstName: '',
@@ -1113,7 +1193,7 @@ export class PosComponent implements OnInit {
         } as AgentEntry;
       }).filter(a => !!a.name);
       this.agentsList = list;
-      if (!this.selectedAgent && list.length > 0) {
+      if (!this.selectedAgent && list.length > 0 && this.isManufacturerStore) {
         this.selectedAgent = list[0];
       }
     } catch {
@@ -1151,7 +1231,8 @@ export class PosComponent implements OnInit {
       transportMasterId: '',
       gstNumber: '',
       transporterName: '',
-      agencyName: ''
+      agencyName: '',
+      agencyId: ''
     };
   }
 
@@ -1182,6 +1263,13 @@ export class PosComponent implements OnInit {
         payload.transporterName = String(this.newCustomer.transporterName || '').trim();
         payload.gstNumber = String(this.newCustomer.gstNumber || '').trim();
         payload.agencyName = this.newCustomer.agencyName || '';
+      } else if (this.isWholesalerStore) {
+        const selId = String(this.newCustomer.agencyId || '').trim();
+        if (selId) {
+          const ag = this.agentsList.find((a) => a.id === selId);
+          payload.agencyId = selId;
+          payload.agencyName = ag?.name || String(this.newCustomer.agencyName || '').trim();
+        }
       }
       await addDoc(customerRef, payload);
       
@@ -2669,8 +2757,8 @@ export class PosComponent implements OnInit {
         payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
-        agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
-        agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
+        agentId: this.usesAgentMaster ? (this.selectedAgent?.id || null) : null,
+        agentName: this.usesAgentMaster ? (this.selectedAgent?.name || '') : '',
         salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {
@@ -2999,6 +3087,7 @@ export class PosComponent implements OnInit {
       // Reset
       this.orderItems = [];
       this.selectedCustomer = null;
+      this.resetAgentAfterCustomerCleared();
       this.customerSearch = '';
       this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
       this.billingAddressSaved = false;
@@ -3107,8 +3196,8 @@ export class PosComponent implements OnInit {
         payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
-        agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
-        agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
+        agentId: this.usesAgentMaster ? (this.selectedAgent?.id || null) : null,
+        agentName: this.usesAgentMaster ? (this.selectedAgent?.name || '') : '',
         orderNumber: this.generateOrderNumber()
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {
@@ -3183,6 +3272,7 @@ export class PosComponent implements OnInit {
       this.toast.show('Order saved as draft. Invoice downloaded.', 'success');
       this.orderItems = [];
       this.selectedCustomer = null;
+      this.resetAgentAfterCustomerCleared();
       this.customerSearch = '';
       this.customerLastOrder = null;
       this.customerCreditAccount = null;

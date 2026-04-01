@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { Firestore, doc, getDoc } from '@angular/fire/firestore';
+import { expandLegacyRoleModules } from '../../services/role-modules.config';
 
 /**
  * Route guard for dynamic role modules.
@@ -60,9 +61,17 @@ export const moduleAccessGuard: CanActivateFn = (route) => {
 
         const modules = (roleSnap.data() as any)?.modules as string[] | undefined;
         const moduleList = Array.isArray(modules) ? modules : [];
+        const expanded = expandLegacyRoleModules(moduleList);
+        const hasLegacyProductsEdit = moduleList.includes('products.edit');
+        const productsLegacyMapped = new Set(['products.create', 'products.edit', 'products.delete']);
+        const hasLegacyPurchaseCreate = moduleList.includes('purchase.create');
+        const purchaseCreateLegacyMapped = new Set(['purchase.edit']);
+        const hasLegacyKarigarKhata = moduleList.includes('karigar-khata');
+        const hasLegacyJobSlips = moduleList.includes('job-slips');
         const hasLegacyPurchaseEdit = moduleList.includes('purchase.edit');
         const purchaseLegacyMapped = new Set([
           'purchase.create',
+          'purchase.edit',
           'purchase.returns',
           'purchase.vendors',
           'purchase.agents'
@@ -73,23 +82,30 @@ export const moduleAccessGuard: CanActivateFn = (route) => {
           'manufacture-purchase.vendors',
           'manufacture-purchase.agents'
         ]);
+        const hasLegacyCrm = moduleList.includes('crm');
         /** Legacy manufacture PO module keys → `/purchase` routes (same Firestore as retail). */
         const legacyManufactureGrantsRetailPurchase = (key: string): boolean => {
-          if (!['purchase.view', 'purchase.create', 'purchase.returns'].includes(key)) return false;
+          if (!['purchase.view', 'purchase.create', 'purchase.edit', 'purchase.returns'].includes(key)) return false;
           if (hasLegacyManufacturePurchase) return true;
           const granular: Record<string, string> = {
             'purchase.view': 'manufacture-purchase.view',
             'purchase.create': 'manufacture-purchase.create',
+            'purchase.edit': 'manufacture-purchase.create',
             'purchase.returns': 'manufacture-purchase.returns'
           };
           const legacy = granular[key];
           return legacy ? moduleList.includes(legacy) : false;
         };
         const allowed =
-          moduleList.includes(requiredKey) ||
+          expanded.has(requiredKey) ||
+          (hasLegacyProductsEdit && productsLegacyMapped.has(requiredKey)) ||
+          (hasLegacyPurchaseCreate && purchaseCreateLegacyMapped.has(requiredKey)) ||
+          (hasLegacyKarigarKhata && requiredKey.startsWith('karigar-khata.')) ||
+          (hasLegacyJobSlips && requiredKey.startsWith('job-slips.')) ||
           (hasLegacyPurchaseEdit && purchaseLegacyMapped.has(requiredKey)) ||
           legacyManufactureGrantsRetailPurchase(requiredKey) ||
-          (hasLegacyManufactureVendor && manufactureVendorLegacyMapped.has(requiredKey));
+          (hasLegacyManufactureVendor && manufactureVendorLegacyMapped.has(requiredKey)) ||
+          (hasLegacyCrm && requiredKey.startsWith('crm.'));
         if (!allowed) {
           router.navigate(['/stores', storeSlug, 'no-access']);
           return resolve(false);

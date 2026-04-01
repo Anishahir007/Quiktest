@@ -26,7 +26,71 @@ const planOrder: Record<string, number> = { 'free-trial': 0, starter: 1, classic
 
 function planLevel(plan: string | null): number {
   if (!plan) return 0;
-  return planOrder[plan.toLowerCase()] ?? 0;
+  const p = plan.toLowerCase();
+  if (p === 'free-trial') return planOrder['starter'];
+  return planOrder[p] ?? 0;
+}
+
+/**
+ * Expand legacy / bundled keys so nav + route guards stay consistent with older role documents.
+ * Call this when loading `modules[]` from Firestore before checking access.
+ */
+export function expandLegacyRoleModules(mods: string[] | undefined): Set<string> {
+  const s = new Set(mods || []);
+  if (s.has('products.edit')) s.add('products.create');
+  if (s.has('orders.edit')) {
+    s.add('orders.create');
+    s.add('orders.modify');
+    s.add('orders.return');
+  }
+  if (s.has('purchase.create')) s.add('purchase.edit');
+  if (s.has('karigar-khata')) {
+    s.add('karigar-khata.view');
+    s.add('karigar-khata.edit');
+  }
+  if (s.has('job-slips')) {
+    s.add('job-slips.view');
+    s.add('job-slips.create');
+    s.add('job-slips.edit');
+  }
+  if (s.has('manufacture-purchase')) {
+    s.add('purchase.view');
+    s.add('purchase.create');
+    s.add('purchase.edit');
+    s.add('purchase.returns');
+  }
+  if (s.has('manufacture-purchase.view')) s.add('purchase.view');
+  if (s.has('manufacture-purchase.create')) {
+    s.add('purchase.create');
+    s.add('purchase.edit');
+  }
+  if (s.has('manufacture-purchase.returns')) s.add('purchase.returns');
+  if (s.has('products.collections')) {
+    s.add('products.collections.view');
+    s.add('products.collections.create');
+    s.add('products.collections.edit');
+  }
+  if (s.has('products.categories')) {
+    s.add('products.categories.view');
+    s.add('products.categories.create');
+    s.add('products.categories.edit');
+  }
+  // Older roles used products.edit / products.create for collection & category screens (routes used those keys).
+  if (s.has('products.edit')) {
+    s.add('products.collections.view');
+    s.add('products.collections.create');
+    s.add('products.collections.edit');
+    s.add('products.categories.view');
+    s.add('products.categories.create');
+    s.add('products.categories.edit');
+  }
+  if (s.has('products.create')) {
+    s.add('products.collections.view');
+    s.add('products.collections.create');
+    s.add('products.categories.view');
+    s.add('products.categories.create');
+  }
+  return s;
 }
 
 /**
@@ -37,14 +101,21 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'pos', label: 'POS (Point of Sale)', group: 'General', minPlan: 'starter' },
 
   { key: 'products.view', label: 'View Products', group: 'Products', minPlan: 'starter' },
-  { key: 'products.edit', label: 'Add/Edit/Delete Products', group: 'Products', minPlan: 'starter' },
-  { key: 'products.collections', label: 'Collections', group: 'Products', minPlan: 'starter' },
-  { key: 'products.categories', label: 'Categories', group: 'Products', minPlan: 'starter' },
+  { key: 'products.create', label: 'Add Products', group: 'Products', minPlan: 'starter' },
+  { key: 'products.edit', label: 'Edit Products', group: 'Products', minPlan: 'starter' },
+  { key: 'products.collections.view', label: 'Collections — View', group: 'Products', minPlan: 'starter' },
+  { key: 'products.collections.create', label: 'Collections — Add', group: 'Products', minPlan: 'starter' },
+  { key: 'products.collections.edit', label: 'Collections — Edit', group: 'Products', minPlan: 'starter' },
+  { key: 'products.categories.view', label: 'Categories — View', group: 'Products', minPlan: 'starter' },
+  { key: 'products.categories.create', label: 'Categories — Add', group: 'Products', minPlan: 'starter' },
+  { key: 'products.categories.edit', label: 'Categories — Edit', group: 'Products', minPlan: 'starter' },
   { key: 'products.sizeCharts', label: 'Size Charts', group: 'Products', minPlan: 'starter' },
   { key: 'products.rackRow', label: 'Rack & Row Position', group: 'Products', minPlan: 'classic' },
 
   { key: 'orders.view', label: 'View Orders', group: 'Orders', minPlan: 'starter' },
-  { key: 'orders.edit', label: 'Create/Edit Orders', group: 'Orders', minPlan: 'starter' },
+  { key: 'orders.create', label: 'Create Orders', group: 'Orders', minPlan: 'starter' },
+  { key: 'orders.modify', label: 'Edit Orders', group: 'Orders', minPlan: 'starter' },
+  { key: 'orders.return', label: 'Return Orders', group: 'Orders', minPlan: 'starter' },
   { key: 'orders.draft', label: 'Draft Orders', group: 'Orders', minPlan: 'starter' },
   { key: 'orders.creditNotes', label: 'Credit Notes', group: 'Orders', minPlan: 'starter' },
   {
@@ -59,7 +130,8 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'customise', label: 'Customise (Designer & Saved Designs)', group: 'Customise', minPlan: 'starter' },
 
   { key: 'purchase.view', label: 'View Purchases', group: 'Purchases', minPlan: 'starter' },
-  { key: 'purchase.create', label: 'Create/Edit Purchases', group: 'Purchases', minPlan: 'starter' },
+  { key: 'purchase.create', label: 'Create Purchases', group: 'Purchases', minPlan: 'starter' },
+  { key: 'purchase.edit', label: 'Edit Purchases / GRN', group: 'Purchases', minPlan: 'starter' },
   { key: 'purchase.returns', label: 'Purchase Returns', group: 'Purchases', minPlan: 'starter' },
   { key: 'purchase.vendors', label: 'Vendors (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
   { key: 'purchase.agents', label: 'Agents (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
@@ -74,11 +146,24 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'manufacture-requirement', label: 'Requirement Sheets & BOM', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-procurement', label: 'Procurement & Sourcing', group: 'Manufacture', manufacturerOnly: true },
 
-  { key: 'karigar-khata', label: 'Karigar Khata', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
-  { key: 'job-slips', label: 'Job Slips', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
+  { key: 'karigar-khata.view', label: 'Karigar Khata - View', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
+  { key: 'karigar-khata.edit', label: 'Karigar Khata - Add/Edit', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
+  { key: 'job-slips.view', label: 'Job Slips - View', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
+  { key: 'job-slips.create', label: 'Job Slips - Create', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
+  { key: 'job-slips.edit', label: 'Job Slips - Edit', group: 'Retail/Wholesale', minPlan: 'pro', retailerWholesalerOnly: true },
 
-  { key: 'crm', label: 'CRM', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.view', label: 'CRM - View Leads', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.create', label: 'CRM - Add Leads', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.edit', label: 'CRM - Edit Leads / Stage', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.delete', label: 'CRM - Delete Leads', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.bulkAssign', label: 'CRM - Bulk Assign/Unassign', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.bulkUpload', label: 'CRM - Bulk Upload/Export', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.reports', label: 'CRM - Intelligence & Reports', group: 'Sales', minPlan: 'classic' },
+  { key: 'crm.transportMaster', label: 'CRM - Transport Master', group: 'Sales', minPlan: 'classic', manufacturerOnly: true },
   { key: 'credit-management', label: 'Credit Management', group: 'Sales', wholesalerOnly: true },
+  { key: 'expenses.view', label: 'Expenses - View', group: 'Expenses', minPlan: 'starter' },
+  { key: 'expenses.edit', label: 'Expenses - Add/Edit', group: 'Expenses', minPlan: 'starter' },
+  { key: 'expenses.delete', label: 'Expenses - Delete', group: 'Expenses', minPlan: 'starter' },
 
   { key: 'reports', label: 'All Reports', group: 'Reports', minPlan: 'starter' },
   { key: 'report', label: 'Analytics Report', group: 'Reports', minPlan: 'starter' },

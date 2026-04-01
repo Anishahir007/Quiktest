@@ -105,6 +105,15 @@ export class AddComponent implements OnInit {
     return this.storeType === 'manufacturer';
   }
 
+  get isWholesalerStore(): boolean {
+    return this.storeType === 'wholesaler';
+  }
+
+  /** Load purchase agents from `stores/.../agents` (manufacturer + wholesaler). */
+  get usesAgentFromMaster(): boolean {
+    return this.isManufacturerStore || this.isWholesalerStore;
+  }
+
   private async loadStoreTypeAndAgents(): Promise<void> {
     try {
       const storeSnap = await getDoc(doc(this.firestore, 'stores', this.storeId));
@@ -120,12 +129,10 @@ export class AddComponent implements OnInit {
       this.storeType = 'retailer';
     }
 
-    if (!this.isManufacturerStore) {
+    if (!this.usesAgentFromMaster) {
       this.agentsList = [];
-      this.transportMastersList = [];
       return;
     }
-
     try {
       const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
       const snap = await getDocs(agentsRef);
@@ -172,6 +179,7 @@ export class AddComponent implements OnInit {
 
   onAddAgencySelect(agentId: string): void {
     const id = String(agentId || '').trim();
+    this.customer.agencyId = id;
     if (!id) {
       this.customer.agencyName = '';
       return;
@@ -344,6 +352,25 @@ export class AddComponent implements OnInit {
         if (tmId) payload.transportMasterId = tmId;
         else delete payload.transportMasterId;
 
+        const cGst = String(this.customer.customerGstNumber || '').trim();
+        if (cGst) payload.customerGstNumber = cGst;
+        else delete payload.customerGstNumber;
+
+        const tGst = String(this.customer.gstNumber || '').trim();
+        if (tGst) payload.gstNumber = tGst;
+        else delete payload.gstNumber;
+      } else if (this.isWholesalerStore) {
+        delete payload.customerType;
+        delete payload.transportMasterId;
+        const selId = String(this.customer.agencyId || '').trim();
+        if (selId) {
+          const ag = this.agentsList.find((a) => a.id === selId);
+          payload.agencyId = selId;
+          payload.agencyName = ag?.name || String(this.customer.agencyName || '').trim() || '';
+        } else {
+          delete payload.agencyId;
+          delete payload.agencyName;
+        }
         const cGst = String(this.customer.customerGstNumber || '').trim();
         if (cGst) payload.customerGstNumber = cGst;
         else delete payload.customerGstNumber;

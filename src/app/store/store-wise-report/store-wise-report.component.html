@@ -67,6 +67,20 @@
       </div>
     </div>
     <div class="sw-kpi">
+      <div class="sw-kpi-icon"><i class="bi bi-box-seam"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">{{ openingStock }}</span>
+        <span class="sw-kpi-label">Opening Stock (Qty)</span>
+      </div>
+    </div>
+    <div class="sw-kpi">
+      <div class="sw-kpi-icon"><i class="bi bi-boxes"></i></div>
+      <div class="sw-kpi-body">
+        <span class="sw-kpi-value">{{ balanceStock }}</span>
+        <span class="sw-kpi-label">Balance Stock (Qty)</span>
+      </div>
+    </div>
+    <div class="sw-kpi">
       <div class="sw-kpi-icon"><i class="bi bi-calendar3"></i></div>
       <div class="sw-kpi-body">
         <span class="sw-kpi-value">{{ startDate }} – {{ endDate }}</span>
@@ -97,9 +111,17 @@
   <div class="sw-section card sw-table-card">
     <div class="sw-section-head">
       <h3 class="sw-section-title"><i class="bi bi-list-ul"></i> Order details</h3>
-      @if (orders.length > 0) {
-        <span class="sw-section-meta">Showing {{ orders.length }} order(s)</span>
-      }
+      <div class="sw-section-tools">
+        <input
+          class="sw-search"
+          type="text"
+          placeholder="Search order #, customer, payment, status"
+          [(ngModel)]="orderSearch"
+        />
+        @if (orders.length > 0) {
+          <span class="sw-section-meta">Showing {{ filteredOrders.length }} / {{ orders.length }} order(s)</span>
+        }
+      </div>
     </div>
     <div class="sw-card-body">
       @if (loading) {
@@ -107,11 +129,11 @@
           <i class="bi bi-arrow-repeat spin"></i>
           <p>Loading report…</p>
         </div>
-      } @else if (orders.length === 0) {
+      } @else if (filteredOrders.length === 0) {
         <div class="sw-empty">
           <i class="bi bi-inbox"></i>
-          <p>No orders for this location in the selected date range.</p>
-          <span class="sw-empty-hint">Change location or dates and click Apply.</span>
+          <p>No matching orders for this location/date.</p>
+          <span class="sw-empty-hint">Change search text, location or dates and click Apply.</span>
         </div>
       } @else {
         <div class="sw-table-wrap">
@@ -129,7 +151,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (o of orders; track o.orderId) {
+              @for (o of filteredOrders; track o.orderId) {
                 <tr>
                   <td><strong>{{ o.orderNumber }}</strong></td>
                   <td>{{ o.createdAt | date:'medium' }}</td>
@@ -147,6 +169,101 @@
                 <td colspan="6" class="sw-foot-label">Total</td>
                 <td class="sw-num">{{ orderCount }} orders</td>
                 <td class="sw-num sw-foot-total">₹{{ revenue | number:'1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Stock details table (below order details) -->
+  <div class="sw-section card sw-table-card">
+    <div class="sw-section-head">
+      <h3 class="sw-section-title"><i class="bi bi-box-seam"></i> Stock details (product wise, click for sizes)</h3>
+      <div class="sw-section-tools">
+        <input
+          class="sw-search"
+          type="text"
+          placeholder="Search product, SKU, size"
+          [(ngModel)]="stockSearch"
+        />
+        @if (productStockGroups.length > 0) {
+          <span class="sw-section-meta">Showing {{ filteredProductStockGroups.length }} / {{ productStockGroups.length }} product(s)</span>
+        }
+      </div>
+    </div>
+    <div class="sw-card-body">
+      @if (loading) {
+        <div class="sw-empty">
+          <i class="bi bi-arrow-repeat spin"></i>
+          <p>Loading stock details…</p>
+        </div>
+      } @else if (filteredProductStockGroups.length === 0) {
+        <div class="sw-empty">
+          <i class="bi bi-box"></i>
+          <p>No matching stock details.</p>
+        </div>
+      } @else {
+        <div class="sw-table-wrap">
+          <table class="sw-table">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>SKU</th>
+                <th class="sw-num">Opening Qty</th>
+                <th class="sw-num">Sold Qty</th>
+                <th class="sw-num">Balance Qty</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (g of filteredProductStockGroups; track g.productId) {
+                <tr class="sw-row-clickable" (click)="toggleProductSizes(g.productId)">
+                  <td>
+                    <i class="bi" [ngClass]="isProductExpanded(g.productId) ? 'bi-caret-down-fill' : 'bi-caret-right-fill'"></i>
+                    {{ g.productName }}
+                  </td>
+                  <td>{{ g.sku }}</td>
+                  <td class="sw-num">{{ g.openingQty }}</td>
+                  <td class="sw-num">{{ g.soldQty }}</td>
+                  <td class="sw-num sw-total">{{ g.balanceQty }}</td>
+                </tr>
+                @if (isProductExpanded(g.productId)) {
+                  <tr class="sw-size-row">
+                    <td colspan="5">
+                      <div class="sw-size-wrap">
+                        <table class="sw-size-table">
+                          <thead>
+                            <tr>
+                              <th>Size</th>
+                              <th class="sw-num">Opening Qty</th>
+                              <th class="sw-num">Sold Qty</th>
+                              <th class="sw-num">Balance Qty</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (s of g.sizes; track s.productId + '_' + s.sizeLabel) {
+                              <tr>
+                                <td>{{ s.sizeLabel }}</td>
+                                <td class="sw-num">{{ s.openingQty }}</td>
+                                <td class="sw-num">{{ s.soldQty }}</td>
+                                <td class="sw-num">{{ s.balanceQty }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="2" class="sw-foot-label">Stock totals</td>
+                <td class="sw-num">{{ openingStock }}</td>
+                <td class="sw-num">{{ soldQtyInPeriod }}</td>
+                <td class="sw-num sw-foot-total">{{ balanceStock }}</td>
               </tr>
             </tfoot>
           </table>

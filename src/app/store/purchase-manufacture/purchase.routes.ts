@@ -44,7 +44,7 @@ export const purchaseRoutes: Routes = [
     component: AddPurchaseComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.create',
+      moduleKey: 'purchase.edit',
       title: 'Edit Purchase',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },
@@ -70,7 +70,7 @@ export const purchaseRoutes: Routes = [
     component: GrnComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'purchase.create',
+      moduleKey: 'purchase.edit',
       title: 'Goods Receipt',
       breadcrumb: [
         { label: 'Purchase', link: '/purchase' },

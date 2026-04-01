@@ -214,6 +214,17 @@
       </div>
 
       <div class="shopify-card mt-3">
+        <label class="form-label">Order date</label>
+        <input
+          type="date"
+          class="form-control form-control-sm"
+          name="orderDate"
+          [(ngModel)]="orderDateInput"
+        />
+        <div class="form-text small text-muted">Date recorded for this order (list, invoice, and reports).</div>
+      </div>
+
+      <div class="shopify-card mt-3">
         <label class="form-label">Store Location</label>
         <select class="form-select form-select-sm" [(ngModel)]="selectedLocation">
           @for (loc of locations; track loc.id) {

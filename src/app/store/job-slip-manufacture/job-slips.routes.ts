@@ -10,7 +10,7 @@ export const jobSlipsRoutes: Routes = [
     component: JobSlipsComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'job-slips',
+      moduleKey: 'job-slips.view',
       title: 'Job Slips',
       breadcrumb: [
         { label: 'Job Slips', link: '' }
@@ -22,7 +22,7 @@ export const jobSlipsRoutes: Routes = [
     component: CreateJobSlipComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'job-slips',
+      moduleKey: 'job-slips.create',
       title: 'Create Job Slip',
       breadcrumb: [
         { label: 'Job Slips', link: '/job-slips' },
@@ -35,7 +35,7 @@ export const jobSlipsRoutes: Routes = [
     component: ViewJobSlipComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'job-slips',
+      moduleKey: 'job-slips.view',
       title: 'View Job Slip',
       breadcrumb: [
         { label: 'Job Slips', link: '/job-slips' },
@@ -48,7 +48,7 @@ export const jobSlipsRoutes: Routes = [
     component: CreateJobSlipComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'job-slips',
+      moduleKey: 'job-slips.edit',
       title: 'Edit Job Slip',
       breadcrumb: [
         { label: 'Job Slips', link: '/job-slips' },

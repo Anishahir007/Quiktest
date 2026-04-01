@@ -152,7 +152,7 @@
         }
 
         <div class="shopify-card">
-          @if (isManufacturerStore) {
+          @if (usesAgentFromMaster) {
             <label class="form-label">Agent (Agency)</label>
             <select
               class="form-select"
@@ -166,7 +166,7 @@
               }
             </select>
             @if (!agentsList.length) {
-              <small class="text-muted d-block mt-1">No agents found. Add agents under your store settings first.</small>
+              <small class="text-muted d-block mt-1">No agents found. Add agents under Store → Purchases → Agents.</small>
             }
           } @else {
             <label class="form-label">Agency Name</label>

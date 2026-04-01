@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, getDoc, setDoc } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { ToastService } from '../../services/toast.service';
 import { CommonModule } from '@angular/common';
@@ -18,6 +18,8 @@ type PurchaseDoc = {
   agentName?: string;
   invoiceNo?: string;
   invoiceDate?: any; // Timestamp | Date | string
+  deliveryDate?: any; // Timestamp | Date | string
+  expectedDeliveryDate?: any; // Timestamp | Date | string
   items: {
     productId: string;
     productName: string;
@@ -44,6 +46,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
   storeId = '';
   purchases: any[] = [];
   private purchasesSub?: Subscription;
+  private reminderSessionKeys = new Set<string>();
   loading = true;
   migrating = false;
   summary = {
@@ -56,6 +59,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
 
   tableColumns = [
     { label: 'Date', field: 'invoiceDateStr' },
+    { label: 'Delivery Date', field: 'deliveryDateStr' },
     { label: 'Vendor', field: 'vendorName' },
     { label: 'Agent', field: 'agentName' },
     { label: 'Invoice #', field: 'invoiceNo' },
@@ -143,6 +147,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     this.purchasesSub = collectionData(ref, { idField: 'id' }).subscribe({
       next: (rows: any[]) => {
         this.purchases = rows.map((raw: PurchaseDoc) => this.mapRow(raw));
+        this.showDeliveryReminders(this.purchases);
         this.computeSummary();
         this.loading = false;
       },
@@ -176,6 +181,8 @@ export class PurchaseComponent implements OnInit, OnDestroy {
 
     const invDate = this.toDate(p.invoiceDate) || this.toDate(p.createdAt) || new Date();
     const invoiceDateStr = invDate.toLocaleDateString();
+    const deliveryDate = this.toDate((p as any).deliveryDate) || this.toDate((p as any).expectedDeliveryDate);
+    const deliveryDateStr = deliveryDate ? deliveryDate.toLocaleDateString() : '—';
 
     const subtotal = Number(p.subtotal || 0);
     const shipping = Number(p.charges?.shipping || 0);
@@ -203,6 +210,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
       paidStr: this.currency(paidAmount),
       pendingStr: this.currency(balancePending),
       invoiceDateStr,
+      deliveryDateStr,
       agentName: (p as any)?.agentName || '—',
       vendorEmail: (p as any)?.vendorEmail || '', // Store vendor email for email functionality
       subtotalStr: this.currency(subtotal),
@@ -282,6 +290,111 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     }
     if (v instanceof Date) return v;
     return null;
+  }
+
+  private dateOnly(d: Date): Date {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  private ymd(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  private shouldShowReminder(purchaseId: string, type: 'today' | 'tomorrow', todayYmd: string): boolean {
+    const key = `${this.storeId}:${purchaseId}:${type}:${todayYmd}`;
+    if (this.reminderSessionKeys.has(key)) return false;
+    try {
+      const alreadyShown = localStorage.getItem(`purchase-delivery-reminder:${key}`);
+      if (alreadyShown === '1') return false;
+      localStorage.setItem(`purchase-delivery-reminder:${key}`, '1');
+    } catch {
+      // localStorage may be unavailable; session key still prevents duplicates in this tab
+    }
+    this.reminderSessionKeys.add(key);
+    return true;
+  }
+
+  private showDeliveryReminders(rows: any[]): void {
+    const today = this.dateOnly(new Date());
+    const todayYmd = this.ymd(today);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const dueToday: string[] = [];
+    const dueTomorrow: string[] = [];
+
+    for (const p of rows || []) {
+      const delivery = this.toDate(p?.deliveryDate) || this.toDate(p?.expectedDeliveryDate);
+      if (!delivery) continue;
+      if (p?.cancelled || p?.isCancelled || String(p?.status || '').toLowerCase().includes('cancel')) continue;
+      const d = this.dateOnly(delivery);
+      const invoiceNo = p?.invoiceNo || p?.id || 'NA';
+      const vendor = p?.vendorName || 'Vendor';
+      const label = `${invoiceNo} (${vendor})`;
+
+      if (d.getTime() === today.getTime()) {
+        if (this.shouldShowReminder(String(p?.id || invoiceNo), 'today', todayYmd)) {
+          dueToday.push(label);
+        }
+      } else if (d.getTime() === tomorrow.getTime()) {
+        if (this.shouldShowReminder(String(p?.id || invoiceNo), 'tomorrow', todayYmd)) {
+          dueTomorrow.push(label);
+        }
+      }
+    }
+
+    if (dueTomorrow.length) {
+      const preview = dueTomorrow.slice(0, 3).join(', ');
+      const suffix = dueTomorrow.length > 3 ? ` +${dueTomorrow.length - 3} more` : '';
+      this.toast.show(`Delivery reminder (tomorrow): ${preview}${suffix}`, 'info');
+    }
+    if (dueToday.length) {
+      const preview = dueToday.slice(0, 3).join(', ');
+      const suffix = dueToday.length > 3 ? ` +${dueToday.length - 3} more` : '';
+      this.toast.show(`Delivery due today: ${preview}${suffix}`, 'info');
+    }
+
+    this.pushDeliveryNotifications(rows, today, tomorrow).catch((e) => {
+      console.warn('Failed to push delivery notifications', e);
+    });
+  }
+
+  private async pushDeliveryNotifications(rows: any[], today: Date, tomorrow: Date): Promise<void> {
+    const todayYmd = this.ymd(today);
+    const notificationsPath = `stores/${this.storeId}/notifications`;
+
+    for (const p of rows || []) {
+      const delivery = this.toDate(p?.deliveryDate) || this.toDate(p?.expectedDeliveryDate);
+      if (!delivery) continue;
+      if (p?.cancelled || p?.isCancelled || String(p?.status || '').toLowerCase().includes('cancel')) continue;
+
+      const d = this.dateOnly(delivery);
+      let reminderType: 'today' | 'tomorrow' | null = null;
+      if (d.getTime() === today.getTime()) reminderType = 'today';
+      else if (d.getTime() === tomorrow.getTime()) reminderType = 'tomorrow';
+      if (!reminderType) continue;
+
+      const purchaseId = String(p?.id || p?.invoiceNo || 'na');
+      const notifId = `purchase_delivery_${purchaseId}_${reminderType}_${todayYmd}`;
+      const invoiceNo = p?.invoiceNo || purchaseId;
+      const vendorName = p?.vendorName || 'Vendor';
+      const deliveryDateStr = d.toLocaleDateString();
+
+      await setDoc(
+        doc(this.firestore, `${notificationsPath}/${notifId}`),
+        {
+          type: 'purchase_delivery_reminder',
+          title: reminderType === 'today'
+            ? `Purchase delivery due today (#${invoiceNo})`
+            : `Purchase delivery due tomorrow (#${invoiceNo})`,
+          message: `Vendor: ${vendorName} | Delivery date: ${deliveryDateStr}`,
+          purchaseId: p?.id || null,
+          isRead: false,
+          createdAt: new Date()
+        },
+        { merge: true }
+      );
+    }
   }
 
   viewPurchase(row: any) {
@@ -409,6 +522,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     forGrn: boolean
   ): PurchaseInvoiceData {
     const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
+    const deliveryDate = this.toDate(purchase.deliveryDate) || this.toDate(purchase.expectedDeliveryDate) || undefined;
     const { items: invoiceItems, subtotal: grnSubtotal } = this.buildInvoiceItemsFromPurchase(purchase);
 
     const originalSubtotal = Number(purchase.subtotal || 0);
@@ -442,6 +556,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
       purchaseId: purchase.id || '',
       invoiceNo: purchase.invoiceNo || purchase.id || '',
       invoiceDate,
+      deliveryDate,
       vendor: {
         name: vendorData.name || purchase.vendorName,
         phone: vendorData.phone || '',
@@ -777,7 +892,7 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
       const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
       
       const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
-      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${purchase.agentName ? `- Agent: ${purchase.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
+      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n${invoiceData.deliveryDate ? `- Delivery Date: ${invoiceData.deliveryDate.toLocaleDateString()}\n` : ''}- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${purchase.agentName ? `- Agent: ${purchase.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
 
       // Call Firebase Function to send email
       const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');

@@ -94,6 +94,7 @@ export class AddPurchaseComponent implements OnInit {
   calculatedCommission: { amount: number; details: string } = { amount: 0, details: '' };
   invoiceNo = '';
   invoiceDate: string = new Date().toISOString().slice(0, 10);
+  expectedDeliveryDate: string = '';
   notes = '';
 
   products: Product[] = [];
@@ -268,6 +269,10 @@ export class AddPurchaseComponent implements OnInit {
       }
       const invDate = data.invoiceDate?.toDate ? data.invoiceDate.toDate() : (data.invoiceDate || new Date());
       this.invoiceDate = new Date(invDate).toISOString().slice(0, 10);
+      const expDate = data.expectedDeliveryDate?.toDate
+        ? data.expectedDeliveryDate.toDate()
+        : (data.expectedDeliveryDate || data.deliveryDate || null);
+      this.expectedDeliveryDate = expDate ? new Date(expDate).toISOString().slice(0, 10) : '';
       this.notes = data.notes || '';
       this.costingMethod = (data.costingMethod as any) || 'average';
 
@@ -601,6 +606,7 @@ export class AddPurchaseComponent implements OnInit {
         commissionDetails: commissionDetails,
         invoiceNo: this.invoiceNo,
         invoiceDate: this.invoiceDate ? new Date(this.invoiceDate) : new Date(),
+        expectedDeliveryDate: this.expectedDeliveryDate ? new Date(this.expectedDeliveryDate) : null,
         notes: this.notes || '',
         costingMethod: this.costingMethod,
         items: this.lines.map(l => ({
@@ -1032,10 +1038,15 @@ private refreshProductsIfChanged() {
 
       // Prepare invoice data
       const invoiceDate = payload.invoiceDate instanceof Date ? payload.invoiceDate : new Date(payload.invoiceDate || Date.now());
+      const deliveryDate =
+        payload.expectedDeliveryDate instanceof Date
+          ? payload.expectedDeliveryDate
+          : (payload.expectedDeliveryDate ? new Date(payload.expectedDeliveryDate) : null);
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: purchaseId,
         invoiceNo: payload.invoiceNo || purchaseId,
         invoiceDate: invoiceDate,
+        deliveryDate: deliveryDate || undefined,
         vendor: {
           name: (vendor as any)?.name || payload.vendorName,
           phone: (vendor as any)?.phone || '',
@@ -1079,7 +1090,7 @@ private refreshProductsIfChanged() {
       const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
       
       const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
-      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${payload.agentName ? `- Agent: ${payload.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
+      const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n${deliveryDate ? `- Delivery Date: ${deliveryDate.toLocaleDateString()}\n` : ''}- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${payload.agentName ? `- Agent: ${payload.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
 
       // Call Firebase Function to send email
       const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');

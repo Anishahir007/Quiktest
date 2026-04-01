@@ -41,12 +41,12 @@ export class RoleFormComponent implements OnInit {
     {
       name: 'Sales Manager',
       mainAccess: ['Team sales operations', 'Lead and order supervision', 'Sales reports'],
-      modules: ['dashboard', 'pos', 'crm', 'orders.view', 'orders.edit', 'orders.draft', 'reports', 'sales-person-report']
+      modules: ['dashboard', 'pos', 'crm.view', 'crm.create', 'crm.edit', 'crm.bulkAssign', 'crm.bulkUpload', 'crm.reports', 'orders.view', 'orders.create', 'orders.modify', 'orders.return', 'orders.draft', 'reports', 'sales-person-report']
     },
     {
       name: 'Sales Person',
       mainAccess: ['Lead handling', 'Order creation', 'Counter billing (POS)'],
-      modules: ['dashboard', 'pos', 'crm', 'orders.view', 'orders.edit']
+      modules: ['dashboard', 'pos', 'crm.view', 'crm.create', 'crm.edit', 'orders.view', 'orders.create', 'orders.modify', 'orders.return']
     },
     {
       name: 'Account Manager',
@@ -64,13 +64,19 @@ export class RoleFormComponent implements OnInit {
       modules: [
         'dashboard',
         'products.view',
+        'products.create',
         'products.edit',
-        'products.categories',
-        'products.collections',
+        'products.categories.view',
+        'products.categories.create',
+        'products.categories.edit',
+        'products.collections.view',
+        'products.collections.create',
+        'products.collections.edit',
         'products.sizeCharts',
         'products.rackRow',
         'purchase.view',
         'purchase.create',
+        'purchase.edit',
         'purchase.returns',
         'purchase.vendors',
         'purchase.agents',

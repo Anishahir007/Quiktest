@@ -8,7 +8,7 @@ export const karigarKhataRoutes: Routes = [
     component: KarigarKhataComponent,
     canActivate: [moduleAccessGuard],
     data: {
-      moduleKey: 'karigar-khata',
+      moduleKey: 'karigar-khata.view',
       title: 'Karigar Khata',
       breadcrumb: [
         { label: 'Karigar Khata', link: '' }

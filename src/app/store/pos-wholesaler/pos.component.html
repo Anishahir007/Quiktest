@@ -156,19 +156,23 @@
           }
         </div>
 
-        @if (isManufacturerStore) {
+        @if (usesAgentMaster) {
           <div class="form-group">
             <label>Agent</label>
             <select
               class="form-control"
               [(ngModel)]="selectedAgent"
               (ngModelChange)="onAgentSelectionChange()"
+              [disabled]="crmAgentLocked"
             >
               <option [ngValue]="null">— Select —</option>
               @for (ag of agentsList; track ag.id) {
                 <option [ngValue]="ag">{{ ag.name }}</option>
               }
             </select>
+            @if (crmAgentLocked) {
+              <small class="text-muted d-block mt-1">Agent is set from this customer’s CRM lead and cannot be changed here.</small>
+            }
             @if (selectedAgent && selectedAgentCommissionLabel) {
               <small class="text-muted d-block mt-1">Commission: {{ selectedAgentCommissionLabel }}</small>
               @if (selectedAgentCommission > 0 && totals?.total) {
@@ -751,6 +755,23 @@
               <div class="col-md-4">
                 <label class="form-label">Agency Name</label>
                 <input type="text" class="form-control" [(ngModel)]="newCustomer.agencyName" name="agencyName" />
+              </div>
+            }
+            @if (isWholesalerStore && agentsList.length) {
+              <div class="col-12">
+                <label class="form-label">Agent (Agency)</label>
+                <select
+                  class="form-select"
+                  [ngModel]="newCustomer.agencyId"
+                  (ngModelChange)="onNewCustomerAgencySelect($event)"
+                  name="newCustomerAgencyId"
+                >
+                  <option value="">— Optional —</option>
+                  @for (ag of agentsList; track ag.id) {
+                    <option [value]="ag.id">{{ ag.name }}</option>
+                  }
+                </select>
+                <small class="text-muted d-block mt-1">Purchase agents from Store → Purchases → Agents.</small>
               </div>
             }
           </div>

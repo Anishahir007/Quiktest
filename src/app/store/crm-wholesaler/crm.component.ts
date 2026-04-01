@@ -41,6 +41,7 @@ export class CrmComponent implements OnInit {
 
   userRole: string | null = null; // 👈 Track user role
   currentUserId: string | null = null; // 👈 Track user ID
+  allowedModules: Set<string> | null = null;
 
   // CSV modal state
   csvPreview: Record<string, string>[] = [];
@@ -218,6 +219,15 @@ export class CrmComponent implements OnInit {
     return this.storeType === 'manufacturer';
   }
 
+  get isWholesalerStore(): boolean {
+    return this.storeType === 'wholesaler';
+  }
+
+  /** Agent master list + filters (manufacturer + wholesaler). */
+  get usesAgentsInCrm(): boolean {
+    return this.isManufacturerStore || this.isWholesalerStore;
+  }
+
   private async loadStoreTypeAndAgents(): Promise<void> {
     try {
       const db = getFirestore();
@@ -234,26 +244,29 @@ export class CrmComponent implements OnInit {
       this.storeType = 'retailer';
     }
 
-    if (!this.isManufacturerStore) {
+    if (!this.usesAgentsInCrm) {
       this.agentsList = [];
-      this.transportMastersList = [];
-      return;
+    } else {
+      try {
+        const db = getFirestore();
+        const agentsRef = collection(db, 'stores', this.storeId, 'agents');
+        const snap = await getDocs(agentsRef);
+        this.agentsList = snap.docs
+          .map((d) => {
+            const data: any = d.data();
+            const name = String(data?.name || data?.fullName || '').trim();
+            return { id: d.id, name };
+          })
+          .filter((a) => !!a.name)
+          .sort((a, b) => a.name.localeCompare(b.name));
+      } catch {
+        this.agentsList = [];
+      }
     }
 
-    try {
-      const db = getFirestore();
-      const agentsRef = collection(db, 'stores', this.storeId, 'agents');
-      const snap = await getDocs(agentsRef);
-      this.agentsList = snap.docs
-        .map((d) => {
-          const data: any = d.data();
-          const name = String(data?.name || data?.fullName || '').trim();
-          return { id: d.id, name };
-        })
-        .filter((a) => !!a.name)
-        .sort((a, b) => a.name.localeCompare(b.name));
-    } catch {
-      this.agentsList = [];
+    if (!this.isManufacturerStore) {
+      this.transportMastersList = [];
+      return;
     }
 
     try {
@@ -296,9 +309,22 @@ export class CrmComponent implements OnInit {
           const roleProfileName = String(userData?.roleProfileName || '').trim();
           const storeRole = String(userData?.role || '').trim();
           resolvedRole = this.normalizeRole(roleProfileName || storeRole || resolvedRole);
+          const roleProfileId = String(userData?.roleProfileId || '').trim();
+          if (roleProfileId) {
+            const roleSnap = await getDoc(doc(db, 'stores', this.storeId, 'roles', roleProfileId));
+            if (roleSnap.exists()) {
+              const modules = (roleSnap.data() as any)?.modules;
+              this.allowedModules = new Set(Array.isArray(modules) ? modules : []);
+            } else {
+              this.allowedModules = null;
+            }
+          } else {
+            this.allowedModules = null;
+          }
         }
       } catch {
         // keep root role fallback
+        this.allowedModules = null;
       }
     }
 
@@ -353,17 +379,40 @@ export class CrmComponent implements OnInit {
     return role === 'admin' || role === 'store admin' || role === 'store owner';
   }
 
+  private hasModuleAccess(moduleKey: string): boolean {
+    if (!this.allowedModules || this.allowedModules.size === 0) return true;
+    if (this.allowedModules.has(moduleKey)) return true;
+    if (moduleKey.startsWith('crm.') && this.allowedModules.has('crm')) return true;
+    return false;
+  }
+
+  get canCreateLeads(): boolean {
+    return this.hasModuleAccess('crm.create');
+  }
+
+  get canEditLeads(): boolean {
+    return this.hasModuleAccess('crm.edit');
+  }
+
+  get canViewCrmReports(): boolean {
+    return this.hasModuleAccess('crm.reports');
+  }
+
+  get canAccessTransportMaster(): boolean {
+    return this.hasModuleAccess('crm.transportMaster');
+  }
+
   /**
    * Only store-level administrators may delete leads (UI + deleteLead guard).
    * Matches typical store roles: admin, store admin, store owner.
    */
   get canDeleteLeads(): boolean {
-    return this.isAdminLikeRole;
+    return this.hasModuleAccess('crm.delete') && this.isAdminLikeRole;
   }
 
   /** Same idea as admin CRM: only managers/admins may bulk assign or unassign. */
   get canBulkAssignLeads(): boolean {
-    return this.isAdminLikeRole || this.isSalesManagerRole;
+    return this.hasModuleAccess('crm.bulkAssign') && (this.isAdminLikeRole || this.isSalesManagerRole);
   }
 
   get selectedBulkLeadCount(): number {
@@ -371,6 +420,7 @@ export class CrmComponent implements OnInit {
   }
 
   get canUseBulkUpload(): boolean {
+    if (!this.hasModuleAccess('crm.bulkUpload')) return false;
     const role = this.normalizeRole(this.userRole);
     return (
       role === 'admin' ||
@@ -795,6 +845,10 @@ export class CrmComponent implements OnInit {
   }
 
   setTab(tab: 'overview' | 'all-leads' | 'reports') {
+    if (tab === 'reports' && !this.canViewCrmReports) {
+      this.toast.show('You do not have access to CRM reports', 'error');
+      return;
+    }
     this.activeTab = tab;
   }
 
@@ -844,7 +898,7 @@ export class CrmComponent implements OnInit {
         lead.phone,
         lead.email,
         lead.source,
-        this.isManufacturerStore ? lead.agencyName : '',
+        this.usesAgentsInCrm ? lead.agencyName : '',
         this.isManufacturerStore ? lead.customerType : ''
       ]
         .map((v) => String(v || '').toLowerCase())
@@ -854,7 +908,7 @@ export class CrmComponent implements OnInit {
   }
 
   private matchesLeadAgencyFilter(lead: any): boolean {
-    if (!this.isManufacturerStore || !this.leadAgencyFilter) return true;
+    if (!this.usesAgentsInCrm || !this.leadAgencyFilter) return true;
     if (this.leadAgencyFilter === '__none__') {
       return !String(lead.agencyName || '').trim() && !String(lead.agencyId || '').trim();
     }
@@ -881,7 +935,7 @@ export class CrmComponent implements OnInit {
 
   /** Manufacturer reports: lead counts per configured agent */
   get selectedLeadAgencyFilterLabel(): string {
-    if (!this.isManufacturerStore || !this.leadAgencyFilter) return '';
+    if (!this.usesAgentsInCrm || !this.leadAgencyFilter) return '';
     if (this.leadAgencyFilter === '__none__') return 'No agent';
     return this.agentsList.find((a) => a.id === this.leadAgencyFilter)?.name || '';
   }
@@ -897,7 +951,7 @@ export class CrmComponent implements OnInit {
   }
 
   get leadsByAgentRows(): Array<{ key: string; label: string; count: number }> {
-    if (!this.isManufacturerStore) return [];
+    if (!this.usesAgentsInCrm) return [];
     const rows: Array<{ key: string; label: string; count: number }> = [];
     for (const a of this.agentsList) {
       const count = this.customers.filter((c) => {
@@ -958,6 +1012,10 @@ export class CrmComponent implements OnInit {
   }
 
   async updateLeadStage(lead: any, stage: string) {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     try {
       const db = getFirestore();
       await setDoc(
@@ -1008,14 +1066,26 @@ export class CrmComponent implements OnInit {
   }
 
   goToAddLead() {
+    if (!this.canCreateLeads) {
+      this.toast.show('You do not have permission to add leads', 'error');
+      return;
+    }
     this.router.navigate([`/stores/${this.storeId}/crm/add`]);
   }
 
   goToTransportMaster() {
+    if (!this.canAccessTransportMaster) {
+      this.toast.show('You do not have permission to access transport master', 'error');
+      return;
+    }
     this.router.navigate([`/stores/${this.storeId}/crm/transport-master`]);
   }
 
   openEditLead(lead: any) {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     this.editLeadId = lead?.id || null;
     let agencyId = String(lead?.agencyId || '').trim();
     const agencyNameStr = String(lead?.agencyName || '').trim();
@@ -1092,6 +1162,10 @@ export class CrmComponent implements OnInit {
   }
 
   async saveEditLead() {
+    if (!this.canEditLeads) {
+      this.toast.show('You do not have permission to edit leads', 'error');
+      return;
+    }
     if (!this.editLeadId) return;
     if (!this.editLeadForm.firstName || !this.editLeadForm.phone || !this.editLeadForm.city || !this.editLeadForm.state) {
       this.toast.show('Please fill required fields: Name, Phone, City, State', 'error');
@@ -1143,6 +1217,17 @@ export class CrmComponent implements OnInit {
         }
         const tmId = String(this.editLeadForm.transportMasterId || '').trim();
         payload.transportMasterId = tmId ? tmId : deleteField();
+      } else if (this.isWholesalerStore) {
+        const selId = String(this.editLeadForm.agencyId || '').trim();
+        if (selId) {
+          const ag = this.agentsList.find((a) => a.id === selId);
+          payload.agencyId = selId;
+          payload.agencyName = ag?.name || String(this.editLeadForm.agencyName || '').trim() || undefined;
+        } else {
+          payload.agencyId = deleteField();
+          payload.agencyName = deleteField();
+        }
+        payload.transportMasterId = deleteField();
       } else {
         payload.agencyName = String(this.editLeadForm.agencyName || '').trim() || undefined;
         payload.transportMasterId = deleteField();
@@ -1400,7 +1485,7 @@ export class CrmComponent implements OnInit {
     if (this.leadCityFilter) count++;
     if (this.leadStateFilter) count++;
     if (this.leadCreatedDateFilter) count++;
-    if (this.isManufacturerStore && this.leadAgencyFilter) count++;
+    if (this.usesAgentsInCrm && this.leadAgencyFilter) count++;
     if (this.isManufacturerStore && this.leadCustomerTypeFilter) count++;
     if (this.leadActivityTypeFilter) count++;
     if (this.leadActivityDateFilter) count++;
@@ -1445,7 +1530,9 @@ export class CrmComponent implements OnInit {
     ];
     const rows = this.isManufacturerStore
       ? leads.map((lead) => [...baseRow(lead), lead.agencyName || '', lead.customerType || ''])
-      : leads.map((lead) => baseRow(lead));
+      : this.usesAgentsInCrm
+        ? leads.map((lead) => [...baseRow(lead), lead.agencyName || ''])
+        : leads.map((lead) => baseRow(lead));
     const headers = this.isManufacturerStore
       ? [
           'Name',
@@ -1462,7 +1549,22 @@ export class CrmComponent implements OnInit {
           'Agent (Agency)',
           'Customer Type'
         ]
-      : ['Name', 'Assigned To', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
+      : this.usesAgentsInCrm
+        ? [
+            'Name',
+            'Assigned To',
+            'Company Name',
+            'Phone',
+            'Email',
+            'Source',
+            'Stage',
+            'Score',
+            'City',
+            'State',
+            'Created At',
+            'Agent (Agency)'
+          ]
+        : ['Name', 'Assigned To', 'Company Name', 'Phone', 'Email', 'Source', 'Stage', 'Score', 'City', 'State', 'Created At'];
     const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1630,6 +1732,9 @@ export class CrmComponent implements OnInit {
         if (!this.isManufacturerStore) {
           delete payload.customerType;
         }
+        if (!this.usesAgentsInCrm) {
+          delete payload.agencyId;
+        }
 
         if (this.isRestrictedOwnLeadsRole && this.currentUserId) {
           payload.assignedToUserId = this.currentUserId;
@@ -1675,7 +1780,14 @@ export class CrmComponent implements OnInit {
   private normalizeCSVRow(row: Record<string, string>): any {
     const pick = (k: string) =>
       row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()];
-    
+
+    let agencyName = (pick('agencyName') || '').trim() || undefined;
+    let agencyId = (pick('agencyId') || '').trim() || undefined;
+    if (this.usesAgentsInCrm && !agencyId && agencyName && this.agentsList.length) {
+      const found = this.agentsList.find((a) => a.name === agencyName);
+      if (found) agencyId = found.id;
+    }
+
     return {
       firstName: (pick('firstName') || '').trim(),
       lastName: (pick('lastName') || '').trim() || undefined,
@@ -1691,7 +1803,8 @@ export class CrmComponent implements OnInit {
       customerGstNumber: (pick('customerGstNumber') || '').trim() || undefined,
       transporterName: (pick('transporterName') || '').trim() || undefined,
       gstNumber: (pick('gstNumber') || pick('transporterGstNumber') || '').trim() || undefined,
-      agencyName: (pick('agencyName') || '').trim() || undefined,
+      agencyName,
+      agencyId: agencyId || undefined,
       customerType: (pick('customerType') || '').trim() || undefined,
       source: (pick('source') || '').trim(),
       referralDetails: (pick('referralDetails') || '').trim() || undefined,

@@ -48,6 +48,8 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   selectedCustomer: any = null;
   orderItems: any[] = [];
   orderNotes = '';
+  /** yyyy-MM-dd for date picker — business date for this manual order */
+  orderDateInput = '';
 
   // 💡 Stores the full financial breakdown
   fullTotals: Totals = {
@@ -95,7 +97,9 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
     
     await this.fetchShippingSettings();
     await this.fetchTaxSettings();
-    this.computeFullTotals(); 
+    this.computeFullTotals();
+
+    this.orderDateInput = this.localDateInputValue();
 
     this.focusHandler = () => this.zone.run(() => this.refreshCustomersIfChanged());
     window.addEventListener('focus', this.focusHandler);
@@ -149,6 +153,27 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   
   private money(n: any) { 
     return Math.round(Number(n || 0) * 100) / 100; 
+  }
+
+  /** Local calendar date as yyyy-MM-dd (for date input default / binding). */
+  private localDateInputValue(d: Date = new Date()): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  /** Firestore timestamp for chosen order day (local timezone, noon to reduce DST edge cases). */
+  private timestampFromOrderDateInput(): Timestamp {
+    const s = (this.orderDateInput || '').trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!match) return Timestamp.now();
+    const y = Number(match[1]);
+    const mo = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const local = new Date(y, mo, d, 12, 0, 0, 0);
+    if (Number.isNaN(local.getTime())) return Timestamp.now();
+    return Timestamp.fromDate(local);
   }
   
   private stateToCode(s: string): string {
@@ -573,6 +598,7 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
       this.selectedProduct = null;
       this.orderItems = [];
       this.orderNotes = '';
+      this.orderDateInput = this.localDateInputValue();
       this.computeFullTotals(); // Recalculate to reset display
     } catch (err) {
       console.error('❌ Failed to place manual order:', err);
