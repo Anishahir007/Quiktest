@@ -58,23 +58,28 @@
           ➕ Record Payment
         </button>
         <button
+          type="button"
           class="btn btn-outline-secondary btn-sm"
           (click)="printInvoice()"
+          [disabled]="!canIssueTaxInvoice"
+          [title]="canIssueTaxInvoice ? 'Download tax invoice PDF' : 'Available after dispatch (manufacturer POS)'"
         >
           🖨️ Print Invoice
         </button>
         <button
+          type="button"
           class="btn btn-success btn-sm"
           (click)="shareInvoiceViaWhatsApp()"
-          [disabled]="!order?.phone"
+          [disabled]="!order?.phone || !canIssueTaxInvoice"
           title="Share invoice via WhatsApp"
         >
           💬 WhatsApp
         </button>
         <button
+          type="button"
           class="btn btn-primary btn-sm"
           (click)="shareInvoiceViaEmail()"
-          [disabled]="!order?.email"
+          [disabled]="!order?.email || !canIssueTaxInvoice"
           title="Send invoice via Email"
         >
           ✉️ Email

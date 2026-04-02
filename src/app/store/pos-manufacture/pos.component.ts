@@ -2606,10 +2606,12 @@ export class PosComponent implements OnInit {
 
     const orderTotal = Math.round(this.totals.total * 100) / 100;
       
-      // For POS orders: normally status is Delivered. If this is a backorder, keep it Pending until stock is replenished.
-      // Payment status: "complete" for full payment, "partial" for partial payment
+      // Manufacturer POS: order stays Pending until dispatched from Orders; tax invoice + GST only after dispatch.
+      // Other stores: Delivered when in stock, else Pending (backorder).
       const paymentStatus = isFullPayment ? 'complete' : 'partial';
-      
+      const mfgPos = !!this.isManufacturerStore;
+      const orderStatus = mfgPos ? 'Pending' : pendingStock ? 'Pending' : 'Delivered';
+
       const orderData: any = {
         channel: 'POS',
         paymentMethod: this.paymentMethod === 'multiple' 
@@ -2617,7 +2619,9 @@ export class PosComponent implements OnInit {
           : this.paymentMethod,
         pricingMode: this.pricingMode,
         location: this.selectedLocation, // 🎯 Store location info
-        status: pendingStock ? 'Pending' : 'Delivered',
+        status: orderStatus,
+        /** false = exclude from GST sales register until Dispatched/Delivered/returns (see gst-report getSalesRegister). */
+        gstReportEligible: !mfgPos,
         paymentStatus: paymentStatus, // Payment status: "complete" or "partial"
         createdAt: Timestamp.now(),
         firstName: this.selectedCustomer.firstName || '',
@@ -2923,80 +2927,83 @@ export class PosComponent implements OnInit {
         }
       }
 
-      this.toast.show('Order saved successfully!', 'success');
-      
-      // Download invoice immediately after order is saved
-      try {
-        const customerData = this.getInvoiceCustomerData();
-        const sel = this.selectedCustomer;
-        (customerData as any).transporterName = sel?.transporterName || '';
-        (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
-        this.applyInvoiceAgentMeta(customerData, sel);
+      if (mfgPos) {
+        this.toast.show(
+          'Order saved as Pending. Tax invoice downloads after dispatch from Orders; GST includes this sale only then.',
+          'success'
+        );
+      } else {
+        this.toast.show('Order saved successfully!', 'success');
+      }
 
-        const invoiceData: InvoiceData = {
-          orderId: savedOrderId,
-          orderNumber: orderNumber,
-          invoiceTitle: this.status === 'draft' ? 'POS SALES INVOICE' : 'TAX INVOICE',
-          date: new Date(),
-          customer: customerData,
-          items: this.orderItems.map(item => {
-            const option = this.getSelectedOption(item);
-            const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
-            // Calculate tax rate based on price slabs (effective price per piece)
-            const taxRate = getGstRate(item.price, pieceCount) * 100;
-            const lineSizes = this.invoiceLineSizeTokens(option);
-            return {
-            name: item.name,
-            sku: item.sku,
-              size: option?.label || '',
-              sizes: lineSizes,
-              selectedSetSizes: lineSizes,
-            hsn: '621142', // Default HSN for garments
-            quantity: item.qty,
-            unitPrice: item.price,
-            total: item.total,
-            taxRate: taxRate,
-            pieceCount: pieceCount,
-            isSet: option?.type === 'set'
-            };
-          }),
-          subtotal: this.totals.subtotal,
-          shipping: this.totals.shipping,
-          tax: this.totals.tax,
-          discount: this.totals.discount || this.discountValue || 0,
-          total: orderTotal,
-            paymentMethod: this.paymentMethod === 'multiple' 
-              ? this.getMultiplePaymentMethodString() 
+      // Manufacturer POS: no PDF / email here — first tax invoice at dispatch (Orders → mark Dispatched).
+      if (!mfgPos) {
+        try {
+          const customerData = this.getInvoiceCustomerData();
+          const sel = this.selectedCustomer;
+          (customerData as any).transporterName = sel?.transporterName || '';
+          (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
+          this.applyInvoiceAgentMeta(customerData, sel);
+
+          const invoiceData: InvoiceData = {
+            orderId: savedOrderId,
+            orderNumber: orderNumber,
+            invoiceTitle: this.status === 'draft' ? 'POS SALES INVOICE' : 'TAX INVOICE',
+            date: new Date(),
+            customer: customerData,
+            items: this.orderItems.map(item => {
+              const option = this.getSelectedOption(item);
+              const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+              const taxRate = getGstRate(item.price, pieceCount) * 100;
+              const lineSizes = this.invoiceLineSizeTokens(option);
+              return {
+                name: item.name,
+                sku: item.sku,
+                size: option?.label || '',
+                sizes: lineSizes,
+                selectedSetSizes: lineSizes,
+                hsn: '621142',
+                quantity: item.qty,
+                unitPrice: item.price,
+                total: item.total,
+                taxRate: taxRate,
+                pieceCount: pieceCount,
+                isSet: option?.type === 'set'
+              };
+            }),
+            subtotal: this.totals.subtotal,
+            shipping: this.totals.shipping,
+            tax: this.totals.tax,
+            discount: this.totals.discount || this.discountValue || 0,
+            total: orderTotal,
+            paymentMethod: this.paymentMethod === 'multiple'
+              ? this.getMultiplePaymentMethodString()
               : this.paymentMethod,
-          storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
-          storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
-          storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
-          storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
-          storeLogo: this.storeCustomisation?.logo || '',
-          storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
-          storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
-          storeStateCode: this.storeProfile?.stateCode || '',
-          bankName: this.storeProfile?.bankName || '',
-          bankAccount: this.storeProfile?.bankAccount || '',
-          bankIfsc: this.storeProfile?.bankIfsc || '',
-          bankBranch: this.storeProfile?.bankBranch || '',
-          cgst: this.calculateCGST(),
-          sgst: this.calculateSGST(),
-          igst: this.calculateIGST()
-        };
-        
-        // Update customer with GSTIN
-        invoiceData.customer.gstin = customerData.gstin || '';
+            storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
+            storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
+            storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
+            storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
+            storeLogo: this.storeCustomisation?.logo || '',
+            storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
+            storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
+            storeStateCode: this.storeProfile?.stateCode || '',
+            bankName: this.storeProfile?.bankName || '',
+            bankAccount: this.storeProfile?.bankAccount || '',
+            bankIfsc: this.storeProfile?.bankIfsc || '',
+            bankBranch: this.storeProfile?.bankBranch || '',
+            cgst: this.calculateCGST(),
+            sgst: this.calculateSGST(),
+            igst: this.calculateIGST()
+          };
 
-        // Download invoice with selected format immediately
-        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
-        
-        // Automatically send invoice email to customer
-        await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
-      } catch (invoiceError) {
-        console.error('Invoice download error:', invoiceError);
-        // Don't fail the transaction if invoice download fails
-        this.toast.show('Order saved but invoice download failed', 'error');
+          invoiceData.customer.gstin = customerData.gstin || '';
+
+          await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
+          await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
+        } catch (invoiceError) {
+          console.error('Invoice download error:', invoiceError);
+          this.toast.show('Order saved but invoice download failed', 'error');
+        }
       }
 
       // Reset

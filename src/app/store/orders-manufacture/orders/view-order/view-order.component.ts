@@ -703,10 +703,26 @@ export class ViewOrderComponent implements OnInit {
     return this.money(remainingRaw);
   }
 
+  /**
+   * Manufacturer + POS: tax invoice is issued at dispatch (not at POS checkout). Until then, hide print/share.
+   */
+  get canIssueTaxInvoice(): boolean {
+    if (!this.order) return false;
+    if (!this.isManufacturerStore || String(this.order.channel || '').toLowerCase() !== 'pos') {
+      return true;
+    }
+    const st = String(this.order.status || '');
+    return ['Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'].includes(st);
+  }
+
   // ================= Invoice PDF =================
   async printInvoice() {
     if (!this.order) {
       alert('Order not found');
+      return;
+    }
+    if (!this.canIssueTaxInvoice) {
+      alert('Tax invoice is available after dispatch.');
       return;
     }
 
@@ -764,6 +780,7 @@ export class ViewOrderComponent implements OnInit {
       const invoiceData: InvoiceData = {
         orderId: this.orderId,
         orderNumber: this.order.orderNumber || this.orderId,
+        invoiceTitle: this.selectedInvoiceFormat === 'format1' ? 'TAX INVOICE' : 'Invoice',
         date: this.order.createdAt?.toDate ? this.order.createdAt.toDate() : new Date(this.order.createdAt || Date.now()),
         customer: customerData,
         items: items,
@@ -807,6 +824,10 @@ export class ViewOrderComponent implements OnInit {
   async shareInvoiceViaWhatsApp() {
     if (!this.order) {
       alert('Order not found');
+      return;
+    }
+    if (!this.canIssueTaxInvoice) {
+      alert('Tax invoice is available after dispatch.');
       return;
     }
 
@@ -940,6 +961,10 @@ export class ViewOrderComponent implements OnInit {
   async shareInvoiceViaEmail() {
     if (!this.order) {
       alert('Order not found');
+      return;
+    }
+    if (!this.canIssueTaxInvoice) {
+      alert('Tax invoice is available after dispatch.');
       return;
     }
 
@@ -1396,6 +1421,8 @@ export class ViewOrderComponent implements OnInit {
         trackingNumber: this.trackingData.trackingNumber || '',
         trackingLink: this.trackingData.trackingLink || '',
         dispatchedAt: now,
+        gstReportEligible: true,
+        taxInvoiceIssuedAt: now,
         timeline: [...(this.order.timeline || []), timelineEntry]
       };
 
@@ -1405,12 +1432,24 @@ export class ViewOrderComponent implements OnInit {
       this.order.status = 'Dispatched';
       this.order.trackingNumber = this.trackingData.trackingNumber || '';
       this.order.trackingLink = this.trackingData.trackingLink || '';
+      (this.order as any).dispatchedAt = now;
+      (this.order as any).gstReportEligible = true;
+      (this.order as any).taxInvoiceIssuedAt = now;
       this.order.timeline.push(timelineEntry);
 
       await this.sendTrackingEmail();
 
+      // First tax invoice for manufacturer POS (was deferred from POS checkout).
+      if (this.isManufacturerStore && String(this.order.channel || '').toLowerCase() === 'pos') {
+        try {
+          await this.printInvoice();
+        } catch (e) {
+          console.error('Tax invoice after dispatch:', e);
+        }
+      }
+
       this.closeTrackingModal();
-      alert('✅ Order dispatched with tracking details! Email sent to customer.');
+      alert('✅ Order dispatched. Tax invoice downloaded; GST reporting includes this sale from now.');
     } catch (error) {
       console.error('Error saving tracking details:', error);
       alert('Failed to save tracking details. Please try again.');

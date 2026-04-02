@@ -1268,6 +1268,19 @@ export class GstReportService {
     const rows: SalesRegisterRow[] = [];
 
     for (const order of orders) {
+      // Deferred GST: manufacturer POS orders with gstReportEligible false stay out until supply is released (dispatch+).
+      if (order.gstReportEligible === false) {
+        const st = String(order.status || '');
+        const inGstPeriod =
+          st === 'Dispatched' ||
+          st === 'Delivered' ||
+          st === 'Partially Returned' ||
+          st === 'Fully Returned';
+        if (!inGstPeriod) {
+          continue;
+        }
+      }
+
       const orderDate = this.toDate(order.createdAt);
       const invoiceNumber = order.orderNumber || order.id || '';
       const customerName = order.customerName || order.firstName || 'Walk-in Customer';
