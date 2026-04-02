@@ -400,7 +400,9 @@ export class CrmComponent implements OnInit {
 
   /** Same idea as admin CRM: only managers/admins may bulk assign or unassign. */
   get canBulkAssignLeads(): boolean {
-    return this.hasModuleAccess('crm.bulkAssign') && (this.isAdminLikeRole || this.isSalesManagerRole);
+    // UI should be controlled by module access. Role-name checks were hiding the buttons
+    // even when `crm.bulkAssign` permission was granted via Role modules.
+    return this.hasModuleAccess('crm.bulkAssign');
   }
 
   get selectedBulkLeadCount(): number {
@@ -408,15 +410,7 @@ export class CrmComponent implements OnInit {
   }
 
   get canUseBulkUpload(): boolean {
-    if (!this.hasModuleAccess('crm.bulkUpload')) return false;
-    const role = this.normalizeRole(this.userRole);
-    return (
-      role === 'admin' ||
-      role === 'store admin' ||
-      role === 'store owner' ||
-      role === 'sales manager' ||
-      role === 'sales person'
-    );
+    return this.hasModuleAccess('crm.bulkUpload');
   }
 
   async loadCustomers() {
