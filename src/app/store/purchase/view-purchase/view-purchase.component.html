@@ -45,6 +45,14 @@
               <strong class="text-muted d-block small">Vendor</strong>
               <span>{{ purchase.vendorName || '—' }}</span>
             </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Payment Terms</strong>
+              <span>{{ purchase.paymentTerms || '—' }}</span>
+            </div>
+            <div class="col-md-4">
+              <strong class="text-muted d-block small">Payment Type</strong>
+              <span>{{ purchase.paymentType || '—' }}</span>
+            </div>
             <div class="col-md-4" *ngIf="purchase.agentName">
               <strong class="text-muted d-block small">Agent</strong>
               <span>{{ purchase.agentName }}</span>

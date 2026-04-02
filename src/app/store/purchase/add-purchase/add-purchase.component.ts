@@ -95,6 +95,8 @@ export class AddPurchaseComponent implements OnInit {
   invoiceNo = '';
   invoiceDate: string = new Date().toISOString().slice(0, 10);
   expectedDeliveryDate: string = '';
+  paymentTerms: string = 'due-on-receipt';
+  paymentType: string = '';
   notes = '';
 
   products: Product[] = [];
@@ -262,6 +264,8 @@ export class AddPurchaseComponent implements OnInit {
       this.selectedVendorId = data.vendorId || '';
       this.selectedAgentId = data.agentId || '';
       this.invoiceNo = data.invoiceNo || '';
+      this.paymentTerms = data.paymentTerms || 'due-on-receipt';
+      this.paymentType = data.paymentType || '';
       
       // Recalculate commission if agent is selected
       if (this.selectedAgentId) {
@@ -607,6 +611,8 @@ export class AddPurchaseComponent implements OnInit {
         invoiceNo: this.invoiceNo,
         invoiceDate: this.invoiceDate ? new Date(this.invoiceDate) : new Date(),
         expectedDeliveryDate: this.expectedDeliveryDate ? new Date(this.expectedDeliveryDate) : null,
+        paymentTerms: this.paymentTerms || 'due-on-receipt',
+        paymentType: this.paymentType || '',
         notes: this.notes || '',
         costingMethod: this.costingMethod,
         items: this.lines.map(l => ({

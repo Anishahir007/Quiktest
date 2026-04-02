@@ -43,6 +43,29 @@
             <label class="form-label">Delivery Date</label>
             <input type="date" class="form-control form-control-sm" [(ngModel)]="expectedDeliveryDate" name="expectedDeliveryDate" />
           </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">Payment Terms</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentTerms" name="paymentTerms">
+              <option value="due-on-receipt">Due on Receipt</option>
+              <option value="advance">Advance Payment</option>
+              <option value="net-7">Net 7 Days</option>
+              <option value="net-15">Net 15 Days</option>
+              <option value="net-30">Net 30 Days</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div class="col-md-3 mb-3">
+            <label class="form-label">Payment Type</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentType" name="paymentType">
+              <option value="">-- Select Payment Type --</option>
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="card">Card</option>
+              <option value="bank-transfer">Bank Transfer</option>
+              <option value="cheque">Cheque</option>
+              <option value="mixed">Mixed</option>
+            </select>
+          </div>
         </div>
 
         <div class="row">
