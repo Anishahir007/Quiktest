@@ -9,6 +9,7 @@ import { CrmComponent } from './crm/crm.component';
 import { SettingsComponent } from './settings/settings.component';
 import { ReportComponent } from './report/report.component';
 import { SalesPersonReportComponent } from './sales-person-report/sales-person-report.component';
+import { SalesPersonCommissionTrackerComponent } from './sales-person-report/sales-person-commission-tracker.component';
 import { StoreWiseReportComponent } from './store-wise-report/store-wise-report.component';
 import { ReportsIndexComponent } from './reports-index/reports-index.component';
 import { ManufactureAgentReportComponent } from './manufacture-agent-report/manufacture-agent-report.component';
@@ -339,6 +340,16 @@ export const dashboardRoutes: Routes = [
         component: SalesPersonReportComponent,
         canActivate: [moduleAccessGuard],
         data: { moduleKey: 'sales-person-report', title: 'Sales Person Report', breadcrumb: [{ label: 'Sales Person Report', link: '' }] }
+      },
+      {
+        path: 'sales-person-commission-tracker',
+        component: SalesPersonCommissionTrackerComponent,
+        canActivate: [moduleAccessGuard],
+        data: {
+          moduleKey: 'sales-person-commission-tracker',
+          title: 'Sales Person Commission Tracker',
+          breadcrumb: [{ label: 'Sales Person Commission Tracker', link: '' }]
+        }
       },
       {
         path: 'stock-chain-report',

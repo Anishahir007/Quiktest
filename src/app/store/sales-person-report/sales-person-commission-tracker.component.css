@@ -1,0 +1,9 @@
+.commission-tracker h6 {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.commission-tracker thead th {
+  background: #ecfdf5;
+  color: #047857;
+}

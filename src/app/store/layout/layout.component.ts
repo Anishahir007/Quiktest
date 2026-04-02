@@ -224,6 +224,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Expenses', icon: 'bi-wallet2', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
+    { label: 'Commission Tracker', icon: 'bi-cash-stack', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
     { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm.view', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
     { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm.transportMaster', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
     { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },

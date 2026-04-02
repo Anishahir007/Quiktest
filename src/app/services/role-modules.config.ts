@@ -169,6 +169,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'report', label: 'Analytics Report', group: 'Reports', minPlan: 'starter' },
   { key: 'store-wise-report', label: 'Store Wise Report', group: 'Reports', minPlan: 'starter' },
   { key: 'sales-person-report', label: 'Sales Person Report', group: 'Reports', minPlan: 'starter' },
+  { key: 'sales-person-commission-tracker', label: 'Sales Person Commission Tracker', group: 'Reports', minPlan: 'starter' },
   { key: 'stock-chain-report', label: 'Stock Chain Report', group: 'Reports', minPlan: 'starter' },
   { key: 'manufacture-agent-report', label: 'Manufacture Agent Report', group: 'Reports', manufacturerOnly: true },
   { key: 'gst-report', label: 'GST Report', group: 'Reports', minPlan: 'starter' },
