@@ -239,17 +239,14 @@
                           [class.out-of-stock]="item.availableInventory !== undefined && item.qty > item.availableInventory"
                           [value]="item.qty"
                           min="1"
-                          [max]="item.availableInventory || 9999"
                           (blur)="onQuantityBlur(item, $event)"
                           (input)="onQuantityChange(item, $any($event.target).value)"
                           (keydown.enter)="$any($event.target).blur()"
-                          [title]="item.availableInventory !== undefined && item.qty > item.availableInventory ? 'Out of quantity - Only ' + item.availableInventory + ' available' : ''"
                         />
                         <button 
                           type="button"
                           class="quantity-btn" 
                           (click)="updateQuantity(item, 1)"
-                          [disabled]="item.availableInventory !== undefined && item.qty >= item.availableInventory"
                         >+</button>
                       </div>
                       @if (item.availableInventory !== undefined) {
@@ -425,24 +422,24 @@
         <button 
           class="btn btn-success btn-lg" 
           (click)="saveAndPrint()" 
-          [disabled]="status === 'publish' || orderItems.length === 0 || loading || hasOutOfStockItems()"
-          [title]="status === 'publish' ? 'Switch to Draft to save as draft' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Save and print order')"
+          [disabled]="status === 'publish' || orderItems.length === 0 || loading"
+          [title]="status === 'publish' ? 'Switch to Draft to save as draft' : 'Save and print order'"
         >
           <i class="bi bi-check-circle"></i> Save & Print
         </button>
         <button 
           class="btn btn-primary btn-lg" 
           (click)="multiplePay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process multiple payment methods'))"
+          [disabled]="status === 'draft' || orderItems.length === 0 || loading || isPublishRestrictedForCurrentUser"
+          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : 'Process multiple payment methods')"
         >
           <i class="bi bi-credit-card"></i> Multiple Pay
         </button>
         <button 
           class="btn btn-secondary btn-lg" 
           (click)="cashPay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process cash payment'))"
+          [disabled]="status === 'draft' || orderItems.length === 0 || loading || isPublishRestrictedForCurrentUser"
+          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : 'Process cash payment')"
         >
           <i class="bi bi-cash-coin"></i> Cash
         </button>
@@ -450,7 +447,7 @@
       @if (hasOutOfStockItems()) {
         <div class="out-of-stock-alert">
           <i class="bi bi-exclamation-triangle"></i>
-          <span>Some items exceed available quantity. Please adjust quantities before processing payment.</span>
+          <span>Some items exceed available quantity. This will create minus stock and the order will stay Pending until stock is replenished.</span>
         </div>
       }
 

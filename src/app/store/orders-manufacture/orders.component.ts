@@ -18,15 +18,28 @@ export class OrdersComponent implements OnInit, OnDestroy {
   storeId = '';
   orders: any[] = [];
   itemsPerPage = 10;
+  kpiFilter: 'all' | 'pendingStock' = 'all';
   orderSummary = {
     total: { count: 0, delta: 0 },
     pending: { count: 0, delta: 0 },
+    pendingStock: { count: 0, delta: 0 },
     returned: { count: 0, delta: 0 },
     abandoned: { count: 0, delta: 0 }
   };
 
   rowRouteBase = '';
   addOrderRoute = '';
+
+  get displayOrders(): any[] {
+    if (this.kpiFilter === 'pendingStock') {
+      return this.orders.filter((o) => !!o.stockPending && String(o.status || '').toLowerCase().includes('pending'));
+    }
+    return this.orders;
+  }
+
+  setKpiFilter(filter: 'all' | 'pendingStock'): void {
+    this.kpiFilter = filter;
+  }
 
   private sub?: Subscription;
   userRole: string | null = null;
@@ -275,6 +288,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
     let totalDelta = 0;
     let pending = 0;
     let pendingDelta = 0;
+    let pendingStock = 0;
+    let pendingStockDelta = 0;
     let returned = 0;
     let returnedDelta = 0;
     let abandoned = 0;
@@ -288,17 +303,20 @@ export class OrdersComponent implements OnInit, OnDestroy {
       const status = (order.status || '').toLowerCase();
 
       const pendingFlag = this.isPendingStatus(status);
+      const pendingStockFlag = !!order.stockPending && status.includes('pending');
       const returnedFlag = this.isReturnedOrder(order);
       const abandonedFlag = this.isAbandonedOrder(order);
 
       if (isRecent) {
         totalDelta++;
         if (pendingFlag) pendingDelta++;
+        if (pendingStockFlag) pendingStockDelta++;
         if (returnedFlag) returnedDelta++;
         if (abandonedFlag) abandonedDelta++;
       }
 
       if (pendingFlag) pending++;
+      if (pendingStockFlag) pendingStock++;
       if (returnedFlag) returned++;
       if (abandonedFlag) abandoned++;
     }
@@ -306,6 +324,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     this.orderSummary = {
       total: { count: this.orders.length, delta: totalDelta },
       pending: { count: pending, delta: pendingDelta },
+      pendingStock: { count: pendingStock, delta: pendingStockDelta },
       returned: { count: returned, delta: returnedDelta },
       abandoned: { count: abandoned, delta: abandonedDelta }
     };

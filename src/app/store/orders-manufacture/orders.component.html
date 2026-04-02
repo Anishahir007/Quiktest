@@ -1,6 +1,6 @@
 @if (storeId) {
   <div class="order-summary-grid">
-    <div class="summary-card all-orders">
+    <div class="summary-card all-orders" role="button" tabindex="0" (click)="setKpiFilter('all')">
       <div class="summary-icon">
         <i class="bi bi-receipt"></i>
       </div>
@@ -19,6 +19,17 @@
         <p class="summary-label">Pending Orders</p>
         <h3 class="summary-value">{{ orderSummary.pending.count }}</h3>
         <small class="summary-trend text-warning">+{{ orderSummary.pending.delta }} this week</small>
+      </div>
+    </div>
+
+    <div class="summary-card pending-orders" role="button" tabindex="0" (click)="setKpiFilter('pendingStock')">
+      <div class="summary-icon">
+        <i class="bi bi-box-seam"></i>
+      </div>
+      <div>
+        <p class="summary-label">Pending Stock</p>
+        <h3 class="summary-value">{{ orderSummary.pendingStock.count }}</h3>
+        <small class="summary-trend text-warning">+{{ orderSummary.pendingStock.delta }} this week</small>
       </div>
     </div>
 
@@ -46,7 +57,7 @@
   </div>
 
   <app-dynamic-table
-    [data]="orders"
+    [data]="displayOrders"
     [filters]="orderFilters"
     [columns]="tableColumns"
     [defaultVisibleColumns]="defaultOrderVisibleColumns"

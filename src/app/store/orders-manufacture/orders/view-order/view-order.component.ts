@@ -1076,6 +1076,11 @@ export class ViewOrderComponent implements OnInit {
     const currentIndex = this.statuses.indexOf(current);
     const newIndex = this.statuses.indexOf(newStatus);
 
+    // Backorder guard: manufacturer pending-stock orders cannot move to Accepted+
+    // until inventory is replenished (no negative stock on required product sizes).
+    const canProceed = await this.canMovePendingStockOrderTo(newStatus);
+    if (!canProceed) return;
+
     // Check if statuses are return statuses
     const isNewReturnStatus = newStatus === 'Partially Returned' || newStatus === 'Fully Returned';
     const isCurrentReturnStatus = current === 'Partially Returned' || current === 'Fully Returned';
@@ -1135,6 +1140,88 @@ export class ViewOrderComponent implements OnInit {
 
     // Update status and send notifications
     await this.updateStatusAndNotify(newStatus, current);
+  }
+
+  private async canMovePendingStockOrderTo(newStatus: string): Promise<boolean> {
+    if (!this.isManufacturerStore) return true;
+    if (!this.order?.stockPending) return true;
+
+    const targetIdx = this.statuses.indexOf(newStatus);
+    const acceptedIdx = this.statuses.indexOf('Accepted');
+    if (targetIdx < acceptedIdx) return true;
+
+    const pendingItems = await this.getPendingStockShortages();
+    if (!pendingItems.length) return true;
+
+    const preview = pendingItems
+      .slice(0, 6)
+      .map((x) => `${x.productName} (${x.sizeLabel}) is ${x.shortBy} short`)
+      .join('\n');
+    const more = pendingItems.length > 6 ? `\n…and ${pendingItems.length - 6} more` : '';
+    alert(
+      `Inventory update first.\nThis order cannot be Accepted until stock is replenished.\n\n${preview}${more}`
+    );
+    return false;
+  }
+
+  private async getPendingStockShortages(): Promise<Array<{ productName: string; sizeLabel: string; shortBy: number }>> {
+    const shortages: Array<{ productName: string; sizeLabel: string; shortBy: number }> = [];
+    const items: any[] = Array.isArray(this.order?.items) ? this.order.items : [];
+    for (const it of items) {
+      const productId = String(it.productId || it.id || '').trim();
+      if (!productId) continue;
+
+      const pSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${productId}`));
+      if (!pSnap.exists()) continue;
+      const product: any = pSnap.data();
+
+      const labels: string[] =
+        Array.isArray(it.selectedSizes) && it.selectedSizes.length
+          ? it.selectedSizes.map((x: any) => String(x))
+          : it.selectedSize
+            ? [String(it.selectedSize)]
+            : [];
+      if (!labels.length) continue;
+
+      const variantId = String(it.variantId || '').trim();
+      if (variantId && product.useColorVariants && Array.isArray(product.colorVariants)) {
+        const v = (product.colorVariants as any[]).find((x: any) => String(x.id) === variantId);
+        if (!v) continue;
+        for (const lbl of labels) {
+          const row = (v.sizes || []).find((s: any) => String(s.label) === String(lbl));
+          const inv = Number(row?.inventory ?? 0);
+          if (inv < 0) {
+            shortages.push({
+              productName: String(it.name || it.productName || 'Product'),
+              sizeLabel: String(lbl),
+              shortBy: Math.abs(inv)
+            });
+          }
+        }
+      } else if (Array.isArray(product.sizes)) {
+        for (const lbl of labels) {
+          const row = (product.sizes as any[]).find((s: any) => String(s.label) === String(lbl));
+          const inv = Number(row?.inventory ?? 0);
+          if (inv < 0) {
+            shortages.push({
+              productName: String(it.name || it.productName || 'Product'),
+              sizeLabel: String(lbl),
+              shortBy: Math.abs(inv)
+            });
+          }
+        }
+      } else {
+        const inv = Number(product.totalInventory ?? 0);
+        if (inv < 0) {
+          shortages.push({
+            productName: String(it.name || it.productName || 'Product'),
+            sizeLabel: 'Stock',
+            shortBy: Math.abs(inv)
+          });
+        }
+      }
+    }
+    return shortages;
   }
 
   async updateStatusAndNotify(newStatus: string, oldStatus: string) {

@@ -2,7 +2,17 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Firestore, doc, getDoc, writeBatch } from '@angular/fire/firestore';
+import {
+  Firestore,
+  doc,
+  getDoc,
+  writeBatch,
+  collection,
+  getDocs,
+  query,
+  where,
+  Timestamp
+} from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 
 type GrnRow = {
@@ -401,6 +411,12 @@ export class GrnComponent implements OnInit {
       }
 
       await batch.commit();
+      // After inventory increases, try to auto-accept any POS backorders waiting for stock.
+      try {
+        await this.tryAutoAcceptPendingStockOrders();
+      } catch (e) {
+        console.warn('[GRN] Auto-accept pending stock orders failed', e);
+      }
       const msg = this.hasExistingGrn
         ? `Partial GRN saved. ${totalReceiveNow} more received. Inventory updated.`
         : 'GRN saved. Inventory updated with received quantity.';
@@ -421,6 +437,79 @@ export class GrnComponent implements OnInit {
     const base = this.purchaseId || this.invoiceNo || 'INV';
     const rand = Math.random().toString(36).slice(-6).toUpperCase();
     return `${base}-${rand}`;
+  }
+
+  private async tryAutoAcceptPendingStockOrders(): Promise<void> {
+    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const q = query(ordersRef, where('stockPending', '==', true), where('status', '==', 'Pending'));
+    const snap = await getDocs(q);
+    if (snap.empty) return;
+
+    const productCache = new Map<string, any>();
+    const getProduct = async (productId: string): Promise<any | null> => {
+      if (productCache.has(productId)) return productCache.get(productId);
+      const pSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${productId}`));
+      const data = pSnap.exists() ? pSnap.data() : null;
+      productCache.set(productId, data);
+      return data;
+    };
+
+    const orderCanBeAccepted = async (order: any): Promise<boolean> => {
+      const items: any[] = Array.isArray(order?.items) ? order.items : [];
+      for (const it of items) {
+        const productId = String(it.productId || it.id || '').trim();
+        if (!productId) continue;
+        const product = await getProduct(productId);
+        if (!product) return false;
+
+        const labels: string[] =
+          Array.isArray(it.selectedSizes) && it.selectedSizes.length
+            ? it.selectedSizes.map((x: any) => String(x))
+            : it.selectedSize
+              ? [String(it.selectedSize)]
+              : [];
+        if (!labels.length) continue;
+
+        const variantId = String(it.variantId || '').trim();
+        if (variantId && product.useColorVariants && Array.isArray(product.colorVariants)) {
+          const v = (product.colorVariants as any[]).find((x: any) => String(x.id) === variantId);
+          if (!v) return false;
+          for (const lbl of labels) {
+            const row = (v.sizes || []).find((s: any) => String(s.label) === String(lbl));
+            const inv = Number(row?.inventory ?? 0);
+            if (inv < 0) return false;
+          }
+        } else if (Array.isArray(product.sizes)) {
+          for (const lbl of labels) {
+            const row = (product.sizes as any[]).find((s: any) => String(s.label) === String(lbl));
+            const inv = Number(row?.inventory ?? 0);
+            if (inv < 0) return false;
+          }
+        } else {
+          const totalInv = Number(product.totalInventory ?? 0);
+          if (totalInv < 0) return false;
+        }
+      }
+      return true;
+    };
+
+    // Batch updates (chunked)
+    let batch = writeBatch(this.firestore);
+    let ops = 0;
+
+    for (const d of snap.docs) {
+      const order = d.data() as any;
+      const ok = await orderCanBeAccepted(order);
+      if (!ok) continue;
+      batch.update(d.ref, { status: 'Accepted', stockPending: false, acceptedAt: Timestamp.now() });
+      ops++;
+      if (ops >= 400) {
+        await batch.commit();
+        batch = writeBatch(this.firestore);
+        ops = 0;
+      }
+    }
+    if (ops > 0) await batch.commit();
   }
 }
 

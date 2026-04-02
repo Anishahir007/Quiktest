@@ -1677,12 +1677,6 @@ export class PosComponent implements OnInit {
     // Update available inventory for new size
     if (item.originalProduct) {
       item.availableInventory = this.getAvailableInventory(item.originalProduct, option);
-      
-      // Check if current quantity exceeds new size inventory
-      if (item.availableInventory !== undefined && item.qty > item.availableInventory) {
-        this.toast.show(`Only ${item.availableInventory} quantity available for this size. Quantity adjusted.`, 'error');
-        item.qty = item.availableInventory;
-      }
     }
     
     item.total = item.price * item.qty;
@@ -1733,8 +1727,8 @@ export class PosComponent implements OnInit {
     if (existingItem) {
       const newQty = existingItem.qty + 1;
       if (availableInventory !== undefined && newQty > availableInventory) {
-        this.toast.show(`Only ${availableInventory} quantity available for this size`, 'error');
-        return;
+        const extra = newQty - availableInventory;
+        this.toast.show(`Warning: ${extra} qty will go in minus stock for this size.`, 'info');
       }
       existingItem.qty = newQty;
       existingItem.total = existingItem.price * existingItem.qty;
@@ -1820,11 +1814,9 @@ export class PosComponent implements OnInit {
 
   updateQuantity(item: OrderItem, change: number): void {
     const newQty = Math.max(1, item.qty + change);
-    
-    // Check inventory if available
     if (item.availableInventory !== undefined && newQty > item.availableInventory) {
-      this.toast.show(`Only ${item.availableInventory} quantity available for this size`, 'error');
-      return;
+      const extra = newQty - item.availableInventory;
+      this.toast.show(`Warning: ${extra} qty will go in minus stock for this size.`, 'info');
     }
     
     item.qty = newQty;
@@ -1859,20 +1851,10 @@ export class PosComponent implements OnInit {
       this.calculateTotals();
     }
 
-    // Check inventory if available and adjust if needed
+    // In manufacturer POS we allow backorders (minus stock). Warn, don't block.
     if (item.availableInventory !== undefined && item.qty > item.availableInventory) {
-      this.toast.show(`Only ${item.availableInventory} quantity available for this size. Quantity adjusted to ${item.availableInventory}`, 'error');
-      item.qty = item.availableInventory;
-      item.total = item.price * item.qty;
-      this.calculateTotals();
-      
-      // Update input field value if event is provided
-      if (event) {
-        const inputElement = event.target as HTMLInputElement;
-        if (inputElement) {
-          inputElement.value = item.availableInventory.toString();
-        }
-      }
+      const extra = item.qty - item.availableInventory;
+      this.toast.show(`Warning: ${extra} qty will go in minus stock for this size.`, 'info');
     }
   }
 
@@ -2578,6 +2560,24 @@ export class PosComponent implements OnInit {
       return;
     }
 
+    // Manufacturer POS: allow backorders (minus stock) but clearly warn + confirm.
+    const pendingStock = this.isManufacturerStore && this.hasOutOfStockItems();
+    if (pendingStock) {
+      const items = this.getOutOfStockItems()
+        .map((it) => {
+          const avail = it.availableInventory ?? 0;
+          const deficit = Math.max(0, it.qty - avail);
+          const size = this.getSelectedSizeLabel(it);
+          return `${it.name} (${size}) needs ${deficit} more`;
+        })
+        .slice(0, 6);
+      const more = this.getOutOfStockItems().length > 6 ? `\n…and ${this.getOutOfStockItems().length - 6} more` : '';
+      const ok = confirm(
+        `This order will create minus stock (backorder).\n\n${items.join('\n')}${more}\n\nProceed?`
+      );
+      if (!ok) return;
+    }
+
     // Wholesaler only: block order if "Bill on credit" is checked and limit exceeded or account on hold/blocked
     if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount) {
       const acc = this.customerCreditAccount;
@@ -2606,7 +2606,7 @@ export class PosComponent implements OnInit {
 
     const orderTotal = Math.round(this.totals.total * 100) / 100;
       
-      // For POS orders: Order status is always "delivered"
+      // For POS orders: normally status is Delivered. If this is a backorder, keep it Pending until stock is replenished.
       // Payment status: "complete" for full payment, "partial" for partial payment
       const paymentStatus = isFullPayment ? 'complete' : 'partial';
       
@@ -2617,7 +2617,7 @@ export class PosComponent implements OnInit {
           : this.paymentMethod,
         pricingMode: this.pricingMode,
         location: this.selectedLocation, // 🎯 Store location info
-        status: 'Delivered', // POS orders always have "Delivered" status (capitalized to match status dropdown)
+        status: pendingStock ? 'Pending' : 'Delivered',
         paymentStatus: paymentStatus, // Payment status: "complete" or "partial"
         createdAt: Timestamp.now(),
         firstName: this.selectedCustomer.firstName || '',
@@ -2646,6 +2646,7 @@ export class PosComponent implements OnInit {
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
             pieceCount: pieceCount, // 🎯 Added for correct GST slab logic (rate based on price per piece)
+            variantId: option?.variantId || '',
           photos: [item.photo].filter(Boolean)
           };
         }),
@@ -2671,7 +2672,8 @@ export class PosComponent implements OnInit {
         salesPersonName: this.selectedSalesPerson?.name || '',
         agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
         agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
-        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null
+        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null,
+        stockPending: pendingStock
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {
         orderData.billingAddress = { ...this.billingAddress };
@@ -2816,7 +2818,7 @@ export class PosComponent implements OnInit {
                     for (const label of labels) {
                       const srow = v.sizes.find((s: any) => s.label === label);
                       if (srow) {
-                        srow.inventory = Math.max(0, (Number(srow.inventory) || 0) - item.qty);
+                        srow.inventory = (Number(srow.inventory) || 0) - item.qty;
                       }
                     }
                   }
@@ -2834,8 +2836,8 @@ export class PosComponent implements OnInit {
                   const key = option.variantId
                     ? variantStockKey(String(option.variantId), String(sizeLabel))
                     : String(sizeLabel);
-                  const current = Math.max(0, Number(branch[key] || 0) || 0);
-                  branch[key] = Math.max(0, current - item.qty);
+                  const current = Number(branch[key] || 0) || 0;
+                  branch[key] = current - item.qty;
                 }
                 locationStock[locId] = branch;
                 t.update(productRef, { locationStock });
@@ -2845,18 +2847,19 @@ export class PosComponent implements OnInit {
               if (isMain) {
                 const updatedSizes = sizes.map((s: any) => {
                   if (option.sizes?.includes(s.label)) {
-                    return { ...s, inventory: Math.max(0, (s.inventory || 0) - item.qty) };
+                    return { ...s, inventory: (Number(s.inventory) || 0) - item.qty };
                   }
                   return s;
                 });
-                t.update(productRef, { sizes: updatedSizes });
+                const totalInventory = updatedSizes.reduce((sum: number, s: any) => sum + (Number(s.inventory) || 0), 0);
+                t.update(productRef, { sizes: updatedSizes, totalInventory });
               } else {
                 const locationStock: Record<string, Record<string, number>> =
                   (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
                 const branch = { ...(locationStock[locId] || {}) };
                 for (const sizeLabel of option.sizes || []) {
-                  const current = Math.max(0, Number(branch[sizeLabel] || 0) || 0);
-                  branch[sizeLabel] = Math.max(0, current - item.qty);
+                  const current = Number(branch[sizeLabel] || 0) || 0;
+                  branch[sizeLabel] = current - item.qty;
                 }
                 locationStock[locId] = branch;
                 t.update(productRef, { locationStock });
