@@ -663,6 +663,8 @@ export class InvoiceService {
     const igst = Number(data.igst || 0);
     const taxTotal = Number(data.tax || 0);
     const grandTotal = Number(data.total || 0);
+    // Item-table TOTAL should be without GST (tax-exclusive).
+    const tableTotalWithoutTax = subtotal;
     const taxValueAfter = subtotal + taxTotal;
     const gstPct = subtotal > 0 ? (taxTotal / subtotal) * 100 : 0;
     const isSameState =
@@ -812,7 +814,7 @@ export class InvoiceService {
           <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
           <td class="c"><strong>${grandTotalPcs}</strong></td>
           <td></td>
-          <td class="r"><strong>${grandTotal.toFixed(2)}</strong></td>
+          <td class="r"><strong>${tableTotalWithoutTax.toFixed(2)}</strong></td>
         </tr>
       </tbody>
     </table>

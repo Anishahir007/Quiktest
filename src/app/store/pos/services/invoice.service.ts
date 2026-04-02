@@ -24,13 +24,13 @@ export interface InvoiceData {
      */
     billTo?: {
       name?: string;
-      phone?: string;
-      email?: string;
-      address?: string;
-      city?: string;
-      state?: string;
-      pin?: string;
-      gstin?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pin?: string;
+    gstin?: string;
     };
     /**
      * Consignee / Shipped-to address (usually CRM customer address).
@@ -352,7 +352,7 @@ export class InvoiceService {
       ${settings.showLogo && data.storeLogo ? `<img src="${data.storeLogo}" alt="Logo" />` : ""}
       <h3>${invoiceTitle}</h3>
       <p class="store-name">${data.storeName || "Store Name"}</p>
-      <div class="invoice-meta">
+          <div class="invoice-meta">
         <p>Invoice #: ${data.orderNumber || data.orderId}</p>
         <p>Date: ${this.formatDate(data.date)}</p>
       </div>
@@ -360,8 +360,8 @@ export class InvoiceService {
 
     <div class="preview-body">
       <div class="billing-row">
-        <div class="billing-box">
-          <div class="section-title">Bill To:</div>
+      <div class="billing-box">
+        <div class="section-title">Bill To:</div>
           <p><strong>${data.customer.billTo?.name || data.customer.name}</strong></p>
           <p>Phone: ${data.customer.billTo?.phone || data.customer.phone || "N/A"}</p>
           <p>${data.customer.billTo?.address || data.customer.address || ""}</p>
@@ -369,33 +369,33 @@ export class InvoiceService {
             ${data.customer.billTo?.city || data.customer.city || ""}, ${data.customer.billTo?.state || data.customer.state || ""} ${data.customer.billTo?.pin || data.customer.pin || ""}
           </p>
           ${data.customer.billTo?.gstin ? `<p>GSTIN: ${data.customer.billTo.gstin}</p>` : ""}
-        </div>
+      </div>
         ${settings.showStoreAddress !== false ? `
-        <div class="billing-box">
+      <div class="billing-box">
           <div class="section-title">From:</div>
           <p><strong>${data.storeName || "Store Name"}</strong></p>
           <p>${data.storeAddress || "—"}</p>
           <p>Phone: ${data.storePhone || "—"}</p>
           ${data.storeEmail ? `<p>Email: ${data.storeEmail}</p>` : ""}
           ${data.storeGstin ? `<p>GSTIN: ${data.storeGstin}</p>` : ""}
-        </div>
-        ` : ""}
       </div>
+        ` : ""}
+    </div>
 
-      <table>
-        <thead>
-          <tr>
+    <table>
+      <thead>
+        <tr>
             <th>Item</th>
-            <th>SKU</th>
-            <th>Size</th>
-            <th class="text-right">Qty</th>
+          <th>SKU</th>
+          <th>Size</th>
+          <th class="text-right">Qty</th>
             <th class="text-right">Price</th>
             <th class="text-right">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${data.items
-            .map(
+        </tr>
+      </thead>
+      <tbody>
+        ${data.items
+          .map(
               (item) => `
           <tr>
             <td>${item.name}</td>
@@ -406,10 +406,10 @@ export class InvoiceService {
             <td class="text-right">₹${item.total.toFixed(2)}</td>
           </tr>
         `
-            )
-            .join("")}
-        </tbody>
-      </table>
+          )
+          .join("")}
+      </tbody>
+    </table>
 
       <div>
         <div class="summary-row">
@@ -650,7 +650,7 @@ export class InvoiceService {
             <td class="c">${rowTotalPcs}</td>
             <td class="r">${ratePerPiece.toFixed(2)}</td>
             <td class="r">${lineTotal.toFixed(2)}</td>
-          </tr>
+        </tr>
         `;
       })
       .join("");
@@ -832,15 +832,15 @@ export class InvoiceService {
               <th>IGST (%)</th>
               <th>IGST AMOUNT</th>
               <th>VALUE AFTER TAX</th>
-            </tr>
-            <tr>
+          </tr>
+          <tr>
               <td class="r">${subtotal.toFixed(2)}</td>
               <td class="r">${gstPct.toFixed(2)}</td>
               <td class="r">${igst.toFixed(2)}</td>
               <td class="r">${taxValueAfter.toFixed(2)}</td>
-            </tr>
-            `
-                : `
+          </tr>
+        `
+              : `
             <tr><th colspan="6">GST SUMMARY</th></tr>
             <tr>
               <th>TAXABLE VALUE</th>
@@ -849,7 +849,7 @@ export class InvoiceService {
               <th>SGST (%)</th>
               <th>SGST AMOUNT</th>
               <th>VALUE AFTER TAX</th>
-            </tr>
+          </tr>
             <tr>
               <td class="r">${subtotal.toFixed(2)}</td>
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
@@ -857,10 +857,10 @@ export class InvoiceService {
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
               <td class="r">${sgst.toFixed(2)}</td>
               <td class="r">${taxValueAfter.toFixed(2)}</td>
-            </tr>
+          </tr>
             `
-            }
-          </table>
+        }
+      </table>
         </div>
         <div class="pad small">
           <div style="text-align:center; font-weight:700; margin-bottom:2px;">${termsHeading}</div>
@@ -983,7 +983,7 @@ export class InvoiceService {
         <div><strong>Date:</strong> ${this.formatDate(data.date)}</div>
       </div>
     </div>
-
+    
     <div class="bill-to-section">
       <div class="bill-to-title">Bill To:</div>
       <div class="bill-to-details">
@@ -993,7 +993,7 @@ export class InvoiceService {
         Ph: ${data.customer.billTo?.phone || data.customer.phone || "N/A"}
       </div>
     </div>
-
+    
     <table>
       <thead>
         <tr>
@@ -1020,7 +1020,7 @@ export class InvoiceService {
           .join("")}
       </tbody>
     </table>
-
+    
     <div class="totals-section">
       <div class="total-row"><span>Subtotal:</span><span>₹${data.subtotal.toFixed(2)}</span></div>
       <div class="total-row"><span>Shipping:</span><span>₹${data.shipping.toFixed(2)}</span></div>
@@ -1028,13 +1028,13 @@ export class InvoiceService {
       ${
         data.tax > 0 && (settings.showTaxBreakdown !== false)
           ? isSameState
-            ? `
+          ? `
       <div class="tax-summary">
         <div class="tax-row"><span>CGST:</span><span>₹${(data.cgst || 0).toFixed(2)}</span></div>
         <div class="tax-row"><span>SGST:</span><span>₹${(data.sgst || 0).toFixed(2)}</span></div>
         <div class="tax-row"><span>Total Tax:</span><span>₹${data.tax.toFixed(2)}</span></div>
-      </div>
-      `
+        </div>
+        `
             : `
       <div class="tax-summary">
         <div class="tax-row"><span>IGST:</span><span>₹${(data.igst || 0).toFixed(2)}</span></div>
@@ -1046,14 +1046,14 @@ export class InvoiceService {
       <div class="total-row final"><span>Grand Total:</span><span>₹${data.total.toFixed(2)}</span></div>
       <div class="amount-words">Amount in words: <strong>INR ${this.amountInWords(data.total)}</strong></div>
     </div>
-
+    
     <div class="terms"><strong>Terms:</strong> Subject to local jurisdiction. Goods once sold will not be taken back.</div>
-
+    
     <div class="signature-section">
       <div class="signature-box"><div class="line">Receiver's Signature</div></div>
       <div class="signature-box"><div class="line">For ${data.storeName || "Store Name"}</div><div style="margin-top: 5px; font-size: 9px;">Authorised Signatory</div></div>
     </div>
-
+    
     <div class="footer">
       <p><strong>Payment:</strong> ${data.paymentMethod}</p>
       <p>${settings.footerText}</p>
