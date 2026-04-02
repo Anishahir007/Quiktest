@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, ElementRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener } from '@angular/core';
 import {
   collection,
   getDoc,
@@ -25,6 +25,23 @@ import { v4 as uuidv4 } from 'uuid';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
 
+/** Persisted while the browser tab is open so returning from lead view keeps All Leads filters. */
+interface CrmListFiltersSnapshot {
+  v: 1;
+  activeTab: 'overview' | 'all-leads' | 'reports';
+  leadSearchTerm: string;
+  leadStageFilter: string;
+  leadSourceFilter: string;
+  leadCityFilter: string;
+  leadStateFilter: string;
+  leadCreatedDateFilter: string;
+  leadAgencyFilter: string;
+  leadCustomerTypeFilter: string;
+  leadActivityTypeFilter: string;
+  leadActivityDateFilter: string;
+  leadExcludeDnp: boolean;
+}
+
 @Component({
   selector: 'app-crm',
   standalone: true,
@@ -32,7 +49,7 @@ import { ChartData, ChartOptions } from 'chart.js';
   templateUrl: './crm.component.html',
   styleUrl: './crm.component.css'
 })
-export class CrmComponent implements OnInit {
+export class CrmComponent implements OnInit, OnDestroy {
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
 
   storeId!: string;
@@ -212,7 +229,75 @@ export class CrmComponent implements OnInit {
     await this.loadStoreTypeAndAgents();
     await this.loadAssignableStoreUsers();
 
+    this.restoreLeadListFiltersFromSession();
     this.loadCustomers();
+  }
+
+  ngOnDestroy(): void {
+    this.saveLeadListFiltersToSession();
+  }
+
+  private leadListFiltersStorageKey(): string {
+    return `crmListFilters:v1:${this.storeId || ''}`;
+  }
+
+  private saveLeadListFiltersToSession(): void {
+    if (!this.storeId || typeof sessionStorage === 'undefined') return;
+    try {
+      const snap: CrmListFiltersSnapshot = {
+        v: 1,
+        activeTab: this.activeTab,
+        leadSearchTerm: this.leadSearchTerm,
+        leadStageFilter: this.leadStageFilter,
+        leadSourceFilter: this.leadSourceFilter,
+        leadCityFilter: this.leadCityFilter,
+        leadStateFilter: this.leadStateFilter,
+        leadCreatedDateFilter: this.leadCreatedDateFilter,
+        leadAgencyFilter: this.leadAgencyFilter,
+        leadCustomerTypeFilter: this.leadCustomerTypeFilter,
+        leadActivityTypeFilter: this.leadActivityTypeFilter,
+        leadActivityDateFilter: this.leadActivityDateFilter,
+        leadExcludeDnp: this.leadExcludeDnp,
+      };
+      sessionStorage.setItem(this.leadListFiltersStorageKey(), JSON.stringify(snap));
+    } catch {
+      /* ignore quota / private mode */
+    }
+  }
+
+  private restoreLeadListFiltersFromSession(): void {
+    if (!this.storeId || typeof sessionStorage === 'undefined') return;
+    try {
+      const raw = sessionStorage.getItem(this.leadListFiltersStorageKey());
+      if (!raw) return;
+      const data = JSON.parse(raw) as Partial<CrmListFiltersSnapshot>;
+      if (data.v !== 1) return;
+      if (typeof data.leadSearchTerm === 'string') this.leadSearchTerm = data.leadSearchTerm;
+      if (typeof data.leadStageFilter === 'string') this.leadStageFilter = data.leadStageFilter;
+      if (typeof data.leadSourceFilter === 'string') this.leadSourceFilter = data.leadSourceFilter;
+      if (typeof data.leadCityFilter === 'string') this.leadCityFilter = data.leadCityFilter;
+      if (typeof data.leadStateFilter === 'string') this.leadStateFilter = data.leadStateFilter;
+      if (typeof data.leadCreatedDateFilter === 'string') this.leadCreatedDateFilter = data.leadCreatedDateFilter;
+      if (typeof data.leadAgencyFilter === 'string') this.leadAgencyFilter = data.leadAgencyFilter;
+      if (typeof data.leadCustomerTypeFilter === 'string') this.leadCustomerTypeFilter = data.leadCustomerTypeFilter;
+      if (typeof data.leadActivityTypeFilter === 'string') this.leadActivityTypeFilter = data.leadActivityTypeFilter;
+      if (typeof data.leadActivityDateFilter === 'string') this.leadActivityDateFilter = data.leadActivityDateFilter;
+      if (typeof data.leadExcludeDnp === 'boolean') this.leadExcludeDnp = data.leadExcludeDnp;
+      if (data.activeTab === 'overview' || data.activeTab === 'all-leads' || data.activeTab === 'reports') {
+        this.activeTab = data.activeTab;
+      }
+    } catch {
+      /* ignore corrupt JSON */
+    }
+  }
+
+  private clearLeadListFiltersSession(): void {
+    if (!this.storeId || typeof sessionStorage === 'undefined') return;
+    try {
+      sessionStorage.removeItem(this.leadListFiltersStorageKey());
+    } catch {
+      /* ignore */
+    }
   }
 
   get isManufacturerStore(): boolean {
@@ -1441,6 +1526,7 @@ export class CrmComponent implements OnInit {
     this.leadActivityTypeFilter = '';
     this.leadActivityDateFilter = '';
     this.leadExcludeDnp = false;
+    this.clearLeadListFiltersSession();
   }
 
   goToLeadsByStage(stage: string) {

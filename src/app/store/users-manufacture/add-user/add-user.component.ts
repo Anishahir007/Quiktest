@@ -1,5 +1,5 @@
 import {
-  Component, OnInit, ViewEncapsulation, inject, computed
+  Component, OnInit, ViewEncapsulation, inject, DestroyRef
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
@@ -14,6 +14,8 @@ import { Functions, httpsCallableFromURL } from '@angular/fire/functions';
 import { initializeApp, deleteApp, type FirebaseApp as RawApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
 
+import { switchMap, from, of } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ToastService } from '../../../services/toast.service';
 import { PlanService } from '../../../services/plan.service';
 import { RoleService, RoleWithId } from '../../../services/role.service';
@@ -58,6 +60,7 @@ export class AddUserComponent implements OnInit {
     'https://asia-south1-quicklog-f7374.cloudfunctions.net/updateUserAuth';
 
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
   private router = inject(Router);
   private firestore = inject(Firestore);
   private toast = inject(ToastService);
@@ -73,12 +76,19 @@ export class AddUserComponent implements OnInit {
 
   loading = true;
   saving = false;
-  isEdit = computed(() => !!this.userId);
+
+  /** Edit mode when route has `id` (not a signal — must be a method so the template updates when `userId` changes). */
+  isEdit(): boolean {
+    return !!this.userId;
+  }
 
   /** Dynamic roles from stores/{slug}/roles */
   rolesList: RoleWithId[] = [];
   /** Business locations from stores/{slug}/locations (same as Settings → Locations) */
   locations: { id: string; name: string; isDefault?: boolean }[] = [];
+
+  /** Toggle visibility for password fields (create + edit). */
+  showPassword = false;
 
   model = {
     name: '',
@@ -115,14 +125,43 @@ export class AddUserComponent implements OnInit {
 
     await this.loadLocations();
 
-    this.userId = this.route.snapshot.paramMap.get('id');
-    if (this.userId) {
-      await this.loadForEdit(this.userId);
-    } else {
-      this.model.locationId = null;
-      this.model.locationName = null;
-      this.loading = false;
-    }
+    this.route.paramMap
+      .pipe(
+        switchMap((pm) => {
+          const id = pm.get('id');
+          this.userId = id;
+          if (id) {
+            this.loading = true;
+            return from(this.loadForEdit(id));
+          }
+          this.resetModelForAdd();
+          this.loading = false;
+          return of(undefined);
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe();
+  }
+
+  private resetModelForAdd(): void {
+    this.originalEmail = '';
+    this.editAuthUid = '';
+    this.showPassword = false;
+    this.model = {
+      name: '',
+      email: '',
+      phone: '',
+      role: 'sales-person',
+      roleProfileId: null,
+      roleProfileName: null,
+      locationId: null,
+      locationName: null,
+      active: true,
+      password: '',
+      commissionType: 'percentage',
+      commissionRate: 0,
+      fixedCommissionAmount: 0,
+    };
   }
 
   /** Load business locations from Store Settings → Locations (stores/{slug}/locations) */
@@ -151,6 +190,9 @@ export class AddUserComponent implements OnInit {
         return;
       }
       const data = snap.data() as UserDoc;
+      if (this.userId !== id) {
+        return;
+      }
       this.model.name = data.name || '';
       this.model.email = data.email || '';
       this.originalEmail = (data.email || '').trim().toLowerCase();
@@ -171,11 +213,14 @@ export class AddUserComponent implements OnInit {
       this.model.commissionRate = Number(data.commissionRate) || 0;
       this.model.fixedCommissionAmount = Number(data.fixedCommissionAmount) || 0;
       this.model.password = '';
+      this.showPassword = false;
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to load user', 'error');
     } finally {
-      this.loading = false;
+      if (this.userId === id) {
+        this.loading = false;
+      }
     }
   }
 

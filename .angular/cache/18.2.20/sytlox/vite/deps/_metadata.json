@@ -1,175 +1,181 @@
 {
-  "hash": "1ebb9f7d",
-  "configHash": "4ab361d7",
-  "lockfileHash": "6f9e2f09",
-  "browserHash": "960599c8",
+  "hash": "0af372d5",
+  "configHash": "61c6fa54",
+  "lockfileHash": "f85e3092",
+  "browserHash": "205a5046",
   "optimized": {
     "@angular/common": {
       "src": "../../../../../../node_modules/@angular/common/fesm2022/common.mjs",
       "file": "@angular_common.js",
-      "fileHash": "cb525c7e",
+      "fileHash": "429c79dc",
       "needsInterop": false
     },
     "@angular/core": {
       "src": "../../../../../../node_modules/@angular/core/fesm2022/core.mjs",
       "file": "@angular_core.js",
-      "fileHash": "cc73cc24",
+      "fileHash": "523faf87",
       "needsInterop": false
     },
     "@angular/fire/app": {
       "src": "../../../../../../node_modules/@angular/fire/fesm2022/angular-fire-app.mjs",
       "file": "@angular_fire_app.js",
-      "fileHash": "51538859",
+      "fileHash": "2c48b031",
       "needsInterop": false
     },
     "@angular/fire/auth": {
       "src": "../../../../../../node_modules/@angular/fire/fesm2022/angular-fire-auth.mjs",
       "file": "@angular_fire_auth.js",
-      "fileHash": "32b858c6",
+      "fileHash": "0563d416",
       "needsInterop": false
     },
     "@angular/fire/firestore": {
       "src": "../../../../../../node_modules/@angular/fire/fesm2022/angular-fire-firestore.mjs",
       "file": "@angular_fire_firestore.js",
-      "fileHash": "20d062dc",
+      "fileHash": "da5cea2b",
       "needsInterop": false
     },
     "@angular/fire/functions": {
       "src": "../../../../../../node_modules/@angular/fire/fesm2022/angular-fire-functions.mjs",
       "file": "@angular_fire_functions.js",
-      "fileHash": "d6ff8c6b",
+      "fileHash": "217f5bf9",
       "needsInterop": false
     },
     "@angular/fire/storage": {
       "src": "../../../../../../node_modules/@angular/fire/fesm2022/angular-fire-storage.mjs",
       "file": "@angular_fire_storage.js",
-      "fileHash": "543250ee",
+      "fileHash": "1c6debc5",
       "needsInterop": false
     },
     "@angular/forms": {
       "src": "../../../../../../node_modules/@angular/forms/fesm2022/forms.mjs",
       "file": "@angular_forms.js",
-      "fileHash": "37faa252",
+      "fileHash": "b66e1a7c",
       "needsInterop": false
     },
     "@angular/platform-browser": {
       "src": "../../../../../../node_modules/@angular/platform-browser/fesm2022/platform-browser.mjs",
       "file": "@angular_platform-browser.js",
-      "fileHash": "0feb4d06",
+      "fileHash": "7f5b7a77",
       "needsInterop": false
     },
     "@angular/platform-browser/animations": {
       "src": "../../../../../../node_modules/@angular/platform-browser/fesm2022/animations.mjs",
       "file": "@angular_platform-browser_animations.js",
-      "fileHash": "c33c5259",
+      "fileHash": "a85af43a",
       "needsInterop": false
     },
     "@angular/router": {
       "src": "../../../../../../node_modules/@angular/router/fesm2022/router.mjs",
       "file": "@angular_router.js",
-      "fileHash": "7c14d78a",
+      "fileHash": "9fb959a9",
       "needsInterop": false
     },
     "@fullcalendar/core": {
       "src": "../../../../../../node_modules/@fullcalendar/core/index.js",
       "file": "@fullcalendar_core.js",
-      "fileHash": "28eeb161",
+      "fileHash": "82080b5a",
       "needsInterop": false
     },
     "@fullcalendar/daygrid": {
       "src": "../../../../../../node_modules/@fullcalendar/daygrid/index.js",
       "file": "@fullcalendar_daygrid.js",
-      "fileHash": "b1547881",
+      "fileHash": "d1cd68d2",
       "needsInterop": false
     },
     "@fullcalendar/interaction": {
       "src": "../../../../../../node_modules/@fullcalendar/interaction/index.js",
       "file": "@fullcalendar_interaction.js",
-      "fileHash": "68680433",
+      "fileHash": "0033cd6d",
       "needsInterop": false
     },
     "@google/generative-ai": {
       "src": "../../../../../../node_modules/@google/generative-ai/dist/index.mjs",
       "file": "@google_generative-ai.js",
-      "fileHash": "075e170c",
+      "fileHash": "56dfe7f7",
       "needsInterop": false
     },
     "@googlemaps/js-api-loader": {
       "src": "../../../../../../node_modules/@googlemaps/js-api-loader/dist/index.mjs",
       "file": "@googlemaps_js-api-loader.js",
-      "fileHash": "ae1eb69a",
+      "fileHash": "919bb388",
       "needsInterop": false
     },
     "chart.js/auto": {
       "src": "../../../../../../node_modules/chart.js/auto/auto.js",
       "file": "chart__js_auto.js",
-      "fileHash": "f4511641",
+      "fileHash": "19f0a95c",
       "needsInterop": false
     },
     "firebase/app": {
       "src": "../../../../../../node_modules/firebase/app/dist/esm/index.esm.js",
       "file": "firebase_app.js",
-      "fileHash": "4369f209",
+      "fileHash": "bca71539",
       "needsInterop": false
     },
     "firebase/auth": {
       "src": "../../../../../../node_modules/firebase/auth/dist/esm/index.esm.js",
       "file": "firebase_auth.js",
-      "fileHash": "49577441",
+      "fileHash": "3cbe6bda",
       "needsInterop": false
     },
     "firebase/firestore": {
       "src": "../../../../../../node_modules/firebase/firestore/dist/esm/index.esm.js",
       "file": "firebase_firestore.js",
-      "fileHash": "e8f31c1e",
+      "fileHash": "7439c3d0",
       "needsInterop": false
     },
     "gsap": {
       "src": "../../../../../../node_modules/gsap/index.js",
       "file": "gsap.js",
-      "fileHash": "78f554a9",
+      "fileHash": "29e21728",
       "needsInterop": false
     },
     "html2canvas": {
       "src": "../../../../../../node_modules/html2canvas/dist/html2canvas.esm.js",
       "file": "html2canvas.js",
-      "fileHash": "047ac868",
+      "fileHash": "74d1efc8",
       "needsInterop": false
     },
     "jspdf": {
       "src": "../../../../../../node_modules/jspdf/dist/jspdf.es.min.js",
       "file": "jspdf.js",
-      "fileHash": "99b3d04a",
+      "fileHash": "e78dd35e",
       "needsInterop": false
     },
     "ng2-charts": {
       "src": "../../../../../../node_modules/ng2-charts/fesm2022/ng2-charts.mjs",
       "file": "ng2-charts.js",
-      "fileHash": "5debc3b7",
+      "fileHash": "c688ce65",
       "needsInterop": false
     },
     "rxjs": {
       "src": "../../../../../../node_modules/rxjs/dist/esm5/index.js",
       "file": "rxjs.js",
-      "fileHash": "5e91ff59",
+      "fileHash": "edd63592",
       "needsInterop": false
     },
     "rxjs/operators": {
       "src": "../../../../../../node_modules/rxjs/dist/esm5/operators/index.js",
       "file": "rxjs_operators.js",
-      "fileHash": "aaa49f51",
+      "fileHash": "06f71e9a",
       "needsInterop": false
     },
     "uuid": {
       "src": "../../../../../../node_modules/uuid/dist/esm-browser/index.js",
       "file": "uuid.js",
-      "fileHash": "8256c2e2",
+      "fileHash": "be48e57d",
       "needsInterop": false
     },
     "xlsx": {
       "src": "../../../../../../node_modules/xlsx/xlsx.mjs",
       "file": "xlsx.js",
-      "fileHash": "b8fb5629",
+      "fileHash": "1650252a",
+      "needsInterop": false
+    },
+    "@angular/core/rxjs-interop": {
+      "src": "../../../../../../node_modules/@angular/core/fesm2022/rxjs-interop.mjs",
+      "file": "@angular_core_rxjs-interop.js",
+      "fileHash": "21bcda0b",
       "needsInterop": false
     }
   },
@@ -183,14 +189,14 @@
     "chunk-WUUVWCMF": {
       "file": "chunk-WUUVWCMF.js"
     },
+    "chunk-YJ6OTK67": {
+      "file": "chunk-YJ6OTK67.js"
+    },
     "chunk-ULJGACYD": {
       "file": "chunk-ULJGACYD.js"
     },
     "chunk-R3DVHH42": {
       "file": "chunk-R3DVHH42.js"
-    },
-    "chunk-YJ6OTK67": {
-      "file": "chunk-YJ6OTK67.js"
     },
     "chunk-ZPUHOZXA": {
       "file": "chunk-ZPUHOZXA.js"

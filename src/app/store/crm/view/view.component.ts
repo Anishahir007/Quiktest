@@ -6,7 +6,7 @@ import {
   NgZone,
   OnDestroy,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   doc,
@@ -193,6 +193,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
     private zone: NgZone,
@@ -218,6 +219,12 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     this.storeId = slug;
     this.customerId = customerId;
     this.initPage();
+  }
+
+  /** Returns to CRM list; filters are restored from session (saved when leaving the list). */
+  backToAllLeads(): void {
+    if (!this.storeId) return;
+    this.router.navigate(['/stores', this.storeId, 'crm']);
   }
 
   private async initPage(): Promise<void> {

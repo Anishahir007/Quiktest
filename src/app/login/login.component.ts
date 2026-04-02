@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule, DatePipe } from '@angular/common';
 import { AuthService } from '../services/auth.service';
 import { Firestore, doc, getDoc, writeBatch, Timestamp } from '@angular/fire/firestore';
-import { Auth, createUserWithEmailAndPassword, sendEmailVerification } from '@angular/fire/auth';
+import { Auth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from '@angular/fire/auth';
 import { debounceTime, Subject } from 'rxjs';
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
@@ -68,13 +68,14 @@ export class LoginComponent implements OnInit {
   }
 
   login() {
-    if (!this.email || !this.password) {
+    const email = this.email.trim().toLowerCase();
+    if (!email || !this.password) {
       this.showToast('Please fill all fields', 'error');
       return;
     }
 
     this.loading = true;
-    this.authService.login(this.email, this.password).subscribe({
+    this.authService.login(email, this.password).subscribe({
       next: async (credential) => {
         const uid = credential.user.uid;
         localStorage.setItem('token', 'true');
@@ -87,17 +88,30 @@ export class LoginComponent implements OnInit {
 
         if (role === 'admin') {
           this.router.navigate(['/admin/dashboard']);
-        } else if ((role === 'store-owner' || role === 'store-admin') && slug) {
+        } else if (slug && typeof slug === 'string' && slug.length > 0) {
+          // Any store user with a Users/{uid} slug (sales-person, inventory-manager, store-admin, etc.)
           this.router.navigate([`/stores/${slug}`]);
         } else {
-          this.showToast('Invalid role configuration', 'error');
+          await signOut(this.auth);
+          localStorage.removeItem('token');
+          localStorage.removeItem('uid');
+          this.showToast('Invalid role configuration. Contact your administrator.', 'error');
         }
 
         this.loading = false;
       },
       error: (err: any) => {
         this.loading = false;
-        this.showToast(err.message || 'Login failed', 'error');
+        const code = String(err?.code || '');
+        let msg = err?.message || 'Login failed';
+        if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+          msg = 'Invalid email or password. If you use a store email, check for extra spaces and try again.';
+        } else if (code === 'auth/too-many-requests') {
+          msg = 'Too many attempts. Try again later.';
+        } else if (code === 'auth/user-disabled') {
+          msg = 'This account has been disabled.';
+        }
+        this.showToast(msg, 'error');
       }
     });
   }

@@ -13,7 +13,8 @@ export class AuthService {
   }
 
   login(email: string, password: string): Observable<UserCredential> {
-    return from(signInWithEmailAndPassword(this.auth, email, password));
+    const normalizedEmail = email.trim().toLowerCase();
+    return from(signInWithEmailAndPassword(this.auth, normalizedEmail, password));
   }
 
   logout(): Observable<void> {

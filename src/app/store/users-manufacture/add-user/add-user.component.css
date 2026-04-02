@@ -26,3 +26,35 @@
 
 /* Tighten inputs to match your small controls usage */
 .form-control-sm, .form-select-sm{font-size:.875rem}
+
+.password-input-wrap {
+  position: relative;
+}
+.password-input-wrap .form-control {
+  padding-right: 2.5rem;
+}
+.password-toggle-btn {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 4px;
+}
+.password-toggle-btn:hover {
+  color: #111;
+  background: rgba(0, 0, 0, 0.04);
+}
+.password-toggle-btn .bi {
+  font-size: 1.1rem;
+  line-height: 1;
+}

@@ -54,15 +54,27 @@
           @if (!isEdit()) {
             <div class="col-md-6 mb-3">
               <label class="form-label">Password <span class="text-danger">*</span></label>
-              <input
-                type="password"
-                class="form-control form-control-sm"
-                placeholder="Min 6 characters"
-                name="password"
-                [(ngModel)]="model.password"
-                required
-                minlength="6"
-              />
+              <div class="password-input-wrap">
+                <input
+                  [type]="showPassword ? 'text' : 'password'"
+                  class="form-control form-control-sm"
+                  placeholder="Min 6 characters"
+                  name="password"
+                  [(ngModel)]="model.password"
+                  required
+                  minlength="6"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  (click)="showPassword = !showPassword"
+                  [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+                  [title]="showPassword ? 'Hide password' : 'Show password'"
+                >
+                  <i class="bi" [class.bi-eye]="!showPassword" [class.bi-eye-slash]="showPassword"></i>
+                </button>
+              </div>
               @if (f.submitted && (!f.controls['password'] || f.controls['password'].invalid)) {
                 <small class="text-danger">Minimum 6 characters.</small>
               }
@@ -70,17 +82,30 @@
           } @else {
             <div class="col-md-6 mb-3">
               <label class="form-label">Password</label>
-              <input
-                type="password"
-                class="form-control form-control-sm"
-                placeholder="Leave blank to keep current password"
-                name="password"
-                [(ngModel)]="model.password"
-                minlength="6"
-              />
+              <div class="password-input-wrap">
+                <input
+                  [type]="showPassword ? 'text' : 'password'"
+                  class="form-control form-control-sm"
+                  placeholder="Leave blank to keep current password"
+                  name="password"
+                  [(ngModel)]="model.password"
+                  minlength="6"
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="password-toggle-btn"
+                  (click)="showPassword = !showPassword"
+                  [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+                  [title]="showPassword ? 'Hide password' : 'Show password'"
+                >
+                  <i class="bi" [class.bi-eye]="!showPassword" [class.bi-eye-slash]="showPassword"></i>
+                </button>
+              </div>
               @if (f.submitted && f.controls['password']?.errors?.['minlength']) {
                 <small class="text-danger">Minimum 6 characters.</small>
               }
+              <small class="text-muted d-block mt-1">Existing passwords cannot be shown (security). Leave blank to keep the current password, or enter a new one to change it.</small>
             </div>
           }
 

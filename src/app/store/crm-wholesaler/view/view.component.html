@@ -1,5 +1,10 @@
 <div class="crm wrapper">
   <div class="">
+    <div class="crm-view-back-row mb-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="backToAllLeads()">
+        <i class="bi bi-arrow-left me-1"></i> Back to All Leads
+      </button>
+    </div>
     <header class="header1">
       <div class="id-block">
         <div class="avatar">{{ getInitials((customer?.firstName || '') + ' ' + (customer?.lastName || '')) }}</div>
