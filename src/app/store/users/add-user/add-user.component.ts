@@ -9,6 +9,7 @@ import {
   Firestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, deleteField
 } from '@angular/fire/firestore';
 import { FirebaseApp } from '@angular/fire/app';
+import { Functions, httpsCallable, httpsCallableFromURL } from '@angular/fire/functions';
 
 import { initializeApp, deleteApp, type FirebaseApp as RawApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendEmailVerification, signOut } from 'firebase/auth';
@@ -53,16 +54,22 @@ interface UserDoc {
   encapsulation: ViewEncapsulation.None,
 })
 export class AddUserComponent implements OnInit {
+  private static readonly UPDATE_USER_AUTH_URL =
+    'https://asia-south1-quicklog-f7374.cloudfunctions.net/updateUserAuth';
+
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private firestore = inject(Firestore);
   private toast = inject(ToastService);
   private ngApp = inject(FirebaseApp);
+  private functions = inject(Functions);
   private planService = inject(PlanService);
   private roleService = inject(RoleService);
 
   storeSlug = '';
   userId: string | null = null;
+  originalEmail = '';
+  editAuthUid = '';
 
   loading = true;
   saving = false;
@@ -146,6 +153,8 @@ export class AddUserComponent implements OnInit {
       const data = snap.data() as UserDoc;
       this.model.name = data.name || '';
       this.model.email = data.email || '';
+      this.originalEmail = (data.email || '').trim().toLowerCase();
+      this.editAuthUid = String(data.authUid || id || '').trim();
       this.model.phone = data.phone || '';
       this.model.role = (data.role as Role) || 'sales-person';
       if (data.role === 'store-admin' && !data.roleProfileId) {
@@ -161,6 +170,7 @@ export class AddUserComponent implements OnInit {
       this.model.commissionType = data.commissionType === 'fixed' ? 'fixed' : 'percentage';
       this.model.commissionRate = Number(data.commissionRate) || 0;
       this.model.fixedCommissionAmount = Number(data.fixedCommissionAmount) || 0;
+      this.model.password = '';
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to load user', 'error');
@@ -189,7 +199,28 @@ export class AddUserComponent implements OnInit {
 
     try {
       if (this.userId) {
-        // Edit: update existing user (Firestore only; do not create/auth change)
+        const nextEmail = this.model.email.trim().toLowerCase();
+        const emailChanged = nextEmail !== this.originalEmail;
+        const newPassword = this.model.password.trim();
+        const passwordChanged = newPassword.length > 0;
+
+        if (emailChanged || passwordChanged) {
+          const authUid = this.editAuthUid || this.userId;
+          if (!authUid) throw new Error('Missing auth UID for this user.');
+
+          // Use explicit region URL because app-level Functions is configured to us-central1.
+          const updateUserAuthFn = httpsCallableFromURL(
+            this.functions,
+            AddUserComponent.UPDATE_USER_AUTH_URL
+          );
+          await updateUserAuthFn({
+            uid: authUid,
+            email: emailChanged ? nextEmail : undefined,
+            password: passwordChanged ? newPassword : undefined,
+          });
+        }
+
+        // Edit: update existing user in Firestore after Auth update succeeds
         await this.saveOrUpdateUser(this.userId);
         this.toast.show('User updated', 'success');
       } else {
@@ -201,8 +232,16 @@ export class AddUserComponent implements OnInit {
       this.router.navigate(['/stores', this.storeSlug, 'users']);
     } catch (e: any) {
       console.error(e);
-      const msg = e?.message?.includes('email-already-in-use')
-        ? 'Email is already in use.' : (e?.message || 'Something went wrong.');
+      const message = String(e?.message || '').toLowerCase();
+      const code = String(e?.code || '').toLowerCase();
+      let msg = e?.message || 'Something went wrong.';
+      if (message.includes('email-already-in-use') || code.includes('email-already-in-use') || code.includes('already-exists')) {
+        msg = 'Email is already in use.';
+      } else if (code.includes('invalid-argument')) {
+        msg = 'Invalid email or password. Password must be at least 6 characters.';
+      } else if (code.includes('unauthenticated') || code.includes('permission-denied')) {
+        msg = 'You are not authorized to update login credentials.';
+      }
       this.toast.show(msg, 'error');
     } finally {
       this.saving = false;

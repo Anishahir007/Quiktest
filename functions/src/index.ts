@@ -1,10 +1,12 @@
 import { onRequest } from "firebase-functions/v2/https";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2/options";
 import { google } from "googleapis";
 import express from "express";
 import cors from "cors";
 import bodyParser from "body-parser";
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 
 initializeApp();
@@ -170,6 +172,44 @@ app.get("/", (req, res) => {
 });
 
 export const mapCustomDomain = onRequest(app);
+
+export const updateUserAuth = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Authentication required.");
+  }
+
+  const uid = String(request.data?.uid || "").trim();
+  const email = typeof request.data?.email === "string" ? request.data.email.trim().toLowerCase() : "";
+  const password = typeof request.data?.password === "string" ? request.data.password.trim() : "";
+
+  if (!uid) {
+    throw new HttpsError("invalid-argument", "Missing uid.");
+  }
+  if (!email && !password) {
+    throw new HttpsError("invalid-argument", "Provide email and/or password.");
+  }
+  if (password && password.length < 6) {
+    throw new HttpsError("invalid-argument", "Password must be at least 6 characters.");
+  }
+
+  try {
+    const updates: { email?: string; password?: string } = {};
+    if (email) updates.email = email;
+    if (password) updates.password = password;
+
+    await getAuth().updateUser(uid, updates);
+    return { success: true };
+  } catch (err: any) {
+    const code = String(err?.code || "");
+    if (code.includes("email-already-exists")) {
+      throw new HttpsError("already-exists", "Email is already in use.");
+    }
+    if (code.includes("user-not-found")) {
+      throw new HttpsError("not-found", "Auth user not found.");
+    }
+    throw new HttpsError("internal", err?.message || "Failed to update auth credentials.");
+  }
+});
 
 // Export email service functions
 export { sendInvoiceEmail, sendBulkEmail } from "./email.service";

@@ -42,10 +42,12 @@
               [(ngModel)]="model.email"
               required
               email
-              [readonly]="isEdit()"
             />
-            @if (!isEdit() && f.submitted && (!f.controls['email'] || f.controls['email'].invalid)) {
+            @if (f.submitted && (!f.controls['email'] || f.controls['email'].invalid)) {
               <small class="text-danger">Enter a valid email address.</small>
+            }
+            @if (isEdit()) {
+              <small class="text-warning d-block mt-1">Changing email will also update this user's login credentials.</small>
             }
           </div>
 
@@ -62,6 +64,21 @@
                 minlength="6"
               />
               @if (f.submitted && (!f.controls['password'] || f.controls['password'].invalid)) {
+                <small class="text-danger">Minimum 6 characters.</small>
+              }
+            </div>
+          } @else {
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Password</label>
+              <input
+                type="password"
+                class="form-control form-control-sm"
+                placeholder="Leave blank to keep current password"
+                name="password"
+                [(ngModel)]="model.password"
+                minlength="6"
+              />
+              @if (f.submitted && f.controls['password']?.errors?.['minlength']) {
                 <small class="text-danger">Minimum 6 characters.</small>
               }
             </div>
