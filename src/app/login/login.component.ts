@@ -1,5 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CommonModule, DatePipe } from '@angular/common';
 import { AuthService } from '../services/auth.service';
@@ -60,11 +60,21 @@ export class LoginComponent implements OnInit {
 
   constructor(
     private authService: AuthService,
-    private router: Router
+    private router: Router,
+    private route: ActivatedRoute
   ) {}
 
   ngOnInit(): void {
     this.slugInput$.pipe(debounceTime(400)).subscribe(slug => this.checkSlug(slug));
+    const reason = this.route.snapshot.queryParamMap.get('reason');
+    if (reason === 'store-inactive') {
+      this.showToast(
+        'Your store is inactive. Please contact your administrator.',
+        'error',
+        8000
+      );
+      this.router.navigate([], { relativeTo: this.route, replaceUrl: true, queryParams: {} });
+    }
   }
 
   login() {
@@ -89,7 +99,25 @@ export class LoginComponent implements OnInit {
         if (role === 'admin') {
           this.router.navigate(['/admin/dashboard']);
         } else if (slug && typeof slug === 'string' && slug.length > 0) {
-          // Any store user with a Users/{uid} slug (sales-person, inventory-manager, store-admin, etc.)
+          const storeRef = doc(this.firestore, 'stores', slug);
+          const storeSnap = await getDoc(storeRef);
+          const storeStatus = storeSnap.exists()
+            ? String(storeSnap.data()?.['status'] ?? '')
+                .trim()
+                .toLowerCase()
+            : '';
+          if (storeStatus !== 'active') {
+            await signOut(this.auth);
+            localStorage.removeItem('token');
+            localStorage.removeItem('uid');
+            this.showToast(
+              'Your store is inactive. Please contact your administrator.',
+              'error',
+              8000
+            );
+            this.loading = false;
+            return;
+          }
           this.router.navigate([`/stores/${slug}`]);
         } else {
           await signOut(this.auth);

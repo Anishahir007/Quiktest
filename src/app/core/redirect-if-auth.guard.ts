@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Auth, onAuthStateChanged } from '@angular/fire/auth';
+import { Auth, onAuthStateChanged, signOut } from '@angular/fire/auth';
 import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 
 export const RedirectIfAuthenticatedGuard: CanActivateFn = () => {
@@ -27,7 +27,32 @@ export const RedirectIfAuthenticatedGuard: CanActivateFn = () => {
           router.navigate(['/admin']);
         } else if (['sales-manager', 'sales-associate'].includes(role)) {
           router.navigate(['/admin/crm']);
-        } else if (['store-admin','sales-person','inventory-manager','store-owner'].includes(role) && slug) {
+        } else if (
+          [
+            'store-admin',
+            'sales-person',
+            'inventory-manager',
+            'store-owner',
+            'accounts-manager',
+            'accounts-executive',
+            'account-manager',
+            'accounts'
+          ].includes(role) &&
+          slug
+        ) {
+          const storeSnap = await getDoc(doc(firestore, 'stores', slug));
+          const st = storeSnap.exists()
+            ? String(storeSnap.data()?.['status'] ?? '')
+                .trim()
+                .toLowerCase()
+            : '';
+          if (st !== 'active') {
+            await signOut(auth);
+            localStorage.removeItem('token');
+            localStorage.removeItem('uid');
+            router.navigate(['/login'], { queryParams: { reason: 'store-inactive' } });
+            return resolve(false);
+          }
           router.navigate([`/stores/${slug}`]);
         } else {
           router.navigate(['/not-found']);

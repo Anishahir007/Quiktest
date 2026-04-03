@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { LoginComponent } from './login/login.component';
 import { AuthGuard } from './core/auth.guard';
+import { ActiveStoreGuard } from './core/active-store.guard';
 import { RedirectIfAuthenticatedGuard } from './core/redirect-if-auth.guard';
 import { RoleGuard } from './core/role.guard';
 import { NotFoundComponent } from './admin/not-found/not-found.component';
@@ -18,6 +19,7 @@ export const routes: Routes = [
     path: 'stores/:slug',
     canActivate: [
       AuthGuard,
+      ActiveStoreGuard,
       RoleGuard(
         [
           'store-admin',
