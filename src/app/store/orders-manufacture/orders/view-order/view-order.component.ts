@@ -873,17 +873,25 @@ export class ViewOrderComponent implements OnInit {
 
   /**
    * Units that can still be fulfilled across all pending POS lines for this SKU row.
-   * When inventory is negative (oversell), available ≈ inv + pending remaining.
-   * When inventory is non-negative, you cannot ship more than on-hand AND not more than total pending demand.
-   * (Using inv + sumRem when inv >= 0 was wrong and allowed e.g. 4 to dispatch from only 3 in stock.)
+   *
+   * Inventory model: `inv = physical_on_hand − total_pending_committed`
+   *   → physical_on_hand = inv + pendingRem
+   *
+   * Dispatchable pool = min(physical_on_hand, total_pending_demand)
+   *                   = min(inv + pendingRem, pendingRem)         [capped at demand]
+   *                   = max(0, min(inv + pendingRem, pendingRem)) [clamp at 0]
+   *
+   * Examples:
+   *   inv=-7, pendingRem=15 → min(8, 15) = 8  (partially restocked)
+   *   inv=-7, pendingRem= 7 → min(0,  7) = 0  (no new stock yet)
+   *   inv= 0, pendingRem= 7 → min(7,  7) = 7  ← KEY FIX: inv=0 means exactly restocked
+   *   inv= 3, pendingRem= 7 → min(10, 7) = 7  (more than enough)
+   *   inv= 5, pendingRem= 0 → min(5,  0) = 0  (no pending orders)
    */
   private sharedPhysicalCapAcrossPending(rawInv: number, sumRemPending: number): number {
     const inv = Number(rawInv) || 0;
     const pendingRem = Math.max(0, Number(sumRemPending) || 0);
-    if (inv < 0) {
-      return Math.max(0, Math.floor(inv + pendingRem));
-    }
-    return Math.min(Math.max(0, Math.floor(inv)), pendingRem);
+    return Math.max(0, Math.min(Math.floor(inv + pendingRem), pendingRem));
   }
 
   private itemLineMatchesSku(it: any, productId: string, variantId: string, wantNorm: string): boolean {
