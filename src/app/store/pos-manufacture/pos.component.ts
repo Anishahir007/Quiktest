@@ -2645,6 +2645,7 @@ export class PosComponent implements OnInit {
           quantity: item.qty,
           unitPrice: item.price,
           total: item.total,
+            quantityDispatched: 0,
             selectedOptionId: option?.id || '',
             selectedSize: option?.label || '',
             selectedSizes: option?.sizes || [],
@@ -2677,7 +2678,10 @@ export class PosComponent implements OnInit {
         agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
         agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
         salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null,
-        stockPending: pendingStock
+        stockPending: pendingStock,
+        dispatches: [],
+        allowsPartialDispatch: !!(mfgPos && pendingStock),
+        lastDispatchAt: null
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {
         orderData.billingAddress = { ...this.billingAddress };

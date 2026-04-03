@@ -995,10 +995,26 @@ export class GstReportService {
     );
 
     const snap = await getDocs(ordersQuery);
-    const orders: any[] = [];
-    snap.forEach((doc) => {
-      orders.push({ id: doc.id, ...doc.data() });
+    const orderMap = new Map<string, any>();
+    snap.forEach((d) => {
+      orderMap.set(d.id, { id: d.id, ...d.data() });
     });
+    try {
+      const byDispatch = query(
+        ordersCol,
+        where('lastDispatchAt', '>=', startTs),
+        where('lastDispatchAt', '<=', endTs),
+        orderBy('lastDispatchAt', 'asc')
+      );
+      const snapD = await getDocs(byDispatch);
+      snapD.forEach((d) => {
+        if (!orderMap.has(d.id)) orderMap.set(d.id, { id: d.id, ...d.data() });
+      });
+    } catch (e) {
+      console.warn('[GST] merge by lastDispatchAt skipped — add Firestore index on orders.lastDispatchAt if needed.', e);
+    }
+    const orders: any[] = [];
+    orderMap.forEach((v) => orders.push(v));
 
     // Fetch boutique orders (load all, filter by date in memory to avoid composite index)
     try {
@@ -1266,13 +1282,215 @@ export class GstReportService {
     );
 
     const rows: SalesRegisterRow[] = [];
+    const periodStartMs = new Date(new Date(filters.startDate).setHours(0, 0, 0, 0)).getTime();
+    const periodEndMs = new Date(new Date(filters.endDate).setHours(23, 59, 59, 999)).getTime();
 
     for (const order of orders) {
+      const dispatches: any[] = Array.isArray(order.dispatches) ? order.dispatches : [];
+      if (
+        dispatches.length > 0 &&
+        String(order.channel || '').toLowerCase() === 'pos'
+      ) {
+        const shippingAddr0 = order.shippingAddress || order.billingAddress || {};
+        const rawPlaceState0 = shippingAddr0.state || order.state || order.location?.state || storeState;
+        const placeOfSupplyState0 = this.normalizeState(rawPlaceState0);
+        const placeOfSupplyCity0 = shippingAddr0.city || order.city || order.location?.city || '';
+        const placeOfSupply0 = placeOfSupplyCity0
+          ? `${placeOfSupplyCity0}, ${placeOfSupplyState0}`
+          : placeOfSupplyState0;
+        const customerName0 = order.customerName || order.firstName || 'Walk-in Customer';
+        const customerGstin0 =
+          order.customer?.gstin || order.billingAddress?.gstin || order.gstin || '';
+        const invoiceFormat0 = order.invoiceFormat || 'format1';
+        const isGstInvoice0 = invoiceFormat0 === 'format1';
+        const isExport0 =
+          placeOfSupplyState0 === 'EXPORT' ||
+          placeOfSupplyState0 === '' ||
+          !placeOfSupplyState0 ||
+          order.channel === 'Export';
+        const orderType0: 'B2B' | 'B2C' | 'Export' = isExport0
+          ? 'Export'
+          : customerGstin0
+            ? 'B2B'
+            : 'B2C';
+        if (filters.orderType && filters.orderType !== orderType0) {
+          continue;
+        }
+        const isExportOrder0 = orderType0 === 'Export';
+        const isNonGstInvoice0 = !isGstInvoice0;
+        const isIntrastate0 =
+          !isExportOrder0 &&
+          isGstInvoice0 &&
+          this.determineGstSplit(storeState, placeOfSupplyState0) === 'intrastate';
+        const pricingMode0 = order.pricingMode || 'inclusive';
+
+        for (const d of dispatches) {
+          if (d.gstReportEligible === false) continue;
+          const invoiceDate = this.toDate(d.dispatchedAt);
+          const tms = invoiceDate.getTime();
+          if (tms < periodStartMs || tms > periodEndMs) continue;
+
+          const waveInv = d.invoiceNumber || order.orderNumber || order.id || '';
+          const dItems: any[] = Array.isArray(d.items) ? d.items : [];
+          const dLineTaxes: any[] = Array.isArray(d.lineTaxes) ? d.lineTaxes : [];
+          const waveCgst = Number(d.cgst ?? 0);
+          const waveSgst = Number(d.sgst ?? 0);
+          const waveIgst = Number(d.igst ?? 0);
+          const waveTaxTotal =
+            typeof d.tax === 'number' ? d.tax : Number(d.tax?.total ?? waveCgst + waveSgst + waveIgst);
+
+          for (let pidx = 0; pidx < dItems.length; pidx++) {
+            const item = dItems[pidx];
+            if (filters.productId && item.productId !== filters.productId) continue;
+            const product = productsMap.get(item.productId || item.id || '');
+            const hsnCode = this.getProductHsn(item.productId || item.id || '', productsMap);
+            if (filters.hsnCode && hsnCode !== filters.hsnCode) continue;
+            const itemState = this.normalizeState(shippingAddr0.state || order.state || placeOfSupplyState0);
+            const itemCity = placeOfSupplyCity0;
+            if (filters.city && itemCity !== filters.city) continue;
+            if (filters.state && itemState !== filters.state) continue;
+
+            const quantity = Number(item.qty || item.quantity || 0);
+            const unitPrice = Number(item.price || item.unitPrice || 0);
+            const lineTotal = Number(item.total || unitPrice * quantity);
+
+            if (isExportOrder0 || isNonGstInvoice0) {
+              rows.push({
+                invoiceNumber: waveInv,
+                invoiceDate,
+                customerName: customerName0,
+                customerGstin: customerGstin0,
+                placeOfSupply: placeOfSupply0,
+                supplyState: placeOfSupplyState0 || (isExportOrder0 ? 'EXPORT' : storeState),
+                supplyCity: placeOfSupplyCity0,
+                orderType: isExportOrder0 ? 'Export' : orderType0,
+                productName: item.name || product?.name || 'Unknown',
+                productId: item.productId || item.id || '',
+                hsnCode,
+                quantity,
+                uom: 'PCS',
+                taxableValue: this.round2(lineTotal),
+                gstRate: 0,
+                cgstAmount: 0,
+                sgstAmount: 0,
+                igstAmount: 0,
+                totalTax: 0,
+                totalInvoiceValue: this.round2(lineTotal)
+              });
+              continue;
+            }
+
+            const pieceCount = item.pieceCount || item.sizes?.length || item.selectedSizes?.length || 1;
+            const gstRatePct = getGstRate(unitPrice, pieceCount) * 100;
+            if (filters.gstRate !== undefined && gstRatePct !== filters.gstRate) continue;
+
+            const lineTaxData = dLineTaxes[pidx];
+            let cgstAmt = 0;
+            let sgstAmt = 0;
+            let igstAmt = 0;
+            let totalTaxAmt = 0;
+            let taxableValue = 0;
+
+            if (lineTaxData && typeof lineTaxData === 'object' && lineTaxData.net !== undefined) {
+              taxableValue = this.round2(Number(lineTaxData.net || 0));
+              totalTaxAmt = this.round2(Number(lineTaxData.tax || 0));
+              if (waveCgst > 0 || waveSgst > 0 || waveIgst > 0) {
+                const lt = lineTotal > 0 ? lineTotal : 1;
+                const sumLines = dItems.reduce(
+                  (s: number, it: any) => s + Number(it.total || Number(it.unitPrice || it.price || 0) * Number(it.qty || it.quantity || 0)),
+                  0
+                ) || 1;
+                const pr = lt / sumLines;
+                cgstAmt = this.round2(waveCgst * pr);
+                sgstAmt = this.round2(waveSgst * pr);
+                igstAmt = this.round2(waveIgst * pr);
+                totalTaxAmt = this.round2((waveTaxTotal || waveCgst + waveSgst + waveIgst) * pr);
+              } else if (isIntrastate0) {
+                const halfTax = this.round2(totalTaxAmt / 2);
+                const adjustment = totalTaxAmt - halfTax * 2;
+                cgstAmt = halfTax + adjustment;
+                sgstAmt = halfTax;
+                igstAmt = 0;
+              } else {
+                cgstAmt = 0;
+                sgstAmt = 0;
+                igstAmt = totalTaxAmt;
+              }
+            } else if (lineTotal > 0 && waveTaxTotal > 0) {
+              const sumLines = dItems.reduce(
+                (s: number, it: any) => s + Number(it.total || Number(it.unitPrice || it.price || 0) * Number(it.qty || it.quantity || 0)),
+                0
+              ) || 1;
+              const pr = lineTotal / sumLines;
+              totalTaxAmt = this.round2(waveTaxTotal * pr);
+              taxableValue =
+                pricingMode0 === 'inclusive'
+                  ? this.round2(lineTotal - totalTaxAmt)
+                  : this.round2(lineTotal);
+              cgstAmt = this.round2(waveCgst * pr);
+              sgstAmt = this.round2(waveSgst * pr);
+              igstAmt = this.round2(waveIgst * pr);
+              if (cgstAmt === 0 && sgstAmt === 0 && igstAmt === 0) {
+                if (isIntrastate0) {
+                  const h = this.round2(totalTaxAmt / 2);
+                  const adj = totalTaxAmt - h * 2;
+                  cgstAmt = h + adj;
+                  sgstAmt = h;
+                } else {
+                  igstAmt = totalTaxAmt;
+                }
+              }
+            } else {
+              taxableValue = pricingMode0 === 'inclusive'
+                ? this.round2(lineTotal / (1 + gstRatePct / 100))
+                : this.round2(lineTotal);
+              totalTaxAmt = this.round2(lineTotal - taxableValue);
+              if (isIntrastate0) {
+                const h = this.round2(totalTaxAmt / 2);
+                const adj = totalTaxAmt - h * 2;
+                cgstAmt = h + adj;
+                sgstAmt = h;
+                igstAmt = 0;
+              } else {
+                cgstAmt = 0;
+                sgstAmt = 0;
+                igstAmt = totalTaxAmt;
+              }
+            }
+
+            rows.push({
+              invoiceNumber: waveInv,
+              invoiceDate,
+              customerName: customerName0,
+              customerGstin: customerGstin0,
+              placeOfSupply: placeOfSupply0,
+              supplyState: placeOfSupplyState0 || storeState,
+              supplyCity: placeOfSupplyCity0,
+              orderType: orderType0,
+              productName: item.name || product?.name || 'Unknown',
+              productId: item.productId || item.id || '',
+              hsnCode,
+              quantity,
+              uom: 'PCS',
+              taxableValue,
+              gstRate: gstRatePct,
+              cgstAmount: cgstAmt,
+              sgstAmount: sgstAmt,
+              igstAmount: igstAmt,
+              totalTax: totalTaxAmt,
+              totalInvoiceValue: this.round2(taxableValue + totalTaxAmt)
+            });
+          }
+        }
+        continue;
+      }
+
       // Deferred GST: manufacturer POS orders with gstReportEligible false stay out until supply is released (dispatch+).
       if (order.gstReportEligible === false) {
         const st = String(order.status || '');
         const inGstPeriod =
           st === 'Dispatched' ||
+          st === 'Partially Dispatched' ||
           st === 'Delivered' ||
           st === 'Partially Returned' ||
           st === 'Fully Returned';

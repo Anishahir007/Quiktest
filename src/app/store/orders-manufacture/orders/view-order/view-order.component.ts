@@ -10,6 +10,7 @@ import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invo
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
+import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -55,7 +56,28 @@ export class ViewOrderComponent implements OnInit {
   currentUserRole = '';
   currentUserId = '';
 
-  statuses = ['Pending', 'Accepted', 'Fulfilled', 'Processed', 'Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'];
+  statuses = [
+    'Pending',
+    'Accepted',
+    'Fulfilled',
+    'Processed',
+    'Partially Dispatched',
+    'Dispatched',
+    'Delivered',
+    'Partially Returned',
+    'Fully Returned'
+  ];
+
+  showPartialDispatchModal = false;
+  savingPartialDispatch = false;
+  partialDispatchQty: number[] = [];
+  partialDispatchTracking = { trackingNumber: '', trackingLink: '' };
+  lineMaxShippable: number[] = [];
+  /** Pending POS orders (`stockPending`), oldest first — shared-stock partial dispatch (FIFO). */
+  private pendingPosOrdersFifo: Array<{ id: string; createdAt: any; items: any[] }> = [];
+  /** `productId|variantId|size` → sums across all pending POS lines for that SKU row. */
+  private skuPendingAgg: Map<string, { sumQ0: number; sumRem: number }> = new Map();
+  selectedDispatchWaveIndex = 0;
 
   // Tracking modal state
   showTrackingModal = false;
@@ -190,10 +212,17 @@ export class ViewOrderComponent implements OnInit {
           ...i,
           selectedSetSizes: i.selectedSetSizes || i.sizes || [],
           quantity: i.quantity || 1,
-          // Ensure unitPrice is numeric for recalculation
+          quantityDispatched: Number(i.quantityDispatched ?? 0),
           unitPrice: Number(i.unitPrice) || Number(i.price) || 0
         }));
       }
+      const rawDispatches = Array.isArray(data.dispatches)
+        ? data.dispatches
+        : Array.isArray(data.partialDispatches)
+          ? data.partialDispatches
+          : [];
+      data.dispatches = rawDispatches;
+      delete data.partialDispatches;
 
       this.order = data;
       this.selectedInvoiceFormat = this.order.invoiceFormat || 'format1';
@@ -225,7 +254,7 @@ export class ViewOrderComponent implements OnInit {
       
       // POS legacy: some flows defaulted every open order to "Delivered".
       // Do NOT overwrite real workflow statuses (e.g. Dispatched) — that caused refresh to wipe Dispatched.
-      if (this.order.channel === 'POS') {
+      if (this.order.channel === 'POS' && !this.isManufacturerStore) {
         const isReturnStatus = this.order.status === 'Partially Returned' || 
                               this.order.status === 'Fully Returned' ||
                               this.order.status?.toLowerCase() === 'partially returned' ||
@@ -233,7 +262,6 @@ export class ViewOrderComponent implements OnInit {
         const hasKnownWorkflowStatus =
           !!this.order.status && this.statuses.includes(this.order.status);
 
-        // Only force Delivered for POS when status is missing or not a known workflow value (legacy / typo)
         if (!isReturnStatus && !hasKnownWorkflowStatus && this.order.status !== 'Delivered') {
           this.order.status = 'Delivered';
           const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
@@ -262,6 +290,7 @@ export class ViewOrderComponent implements OnInit {
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
       await this.loadRequiredAdvancePercent();
+      this.syncDispatchInvoiceSelection();
       this.loading = false;
     }
   }
@@ -703,6 +732,756 @@ export class ViewOrderComponent implements OnInit {
     return this.money(remainingRaw);
   }
 
+  get isManufacturerPosOrder(): boolean {
+    return this.isManufacturerStore && String(this.order?.channel || '').toLowerCase() === 'pos';
+  }
+
+  syncDispatchInvoiceSelection(): void {
+    const n = this.order?.dispatches?.length || 0;
+    if (n <= 0) return;
+    if (this.selectedDispatchWaveIndex < 0 || this.selectedDispatchWaveIndex >= n) {
+      this.selectedDispatchWaveIndex = n - 1;
+    }
+  }
+
+  remainingQtyForItemIndex(idx: number): number {
+    const it = this.order?.items?.[idx];
+    if (!it) return 0;
+    const ordered = Number(it.quantity || 0);
+    const done = Number(it.quantityDispatched ?? 0);
+    return Math.max(0, ordered - done);
+  }
+
+  remainingDispatchUnits(): number {
+    const items: any[] = Array.isArray(this.order?.items) ? this.order.items : [];
+    let s = 0;
+    for (let i = 0; i < items.length; i++) {
+      s += this.remainingQtyForItemIndex(i);
+    }
+    return s;
+  }
+
+  get showPartialDispatchUi(): boolean {
+    if (!this.isManufacturerPosOrder) return false;
+    if (this.remainingDispatchUnits() <= 0) return false;
+    return !!(this.order?.stockPending || this.order?.allowsPartialDispatch || (this.order?.dispatches?.length || 0) > 0);
+  }
+
+  maxShippableNow(idx: number): number {
+    const cap = Number(this.lineMaxShippable[idx] ?? 0);
+    const rem = this.remainingQtyForItemIndex(idx);
+    return Math.max(0, Math.min(rem, cap));
+  }
+
+  private normalizeSizeLabel(s: string): string {
+    return String(s || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  private findSizeRow(sizes: any[] | undefined, label: string): any | undefined {
+    const want = this.normalizeSizeLabel(label);
+    if (!want) return undefined;
+    const list = Array.isArray(sizes) ? sizes : [];
+    let row = list.find((x: any) => this.normalizeSizeLabel(x?.label ?? x?.size ?? '') === want);
+    if (row) return row;
+    return list.find((x: any) => {
+      const L = this.normalizeSizeLabel(x?.label ?? x?.size ?? '');
+      return L === want || L.includes(want) || want.includes(L);
+    });
+  }
+
+  private readBranchVariantStock(product: any, locId: string, variantId: string, sizeLabel: string): number {
+    const branch = product?.locationStock?.[locId];
+    if (!branch || typeof branch !== 'object') return 0;
+    for (const k of [
+      variantStockKey(variantId, sizeLabel),
+      variantStockKey(variantId, String(sizeLabel).trim())
+    ]) {
+      const n = Number((branch as Record<string, unknown>)[k]);
+      if (!Number.isNaN(n)) return Math.max(0, n);
+    }
+    const tail = `:${String(sizeLabel).trim()}`;
+    for (const key of Object.keys(branch)) {
+      if (key.includes(`:${variantId}:`) && (key.endsWith(tail) || key.includes(`${tail}:`))) {
+        const n = Number((branch as Record<string, unknown>)[key]);
+        if (!Number.isNaN(n)) return Math.max(0, n);
+      }
+    }
+    return 0;
+  }
+
+  private skuAggKey(productId: string, variantId: string, sizeLabel: string): string {
+    const v = String(variantId || '').trim();
+    const s = this.normalizeSizeLabel(sizeLabel);
+    return `${String(productId || '').trim()}|${v}|${s}`;
+  }
+
+  /** POS lines may store option id in `selectedOptionId` while product rows use `variantId`. */
+  private orderItemVariantKey(it: any): string {
+    return String(it?.variantId || it?.selectedOptionId || '').trim();
+  }
+
+  private async loadPendingPosStockAggregates(): Promise<void> {
+    this.skuPendingAgg.clear();
+    this.pendingPosOrdersFifo = [];
+    try {
+      const qRef = query(
+        collection(this.firestore, `stores/${this.storeId}/orders`),
+        where('stockPending', '==', true)
+      );
+      const snap = await getDocs(qRef);
+      const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+      this.pendingPosOrdersFifo = rows
+        .filter((o) => String(o.channel || '').toLowerCase() === 'pos')
+        .sort((a, b) => {
+          const ta = a.createdAt?.toMillis?.() ?? (a.createdAt?.seconds ? a.createdAt.seconds * 1000 : 0);
+          const tb = b.createdAt?.toMillis?.() ?? (b.createdAt?.seconds ? b.createdAt.seconds * 1000 : 0);
+          return ta - tb;
+        });
+
+      for (const o of this.pendingPosOrdersFifo) {
+        const items: any[] = Array.isArray(o.items) ? o.items : [];
+        for (const it of items) {
+          const pid = String(it.productId || it.id || '').trim();
+          const vid = this.orderItemVariantKey(it);
+          if (!pid) continue;
+          const q0 = Number(it.quantity || 0);
+          const qd = Number(it.quantityDispatched ?? 0);
+          const rem = Math.max(0, q0 - qd);
+          const lbls: string[] =
+            Array.isArray(it.selectedSizes) && it.selectedSizes.length
+              ? it.selectedSizes.map((x: any) => String(x))
+              : it.selectedSize
+                ? [String(it.selectedSize)]
+                : [];
+          for (const lbl of lbls) {
+            const k = this.skuAggKey(pid, vid, lbl);
+            const cur = this.skuPendingAgg.get(k) || { sumQ0: 0, sumRem: 0 };
+            cur.sumQ0 += q0;
+            cur.sumRem += rem;
+            this.skuPendingAgg.set(k, cur);
+          }
+        }
+      }
+    } catch {
+      this.skuPendingAgg.clear();
+      this.pendingPosOrdersFifo = [];
+    }
+  }
+
+  /**
+   * Units that can still be fulfilled across all pending POS lines for this SKU row.
+   * When inventory is negative (oversell), available ≈ inv + pending remaining.
+   * When inventory is non-negative, you cannot ship more than on-hand AND not more than total pending demand.
+   * (Using inv + sumRem when inv >= 0 was wrong and allowed e.g. 4 to dispatch from only 3 in stock.)
+   */
+  private sharedPhysicalCapAcrossPending(rawInv: number, sumRemPending: number): number {
+    const inv = Number(rawInv) || 0;
+    const pendingRem = Math.max(0, Number(sumRemPending) || 0);
+    if (inv < 0) {
+      return Math.max(0, Math.floor(inv + pendingRem));
+    }
+    return Math.min(Math.max(0, Math.floor(inv)), pendingRem);
+  }
+
+  private itemLineMatchesSku(it: any, productId: string, variantId: string, wantNorm: string): boolean {
+    const pid = String(it.productId || it.id || '').trim();
+    if (pid !== String(productId || '').trim()) return false;
+    const wantV = String(variantId || '').trim();
+    const itV = this.orderItemVariantKey(it);
+    if (wantV !== itV) return false;
+    const lbls: string[] =
+      Array.isArray(it.selectedSizes) && it.selectedSizes.length
+        ? it.selectedSizes.map((x: any) => String(x))
+        : it.selectedSize
+          ? [String(it.selectedSize)]
+          : [];
+    if (!lbls.length) return !wantNorm;
+    return lbls.some((L) => this.normalizeSizeLabel(L) === wantNorm);
+  }
+
+  /**
+   * Multi-order POS: global `inventory` is one pool; `rawInv + rem` only works for a single
+   * open order. Use aggregate sums + FIFO across pending POS orders (oldest first).
+   */
+  /**
+   * `poolCap` — optional (e.g. set bottleneck = min over sizes of sharedPhysicalCap).
+   */
+  private fifoShippableForSkuLine(
+    productId: string,
+    variantId: string,
+    sizeLabel: string,
+    rawInv: number,
+    rem: number,
+    q0: number,
+    lineItemIndex: number,
+    poolCap?: number
+  ): number {
+    const want = this.normalizeSizeLabel(sizeLabel);
+    if (!this.pendingPosOrdersFifo.length) {
+      return this.computeShippableFromInventoryPool(rawInv, rem, q0, productId, variantId, sizeLabel, true);
+    }
+    let sumRem = 0;
+    let matchedAnyPendingLine = false;
+    for (const o of this.pendingPosOrdersFifo) {
+      const items: any[] = Array.isArray(o.items) ? o.items : [];
+      for (let ii = 0; ii < items.length; ii++) {
+        const it = items[ii];
+        if (!this.itemLineMatchesSku(it, productId, variantId, want)) continue;
+        matchedAnyPendingLine = true;
+        const lineQ0 = Number(it.quantity || 0);
+        const qd = Number(it.quantityDispatched ?? 0);
+        sumRem += Math.max(0, lineQ0 - qd);
+      }
+    }
+    /** If no line matched (id mismatch / bad data), do not use sumRem 0 — that forces min(inv,0)=0. */
+    const sumRemEff = sumRem > 0 ? sumRem : rem;
+    let pool = this.sharedPhysicalCapAcrossPending(Number(rawInv), sumRemEff);
+    if (poolCap !== undefined && poolCap >= 0) {
+      pool = Math.min(pool, Math.floor(poolCap));
+    }
+    if (!matchedAnyPendingLine) {
+      return Math.min(
+        rem,
+        pool
+      );
+    }
+    let allocForCurrent = 0;
+    for (const o of this.pendingPosOrdersFifo) {
+      const items: any[] = Array.isArray(o.items) ? o.items : [];
+      for (let ii = 0; ii < items.length; ii++) {
+        const it = items[ii];
+        if (!this.itemLineMatchesSku(it, productId, variantId, want)) continue;
+        const lineQ0 = Number(it.quantity || 0);
+        const qd = Number(it.quantityDispatched ?? 0);
+        const r = Math.max(0, lineQ0 - qd);
+        const take = Math.min(r, pool);
+        if (o.id === this.orderId && ii === lineItemIndex) {
+          allocForCurrent = take;
+        }
+        pool -= take;
+      }
+    }
+    return Math.min(rem, Math.max(0, allocForCurrent));
+  }
+
+  /** Set lines: bottleneck inventory × FIFO so total shippable sets never exceeds min-size available. */
+  private fifoShippableForSetOrderLine(
+    productId: string,
+    vidForKey: string,
+    labels: string[],
+    getRow: (lbl: string) => any | undefined,
+    rem: number,
+    q0: number,
+    lineItemIndex: number
+  ): number {
+    let bottleneck = Number.POSITIVE_INFINITY;
+    for (const lbl of labels) {
+      const row = getRow(lbl);
+      const raw = row ? Number(row.inventory ?? 0) : 0;
+      const k = this.skuAggKey(productId, vidForKey, lbl);
+      const agg = this.skuPendingAgg.get(k);
+      const sr = agg && agg.sumRem > 0 ? agg.sumRem : rem;
+      bottleneck = Math.min(bottleneck, this.sharedPhysicalCapAcrossPending(raw, sr));
+    }
+    if (!Number.isFinite(bottleneck)) bottleneck = 0;
+    const lbl0 = labels[0] || '';
+    const row0 = getRow(lbl0);
+    const raw0 = row0 ? Number(row0.inventory ?? 0) : 0;
+    return this.fifoShippableForSkuLine(productId, vidForKey, lbl0, raw0, rem, q0, lineItemIndex, bottleneck);
+  }
+
+  /** Fallback when pending-order list is empty: cap = min(remaining line, sharedPhysicalCap). */
+  private computeShippableFromInventoryPool(
+    rawInv: number,
+    rem: number,
+    _q0: number,
+    productId: string,
+    variantId: string,
+    sizeLabel: string,
+    stockPending: boolean
+  ): number {
+    if (!stockPending) {
+      return Math.max(0, Math.floor(rawInv));
+    }
+    const k = this.skuAggKey(productId, variantId, sizeLabel);
+    const agg = this.skuPendingAgg.get(k);
+    const sumRemAgg = agg?.sumRem ?? 0;
+    const sumRemEff = sumRemAgg > 0 ? sumRemAgg : rem;
+    const cap = this.sharedPhysicalCapAcrossPending(Number(rawInv), sumRemEff);
+    return Math.min(rem, cap);
+  }
+
+  private async computeMaxShippableForLine(idx: number): Promise<number> {
+    const rem = this.remainingQtyForItemIndex(idx);
+    const it = this.order?.items?.[idx];
+    if (!it) return 0;
+    const productId = String(it.productId || it.id || '').trim();
+    if (!productId) return rem;
+    const pending = !!this.order?.stockPending;
+    const q0 = Number(it.quantity || 0);
+
+    try {
+      const pSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${productId}`));
+      if (!pSnap.exists()) return rem;
+      const product: any = pSnap.data();
+
+      const locIdRaw = this.order?.location?.id ?? this.order?.location?.locationId ?? 'primary';
+      const locId = String(locIdRaw || 'primary').trim() || 'primary';
+      const isMain = locId === 'primary' || locId === '';
+
+      let labels: string[] =
+        Array.isArray(it.selectedSizes) && it.selectedSizes.length
+          ? it.selectedSizes.map((x: any) => String(x))
+          : it.selectedSize
+            ? [String(it.selectedSize)]
+            : [];
+      const isSetLine = !!(it as any).isSet && labels.length > 1;
+      if (!isSetLine && labels.length > 1) {
+        labels = it.selectedSize && String(it.selectedSize).trim() ? [String(it.selectedSize).trim()] : [labels[0]];
+      }
+      if (!labels.length) return rem;
+
+      const variantId = this.orderItemVariantKey(it);
+      let maxSets = Number.POSITIVE_INFINITY;
+
+      const shipCap = (raw: number, lbl: string, vidForKey: string): number => {
+        if (!pending) {
+          return Math.max(0, Math.floor(raw));
+        }
+        return this.fifoShippableForSkuLine(productId, vidForKey, lbl, raw, rem, q0, idx);
+      };
+
+      const invFromRow = (row: any | undefined, lbl: string, v: any): number => {
+        if (!row && !isMain && v) {
+          const n = this.readBranchVariantStock(product, locId, String(v.id), lbl);
+          if (n > 0) return n;
+        }
+        const raw = row ? Number(row.inventory ?? 0) : 0;
+        if (!isMain && v && raw <= 0) {
+          const sk = String(row?.label ?? row?.size ?? lbl).trim();
+          const br = this.readBranchVariantStock(product, locId, String(v.id), sk);
+          if (br > 0) return br;
+        }
+        const vidForKey = String(v?.id || variantId || '').trim();
+        return shipCap(raw, lbl, vidForKey);
+      };
+
+      if (variantId && product.useColorVariants && Array.isArray(product.colorVariants)) {
+        let v = (product.colorVariants as any[]).find((x: any) => String(x.id) === variantId);
+        if (!v) {
+          for (const cv of product.colorVariants as any[]) {
+            if (labels.some((lbl) => !!this.findSizeRow(cv.sizes, lbl))) {
+              v = cv;
+              break;
+            }
+          }
+        }
+        if (!v) {
+          if (Array.isArray(product.sizes)) {
+            if (isSetLine && labels.length > 1 && pending) {
+              maxSets = this.fifoShippableForSetOrderLine(
+                productId,
+                variantId,
+                labels,
+                (lbl) => this.findSizeRow(product.sizes, lbl),
+                rem,
+                q0,
+                idx
+              );
+            } else {
+              maxSets = Number.POSITIVE_INFINITY;
+              for (const lbl of labels) {
+                const row = this.findSizeRow(product.sizes, lbl);
+                const raw = row ? Number(row.inventory ?? 0) : 0;
+                const inv = shipCap(raw, lbl, variantId);
+                maxSets = Math.min(maxSets, inv);
+              }
+            }
+          } else {
+            maxSets = shipCap(Number(product.totalInventory ?? 0), labels[0] || '', variantId);
+          }
+        } else {
+          if (isSetLine && labels.length > 1 && pending) {
+            maxSets = this.fifoShippableForSetOrderLine(
+              productId,
+              String(v.id),
+              labels,
+              (lbl) => this.findSizeRow(v.sizes, lbl),
+              rem,
+              q0,
+              idx
+            );
+          } else {
+            for (const lbl of labels) {
+              const row = this.findSizeRow(v.sizes, lbl);
+              const inv = invFromRow(row, lbl, v);
+              maxSets = Math.min(maxSets, inv);
+            }
+          }
+          if (maxSets === 0 && labels.length === 1 && Array.isArray(v.sizes) && v.sizes.length === 1) {
+            const raw = Number(v.sizes[0].inventory ?? 0);
+            maxSets = shipCap(raw, labels[0] || '', String(v.id));
+          }
+        }
+      } else if (Array.isArray(product.sizes)) {
+        if (isSetLine && labels.length > 1 && pending) {
+          maxSets = this.fifoShippableForSetOrderLine(
+            productId,
+            variantId,
+            labels,
+            (lbl) => this.findSizeRow(product.sizes, lbl),
+            rem,
+            q0,
+            idx
+          );
+        } else {
+          for (const lbl of labels) {
+            const row = this.findSizeRow(product.sizes, lbl);
+            const raw = row ? Number(row.inventory ?? 0) : 0;
+            maxSets = Math.min(maxSets, shipCap(raw, lbl, variantId));
+          }
+        }
+      } else {
+        maxSets = shipCap(Number(product.totalInventory ?? 0), labels[0] || '', variantId);
+      }
+
+      if (!Number.isFinite(maxSets)) maxSets = 0;
+      return Math.min(rem, Math.floor(maxSets));
+    } catch {
+      return rem;
+    }
+  }
+
+  async refreshLineMaxShippable(): Promise<void> {
+    await this.loadPendingPosStockAggregates();
+    const n = this.order?.items?.length || 0;
+    this.lineMaxShippable = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      this.lineMaxShippable[i] = await this.computeMaxShippableForLine(i);
+    }
+  }
+
+  async openPartialDispatchModal(): Promise<void> {
+    if (!this.order || !this.showPartialDispatchUi) return;
+    await this.refreshLineMaxShippable();
+    const len = this.order.items.length;
+    this.partialDispatchQty = [];
+    for (let i = 0; i < len; i++) {
+      const cap = this.maxShippableNow(i);
+      this.partialDispatchQty.push(cap > 0 ? cap : 0);
+    }
+    this.partialDispatchTracking = { trackingNumber: '', trackingLink: '' };
+    this.showPartialDispatchModal = true;
+  }
+
+  closePartialDispatchModal(): void {
+    this.showPartialDispatchModal = false;
+  }
+
+  getSelectedDispatchRecord(): any | null {
+    const list = this.order?.dispatches;
+    if (!Array.isArray(list) || !list.length) return null;
+    const idx = Math.min(Math.max(0, this.selectedDispatchWaveIndex), list.length - 1);
+    return list[idx] || null;
+  }
+
+  private buildInvoiceDataForDispatch(d: any): InvoiceData {
+    const customerData = {
+      name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
+      phone: this.order.phone || '',
+      email: this.order.email || '',
+      address: this.order.address || '',
+      city: this.order.city || '',
+      state: this.order.state || '',
+      pin: this.order.pin || '',
+      gstin: this.order.gstin || (this.order.customer?.gstin) || '',
+      transporterName: this.order.transporterName || this.order.customer?.transporterName || '',
+      agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
+    };
+
+    const waveItems = Array.isArray(d.items) ? d.items : [];
+    const items = waveItems.map((item: any) => {
+      let pieceCount = Number(item.pieceCount) || 1;
+      if (pieceCount === 1 && (item.isSet || (item.selectedSizes?.length ?? 0) > 0)) {
+        pieceCount = item.selectedSizes?.length || pieceCount;
+      }
+      const pid = item.productId || item.id;
+      const basePrice = this.productMetadata[pid]?.price || item.unitPrice || 0;
+      const taxRate =
+        this.selectedInvoiceFormat === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
+      return {
+        name: item.name,
+        sku: item.sku || '',
+        size: item.selectedSize || (item.selectedSizes?.join(', ') || item.size || ''),
+        hsn: item.hsn || '621142',
+        quantity: Number(item.quantity || item.qty || 0),
+        unitPrice: Number(item.unitPrice || 0),
+        total: Number(item.total || 0),
+        taxRate
+      };
+    });
+
+    const storeLocation = this.order.location || null;
+    const invDate = d.dispatchedAt?.toDate ? d.dispatchedAt.toDate() : new Date(d.dispatchedAt || Date.now());
+    const cgst = Number(d.cgst ?? d.tax?.cgst ?? 0);
+    const sgst = Number(d.sgst ?? d.tax?.sgst ?? 0);
+    const igst = Number(d.igst ?? d.tax?.igst ?? 0);
+    const taxTotal =
+      typeof d.tax === 'number'
+        ? d.tax
+        : Number((d.tax && (d.tax as any).total) ?? cgst + sgst + igst);
+
+    return {
+      orderId: this.orderId,
+      orderNumber: d.invoiceNumber || this.order.orderNumber || this.orderId,
+      invoiceTitle: this.selectedInvoiceFormat === 'format1' ? 'TAX INVOICE' : 'Invoice',
+      date: invDate,
+      customer: customerData,
+      items,
+      subtotal: this.money(d.subtotal ?? 0),
+      shipping: this.money(d.shipping ?? 0),
+      tax: this.money(taxTotal),
+      discount: this.money(d.discount ?? 0),
+      cgst: this.money(cgst),
+      sgst: this.money(sgst),
+      igst: this.money(igst),
+      total: this.money(d.total ?? 0),
+      paymentMethod: this.order.paymentMethod || 'Cash',
+      storeName:
+        storeLocation?.name ||
+        this.storeProfile?.brandName ||
+        this.storeCustomisation?.storeName ||
+        this.storeDoc?.name ||
+        'Store',
+      storeAddress: storeLocation?.address || this.storeProfile?.address || this.storeDoc?.address || '',
+      storePhone:
+        storeLocation?.phone || this.storeProfile?.contactNo || this.storeDoc?.contactNo || this.storeDoc?.phone || '',
+      storeEmail: storeLocation?.email || this.storeProfile?.email || this.storeDoc?.email || '',
+      storeLogo: this.storeCustomisation?.logo || '',
+      storeGstin: storeLocation?.gstin || this.storeProfile?.gstNo || '',
+      storeState: storeLocation?.state || this.storeProfile?.state || '',
+      storeStateCode: this.storeProfile?.stateCode || '',
+      bankName: this.storeProfile?.bankName || '',
+      bankAccount: this.storeProfile?.bankAccount || '',
+      bankIfsc: this.storeProfile?.bankIfsc || '',
+      bankBranch: this.storeProfile?.bankBranch || ''
+    };
+  }
+
+  async submitPartialDispatch(): Promise<void> {
+    if (!this.order) return;
+    const items: any[] = Array.isArray(this.order.items) ? this.order.items : [];
+    const ship: number[] = items.map((_, i) => Math.max(0, Math.floor(Number(this.partialDispatchQty[i] ?? 0))));
+    let anyShip = false;
+    for (let i = 0; i < items.length; i++) {
+      const max = this.maxShippableNow(i);
+      if (ship[i] > max) {
+        alert(`Line ${i + 1}: ship at most ${max} (available stock).`);
+        return;
+      }
+      if (ship[i] > 0) anyShip = true;
+    }
+    if (!anyShip) {
+      alert('Enter quantity to ship for at least one line.');
+      return;
+    }
+
+    this.savingPartialDispatch = true;
+    try {
+      await this.refreshLineMaxShippable();
+      for (let i = 0; i < items.length; i++) {
+        const max = this.maxShippableNow(i);
+        if (ship[i] > max) {
+          alert(`Line ${i + 1}: ship at most ${max}.`);
+          return;
+        }
+      }
+
+      const pricingMode = (this.order.pricingMode || 'inclusive') as 'inclusive' | 'exclusive';
+      let orderGross = 0;
+      for (const it of items) {
+        orderGross += this.money(Number(it.unitPrice || 0) * Number(it.quantity || 0));
+      }
+      const waveItems: OrderItem[] = [];
+      const waveSourceIdx: number[] = [];
+      let waveGross = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (ship[i] <= 0) continue;
+        const raw = items[i];
+        waveSourceIdx.push(i);
+        const wi: OrderItem = {
+          id: String(raw.productId || raw.id || ''),
+          name: raw.name,
+          photos: raw.photos || [],
+          quantity: ship[i],
+          unitPrice: Number(raw.unitPrice || 0),
+          total: this.money(Number(raw.unitPrice || 0) * ship[i]),
+          isSet: !!raw.isSet,
+          selectedSize: raw.selectedSize || null,
+          selectedSetSizes: raw.selectedSetSizes || raw.selectedSizes || []
+        };
+        (wi as any).pieceCount = raw.pieceCount;
+        waveItems.push(wi);
+        waveGross += this.money(Number(raw.unitPrice || 0) * ship[i]);
+      }
+
+      const ratio = orderGross > 0 ? waveGross / orderGross : 0;
+      const waveDiscount = this.money((this.order.discount || 0) * ratio);
+      const t = this.calculateTotals(waveItems, waveDiscount, pricingMode);
+      const waveShipping = this.money((this.order.shipping || 0) * ratio);
+      const adjustedGrand = this.money(t.grandTotal - t.shipping + waveShipping);
+
+      const lineTaxes: Array<{ net: number; tax: number }> = [];
+      let wgSum = waveGross;
+      if (wgSum <= 0) wgSum = 1;
+      for (const wit of waveItems) {
+        const lg = this.money(wit.unitPrice * wit.quantity);
+        const p = lg / wgSum;
+        const lineTaxAmt = this.money(t.tax.total * p);
+        const lineNet = this.money(pricingMode === 'inclusive' ? lg - lineTaxAmt : lg);
+        lineTaxes.push({ net: lineNet, tax: lineTaxAmt });
+      }
+
+      const waveNum = (this.order.dispatches?.length || 0) + 1;
+      const baseNo = String(this.order.orderNumber || this.orderId);
+      const invoiceNumber = `${baseNo}-D${String(waveNum).padStart(2, '0')}`;
+      const now = Timestamp.now();
+      const dispatchId = `d-${waveNum}-${Date.now()}`;
+
+      const pdItems = waveItems.map((wit, widx) => {
+        const src = items[waveSourceIdx[widx]];
+        return {
+          productId: wit.id,
+          name: wit.name,
+          quantity: wit.quantity,
+          qty: wit.quantity,
+          unitPrice: wit.unitPrice,
+          price: wit.unitPrice,
+          total: wit.total,
+          sku: (src as any)?.sku || '',
+          size: (src as any)?.selectedSize || (src as any)?.selectedSizes?.join?.(', ') || '',
+          hsn: (src as any)?.hsn || '621142',
+          taxRate:
+            this.selectedInvoiceFormat === 'format1'
+              ? getGstRate(
+                  this.productMetadata[wit.id]?.price || wit.unitPrice,
+                  Number((wit as any).pieceCount) ||
+                    (wit.selectedSetSizes?.length ? wit.selectedSetSizes.length : 1)
+                ) * 100
+              : 0,
+          pieceCount: (src as any)?.pieceCount,
+          isSet: !!(src as any)?.isSet,
+          selectedSize: (src as any)?.selectedSize,
+          selectedSizes: (src as any)?.selectedSizes || (src as any)?.selectedSetSizes,
+          variantId: (src as any)?.variantId
+        };
+      });
+
+      const dispatchEntry = {
+        dispatchId,
+        invoiceNumber,
+        dispatchedAt: now,
+        gstReportEligible: true,
+        items: pdItems,
+        lineTaxes,
+        subtotal: t.subtotal,
+        discount: waveDiscount,
+        shipping: waveShipping,
+        cgst: t.tax.cgst,
+        sgst: t.tax.sgst,
+        igst: t.tax.igst,
+        tax: t.tax.total,
+        total: adjustedGrand,
+        trackingNumber: this.partialDispatchTracking.trackingNumber || '',
+        trackingLink: this.partialDispatchTracking.trackingLink || ''
+      };
+
+      const updatedItems = items.map((it: any, i: number) => ({
+        ...it,
+        quantityDispatched: Number(it.quantityDispatched ?? 0) + (ship[i] || 0)
+      }));
+
+      const remainingAfter = updatedItems.reduce((sum: number, it: any) => {
+        const ord = Number(it.quantity || 0);
+        const done = Number(it.quantityDispatched ?? 0);
+        return sum + Math.max(0, ord - done);
+      }, 0);
+
+      const newStatus = remainingAfter === 0 ? 'Dispatched' : 'Partially Dispatched';
+      const stillPending = remainingAfter > 0;
+
+      const timelineEntry = {
+        type: 'partial-dispatch',
+        message:
+          remainingAfter === 0
+            ? `Final shipment ${invoiceNumber}; order fully dispatched.`
+            : `Partial shipment ${invoiceNumber} (${waveItems.reduce((s, w) => s + w.quantity, 0)} units).`,
+        createdAt: now
+      };
+
+      const updates: any = {
+        items: updatedItems,
+        dispatches: [...(this.order.dispatches || []), dispatchEntry],
+        lastDispatchAt: now,
+        gstReportEligible: true,
+        timeline: [...(this.order.timeline || []), timelineEntry],
+        status: newStatus,
+        stockPending: stillPending
+      };
+
+      if (remainingAfter === 0) {
+        updates.trackingNumber = this.partialDispatchTracking.trackingNumber || this.order.trackingNumber || '';
+        updates.trackingLink = this.partialDispatchTracking.trackingLink || this.order.trackingLink || '';
+        updates.dispatchedAt = now;
+        updates.taxInvoiceIssuedAt = now;
+        updates.allowsPartialDispatch = false;
+      }
+
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, updates);
+
+      this.order.items = updatedItems;
+      this.order.dispatches = [...(this.order.dispatches || []), dispatchEntry];
+      this.order.lastDispatchAt = now;
+      this.order.gstReportEligible = true;
+      this.order.timeline = [...(this.order.timeline || []), timelineEntry];
+      this.order.status = newStatus;
+      this.order.stockPending = stillPending;
+      if (remainingAfter === 0) {
+        (this.order as any).dispatchedAt = now;
+        (this.order as any).taxInvoiceIssuedAt = now;
+        this.order.trackingNumber = updates.trackingNumber;
+        this.order.trackingLink = updates.trackingLink;
+        (this.order as any).allowsPartialDispatch = false;
+      }
+
+      this.selectedDispatchWaveIndex = (this.order.dispatches?.length || 1) - 1;
+      this.closePartialDispatchModal();
+      this.refreshTotals();
+
+      await this.invoiceService.downloadInvoice(
+        this.buildInvoiceDataForDispatch(dispatchEntry),
+        this.selectedInvoiceFormat,
+        this.storeId,
+        this.isManufacturerStore ? 'manufacturer' : 'retailer'
+      );
+
+      alert(
+        remainingAfter === 0
+          ? `✅ Final shipment saved. Tax invoice ${invoiceNumber} downloaded; order is Dispatched; stock backlog cleared for this order.`
+          : `✅ Partial shipment saved. Tax invoice ${invoiceNumber} downloaded; GST will use this dispatch date. Status: Partially Dispatched.`
+      );
+    } catch (e) {
+      console.error('Partial dispatch failed', e);
+      alert('Could not save partial dispatch. Please try again.');
+    } finally {
+      this.savingPartialDispatch = false;
+    }
+  }
+
   /**
    * Manufacturer + POS: tax invoice is issued at dispatch (not at POS checkout). Until then, hide print/share.
    */
@@ -711,8 +1490,11 @@ export class ViewOrderComponent implements OnInit {
     if (!this.isManufacturerStore || String(this.order.channel || '').toLowerCase() !== 'pos') {
       return true;
     }
+    if (Array.isArray(this.order.dispatches) && this.order.dispatches.length > 0) {
+      return true;
+    }
     const st = String(this.order.status || '');
-    return ['Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'].includes(st);
+    return ['Partially Dispatched', 'Dispatched', 'Delivered', 'Partially Returned', 'Fully Returned'].includes(st);
   }
 
   // ================= Invoice PDF =================
@@ -727,6 +1509,25 @@ export class ViewOrderComponent implements OnInit {
     }
 
     try {
+      if (
+        this.isManufacturerPosOrder &&
+        Array.isArray(this.order.dispatches) &&
+        this.order.dispatches.length > 0
+      ) {
+        const d = this.getSelectedDispatchRecord();
+        if (!d) {
+          alert('Select a shipment wave to print.');
+          return;
+        }
+        await this.invoiceService.downloadInvoice(
+          this.buildInvoiceDataForDispatch(d),
+          this.selectedInvoiceFormat,
+          this.storeId,
+          this.isManufacturerStore ? 'manufacturer' : 'retailer'
+        );
+        return;
+      }
+
       // Prepare customer data
       const customerData = {
         name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
@@ -838,6 +1639,48 @@ export class ViewOrderComponent implements OnInit {
     }
 
     try {
+      if (
+        this.isManufacturerPosOrder &&
+        Array.isArray(this.order.dispatches) &&
+        this.order.dispatches.length > 0
+      ) {
+        const d = this.getSelectedDispatchRecord();
+        if (!d) {
+          alert('Select a shipment wave.');
+          return;
+        }
+        const invoiceData = this.buildInvoiceDataForDispatch(d);
+        const pdfBlob = await this.invoiceService.generateInvoiceBlob(
+          invoiceData,
+          this.selectedInvoiceFormat,
+          this.storeId,
+          this.isManufacturerStore ? 'manufacturer' : 'retailer'
+        );
+        const orderNumber = d.invoiceNumber || this.order.orderNumber || this.orderId;
+        const customerName =
+          `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() ||
+          this.order.customerName ||
+          'Customer';
+        const invoiceType = this.selectedInvoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+        const message = `Hello ${customerName},\n\nYour ${invoiceType} for ${orderNumber} is attached. Total: ₹${this.money(d.total).toFixed(2)}\n\nThank you!`;
+        let formattedPhone = phoneNumber.trim().replace(/\D+/g, '');
+        if (formattedPhone.length === 10) formattedPhone = '91' + formattedPhone;
+        const fileName = `Invoice-${orderNumber}.pdf`;
+        const url = URL.createObjectURL(pdfBlob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+          window.open(`https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`, '_blank');
+        }, 300);
+        return;
+      }
+
       // First, generate and download the invoice PDF
       // Reuse the same logic as printInvoice
       const customerData = {
@@ -975,6 +1818,57 @@ export class ViewOrderComponent implements OnInit {
     }
 
     try {
+      if (
+        this.isManufacturerPosOrder &&
+        Array.isArray(this.order.dispatches) &&
+        this.order.dispatches.length > 0
+      ) {
+        const d = this.getSelectedDispatchRecord();
+        if (!d) {
+          alert('Select a shipment wave.');
+          return;
+        }
+        const invoiceData = this.buildInvoiceDataForDispatch(d);
+        const pdfBlob = await this.invoiceService.generateInvoiceBlob(
+          invoiceData,
+          this.selectedInvoiceFormat,
+          this.storeId,
+          this.isManufacturerStore ? 'manufacturer' : 'retailer'
+        );
+        const pdfBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve((reader.result as string).split(',')[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(pdfBlob);
+        });
+        const orderNumber = d.invoiceNumber || this.order.orderNumber || this.orderId;
+        const customerName =
+          `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() ||
+          this.order.customerName ||
+          'Customer';
+        const invoiceType = this.selectedInvoiceFormat === 'format1' ? 'GST Invoice' : 'Invoice';
+        const storeName =
+          this.order.location?.name ||
+          this.storeProfile?.brandName ||
+          this.storeCustomisation?.storeName ||
+          'Store';
+        const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
+        const result = await sendEmailFunction({
+          storeId: this.storeId,
+          customerEmail,
+          subject: `Invoice - ${orderNumber} - ${storeName}`,
+          body: `Hello ${customerName},\n\nAttached: ${invoiceType} for ${orderNumber}.\nTotal: ₹${this.money(d.total).toFixed(2)}\n\nThank you,\n${storeName}`,
+          pdfBase64,
+          fileName: `Invoice-${orderNumber}.pdf`
+        });
+        if (result.data && (result.data as any).success) {
+          alert(`✅ Invoice sent to ${customerEmail}`);
+        } else {
+          throw new Error('Email failed');
+        }
+        return;
+      }
+
       // Prepare customer data
       const customerData = {
         name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
@@ -1144,6 +2038,16 @@ export class ViewOrderComponent implements OnInit {
 
     // If status is being changed to "Dispatched", open tracking modal first
     if (newStatus === 'Dispatched' && current !== 'Dispatched') {
+      if (
+        this.isManufacturerPosOrder &&
+        this.order?.stockPending &&
+        this.remainingDispatchUnits() > 0
+      ) {
+        alert(
+          'Complete all partial shipments first (Partial dispatch button). Remaining quantity is not yet dispatched.'
+        );
+        return;
+      }
       if (!this.canDispatchByAdvanceRule(true)) return;
       this.dispatchModalMode = 'simple';
       // Original flow: only tracking number/link (do not pre-fill bilty fields in UI)
@@ -1170,6 +2074,9 @@ export class ViewOrderComponent implements OnInit {
   private async canMovePendingStockOrderTo(newStatus: string): Promise<boolean> {
     if (!this.isManufacturerStore) return true;
     if (!this.order?.stockPending) return true;
+
+    /** POS backorder: partial dispatch uses live/derived qty — do not block Accept. */
+    if (this.isManufacturerPosOrder) return true;
 
     const targetIdx = this.statuses.indexOf(newStatus);
     const acceptedIdx = this.statuses.indexOf('Accepted');
@@ -1283,6 +2190,8 @@ export class ViewOrderComponent implements OnInit {
         'Accepted': 'Your order has been accepted and is being processed.',
         'Fulfilled': 'Your order has been fulfilled and is ready for dispatch.',
         'Processed': 'Your order has been processed and is being prepared for shipment.',
+        'Partially Dispatched':
+          'Part of your order has been dispatched. A tax invoice was issued for this shipment.',
         'Dispatched': 'Your order has been dispatched! Track your order using the details provided.',
         'Delivered': 'Your order has been delivered. Thank you for shopping with us!',
         'Partially Returned': 'A partial return has been processed for your order.',
@@ -1439,8 +2348,11 @@ export class ViewOrderComponent implements OnInit {
 
       await this.sendTrackingEmail();
 
-      // First tax invoice for manufacturer POS (was deferred from POS checkout).
-      if (this.isManufacturerStore && String(this.order.channel || '').toLowerCase() === 'pos') {
+      if (
+        this.isManufacturerStore &&
+        String(this.order.channel || '').toLowerCase() === 'pos' &&
+        !(Array.isArray(this.order.dispatches) && this.order.dispatches.length > 0)
+      ) {
         try {
           await this.printInvoice();
         } catch (e) {
@@ -1850,14 +2762,34 @@ export class ViewOrderComponent implements OnInit {
     const current = this.order.status;
     const currentIndex = this.statuses.indexOf(current);
     const targetIndex = this.statuses.indexOf(status);
-    
-    // Return statuses can only be selected from "Delivered"
+
+    if (status === 'Partially Dispatched') {
+      return false;
+    }
+
     const isReturnStatus = status === 'Partially Returned' || status === 'Fully Returned';
     if (isReturnStatus) {
       return current === 'Delivered' || current === 'Partially Returned' || current === 'Fully Returned';
     }
-    
-    // For other statuses, allow step-by-step progression
+
+    if (current === 'Partially Dispatched') {
+      if (status === 'Dispatched') {
+        return this.remainingDispatchUnits() === 0;
+      }
+      if (targetIndex === currentIndex) return true;
+      if (targetIndex === currentIndex - 1 && status === 'Processed') return true;
+      return false;
+    }
+
+    if (
+      status === 'Dispatched' &&
+      current === 'Processed' &&
+      this.order?.stockPending &&
+      this.remainingDispatchUnits() > 0
+    ) {
+      return false;
+    }
+
     return (
       targetIndex === currentIndex ||
       targetIndex === currentIndex + 1 ||
