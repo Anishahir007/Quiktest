@@ -50,10 +50,36 @@ type Product = {
   sizes?: { label: string; inventory: number; price?: number }[];
   article?: string | number;
   sku: string; // SKU is mandatory
+  useColorVariants?: boolean;
+  /** Single color when multiple color variants is OFF (same as product edit page). */
+  color?: string;
+  colorVariants?: Array<{
+    id: string;
+    color?: string;
+    photos?: string[];
+    sizes?: { label: string; inventory: number; price?: number; moq?: number }[];
+  }>;
+};
+
+/** One row in search: base product, or one color variant */
+type ProductPick = {
+  key: string;
+  productId: string;
+  variantId?: string;
+  colorName?: string;
+  name: string;
+  photo?: string;
+  article?: string;
+  sku: string;
+  sizes: { label: string; inventory?: number; price?: number; moq?: number }[];
+  costPerItem?: number;
 };
 
 type PurchaseLine = {
   productId: string;
+  /** Color variant id when product uses useColorVariants */
+  variantId?: string;
+  colorName?: string;
   productName: string;
   photo?: string;
   unitCost: number;
@@ -185,11 +211,10 @@ export class AddPurchaseComponent implements OnInit {
     return a;
   }
 
-  // MODIFIED: Hydration logic ensures that if SKU is missing, it's an empty string for the frontend data.
   private hydrateProduct(raw: any): Product {
     const article = this.normalizeArticleFromRow(raw);
-    // Use raw.sku or an empty string. The filtering logic in loadProducts handles mandatory check.
-    const sku = raw.sku || ''; 
+    const skuRaw = String(raw?.sku ?? '').trim();
+    const sku = skuRaw || article || '';
     const prod: Product = { ...raw, article, sku };
     return prod;
   }
@@ -242,8 +267,12 @@ export class AddPurchaseComponent implements OnInit {
   loadProducts() {
     const ref = collection(this.firestore, `stores/${this.storeId}/products`);
     collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      // Filter products where SKU is missing (p.sku is mandatory)
-      this.products = (rows || []).map(r => this.hydrateProduct(r)).filter(p => p.sku); 
+      this.products = (rows || []).map((r) => this.hydrateProduct(r)).filter((p) => {
+        const hasSku = !!String(p.sku || '').trim();
+        const hasArticle = !!String(p.article || '').trim();
+        const hasColors = Array.isArray(p.colorVariants) && p.colorVariants.length > 0;
+        return hasSku || hasArticle || hasColors;
+      });
     });
   }
 
@@ -301,6 +330,8 @@ export class AddPurchaseComponent implements OnInit {
         const skuBase  = it.sku;
         return {
           productId: it.productId,
+          variantId: it.variantId || undefined,
+          colorName: it.colorName || undefined,
           productName: it.productName,
           photo: it.photo || '',
           unitCost,
@@ -327,11 +358,7 @@ export class AddPurchaseComponent implements OnInit {
   filteredProducts(): Product[] {
     const q = this.toText(this.productSearch).trim();
     if (!q) return [];
-    const results = this.products.filter(p =>
-      this.toText(p.name).includes(q) ||
-      this.toText(p.article).includes(q) ||
-      this.toText(p.sku).includes(q)
-    );
+    const results = this.products.filter((p) => this.productMatchesSearch(p, q));
     results.sort((a, b) => {
       const aExact = this.toText(a.sku) === q ? 1 : 0;
       const bExact = this.toText(b.sku) === q ? 1 : 0;
@@ -343,35 +370,114 @@ export class AddPurchaseComponent implements OnInit {
     return results;
   }
 
-  displayProducts(): Product[] { return this.filteredProducts().slice(0, 12); }
+  displayProducts(): Product[] {
+    return this.filteredProducts().slice(0, 12);
+  }
 
-  selectProduct(p: Product) {
+  private productMatchesSearch(p: Product, q: string): boolean {
+    if (
+      this.toText(p.name).includes(q) ||
+      this.toText(p.article).includes(q) ||
+      this.toText(p.sku).includes(q)
+    ) {
+      return true;
+    }
+    const raw = p as Product;
+    if (Array.isArray(raw.colorVariants)) {
+      return raw.colorVariants.some((cv) => this.toText(cv.color).includes(q));
+    }
+    return false;
+  }
+
+  /** Search dropdown: one entry per color when product has color variants */
+  filteredProductPicks(): ProductPick[] {
+    const q = this.toText(this.productSearch).trim();
+    if (!q) return [];
+    const results = this.products.filter((p) => this.productMatchesSearch(p, q));
+    results.sort((a, b) => {
+      const aExact = this.toText(a.sku) === q ? 1 : 0;
+      const bExact = this.toText(b.sku) === q ? 1 : 0;
+      if (bExact !== aExact) return bExact - aExact;
+      const aStarts = (this.toText(a.name).startsWith(q) ? 1 : 0) + (this.toText(a.article).startsWith(q) ? 1 : 0);
+      const bStarts = (this.toText(b.name).startsWith(q) ? 1 : 0) + (this.toText(b.article).startsWith(q) ? 1 : 0);
+      return bStarts - aStarts;
+    });
+
+    const out: ProductPick[] = [];
+    for (const p of results) {
+      const raw = p as Product;
+      const baseSku = this.pickNonEmpty(p.sku, p.article, p.id ? String(p.id) : '');
+      if (Array.isArray(raw.colorVariants) && raw.colorVariants.length > 0) {
+        raw.colorVariants.forEach((cv, idx) => {
+          const vid = String(cv.id || '').trim() || `cv-${idx}`;
+          const cname = (cv.color || '').trim() || 'Color';
+          out.push({
+            key: `${p.id}::${vid}`,
+            productId: p.id,
+            variantId: vid,
+            colorName: cname,
+            name: `${p.name} — ${cname}`,
+            photo: (cv.photos && cv.photos[0]) || p.photos?.[0],
+            article: this.pickNonEmpty(p.article),
+            sku: baseSku,
+            sizes: Array.isArray(cv.sizes) ? cv.sizes : [],
+            costPerItem: Number(p.costPerItem || 0)
+          });
+        });
+      } else {
+        const singleColor = String((p as Product).color || '').trim();
+        out.push({
+          key: p.id,
+          productId: p.id,
+          name: p.name,
+          photo: p.photos?.[0],
+          article: this.pickNonEmpty(p.article),
+          sku: baseSku,
+          sizes: p.sizes || [],
+          costPerItem: Number(p.costPerItem || 0),
+          colorName: singleColor || undefined
+        });
+      }
+    }
+    return out;
+  }
+
+  displayProductPicks(): ProductPick[] {
+    return this.filteredProductPicks().slice(0, 12);
+  }
+
+  selectProductPick(pick: ProductPick) {
     this.dropdownOpen = false;
     this.productSearch = '';
-    
-    // Enforce SKU check immediately upon selection (though loadProducts filters this)
-    if (!p.sku) {
-        this.toast.show('Error: Selected product is missing a mandatory SKU.', 'error');
-        return;
+
+    const skuForLine = this.pickNonEmpty(pick.sku, pick.article);
+    if (!skuForLine) {
+      this.toast.show('Error: Selected product is missing SKU or article number.', 'error');
+      return;
     }
 
-    if (this.lines.find(l => l.productId === p.id)) return;
+    if (
+      this.lines.some(
+        l => l.productId === pick.productId && (l.variantId || '') === (pick.variantId || '')
+      )
+    ) {
+      return;
+    }
 
-    const sizeQuantities = (p.sizes || []).map(s => ({ label: s.label, qty: 0 }));
+    const sizeQuantities = (pick.sizes || []).map(s => ({ label: s.label, qty: 0 }));
     if (sizeQuantities.length === 0) sizeQuantities.push({ label: 'FS', qty: 0 });
 
-    // FIX: skuBase is strictly p.sku
-    const skuBase = p.sku; 
-    
     const line: PurchaseLine = {
-      productId: p.id,
-      productName: p.name,
-      photo: p.photos?.[0],
-      unitCost: Number(p.costPerItem || 0),
+      productId: pick.productId,
+      variantId: pick.variantId,
+      colorName: pick.colorName,
+      productName: pick.name,
+      photo: pick.photo,
+      unitCost: Number(pick.costPerItem || 0),
       sizeQuantities,
       lineTotal: 0,
-      article: this.pickNonEmpty(p.article),
-      skuBase
+      article: this.pickNonEmpty(pick.article),
+      skuBase: skuForLine
     };
     this.lines.push(line);
     this.recalcLine(line);
@@ -611,6 +717,8 @@ export class AddPurchaseComponent implements OnInit {
         costingMethod: this.costingMethod,
         items: this.lines.map(l => ({
           productId: l.productId,
+          variantId: l.variantId || '',
+          colorName: l.colorName || '',
           productName: l.productName,
           // Use skuBase which is now strictly set to the product's SKU
           sku: this.pickNonEmpty(l.skuBase), 

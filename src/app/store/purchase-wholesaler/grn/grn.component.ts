@@ -4,10 +4,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Firestore, doc, getDoc, writeBatch } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
+import { totalInventoryFromColorVariants } from '../../products-wholesaler/product-color-variant.util';
 
 type GrnRow = {
   lineIndex: number;
   productId: string;
+  /** When purchase line is for a color variant */
+  variantId?: string;
   productName: string;
   sku: string;
   sizeLabel: string;
@@ -90,7 +93,7 @@ export class GrnComponent implements OnInit {
       const grnItemsByKey = new Map<string, { receivedQty: number; rejectedQty: number }>();
       if (existingGrn?.items?.length) {
         (existingGrn.items as any[]).forEach((gi: any) => {
-          const key = `${gi.productId}|${gi.sizeLabel || ''}`;
+          const key = `${gi.productId}|${gi.variantId || ''}|${gi.sizeLabel || ''}`;
           grnItemsByKey.set(key, {
             receivedQty: Number(gi.receivedQty || 0),
             rejectedQty: Number(gi.rejectedQty || 0)
@@ -103,7 +106,8 @@ export class GrnComponent implements OnInit {
         (it.sizeQuantities || []).forEach((sq: any) => {
           const ordered = Number(sq.qty || 0);
           if (ordered <= 0) return;
-          const key = `${it.productId}|${sq.label || ''}`;
+          const variantId = it.variantId || '';
+          const key = `${it.productId}|${variantId}|${sq.label || ''}`;
           const existing = grnItemsByKey.get(key);
           const receivedSoFar = existing ? existing.receivedQty : 0;
           const rejectedQty = existing ? existing.rejectedQty : 0;
@@ -111,6 +115,7 @@ export class GrnComponent implements OnInit {
           rows.push({
             lineIndex,
             productId: it.productId,
+            variantId: variantId || undefined,
             productName: it.productName,
             sku: it.sku || '',
             sizeLabel: sq.label || '',
@@ -199,6 +204,7 @@ export class GrnComponent implements OnInit {
       const receivedItems = this.rows.map(r => ({
         lineIndex: r.lineIndex,
         productId: r.productId,
+        variantId: r.variantId || '',
         productName: r.productName,
         sku: r.sku,
         sizeLabel: r.sizeLabel,
@@ -226,6 +232,7 @@ export class GrnComponent implements OnInit {
         .filter(r => r.receiveNow > 0)
         .map(r => ({
           productId: r.productId,
+          variantId: r.variantId || '',
           productName: r.productName,
           sku: r.sku,
           sizeLabel: r.sizeLabel,
@@ -268,136 +275,219 @@ export class GrnComponent implements OnInit {
       });
 
       // 2) Update product inventory based only on THIS BATCH (receiveNow)
-      const perProduct: Record<string, { totalReceived: number; sizes: { label: string; qty: number }[]; unitCost: number }> = {};
+      type RecvBucket = {
+        variantId?: string;
+        totalReceived: number;
+        sizes: { label: string; qty: number }[];
+        unitCost: number;
+      };
+      const byProductRecv: Record<string, RecvBucket[]> = {};
       for (const r of this.rows) {
         if (r.receiveNow <= 0) continue;
-        if (!perProduct[r.productId]) {
-          perProduct[r.productId] = {
-            totalReceived: 0,
-            sizes: [],
-            unitCost: r.unitCost
-          };
+        if (!byProductRecv[r.productId]) byProductRecv[r.productId] = [];
+        const list = byProductRecv[r.productId];
+        const vid = r.variantId || '';
+        let b = list.find((x) => (x.variantId || '') === vid);
+        if (!b) {
+          b = { variantId: r.variantId, totalReceived: 0, sizes: [], unitCost: r.unitCost };
+          list.push(b);
         }
-        const agg = perProduct[r.productId];
-        agg.totalReceived += r.receiveNow;
-        const existingSize = agg.sizes.find(s => s.label === r.sizeLabel);
-        if (existingSize) {
-          existingSize.qty += r.receiveNow;
-        } else {
-          agg.sizes.push({ label: r.sizeLabel, qty: r.receiveNow });
-        }
+        b.totalReceived += r.receiveNow;
+        const exSz = b.sizes.find((s) => s.label === r.sizeLabel);
+        if (exSz) exSz.qty += r.receiveNow;
+        else b.sizes.push({ label: r.sizeLabel, qty: r.receiveNow });
       }
 
-      const perProductRejected: Record<string, {
+      type RejBucket = {
+        variantId?: string;
         totalRejected: number;
         sizes: { label: string; qty: number }[];
-      }> = {};
+      };
+      const byProductRejected: Record<string, RejBucket[]> = {};
 
       for (const r of this.rows) {
-        // Only deduct if items were previously received into inventory
         if (r.rejectedQty <= 0 || r.receivedSoFar <= 0) continue;
-        // Deduct the min of rejectedQty and receivedSoFar
-        // (can't deduct more than what was actually received)
         const deductQty = Math.min(r.rejectedQty, r.receivedSoFar);
-        if (!perProductRejected[r.productId]) {
-          perProductRejected[r.productId] = { totalRejected: 0, sizes: [] };
+        if (!byProductRejected[r.productId]) byProductRejected[r.productId] = [];
+        const list = byProductRejected[r.productId];
+        const vid = r.variantId || '';
+        let b = list.find((x) => (x.variantId || '') === vid);
+        if (!b) {
+          b = { variantId: r.variantId, totalRejected: 0, sizes: [] };
+          list.push(b);
         }
-        const agg = perProductRejected[r.productId];
-        agg.totalRejected += deductQty;
-        const existing = agg.sizes.find(s => s.label === r.sizeLabel);
-        if (existing) existing.qty += deductQty;
-        else agg.sizes.push({ label: r.sizeLabel, qty: deductQty });
+        b.totalRejected += deductQty;
+        const ex = b.sizes.find((s) => s.label === r.sizeLabel);
+        if (ex) ex.qty += deductQty;
+        else b.sizes.push({ label: r.sizeLabel, qty: deductQty });
       }
 
       const costingMethod: 'average' | 'replace' =
-        (this.purchaseData?.costingMethod === 'replace' ? 'replace' : 'average');
+        this.purchaseData?.costingMethod === 'replace' ? 'replace' : 'average';
 
-      for (const productId of Object.keys(perProduct)) {
-        const agg = perProduct[productId];
+      for (const productId of Object.keys(byProductRecv)) {
+        const buckets = byProductRecv[productId];
         const pRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
         const pSnap = await getDoc(pRef);
         if (!pSnap.exists()) continue;
 
         const prod = pSnap.data() as any;
+        const addedQtyTotal = buckets.reduce((s, b) => s + b.totalReceived, 0);
         const currentTotalInventory = Number(prod.totalInventory || 0);
-        const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
-
-        const addedQtyTotal = agg.totalReceived;
         const currentCost = Number(prod.costPerItem || 0);
+        const aggUnitCost = Number(buckets[0]?.unitCost || 0);
         const newCost =
           costingMethod === 'average'
-            ? ((currentCost * currentTotalInventory) + (agg.unitCost * addedQtyTotal)) /
+            ? (currentCost * currentTotalInventory + aggUnitCost * addedQtyTotal) /
               Math.max(currentTotalInventory + addedQtyTotal, 1)
-            : agg.unitCost;
+            : aggUnitCost;
 
-        let updatedSizes: { label: string; inventory: number; price?: number }[] = [];
+        const useColorVariants =
+          !!prod.useColorVariants &&
+          Array.isArray(prod.colorVariants) &&
+          prod.colorVariants.length > 0 &&
+          buckets.every((b) => !!b.variantId);
 
-        if (currentSizes.length > 0 || agg.sizes.some(s => s.qty > 0)) {
-          updatedSizes = currentSizes.map(s => ({ ...s }));
-
-          agg.sizes.forEach(sq => {
-            const existingIndex = updatedSizes.findIndex(s => s.label === sq.label);
-            if (existingIndex !== -1) {
-              updatedSizes[existingIndex].inventory =
-                Number(updatedSizes[existingIndex].inventory || 0) + sq.qty;
-            } else if (sq.qty > 0) {
-              updatedSizes.push({
-                label: sq.label,
-                inventory: sq.qty,
-                price: prod.price
-              });
+        if (useColorVariants) {
+          const colorVariants = prod.colorVariants.map((v: any) => ({
+            ...v,
+            sizes: Array.isArray(v.sizes) ? v.sizes.map((s: any) => ({ ...s })) : []
+          }));
+          for (const bucket of buckets) {
+            const vidx = colorVariants.findIndex((v: any) => v.id === bucket.variantId);
+            if (vidx < 0) continue;
+            for (const sq of bucket.sizes) {
+              const sizes = colorVariants[vidx].sizes;
+              const si = sizes.findIndex((s: any) => s.label === sq.label);
+              if (si >= 0) {
+                sizes[si].inventory = Number(sizes[si].inventory || 0) + sq.qty;
+              } else {
+                sizes.push({
+                  label: sq.label,
+                  inventory: sq.qty,
+                  price: prod.price,
+                  moq: 1
+                });
+              }
             }
+          }
+          const newTotalInventory = totalInventoryFromColorVariants(colorVariants);
+          batch.update(pRef, {
+            colorVariants,
+            totalInventory: newTotalInventory,
+            costPerItem: Number(newCost.toFixed(2))
           });
         } else {
-          updatedSizes = [];
+          const aggSizes: { label: string; qty: number }[] = [];
+          for (const bucket of buckets) {
+            for (const sq of bucket.sizes) {
+              const ex = aggSizes.find((s) => s.label === sq.label);
+              if (ex) ex.qty += sq.qty;
+              else aggSizes.push({ ...sq });
+            }
+          }
+          const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
+          let updatedSizes: { label: string; inventory: number; price?: number }[] = [];
+          if (currentSizes.length > 0 || aggSizes.some((s) => s.qty > 0)) {
+            updatedSizes = currentSizes.map((s) => ({ ...s }));
+            aggSizes.forEach((sq) => {
+              const existingIndex = updatedSizes.findIndex((s) => s.label === sq.label);
+              if (existingIndex !== -1) {
+                updatedSizes[existingIndex].inventory =
+                  Number(updatedSizes[existingIndex].inventory || 0) + sq.qty;
+              } else if (sq.qty > 0) {
+                updatedSizes.push({
+                  label: sq.label,
+                  inventory: sq.qty,
+                  price: prod.price
+                });
+              }
+            });
+          } else {
+            updatedSizes = [];
+          }
+          const newTotalInventory =
+            updatedSizes.length > 0
+              ? updatedSizes.reduce((sum, s) => sum + (Number(s.inventory) || 0), 0)
+              : currentTotalInventory + addedQtyTotal;
+          const updatePayload: any = {
+            totalInventory: newTotalInventory,
+            costPerItem: Number(newCost.toFixed(2))
+          };
+          if (updatedSizes.length > 0) {
+            updatePayload.sizes = updatedSizes;
+          }
+          batch.update(pRef, updatePayload);
         }
-
-        const newTotalInventory =
-          updatedSizes.length > 0
-            ? updatedSizes.reduce((sum, s) => sum + (Number(s.inventory) || 0), 0)
-            : currentTotalInventory + addedQtyTotal;
-
-        const updatePayload: any = {
-          totalInventory: newTotalInventory,
-          costPerItem: Number(newCost.toFixed(2))
-        };
-
-        if (updatedSizes.length > 0) {
-          updatePayload.sizes = updatedSizes;
-        }
-
-        batch.update(pRef, updatePayload);
       }
 
-      for (const productId of Object.keys(perProductRejected)) {
-        const agg = perProductRejected[productId];
+      for (const productId of Object.keys(byProductRejected)) {
+        const buckets = byProductRejected[productId];
         const pRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
         const pSnap = await getDoc(pRef);
         if (!pSnap.exists()) continue;
 
         const prod = pSnap.data() as any;
-        const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
-        const currentTotal = Number(prod.totalInventory || 0);
+        const useColorVariants =
+          !!prod.useColorVariants &&
+          Array.isArray(prod.colorVariants) &&
+          prod.colorVariants.length > 0 &&
+          buckets.every((b) => !!b.variantId);
 
-        let updatedSizes = currentSizes.map((s: any) => ({ ...s }));
-        agg.sizes.forEach(sq => {
-          const idx = updatedSizes.findIndex((s: any) => s.label === sq.label);
-          if (idx !== -1) {
-            updatedSizes[idx].inventory = Math.max(
-              0,
-              Number(updatedSizes[idx].inventory || 0) - sq.qty
-            );
+        if (useColorVariants) {
+          const colorVariants = prod.colorVariants.map((v: any) => ({
+            ...v,
+            sizes: Array.isArray(v.sizes) ? v.sizes.map((s: any) => ({ ...s })) : []
+          }));
+          for (const bucket of buckets) {
+            const vidx = colorVariants.findIndex((v: any) => v.id === bucket.variantId);
+            if (vidx < 0) continue;
+            for (const sq of bucket.sizes) {
+              const sizes = colorVariants[vidx].sizes;
+              const si = sizes.findIndex((s: any) => s.label === sq.label);
+              if (si >= 0) {
+                sizes[si].inventory = Math.max(
+                  0,
+                  Number(sizes[si].inventory || 0) - sq.qty
+                );
+              }
+            }
           }
-        });
-
-        const newTotal = updatedSizes.length > 0
-          ? updatedSizes.reduce((s: any, sz: any) => s + (Number(sz.inventory) || 0), 0)
-          : Math.max(0, currentTotal - agg.totalRejected);
-
-        batch.update(pRef, {
-          totalInventory: newTotal,
-          ...(updatedSizes.length > 0 ? { sizes: updatedSizes } : {})
-        });
+          const newTotal = totalInventoryFromColorVariants(colorVariants);
+          batch.update(pRef, {
+            colorVariants,
+            totalInventory: newTotal
+          });
+        } else {
+          const currentSizes = Array.isArray(prod.sizes) ? [...prod.sizes] : [];
+          const currentTotal = Number(prod.totalInventory || 0);
+          const aggSizes: { label: string; qty: number }[] = [];
+          for (const bucket of buckets) {
+            for (const sq of bucket.sizes) {
+              const ex = aggSizes.find((s) => s.label === sq.label);
+              if (ex) ex.qty += sq.qty;
+              else aggSizes.push({ ...sq });
+            }
+          }
+          let updatedSizes = currentSizes.map((s: any) => ({ ...s }));
+          aggSizes.forEach((sq) => {
+            const idx = updatedSizes.findIndex((s: any) => s.label === sq.label);
+            if (idx !== -1) {
+              updatedSizes[idx].inventory = Math.max(
+                0,
+                Number(updatedSizes[idx].inventory || 0) - sq.qty
+              );
+            }
+          });
+          const totalRej = buckets.reduce((s, b) => s + b.totalRejected, 0);
+          const newTotal = updatedSizes.length > 0
+            ? updatedSizes.reduce((s: any, sz: any) => s + (Number(sz.inventory) || 0), 0)
+            : Math.max(0, currentTotal - totalRej);
+          batch.update(pRef, {
+            totalInventory: newTotal,
+            ...(updatedSizes.length > 0 ? { sizes: updatedSizes } : {})
+          });
+        }
       }
 
       await batch.commit();

@@ -97,7 +97,7 @@ export class ViewPurchaseComponent implements OnInit {
     const grnItemsByKey = new Map<string, { receivedQty: number; rejectedQty: number }>();
     if (data?.grn?.items?.length) {
       (data.grn.items as any[]).forEach((gi: any) => {
-        const key = `${gi.productId}|${gi.sizeLabel || ''}`;
+        const key = `${gi.productId}|${gi.variantId || ''}|${gi.sizeLabel || ''}`;
         grnItemsByKey.set(key, {
           receivedQty: Number(gi.receivedQty || 0),
           rejectedQty: Number(gi.rejectedQty || 0)
@@ -109,7 +109,7 @@ export class ViewPurchaseComponent implements OnInit {
       (it.sizeQuantities || []).forEach((sq: any) => {
         const ordered = Number(sq.qty || 0);
         if (ordered <= 0) return;
-        const key = `${it.productId}|${sq.label || ''}`;
+        const key = `${it.productId}|${it.variantId || ''}|${sq.label || ''}`;
         const grn = grnItemsByKey.get(key);
         const receivedQty = grn?.receivedQty ?? 0;
         const rejectedQty = grn?.rejectedQty ?? 0;
@@ -253,6 +253,94 @@ export class ViewPurchaseComponent implements OnInit {
     this.router.navigate([`/stores/${this.storeId}/purchase/return/${this.purchaseId}`]);
   }
 
+  /**
+   * Pick list titles like "Product — Red" (em/en dash only). Do not split on ASCII `-`
+   * or words like "A-Line" become a fake color.
+   */
+  private parseColorFromProductName(productName: string): string {
+    const pn = String(productName || '').trim();
+    if (!pn) return '';
+    const parts = pn.split(/\s*[—–]\s*/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const last = parts[parts.length - 1];
+      if (last.length > 0 && last.length <= 64) return last;
+    }
+    return '';
+  }
+
+  private async getProductDocForInvoice(
+    productId: string,
+    cache: Map<string, Record<string, unknown> | null>
+  ): Promise<Record<string, unknown> | null> {
+    if (!productId) return null;
+    if (cache.has(productId)) return cache.get(productId) ?? null;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+      const snap = await getDoc(ref);
+      const data = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      cache.set(productId, data);
+      return data;
+    } catch {
+      cache.set(productId, null);
+      return null;
+    }
+  }
+
+  private resolveColorFromVariant(
+    product: Record<string, unknown> | null,
+    variantId: string
+  ): string {
+    if (!product || !variantId) return '';
+    const vid = String(variantId).trim();
+    const cvs = product['colorVariants'];
+    if (!Array.isArray(cvs)) return '';
+    const byId = cvs.find(
+      (c: { id?: string; color?: string }) => String(c?.id || '').trim() === vid
+    ) as { color?: string } | undefined;
+    if (byId?.color) return String(byId.color).trim();
+    if (vid.startsWith('cv-')) {
+      const idx = parseInt(vid.slice(3), 10);
+      if (!Number.isNaN(idx) && cvs[idx]) {
+        const c = cvs[idx] as { color?: string };
+        return String(c?.color || '').trim();
+      }
+    }
+    return '';
+  }
+
+  /** Single-color products use `color`; multi-color uses colorVariants[variantId]. */
+  private resolveColorFromProductDoc(
+    product: Record<string, unknown> | null,
+    variantId: string
+  ): string {
+    if (!product) return '';
+    const useCv = !!product['useColorVariants'];
+    const vid = String(variantId || '').trim();
+    if (useCv && vid) {
+      const fromV = this.resolveColorFromVariant(product, vid);
+      if (fromV) return fromV;
+    }
+    return String(product['color'] || '').trim();
+  }
+
+  private async resolveLineColorForPdf(
+    it: Record<string, unknown>,
+    cache: Map<string, Record<string, unknown> | null>
+  ): Promise<string> {
+    let color = String(it['colorName'] || '').trim();
+    if (color) return color;
+    const pid = String(it['productId'] || '');
+    if (pid) {
+      const p = await this.getProductDocForInvoice(pid, cache);
+      color = this.resolveColorFromProductDoc(
+        p,
+        String(it['variantId'] || '').trim()
+      );
+      if (color) return color;
+    }
+    return this.parseColorFromProductName(String(it['productName'] || ''));
+  }
+
   async downloadInvoice(): Promise<void> {
     if (!this.purchase) return;
     try {
@@ -286,36 +374,87 @@ export class ViewPurchaseComponent implements OnInit {
           }));
       const subtotal = invoiceItems.reduce((s: number, it: any) => s + it.total, 0);
       const invDate = this.purchase.invoiceDate?.toDate ? this.purchase.invoiceDate.toDate() : new Date(this.purchase.invoiceDate || Date.now());
+      const expDel = this.purchase.expectedDeliveryDate?.toDate
+        ? this.purchase.expectedDeliveryDate.toDate()
+        : this.purchase.expectedDeliveryDate
+          ? new Date(this.purchase.expectedDeliveryDate)
+          : undefined;
+      const productCache = new Map<string, Record<string, unknown> | null>();
+      const rawItems = this.purchase.items || [];
+      const purchaseLines: NonNullable<PurchaseInvoiceData['purchaseLines']> = [];
+      for (const it of rawItems) {
+        const row = it as Record<string, unknown>;
+        const colorName = await this.resolveLineColorForPdf(row, productCache);
+        purchaseLines.push({
+          productId: String(row['productId'] || ''),
+          variantId: String(row['variantId'] || ''),
+          productName: String(row['productName'] || ''),
+          sku: String(row['sku'] || ''),
+          colorName,
+          unitCost: Number(row['unitCost'] || 0),
+          sizeQuantities: Array.isArray(row['sizeQuantities'])
+            ? (row['sizeQuantities'] as any[]).map((s: any) => ({
+                label: s.label,
+                qty: Number(s.qty || 0)
+              }))
+            : [],
+          lineTotal: Number(row['lineTotal'] || 0)
+        });
+      }
+
+      const storedTotal = Number(this.purchase.total);
+      const computedTotal =
+        subtotal +
+        Number(this.purchase.charges?.shipping || 0) +
+        Number(this.purchase.charges?.other || 0) -
+        Number(this.purchase.charges?.discount || 0);
+      const taxObj = this.purchase.tax || {};
+
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: this.purchaseId,
         invoiceNo: this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
         invoiceDate: invDate,
+        deliveryDate: expDel,
+        expectedDeliveryDate: expDel,
+        notes: this.purchase.notes || '',
         vendor: {
           name: vendorData.name || this.purchase.vendorName,
           phone: vendorData.phone || '',
           email: vendorData.email || '',
           address: vendorData.address || '',
-          gstin: vendorData.gstin || ''
+          gstin: vendorData.gstin || '',
+          state: vendorData.state || '',
+          stateCode: vendorData.stateCode || ''
         },
         agent: this.purchase.agentName ? { name: this.purchase.agentName } : undefined,
         items: invoiceItems,
+        purchaseLines,
         subtotal,
         shipping: Number(this.purchase.charges?.shipping || 0),
         other: Number(this.purchase.charges?.other || 0),
         discount: Number(this.purchase.charges?.discount || 0),
-        total: subtotal + Number(this.purchase.charges?.shipping || 0) + Number(this.purchase.charges?.other || 0) - Number(this.purchase.charges?.discount || 0),
-        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        total: storedTotal > 0 ? storedTotal : computedTotal,
+        tax: {
+          cgst: Number(taxObj.cgst || 0),
+          sgst: Number(taxObj.sgst || 0),
+          igst: Number(taxObj.igst || 0),
+          total: Number(taxObj.total || 0)
+        },
+        storeName: (storeProfile as any)?.companyName || (storeProfile as any)?.brandName || 'Store',
         storeAddress: (storeProfile as any)?.address || '',
         storePhone: (storeProfile as any)?.contactNo || '',
         storeEmail: (storeProfile as any)?.email || '',
         storeGstin: (storeProfile as any)?.gstNo || '',
         storeState: (storeProfile as any)?.state || '',
         storeStateCode: (storeProfile as any)?.stateCode || '',
+        brandName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || '',
+        companyPan: (storeProfile as any)?.pan || (storeProfile as any)?.PAN || '',
+        companyCin: (storeProfile as any)?.cin || (storeProfile as any)?.CIN || '',
         paidAmount: this.paidAmount,
         balancePending: this.balancePending
       };
       await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
-      this.toast.show('Invoice downloaded', 'success');
+      this.toast.show('Purchase order PDF downloaded', 'success');
     } catch (err: any) {
       console.error(err);
       this.toast.show('Failed to download invoice', 'error');
@@ -353,6 +492,25 @@ export class ViewPurchaseComponent implements OnInit {
       const paidAmount = this.paidAmount;
       const balancePending = Math.max(0, this.purchaseTotal - paidAmount);
 
+      const batchCache = new Map<string, Record<string, unknown> | null>();
+      const plFromBatch: NonNullable<PurchaseInvoiceData['purchaseLines']> = [];
+      for (const it of batch.items || []) {
+        const row = it as Record<string, unknown>;
+        const colorName = await this.resolveLineColorForPdf(row, batchCache);
+        plFromBatch.push({
+          productId: String(row['productId'] || ''),
+          variantId: String(row['variantId'] || ''),
+          productName: String(row['productName'] || ''),
+          sku: String(row['sku'] || ''),
+          colorName,
+          unitCost: Number(row['unitCost'] || 0),
+          sizeQuantities: [
+            { label: String(row['sizeLabel'] || 'Qty'), qty: Number(row['receivedQty'] || 0) }
+          ],
+          lineTotal: Number(row['lineTotal'] || 0)
+        });
+      }
+
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: this.purchaseId,
         invoiceNo: batch.invoiceNo || this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
@@ -362,22 +520,34 @@ export class ViewPurchaseComponent implements OnInit {
           phone: vendorData.phone || '',
           email: vendorData.email || '',
           address: vendorData.address || '',
-          gstin: vendorData.gstin || ''
+          gstin: vendorData.gstin || '',
+          state: vendorData.state || '',
+          stateCode: vendorData.stateCode || ''
         },
         agent: this.purchase.agentName ? { name: this.purchase.agentName } : undefined,
         items: invoiceItems,
+        purchaseLines: plFromBatch,
         subtotal,
         shipping: 0,
         other: 0,
         discount: 0,
         total: totalWithTax,
-        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
+        tax: {
+          cgst: 0,
+          sgst: 0,
+          igst: 0,
+          total: Number(batch.taxTotal || 0)
+        },
+        storeName: (storeProfile as any)?.companyName || (storeProfile as any)?.brandName || 'Store',
         storeAddress: (storeProfile as any)?.address || '',
         storePhone: (storeProfile as any)?.contactNo || '',
         storeEmail: (storeProfile as any)?.email || '',
         storeGstin: (storeProfile as any)?.gstNo || '',
         storeState: (storeProfile as any)?.state || '',
         storeStateCode: (storeProfile as any)?.stateCode || '',
+        brandName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || '',
+        companyPan: (storeProfile as any)?.pan || (storeProfile as any)?.PAN || '',
+        companyCin: (storeProfile as any)?.cin || (storeProfile as any)?.CIN || '',
         paidAmount,
         balancePending
       };

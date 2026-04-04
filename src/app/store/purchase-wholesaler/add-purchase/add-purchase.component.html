@@ -108,29 +108,32 @@
           (blur)="closeSearchDropdownLater()"
         />
 
-        @if (dropdownOpen && displayProducts().length > 0) {
+        @if (dropdownOpen && displayProductPicks().length > 0) {
           <ul
             class="list-group position-absolute z-3 mt-1 shadow"
             style="max-height: 260px; overflow-y: auto; width: 50% !important;"
           >
-            @for (p of displayProducts(); track p.id) {
+            @for (pick of displayProductPicks(); track pick.key) {
               <li
                 class="list-group-item list-group-item-action d-flex align-items-center gap-2 px-2 py-2 small"
-                (mousedown)="$event.preventDefault(); selectProduct(p)"
+                (mousedown)="$event.preventDefault(); selectProductPick(pick)"
               >
                 <img
-                  [src]="p.photos?.[0] || 'https://via.placeholder.com/40'"
+                  [src]="pick.photo || 'https://via.placeholder.com/40'"
                   width="40"
                   height="40"
                   class="rounded object-fit-cover"
                 />
                 <div>
-                  <div class="fw-semibold text-dark d-flex align-items-center gap-2">
-                    <span>{{ p.name }}</span>
-                    @if (p.article) {
-                      <span class="badge bg-light text-dark border">ART: {{ p.article }}</span>
+                  <div class="fw-semibold text-dark d-flex align-items-center gap-2 flex-wrap">
+                    <span>{{ pick.name }}</span>
+                    @if (pick.article) {
+                      <span class="badge bg-light text-dark border">ART: {{ pick.article }}</span>
                     }
                   </div>
+                  @if (pick.colorName) {
+                    <div class="text-muted tiny">Color: {{ pick.colorName }}</div>
+                  }
                 </div>
               </li>
             }
@@ -153,7 +156,7 @@
                 </tr>
               </thead>
               <tbody>
-                @for (ln of lines; track ln.productId) {
+                @for (ln of lines; track $index) {
                   <tr>
                     <td>
                       <div class="d-flex align-items-start gap-2">
@@ -164,12 +167,15 @@
                           class="rounded"
                         />
                         <div>
-                          <div class="fw-medium d-flex align-items-center gap-2">
+                          <div class="fw-medium d-flex align-items-center gap-2 flex-wrap">
                             <span>{{ ln.productName }}</span>
                             @if (ln.article) {
                               <span class="badge bg-light text-dark border">ART: {{ ln.article }}</span>
                             }
                           </div>
+                          @if (ln.colorName) {
+                            <div class="text-muted tiny">Color: {{ ln.colorName }}</div>
+                          }
                           <div class="text-muted tiny">SKU Base: {{ ln.skuBase || '—' }}</div>
                         </div>
                       </div>
