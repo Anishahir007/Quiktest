@@ -225,52 +225,139 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     };
   }
 
+  private async getProductDocForInvoice(
+    productId: string,
+    cache: Map<string, Record<string, unknown> | null>
+  ): Promise<Record<string, unknown> | null> {
+    if (!productId) return null;
+    if (cache.has(productId)) return cache.get(productId) ?? null;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+      const snap = await getDoc(ref);
+      const data = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+      cache.set(productId, data);
+      return data;
+    } catch {
+      cache.set(productId, null);
+      return null;
+    }
+  }
+
+  private resolveImageUrlFromProductDoc(
+    product: Record<string, unknown> | null,
+    variantId: string
+  ): string {
+    if (!product) return '';
+    const vid = String(variantId || '').trim();
+    const useCv = !!product['useColorVariants'];
+    if (useCv && vid) {
+      const cvs = product['colorVariants'];
+      if (Array.isArray(cvs)) {
+        const byId = cvs.find(
+          (c: { id?: string }) => String(c?.id || '').trim() === vid
+        ) as { photos?: string[] } | undefined;
+        if (byId?.photos?.length) {
+          const u = String(byId.photos[0] || '').trim();
+          if (u) return u;
+        }
+        if (vid.startsWith('cv-')) {
+          const idx = parseInt(vid.slice(3), 10);
+          if (!Number.isNaN(idx) && cvs[idx]) {
+            const ph = (cvs[idx] as { photos?: string[] })?.photos;
+            if (Array.isArray(ph) && ph.length) {
+              const u = String(ph[0] || '').trim();
+              if (u) return u;
+            }
+          }
+        }
+      }
+    }
+    const photos = product['photos'];
+    if (Array.isArray(photos) && photos.length) {
+      const u = String(photos[0] || '').trim();
+      if (u) return u;
+    }
+    return '';
+  }
+
+  private async resolveLineImageForPdf(
+    it: Record<string, unknown>,
+    cache: Map<string, Record<string, unknown> | null>
+  ): Promise<string> {
+    const pid = String(it['productId'] || '').trim();
+    if (!pid) return '';
+    const p = await this.getProductDocForInvoice(pid, cache);
+    return this.resolveImageUrlFromProductDoc(p, String(it['variantId'] || '').trim());
+  }
+
   /** Build invoice items & totals, preferring GRN quantities if available. */
-  private buildInvoiceItemsFromPurchase(purchase: any) {
+  private async buildInvoiceItemsFromPurchase(purchase: any) {
+    const cache = new Map<string, Record<string, unknown> | null>();
     const hasGrn = !!purchase?.grn?.items?.length;
 
     if (hasGrn) {
       const grnItems: any[] = purchase.grn.items || [];
-      const items = grnItems.map(it => {
-        const qty = Number(it.receivedQty || 0);
-        const unitPrice = Number(it.unitCost || 0);
-        return {
-          name: it.productName,
-          sku: it.sku || '',
-          size: it.sizeLabel || '',
-          quantity: qty,
-          unitPrice,
-          total: qty * unitPrice
-        };
-      }).filter(it => it.quantity > 0);
+      const items = (
+        await Promise.all(
+          grnItems.map(async (it) => {
+            const qty = Number(it.receivedQty || 0);
+            if (qty <= 0) return null;
+            const unitPrice = Number(it.unitCost || 0);
+            const row = it as Record<string, unknown>;
+            const imageUrl = await this.resolveLineImageForPdf(row, cache);
+            return {
+              name: it.productName,
+              sku: it.sku || '',
+              size: it.sizeLabel || '',
+              quantity: qty,
+              unitPrice,
+              total: qty * unitPrice,
+              ...(imageUrl ? { imageUrl } : {})
+            };
+          })
+        )
+      ).filter((x): x is NonNullable<typeof x> => x != null);
 
       const subtotal = items.reduce((s, it) => s + it.total, 0);
       return { items, subtotal };
     }
 
-    // Fallback: original ordered quantities
-    const items = (purchase.items || []).flatMap((item: any) => {
+    const items: PurchaseInvoiceData['items'] = [];
+    for (const item of purchase.items || []) {
+      const baseRow = {
+        productId: item.productId,
+        variantId: item.variantId || '',
+        productName: item.productName
+      } as Record<string, unknown>;
       if (item.sizeQuantities && item.sizeQuantities.length > 0) {
-        return item.sizeQuantities.map((sq: any) => ({
-          name: item.productName,
-          sku: item.sku || '',
-          size: sq.label,
-          quantity: Number(sq.qty) || 0,
-          unitPrice: Number(item.unitCost) || 0,
-          total: (Number(sq.qty) || 0) * (Number(item.unitCost) || 0)
-        }));
+        for (const sq of item.sizeQuantities) {
+          const qty = Number(sq.qty) || 0;
+          const unitPrice = Number(item.unitCost) || 0;
+          const imageUrl = await this.resolveLineImageForPdf(baseRow, cache);
+          items.push({
+            name: item.productName,
+            sku: item.sku || '',
+            size: sq.label,
+            quantity: qty,
+            unitPrice,
+            total: qty * unitPrice,
+            ...(imageUrl ? { imageUrl } : {})
+          });
+        }
       } else {
-        return [{
+        const imageUrl = await this.resolveLineImageForPdf(baseRow, cache);
+        items.push({
           name: item.productName,
           sku: item.sku || '',
           size: '',
           quantity: 1,
           unitPrice: Number(item.unitCost) || 0,
-          total: Number(item.lineTotal) || 0
-        }];
+          total: Number(item.lineTotal) || 0,
+          ...(imageUrl ? { imageUrl } : {})
+        });
       }
-    });
-    const subtotal = items.reduce((s: number, it: { total: number }) => s + it.total, 0);
+    }
+    const subtotal = items.reduce((s: number, it) => s + it.total, 0);
     return { items, subtotal };
   }
 
@@ -515,15 +602,15 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     return [storeProfile, vendorData];
   }
 
-  private buildInvoiceData(
+  private async buildInvoiceData(
     purchase: any,
     storeProfile: any,
     vendorData: any,
     forGrn: boolean
-  ): PurchaseInvoiceData {
+  ): Promise<PurchaseInvoiceData> {
     const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
     const deliveryDate = this.toDate(purchase.deliveryDate) || this.toDate(purchase.expectedDeliveryDate) || undefined;
-    const { items: invoiceItems, subtotal: grnSubtotal } = this.buildInvoiceItemsFromPurchase(purchase);
+    const { items: invoiceItems, subtotal: grnSubtotal } = await this.buildInvoiceItemsFromPurchase(purchase);
 
     const originalSubtotal = Number(purchase.subtotal || 0);
     const originalTax = Number(purchase.tax?.total || 0);
@@ -588,7 +675,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
       this.toast.show('Generating invoice...', 'info');
       const [storeProfile, vendorData] = await this.loadStoreAndVendor(purchase);
       const hasGrn = !!purchase?.grn?.items?.length;
-      const invoiceData = this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
+      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
 
       await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
       this.toast.show('Invoice downloaded successfully', 'success');
@@ -868,7 +955,7 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
         return;
       }
       const hasGrn = !!purchase?.grn?.items?.length;
-      const invoiceData = this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
+      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
       invoiceData.vendor.email = vendorEmail;
       const invoiceDate = invoiceData.invoiceDate;
 

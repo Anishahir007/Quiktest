@@ -30,6 +30,8 @@ export interface PurchaseInvoiceData {
     quantity: number;
     unitPrice: number;
     total: number;
+    /** First product photo URL for PDF thumbnail */
+    imageUrl?: string;
   }>;
   /** When set, PO table uses size matrix (rows aggregated by product + variant + color) */
   purchaseLines?: Array<{
@@ -41,6 +43,7 @@ export interface PurchaseInvoiceData {
     unitCost: number;
     sizeQuantities: { label: string; qty: number }[];
     lineTotal?: number;
+    imageUrl?: string;
   }>;
   subtotal: number;
   shipping: number;
@@ -113,6 +116,7 @@ export class PurchaseInvoiceService {
 
     try {
       await new Promise((resolve) => setTimeout(resolve, 150));
+      await this.waitForImagesInNode(tempDiv);
       const canvas = await html2canvas(tempDiv, {
         scale: 2,
         useCORS: true,
@@ -167,6 +171,7 @@ export class PurchaseInvoiceService {
     document.body.appendChild(tempDiv);
     try {
       await new Promise((resolve) => setTimeout(resolve, 150));
+      await this.waitForImagesInNode(tempDiv);
       const canvas = await html2canvas(tempDiv, {
         scale: 2,
         useCORS: true,
@@ -201,12 +206,41 @@ export class PurchaseInvoiceService {
     }
   }
 
+  /** Ensures remote thumbnails are painted before html2canvas runs. */
+  private waitForImagesInNode(root: HTMLElement): Promise<void> {
+    const imgs = Array.from(root.querySelectorAll("img"));
+    if (!imgs.length) return Promise.resolve();
+    return Promise.all(
+      imgs.map(
+        (img) =>
+          new Promise<void>((resolve) => {
+            const done = () => resolve();
+            if (img.complete && img.naturalHeight > 0) {
+              done();
+              return;
+            }
+            img.addEventListener("load", done, { once: true });
+            img.addEventListener("error", done, { once: true });
+            setTimeout(done, 10000);
+          })
+      )
+    ).then(() => undefined);
+  }
+
   private esc(s: unknown): string {
     return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  /** Multi-line text for PDF: escape each line, join with &lt;br/&gt; */
+  private escLinesHtml(s: unknown): string {
+    return String(s ?? "")
+      .split(/\r?\n/)
+      .map((line) => this.esc(line))
+      .join("<br/>");
   }
 
   private formatDateShort(d: Date): string {
@@ -298,8 +332,12 @@ export class PurchaseInvoiceService {
       const qty = this.sumSqQty(sizeQuantities);
       const unitCost =
         qty > 0 ? lineTotalSum / qty : Number(first.unitCost) || 0;
+      const imageUrl =
+        arr.map((l) => l.imageUrl).find((u) => String(u || "").trim()) ||
+        first.imageUrl;
       merged.push({
         ...first,
+        imageUrl,
         sizeQuantities,
         lineTotal: lineTotalSum,
         unitCost,
@@ -438,6 +476,7 @@ export class PurchaseInvoiceService {
     const sizeCols = this.collectSizeColumns(data);
     const matrixRows: {
       sl: number;
+      imageUrl?: string;
       sku: string;
       color: string;
       sizes: Record<string, number>;
@@ -464,8 +503,10 @@ export class PurchaseInvoiceService {
             ? ln.lineTotal
             : qty * rate;
         const colorRaw = String(ln.colorName || "").trim();
+        const img = String(ln.imageUrl || "").trim();
         matrixRows.push({
           sl: sl++,
+          imageUrl: img || undefined,
           sku: ln.sku || "—",
           color: colorRaw || "—",
           sizes,
@@ -478,8 +519,10 @@ export class PurchaseInvoiceService {
       let sl = 1;
       for (const it of data.items || []) {
         const qty = Number(it.quantity || 0);
+        const img = String(it.imageUrl || "").trim();
         matrixRows.push({
           sl: sl++,
+          imageUrl: img || undefined,
           sku: it.sku || "—",
           color: "—",
           sizes: { [it.size || "Qty"]: qty },
@@ -511,8 +554,12 @@ export class PurchaseInvoiceService {
             return `<td class="num">${v ? v : "—"}</td>`;
           })
           .join("");
+        const thumb = row.imageUrl
+          ? `<img crossorigin="anonymous" class="po-thumb" width="36" height="46" src="${this.esc(row.imageUrl)}" alt="" />`
+          : "—";
         return `<tr>
           <td class="num">${row.sl}</td>
+          <td class="thumb">${thumb}</td>
           <td class="sku">${this.esc(row.sku)}</td>
           <td class="color">${this.esc(row.color)}</td>
           ${sizeCells}
@@ -548,12 +595,15 @@ export class PurchaseInvoiceService {
   .brand-pill { display: inline-block; background: #0c9349; color: #fff; padding: 4px 12px; font-weight: 700; font-size: 11px; margin-top: 4px; }
   .terms { font-size: 8px; line-height: 1.35; color: #222; max-height: 72px; overflow: hidden; }
   .terms .red { color: #b91c1c; font-weight: 600; }
+  .lbl-terms-delivery { color: #b91c1c; font-weight: 700; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
   .matrix { width: 100%; border-collapse: collapse; border: 1px solid #000; font-size: 8px; }
   .matrix th, .matrix td { border: 1px solid #000; padding: 4px 3px; vertical-align: middle; }
   .matrix th { background: #f3f4f6; font-weight: 700; text-align: center; }
   .matrix th.sz { min-width: 22px; }
   .matrix .num { text-align: right; }
   .matrix .cen { text-align: center; }
+  .matrix .thumb { text-align: center; width: 44px; padding: 2px; vertical-align: middle; }
+  .matrix .thumb .po-thumb { display: block; margin: 0 auto; object-fit: cover; border: 1px solid #e5e7eb; background: #f9fafb; }
   .matrix .sku { font-weight: 600; max-width: 88px; word-break: break-word; }
   .matrix .color { text-align: left; max-width: 96px; font-size: 8px; word-break: break-word; }
   .sum-wrap { margin-top: 10px; display: table; width: 100%; }
@@ -610,11 +660,11 @@ export class PurchaseInvoiceService {
         <div class="kv"><span>Destination:&nbsp;</span><span>${this.esc(data.destination || "—")}</span></div>
       </div>
       <div class="right-inner">
-        <div class="lbl">Terms of Delivery</div>
+        <div class="lbl lbl-terms-delivery">Terms of Delivery</div>
         <div class="terms">
           PO Date: ${this.formatDateShort(data.invoiceDate)}.
           ${data.poClosingDate ? ` <span class="red">PO Closing: ${this.formatDateShort(data.poClosingDate instanceof Date ? data.poClosingDate : new Date(data.poClosingDate))}.</span>` : ""}
-          ${data.termsOfDelivery ? `<br/>${this.esc(data.termsOfDelivery)}` : ""}
+          ${data.termsOfDelivery ? `<br/>${this.escLinesHtml(data.termsOfDelivery)}` : ""}
           ${data.notes && !data.termsOfDelivery ? `<br/>${this.esc(data.notes)}` : ""}
           ${data.agent ? `<br/>Agent: ${this.esc(data.agent.name)}` : ""}
         </div>
@@ -626,6 +676,7 @@ export class PurchaseInvoiceService {
     <thead>
       <tr>
         <th>Sl</th>
+        <th>Image</th>
         <th>Garment SKU</th>
         <th>Color</th>
         ${sizeHeaderHtml}

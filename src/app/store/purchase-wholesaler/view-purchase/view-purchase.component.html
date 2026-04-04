@@ -57,6 +57,50 @@
         </div>
       </div>
 
+      <!-- PO PDF reference fields (printed on downloaded PO / invoice) -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h5 class="mb-0"><i class="bi bi-file-earmark-pdf me-2"></i>PO / Invoice PDF details</h5>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            (click)="savePoPdfFields()"
+            [disabled]="savingPoFields">
+            {{ savingPoFields ? 'Saving…' : 'Save' }}
+          </button>
+        </div>
+        <div class="card-body">
+          <p class="text-muted small mb-3">These values appear on the purchase order PDF. Save before download, or your latest edits are used when you download.</p>
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label small mb-1 text-danger fw-semibold">Terms of delivery</label>
+              <textarea
+                class="form-control form-control-sm"
+                rows="3"
+                [(ngModel)]="poPdfFields.termsOfDelivery"
+                placeholder="e.g. Payment within 7 days; goods at buyer’s risk after dispatch…"></textarea>
+              <span class="small text-muted">Shown under the red &quot;Terms of Delivery&quot; heading on the PDF (below PO Date).</span>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Supplier&apos;s Ref / Order No.</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="poPdfFields.supplierRef" placeholder="Optional" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Other reference(s)</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="poPdfFields.otherReference" placeholder="Optional" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Despatch through</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="poPdfFields.despatchThrough" placeholder="e.g. Transport name" />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Destination</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="poPdfFields.destination" placeholder="Delivery address / city" />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- GRN / Receive summary -->
       <div class="card shadow-sm mb-4">
         <div class="card-header bg-light d-flex justify-content-between align-items-center">
