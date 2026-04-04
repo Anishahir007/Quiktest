@@ -849,8 +849,13 @@
             <button type="button" class="btn-close" (click)="closePartialDispatchModal()"></button>
           </div>
           <div class="modal-body small">
-            <p class="text-muted">
-              Ship up to <strong>min(pending, current stock)</strong> per line. First wave sets status <strong>Partially Dispatched</strong> and tax invoice <code>-D01</code>; final wave sets <strong>Dispatched</strong> and clears stock backlog flag.
+            <p class="text-muted mb-1">
+              Ship up to <strong>available stock</strong> per line (FIFO — oldest orders dispatched first).
+              Each wave generates a separate tax invoice (<code>-D01</code>, <code>-D02</code>, …).
+              Final wave sets status <strong>Dispatched</strong> and clears the pending-stock flag.
+            </p>
+            <p class="text-muted small mb-2">
+              Lines marked <span class="badge bg-warning text-dark">Awaiting stock</span> have no inventory yet — add stock to the product first, then come back here to dispatch.
             </p>
             <div class="table-responsive">
               <table class="table table-sm align-middle">
@@ -865,10 +870,18 @@
                 <tbody>
                   @for (item of order.items; track $index) {
                     @if (remainingQtyForItemIndex($index) > 0) {
-                      <tr>
-                        <td>{{ item.name }}</td>
+                      <tr [class.table-secondary]="maxShippableNow($index) === 0" [class.text-muted]="maxShippableNow($index) === 0">
+                        <td>
+                          {{ item.name }}
+                          @if (item.selectedSize) { <span class="badge bg-light text-dark ms-1">{{ item.selectedSize }}</span> }
+                          @if (maxShippableNow($index) === 0) {
+                            <span class="badge bg-warning text-dark ms-1">Awaiting stock</span>
+                          }
+                        </td>
                         <td class="text-end">{{ remainingQtyForItemIndex($index) }}</td>
-                        <td class="text-end">{{ maxShippableNow($index) }}</td>
+                        <td class="text-end fw-semibold" [class.text-success]="maxShippableNow($index) > 0" [class.text-danger]="maxShippableNow($index) === 0">
+                          {{ maxShippableNow($index) }}
+                        </td>
                         <td class="text-end" style="max-width: 6rem">
                           <input
                             type="number"
@@ -876,6 +889,7 @@
                             min="0"
                             [max]="maxShippableNow($index)"
                             [(ngModel)]="partialDispatchQty[$index]"
+                            [disabled]="maxShippableNow($index) === 0"
                           />
                         </td>
                       </tr>

@@ -16,6 +16,11 @@ import {
 import { Router, RouterModule } from '@angular/router';
 import { Firestore } from '@angular/fire/firestore';
 import { fetchTransportMastersForStore, CrmTransportMasterRow } from './crm-transport-masters.util';
+import {
+  fetchExistingNormalizedPhones,
+  findExistingLeadIdWithPhone,
+  normalizeLeadPhoneForUniqueness
+} from './crm-phone-uniqueness.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
@@ -1248,11 +1253,18 @@ export class CrmComponent implements OnInit, OnDestroy {
 
     try {
       const db = getFirestore();
+      const phoneTrim = String(this.editLeadForm.phone || '').trim();
+      const dupId = await findExistingLeadIdWithPhone(db, this.storeId, phoneTrim, this.editLeadId);
+      if (dupId) {
+        this.toast.show('This phone number already exists for another lead.', 'error');
+        return;
+      }
+
       const payload: any = {
         firstName: String(this.editLeadForm.firstName || '').trim(),
         lastName: String(this.editLeadForm.lastName || '').trim() || undefined,
         companyName: String(this.editLeadForm.companyName || '').trim() || undefined,
-        phone: String(this.editLeadForm.phone || '').trim(),
+        phone: phoneTrim,
         email: String(this.editLeadForm.email || '').trim() || undefined,
         city: String(this.editLeadForm.city || '').trim() || undefined,
         state: String(this.editLeadForm.state || '').trim() || undefined,
@@ -1752,13 +1764,28 @@ export class CrmComponent implements OnInit, OnDestroy {
       const normalized = this.csvPreview.map((r) => this.normalizeCSVRow(r));
       const total = normalized.length;
       let done = 0;
+      let skippedDuplicatePhone = 0;
       
       const db = getFirestore();
       const colRef = collection(db, 'stores', this.storeId, 'customers');
+      const usedPhones = await fetchExistingNormalizedPhones(db, this.storeId);
+      const seenInFile = new Set<string>();
       let batch = writeBatch(db);
       let ops = 0;
 
       for (const row of normalized) {
+        const norm = normalizeLeadPhoneForUniqueness(row.phone || '');
+        if (norm.length >= 10) {
+          if (usedPhones.has(norm) || seenInFile.has(norm)) {
+            skippedDuplicatePhone++;
+            done++;
+            this.progress = Math.round((done / total) * 100);
+            continue;
+          }
+          seenInFile.add(norm);
+          usedPhones.add(norm);
+        }
+
         const id = uuidv4();
         const docRef = doc(colRef, id);
         
@@ -1794,7 +1821,21 @@ export class CrmComponent implements OnInit, OnDestroy {
       
       if (ops > 0) await batch.commit();
       
-      this.toast.show(`✅ Bulk upload complete! ${total} customers imported`, 'success');
+      const imported = total - skippedDuplicatePhone;
+      if (imported <= 0) {
+        this.toast.show(
+          skippedDuplicatePhone > 0
+            ? 'No rows imported: all phone numbers already exist or duplicate in file.'
+            : 'No rows imported.',
+          'error'
+        );
+      } else {
+        const extra =
+          skippedDuplicatePhone > 0
+            ? ` Skipped ${skippedDuplicatePhone} row(s): phone already exists.`
+            : '';
+        this.toast.show(`Bulk upload complete. ${imported} lead(s) imported.${extra}`, 'success');
+      }
       this.showCsvModal = false;
       this.csvPreview = [];
       this.csvHeaders = [];

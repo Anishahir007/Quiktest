@@ -11,6 +11,7 @@ import {
   CrmTransportMasterRow,
   fetchTransportMastersForStore
 } from '../crm-transport-masters.util';
+import { findExistingLeadIdWithPhone } from '../crm-phone-uniqueness.util';
 
 
 /** Keep in sync with `CrmComponent.leadSourceOptions` for dropdowns + bulk validation. */
@@ -316,6 +317,17 @@ export class AddComponent implements OnInit {
     const id = uuidv4();
     const docRef = doc(this.firestore, `stores/${this.storeId}/customers/${id}`);
     try {
+      const dupId = await findExistingLeadIdWithPhone(
+        this.firestore,
+        this.storeId,
+        String(this.customer.phone || '').trim()
+      );
+      if (dupId) {
+        this.toast.show('This phone number already exists for another lead.', 'error');
+        this.loading = false;
+        return;
+      }
+
       const stage = String(this.customer.stage || 'new').toLowerCase();
       const now = Timestamp.now();
       const payload: any = {

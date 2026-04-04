@@ -32,7 +32,8 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   get displayOrders(): any[] {
     if (this.kpiFilter === 'pendingStock') {
-      return this.orders.filter((o) => !!o.stockPending && String(o.status || '').toLowerCase().includes('pending'));
+      // stockPending=true covers: Pending, Partially Dispatched, and any other backlog status
+      return this.orders.filter((o) => !!o.stockPending);
     }
     return this.orders;
   }
@@ -303,7 +304,9 @@ export class OrdersComponent implements OnInit, OnDestroy {
       const status = (order.status || '').toLowerCase();
 
       const pendingFlag = this.isPendingStatus(status);
-      const pendingStockFlag = !!order.stockPending && status.includes('pending');
+      // stockPending=true already means inventory is outstanding — status check removed
+      // because "Partially Dispatched" does not contain the word "pending"
+      const pendingStockFlag = !!order.stockPending;
       const returnedFlag = this.isReturnedOrder(order);
       const abandonedFlag = this.isAbandonedOrder(order);
 

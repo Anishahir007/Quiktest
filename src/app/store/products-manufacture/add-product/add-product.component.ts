@@ -10,8 +10,6 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { v4 as uuidv4 } from 'uuid';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { environment } from '../../../../environments/environment';
 import { buildKeywords, slugify } from '../search-keywords.util';
 import {
   aggregateSizesFromColorVariants,
@@ -22,6 +20,7 @@ import {
 } from '../product-color-variant.util';
 import { PlanService } from '../../../services/plan.service';
 import { AuthService } from '../../../services/auth.service';
+import { GeminiCloudService } from '../../../services/gemini-cloud.service';
 
 type AttributeKey = 'category'|'color'|'fabric'|'fit'|'neckline'|'sleeveType'|'pattern';
 type AttrSuggestion = { value: string; score: number };
@@ -112,8 +111,6 @@ export class AddProductComponent implements OnInit {
   uploadProgress = 0;
   isDragOver = false;
 
-  // ---------- AI (Gemini key from environment) ----------
-  genAI = new GoogleGenerativeAI(environment.gemini ?? '');
   isGenerating = false;
   attrSuggestions: Partial<Record<AttributeKey, AttrSuggestion[]>> = {};
   titleVariants: string[] = [];
@@ -194,7 +191,8 @@ export class AddProductComponent implements OnInit {
     private firestore: Firestore,
     private router: Router,
     private planService: PlanService,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private geminiCloud: GeminiCloudService
   ) {}
 
   // Handle select change for custom option
@@ -1512,9 +1510,11 @@ Return JSON only.
       `.trim();
 
       const parts = [{ text: prompt }, { inlineData: { data: base64Data, mimeType } }];
-      const model = this.genAI.getGenerativeModel({ model: 'gemini-2.5-pro' });
-      const result = await model.generateContent({ contents: [{ role: 'user', parts }] });
-      let text = result.response.text()
+      let text = await this.geminiCloud.generateContent({
+        model: 'gemini-2.5-pro',
+        contents: [{ role: 'user', parts }]
+      });
+      text = text
         .replace(/```json\s*/i,'')
         .replace(/```\s*$/i,'')
         .trim();

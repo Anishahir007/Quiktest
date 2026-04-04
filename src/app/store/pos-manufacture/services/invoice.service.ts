@@ -2,6 +2,7 @@ import { Injectable } from "@angular/core";
 import { Firestore, doc, getDoc } from "@angular/fire/firestore";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { getGstRate } from "../../../utils/gst-slab.util";
 
 export interface InvoiceData {
   orderId: string;
@@ -79,6 +80,8 @@ export interface InvoiceData {
   sgst?: number;
   igst?: number;
   total: number;
+  /** How line `total` / `unitPrice` should be read for GST (inclusive MRP vs exclusive taxable base). */
+  pricingMode?: "inclusive" | "exclusive";
   paymentMethod: string;
   storeName?: string;
   storeAddress?: string;
@@ -493,8 +496,13 @@ export class InvoiceService {
         .replace(/\s+/g, " ")
         .toUpperCase();
 
-    /** Order of sizes as defined on the line (product / variant) — used for column order and range expand. */
+    /**
+     * Order of sizes as defined on the line — ONLY for set items (isSet=true).
+     * Single-size items never get individual size columns; their size shows in the COLOR cell.
+     */
     const sizeOrderFromItem = (item: any): string[] => {
+      // Non-set items: no size columns
+      if (!item?.isSet) return [];
       const n = normalizeSize;
       if (Array.isArray(item?.sizeQuantities) && item.sizeQuantities.length) {
         const out: string[] = item.sizeQuantities
@@ -547,6 +555,9 @@ export class InvoiceService {
       const qty = Number(item?.quantity || 0);
       const map: Record<string, number> = {};
 
+      // Non-set items: no individual size columns — size shown in COLOR cell instead
+      if (!item?.isSet) return map;
+
       // Highest priority: explicit size-wise quantities from payload.
       const sizeQuantities = Array.isArray(item?.sizeQuantities) ? item.sizeQuantities : [];
       if (sizeQuantities.length > 0) {
@@ -559,7 +570,7 @@ export class InvoiceService {
         if (Object.keys(map).length > 0) return map;
       }
 
-      // Next: explicit selected sizes array for set products.
+      // Set items: use explicit selectedSetSizes array
       const selectedSizesRaw = Array.isArray(item?.selectedSetSizes)
         ? item.selectedSetSizes
         : Array.isArray(item?.sizes)
@@ -573,21 +584,13 @@ export class InvoiceService {
         return map;
       }
 
-      // Fallback: parse from size label; range expansion uses product order when present.
+      // Fallback for sets: parse from size label
       const lineOrder = sizeOrderFromItem(item);
       const parsedFromLabel = parseSizeTokens(
         String(item?.size || ""),
         lineOrder.length ? lineOrder : null
       );
-      if (parsedFromLabel.length > 1) {
-        // For set-like labels, each size gets full set quantity.
-        for (const s of parsedFromLabel) map[s] = qty;
-        return map;
-      }
-      if (parsedFromLabel.length === 1) {
-        map[parsedFromLabel[0]] = qty;
-        return map;
-      }
+      for (const s of parsedFromLabel) map[s] = qty;
       return map;
     };
 
@@ -617,39 +620,66 @@ export class InvoiceService {
     });
     const grandTotalPcs = rowTotals.reduce((sum, n) => sum + Number(n || 0), 0);
 
+    const pricingMode = data.pricingMode || "inclusive";
+
+    const effectiveLineTaxRatePct = (item: any): number => {
+      const tr = Number(item?.taxRate);
+      if (tr > 0) return tr;
+      const pc = Number(item?.pieceCount) || 1;
+      const up = Number(item?.unitPrice || 0);
+      return getGstRate(up, pc) * 100;
+    };
+
+    /** Per-row taxable (GST-exclusive) amounts — must match GROSS AMT column; TOTAL row sums these only. */
+    const lineTaxableFromItem = (item: any): number => {
+      const lineTotal = Number(item.total || 0);
+      const taxRate = effectiveLineTaxRatePct(item);
+      if (taxRate <= 0) return lineTotal;
+      if (pricingMode === "exclusive") return lineTotal;
+      return lineTotal / (1 + taxRate / 100);
+    };
+
+    const rowLineNets: number[] = data.items.map((item: any) => lineTaxableFromItem(item));
+
     const itemRows = data.items
       .map((item: any, index) => {
         const qty = Number(item.quantity || 0);
         const listPrice = Number(item.unitPrice || 0);
-        const lineTotal = Number(item.total || 0);
+        const taxRate = effectiveLineTaxRatePct(item);
+        const taxDivisor = taxRate > 0 ? (1 + taxRate / 100) : 1;
+
+        const lineNet = rowLineNets[index];
+
         const sizeMap = rowSizeMaps[index] || {};
         const rowTotalPcs = rowTotals[index] || qty;
-        const pcsForRate =
-          rowTotalPcs > 0
-            ? rowTotalPcs
-            : item?.isSet && Number(item?.pieceCount) > 1 && qty > 0
-              ? qty * Number(item.pieceCount)
-              : qty > 0
-                ? qty
-                : 0;
-        /** Per physical piece — not whole-set price when the row is a multi-size set. */
-        const ratePerPiece =
-          pcsForRate > 0 && lineTotal
-            ? lineTotal / pcsForRate
-            : listPrice;
+        const pcsForRate = rowTotalPcs > 0 ? rowTotalPcs : qty > 0 ? qty : 0;
+
+        const ratePerPiece = pcsForRate > 0 && lineNet
+          ? lineNet / pcsForRate
+          : pricingMode === "exclusive"
+            ? listPrice
+            : listPrice / taxDivisor;
+
+        // For non-set items: show size in the COLOR/name cell; no individual size columns
+        const nameCell = item.isSet
+          ? (item.name || "-")
+          : `${item.name || "-"}${item.size ? ` (${item.size})` : ""}`;
+
+        // Size cells: only populated for set items; empty cells for non-set rows
         const sizeCells = finalSizeCols
-          .map((sz) => `<td class="c">${sz === "SIZE" ? "-" : (sizeMap[sz] ?? "")}</td>`)
+          .map((sz) => `<td class="c">${sizeMap[sz] != null ? sizeMap[sz] : ""}</td>`)
           .join("");
+
         return `
           <tr>
             <td class="c">${index + 1}</td>
             <td>${item.sku || `R-${String(index + 7).padStart(3, "0")}`}</td>
-            <td>${item.name || "-"}</td>
-            <td class="c">${item.hsn || "620462"}</td>
+            <td>${nameCell}</td>
+            <td class="c">${item.hsn || "621142"}</td>
             ${sizeCells}
             <td class="c">${rowTotalPcs}</td>
             <td class="r">${ratePerPiece.toFixed(2)}</td>
-            <td class="r">${lineTotal.toFixed(2)}</td>
+            <td class="r">${lineNet.toFixed(2)}</td>
           </tr>
         `;
       })
@@ -663,10 +693,12 @@ export class InvoiceService {
     const igst = Number(data.igst || 0);
     const taxTotal = Number(data.tax || 0);
     const grandTotal = Number(data.total || 0);
-    // Item-table TOTAL should be without GST (tax-exclusive).
-    const tableTotalWithoutTax = subtotal;
-    const taxValueAfter = subtotal + taxTotal;
-    const gstPct = subtotal > 0 ? (taxTotal / subtotal) * 100 : 0;
+    /** Sum of displayed GROSS AMT column (taxable value); never use `data.total` / inclusive subtotal here. */
+    const taxableSubtotalFromLines =
+      data.items.length > 0 ? rowLineNets.reduce((sum, v) => sum + v, 0) : subtotal;
+    const tableTotalWithoutTax = taxableSubtotalFromLines;
+    const taxValueAfter = taxableSubtotalFromLines + taxTotal;
+    const gstPct = taxableSubtotalFromLines > 0 ? (taxTotal / taxableSubtotalFromLines) * 100 : 0;
     const isSameState =
       !!data.storeState &&
       !!data.customer.state &&
@@ -822,7 +854,7 @@ export class InvoiceService {
     <div class="totals">
       <div class="notes">
         <div class="pad"><strong>Remark :</strong></div>
-        <div class="pad amount-words">In Words : ${this.amountInWords(grandTotal)}</div>
+        <div class="pad amount-words">In Words : ${this.amountInWords(taxableSubtotalFromLines)}</div>
         <div class="pad">
           <table class="gst-summary">
             ${
@@ -836,7 +868,7 @@ export class InvoiceService {
               <th>VALUE AFTER TAX</th>
             </tr>
             <tr>
-              <td class="r">${subtotal.toFixed(2)}</td>
+              <td class="r">${taxableSubtotalFromLines.toFixed(2)}</td>
               <td class="r">${gstPct.toFixed(2)}</td>
               <td class="r">${igst.toFixed(2)}</td>
               <td class="r">${taxValueAfter.toFixed(2)}</td>
@@ -853,7 +885,7 @@ export class InvoiceService {
               <th>VALUE AFTER TAX</th>
             </tr>
             <tr>
-              <td class="r">${subtotal.toFixed(2)}</td>
+              <td class="r">${taxableSubtotalFromLines.toFixed(2)}</td>
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
               <td class="r">${cgst.toFixed(2)}</td>
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
@@ -873,7 +905,7 @@ export class InvoiceService {
         <table>
           <tr><td class="label">Discount</td><td class="r">${discount.toFixed(2)}</td></tr>
           ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r">${shipping.toFixed(2)}</td></tr>` : ""}
-          <tr><td class="label">Total Amount Before Tax</td><td class="r">${subtotal.toFixed(2)}</td></tr>
+          <tr><td class="label">Total Amount Before Tax</td><td class="r">${taxableSubtotalFromLines.toFixed(2)}</td></tr>
           ${
             useIgst
               ? `<tr><td class="label">IGST Total</td><td class="r">${igst.toFixed(2)}</td></tr>`

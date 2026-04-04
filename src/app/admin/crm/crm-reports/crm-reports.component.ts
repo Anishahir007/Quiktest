@@ -8,8 +8,7 @@ import { UserService } from '../../../services/user.service';
 import { ToastService } from '../../../services/toast.service';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration, ChartData, ChartOptions } from 'chart.js';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { environment } from '../../../../environments/environment';
+import { GeminiCloudService } from '../../../services/gemini-cloud.service';
 
 export type CrmReportPlan = {
   timeRange: { preset?: 'last_7d' | 'last_30d' | 'last_90d' | 'this_month' | 'last_month', start?: string, end?: string };
@@ -183,7 +182,6 @@ export class CrmReportsComponent implements OnInit {
   aiSearchQuery = signal<string>('');
   aiLoading = signal(false);
   aiNarrative = signal<string>('');
-  private genAI?: GoogleGenerativeAI;
 
   // Expose Math to template
   Math = Math;
@@ -256,12 +254,9 @@ export class CrmReportsComponent implements OnInit {
     private userService: UserService,
     private authService: AuthService,
     private toastService: ToastService,
-    private router: Router
-  ) {
-    if (environment.gemini) {
-      this.genAI = new GoogleGenerativeAI(environment.gemini);
-    }
-  }
+    private router: Router,
+    private geminiCloud: GeminiCloudService
+  ) {}
 
   async ngOnInit(): Promise<void> {
     await this.loadUsers();
@@ -1191,19 +1186,12 @@ export class CrmReportsComponent implements OnInit {
   }
 
   async runAiSearch() {
-    if (!this.genAI) {
-      this.toastService.show('AI support is not configured', 'error');
-      return;
-    }
-
     const query = this.aiSearchQuery().trim();
     if (!query) return;
 
     this.aiLoading.set(true);
     this.aiNarrative.set('');
     try {
-      const model = this.genAI.getGenerativeModel({ model: 'gemini-2.5-pro' });
-      
       // Gather context data for AI analysis
       const leads = this.leads();
       const agentStats: any = {};
@@ -1260,12 +1248,13 @@ export class CrmReportsComponent implements OnInit {
         Return ONLY the JSON.
       `;
 
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\nUser: ${query}` }] }],
-        generationConfig: { responseMimeType: 'application/json' }
-      });
-      
-      let text = result.response.text().trim();
+      let text = (
+        await this.geminiCloud.generateContent({
+          model: 'gemini-2.5-pro',
+          contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\nUser: ${query}` }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      ).trim();
       text = text.replace(/```json\s*/i, '').replace(/```\s*$/i, '').trim();
       const response = JSON.parse(text);
       const plan = response.plan as CrmReportPlan;

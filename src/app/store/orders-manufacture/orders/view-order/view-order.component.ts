@@ -166,12 +166,19 @@ export class ViewOrderComponent implements OnInit {
     await this.loadStoreCustomisation();
     await this.loadStoreDoc();
     await this.loadOrder();
-    
+
     // 🎯 CRITICAL: Fetch base prices for accurate tax calculation
-    await this.fetchProductMetadata(); 
+    await this.fetchProductMetadata();
     // Recalculate totals immediately after fetching metadata in case of old order structure
-    this.refreshTotals(); 
+    this.refreshTotals();
     await this.loadReturnRequests();
+
+    // Pre-compute shippable quantities on load so showPartialDispatchUi can decide
+    // whether to show partial dispatch or allow normal full dispatch.
+    // Run non-blocking (don't await — page already rendered, this just updates lineMaxShippable).
+    if (this.isManufacturerPosOrder && this.order?.stockPending) {
+      this.refreshLineMaxShippable().catch(() => {});
+    }
   }
   
   /**
@@ -763,8 +770,29 @@ export class ViewOrderComponent implements OnInit {
 
   get showPartialDispatchUi(): boolean {
     if (!this.isManufacturerPosOrder) return false;
-    if (this.remainingDispatchUnits() <= 0) return false;
-    return !!(this.order?.stockPending || this.order?.allowsPartialDispatch || (this.order?.dispatches?.length || 0) > 0);
+    const totalRemaining = this.remainingDispatchUnits();
+    if (totalRemaining <= 0) return false;
+
+    const hasDispatches = (this.order?.dispatches?.length || 0) > 0;
+
+    // If at least one wave already dispatched → must continue via partial dispatch modal
+    // (each remaining shipment needs its own tax invoice -D02, -D03 etc.)
+    if (hasDispatches) return true;
+
+    // No dispatch yet. Check if full quantity can be dispatched at once.
+    // lineMaxShippable is pre-computed on load (refreshLineMaxShippable called in ngOnInit).
+    if (this.lineMaxShippable.length > 0) {
+      const totalShippableNow = this.lineMaxShippable.reduce((s, v) => s + Math.max(0, v), 0);
+      // If we can ship everything right now → no need for partial dispatch; use normal Dispatch flow
+      if (totalShippableNow >= totalRemaining) return false;
+      // Some stock is available but not all → partial dispatch needed
+      if (totalShippableNow > 0) return true;
+      // Zero stock → keep button hidden; openPartialDispatchModal handles the alert
+      return false;
+    }
+
+    // lineMaxShippable not yet computed (still loading) → fall back to stockPending flag
+    return !!(this.order?.stockPending || this.order?.allowsPartialDispatch);
   }
 
   maxShippableNow(idx: number): number {
@@ -1177,9 +1205,21 @@ export class ViewOrderComponent implements OnInit {
     await this.refreshLineMaxShippable();
     const len = this.order.items.length;
     this.partialDispatchQty = [];
+    let totalShippableNow = 0;
     for (let i = 0; i < len; i++) {
       const cap = this.maxShippableNow(i);
       this.partialDispatchQty.push(cap > 0 ? cap : 0);
+      totalShippableNow += cap;
+    }
+    // If nothing is shippable (stock not yet restocked), show helpful message and do not open modal
+    if (totalShippableNow <= 0) {
+      const totalRemaining = this.remainingDispatchUnits();
+      alert(
+        `⚠️ No stock available right now.\n\n` +
+        `${totalRemaining} unit(s) still pending for this order.\n` +
+        `Please add stock to the product inventory first, then try dispatching.`
+      );
+      return;
     }
     this.partialDispatchTracking = { trackingNumber: '', trackingLink: '' };
     this.showPartialDispatchModal = true;
@@ -1275,7 +1315,8 @@ export class ViewOrderComponent implements OnInit {
       bankName: this.storeProfile?.bankName || '',
       bankAccount: this.storeProfile?.bankAccount || '',
       bankIfsc: this.storeProfile?.bankIfsc || '',
-      bankBranch: this.storeProfile?.bankBranch || ''
+      bankBranch: this.storeProfile?.bankBranch || '',
+      pricingMode: (this.order?.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
     };
   }
 
@@ -1556,26 +1597,33 @@ export class ViewOrderComponent implements OnInit {
       // Prepare items data with tax rates
       const items = invoiceItems.map(item => {
         // Get piece count for sets
-        let pieceCount = 1;
-        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
-          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
-        }
+        const setSizes: string[] = item.selectedSetSizes?.length
+          ? item.selectedSetSizes
+          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
+        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
+        let pieceCount = Number((item as any).pieceCount) || 1;
+        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
 
         // Get base price for tax calculation
         const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1' 
-          ? getGstRate(basePrice, pieceCount) * 100 
+        const taxRate = this.selectedInvoiceFormat === 'format1'
+          ? getGstRate(basePrice, pieceCount) * 100
           : 0;
 
         return {
           name: item.name,
           sku: (item as any).sku || '',
-          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
-          hsn: (item as any).hsn || '621142', // Default HSN for garments
+          // size kept for format3 / fallback; invoice service uses selectedSetSizes for format1 columns
+          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
+          selectedSetSizes: setSizes,        // ← drives individual size columns in format1
+          sizes: setSizes,                   // ← alternate field used by buildSizeMapForItem
+          isSet: isSetItem,
+          pieceCount,
+          hsn: (item as any).hsn || '621142',
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           total: item.total,
-          taxRate: taxRate
+          taxRate
         };
       });
 
@@ -1613,7 +1661,8 @@ export class ViewOrderComponent implements OnInit {
         bankName: this.storeProfile?.bankName || '',
         bankAccount: this.storeProfile?.bankAccount || '',
         bankIfsc: this.storeProfile?.bankIfsc || '',
-        bankBranch: this.storeProfile?.bankBranch || ''
+        bankBranch: this.storeProfile?.bankBranch || '',
+        pricingMode: (this.order?.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
       };
 
       // Download invoice with selected format
@@ -1706,24 +1755,30 @@ export class ViewOrderComponent implements OnInit {
 
       const invoiceItems = this.getInvoiceItems();
       const items = invoiceItems.map(item => {
-        let pieceCount = 1;
-        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
-          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
-        }
+        const setSizes: string[] = item.selectedSetSizes?.length
+          ? item.selectedSetSizes
+          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
+        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
+        let pieceCount = Number((item as any).pieceCount) || 1;
+        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
         const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1' 
-          ? getGstRate(basePrice, pieceCount) * 100 
+        const taxRate = this.selectedInvoiceFormat === 'format1'
+          ? getGstRate(basePrice, pieceCount) * 100
           : 0;
 
         return {
           name: item.name,
           sku: (item as any).sku || '',
-          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
+          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
+          selectedSetSizes: setSizes,
+          sizes: setSizes,
+          isSet: isSetItem,
+          pieceCount,
           hsn: (item as any).hsn || '621142',
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           total: item.total,
-          taxRate: taxRate
+          taxRate
         };
       });
 
@@ -1756,7 +1811,8 @@ export class ViewOrderComponent implements OnInit {
         bankName: this.storeProfile?.bankName || '',
         bankAccount: this.storeProfile?.bankAccount || '',
         bankIfsc: this.storeProfile?.bankIfsc || '',
-        bankBranch: this.storeProfile?.bankBranch || ''
+        bankBranch: this.storeProfile?.bankBranch || '',
+        pricingMode: (this.order?.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
       };
 
       // Generate invoice PDF as blob (without downloading)
@@ -1893,24 +1949,30 @@ export class ViewOrderComponent implements OnInit {
 
       const invoiceItems = this.getInvoiceItems();
       const items = invoiceItems.map(item => {
-        let pieceCount = 1;
-        if ((item as any).isSet || (item.selectedSetSizes && item.selectedSetSizes.length > 0)) {
-          pieceCount = item.selectedSetSizes?.length || (item as any).pieceCount || 1;
-        }
+        const setSizes: string[] = item.selectedSetSizes?.length
+          ? item.selectedSetSizes
+          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
+        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
+        let pieceCount = Number((item as any).pieceCount) || 1;
+        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
         const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1' 
-          ? getGstRate(basePrice, pieceCount) * 100 
+        const taxRate = this.selectedInvoiceFormat === 'format1'
+          ? getGstRate(basePrice, pieceCount) * 100
           : 0;
 
         return {
           name: item.name,
           sku: (item as any).sku || '',
-          size: item.selectedSize || (item.selectedSetSizes?.join(', ') || ''),
+          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
+          selectedSetSizes: setSizes,
+          sizes: setSizes,
+          isSet: isSetItem,
+          pieceCount,
           hsn: (item as any).hsn || '621142',
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           total: item.total,
-          taxRate: taxRate
+          taxRate
         };
       });
 
@@ -1943,7 +2005,8 @@ export class ViewOrderComponent implements OnInit {
         bankName: this.storeProfile?.bankName || '',
         bankAccount: this.storeProfile?.bankAccount || '',
         bankIfsc: this.storeProfile?.bankIfsc || '',
-        bankBranch: this.storeProfile?.bankBranch || ''
+        bankBranch: this.storeProfile?.bankBranch || '',
+        pricingMode: (this.order?.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
       };
 
       // Generate invoice PDF as blob
@@ -2038,8 +2101,21 @@ export class ViewOrderComponent implements OnInit {
       }
     }
     
-    // For non-return statuses, enforce step-by-step progression
-    if (!isNewReturnStatus && !isCurrentReturnStatus && !(newIndex === currentIndex + 1 || newIndex === currentIndex - 1)) {
+    // For non-return statuses, enforce step-by-step progression.
+    // Exception: allow jumping OVER 'Partially Dispatched' when the order is NOT a backorder
+    // (i.e. full stock was available → Processed → Dispatched directly, skipping Partially Dispatched).
+    const partialDispIdx = this.statuses.indexOf('Partially Dispatched');
+    const isJumpingOverPartialDispatch =
+      !this.order?.stockPending &&
+      currentIndex < partialDispIdx &&
+      newIndex === partialDispIdx + 1; // Dispatched is right after Partially Dispatched
+
+    if (
+      !isNewReturnStatus &&
+      !isCurrentReturnStatus &&
+      !isJumpingOverPartialDispatch &&
+      !(newIndex === currentIndex + 1 || newIndex === currentIndex - 1)
+    ) {
       alert('Status must change step-by-step.');
       return;
     }
@@ -2789,6 +2865,7 @@ export class ViewOrderComponent implements OnInit {
       return false;
     }
 
+    // Block Processed → Dispatched only when there is a real backorder with remaining qty
     if (
       status === 'Dispatched' &&
       current === 'Processed' &&
@@ -2796,6 +2873,17 @@ export class ViewOrderComponent implements OnInit {
       this.remainingDispatchUnits() > 0
     ) {
       return false;
+    }
+
+    // Allow jumping OVER 'Partially Dispatched' for normal (full-stock) orders:
+    // Processed (idx 3) → Dispatched (idx 5) is allowed when stockPending = false
+    const partialDispIdx = this.statuses.indexOf('Partially Dispatched');
+    if (
+      !this.order?.stockPending &&
+      targetIndex === partialDispIdx + 1 &&
+      currentIndex < partialDispIdx
+    ) {
+      return true;
     }
 
     return (

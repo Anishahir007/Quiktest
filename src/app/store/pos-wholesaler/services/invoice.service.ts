@@ -2,6 +2,7 @@ import { Injectable } from "@angular/core";
 import { Firestore, doc, getDoc } from "@angular/fire/firestore";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { getGstRate } from "../../../utils/gst-slab.util";
 
 export interface InvoiceData {
   orderId: string;
@@ -79,6 +80,8 @@ export interface InvoiceData {
   sgst?: number;
   igst?: number;
   total: number;
+  /** How line `total` / `unitPrice` should be read for GST (inclusive MRP vs exclusive taxable base). */
+  pricingMode?: "inclusive" | "exclusive";
   paymentMethod: string;
   storeName?: string;
   storeAddress?: string;
@@ -617,11 +620,33 @@ export class InvoiceService {
     });
     const grandTotalPcs = rowTotals.reduce((sum, n) => sum + Number(n || 0), 0);
 
+    const pricingMode = data.pricingMode || "inclusive";
+
+    const effectiveLineTaxRatePct = (item: any): number => {
+      const tr = Number(item?.taxRate);
+      if (tr > 0) return tr;
+      const pc = Number(item?.pieceCount) || 1;
+      const up = Number(item?.unitPrice || 0);
+      return getGstRate(up, pc) * 100;
+    };
+
+    const lineTaxableFromItem = (item: any): number => {
+      const lineTotal = Number(item.total || 0);
+      const taxRate = effectiveLineTaxRatePct(item);
+      if (taxRate <= 0) return lineTotal;
+      if (pricingMode === "exclusive") return lineTotal;
+      return lineTotal / (1 + taxRate / 100);
+    };
+
+    const rowLineNets: number[] = data.items.map((item: any) => lineTaxableFromItem(item));
+
     const itemRows = data.items
       .map((item: any, index) => {
         const qty = Number(item.quantity || 0);
         const listPrice = Number(item.unitPrice || 0);
-        const lineTotal = Number(item.total || 0);
+        const taxRate = effectiveLineTaxRatePct(item);
+        const taxDivisor = taxRate > 0 ? (1 + taxRate / 100) : 1;
+        const lineNet = rowLineNets[index];
         const sizeMap = rowSizeMaps[index] || {};
         const rowTotalPcs = rowTotals[index] || qty;
         const pcsForRate =
@@ -632,11 +657,12 @@ export class InvoiceService {
               : qty > 0
                 ? qty
                 : 0;
-        /** Per physical piece — not whole-set price when the row is a multi-size set. */
         const ratePerPiece =
-          pcsForRate > 0 && lineTotal
-            ? lineTotal / pcsForRate
-            : listPrice;
+          pcsForRate > 0 && lineNet
+            ? lineNet / pcsForRate
+            : pricingMode === "exclusive"
+              ? listPrice
+              : listPrice / taxDivisor;
         const sizeCells = finalSizeCols
           .map((sz) => `<td class="c">${sz === "SIZE" ? "-" : (sizeMap[sz] ?? "")}</td>`)
           .join("");
@@ -649,7 +675,7 @@ export class InvoiceService {
             ${sizeCells}
             <td class="c">${rowTotalPcs}</td>
             <td class="r">${ratePerPiece.toFixed(2)}</td>
-            <td class="r">${lineTotal.toFixed(2)}</td>
+            <td class="r">${lineNet.toFixed(2)}</td>
           </tr>
         `;
       })
@@ -663,8 +689,11 @@ export class InvoiceService {
     const igst = Number(data.igst || 0);
     const taxTotal = Number(data.tax || 0);
     const grandTotal = Number(data.total || 0);
-    const taxValueAfter = subtotal + taxTotal;
-    const gstPct = subtotal > 0 ? (taxTotal / subtotal) * 100 : 0;
+    const taxableSubtotalFromLines =
+      data.items.length > 0 ? rowLineNets.reduce((sum, v) => sum + v, 0) : subtotal;
+    const tableTotalWithoutTax = taxableSubtotalFromLines;
+    const taxValueAfter = taxableSubtotalFromLines + taxTotal;
+    const gstPct = taxableSubtotalFromLines > 0 ? (taxTotal / taxableSubtotalFromLines) * 100 : 0;
     const isSameState =
       !!data.storeState &&
       !!data.customer.state &&
@@ -812,7 +841,7 @@ export class InvoiceService {
           <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
           <td class="c"><strong>${grandTotalPcs}</strong></td>
           <td></td>
-          <td class="r"><strong>${grandTotal.toFixed(2)}</strong></td>
+          <td class="r"><strong>${tableTotalWithoutTax.toFixed(2)}</strong></td>
         </tr>
       </tbody>
     </table>
@@ -820,7 +849,7 @@ export class InvoiceService {
     <div class="totals">
       <div class="notes">
         <div class="pad"><strong>Remark :</strong></div>
-        <div class="pad amount-words">In Words : ${this.amountInWords(grandTotal)}</div>
+        <div class="pad amount-words">In Words : ${this.amountInWords(taxableSubtotalFromLines)}</div>
         <div class="pad">
           <table class="gst-summary">
             ${
@@ -834,7 +863,7 @@ export class InvoiceService {
               <th>VALUE AFTER TAX</th>
             </tr>
             <tr>
-              <td class="r">${subtotal.toFixed(2)}</td>
+              <td class="r">${taxableSubtotalFromLines.toFixed(2)}</td>
               <td class="r">${gstPct.toFixed(2)}</td>
               <td class="r">${igst.toFixed(2)}</td>
               <td class="r">${taxValueAfter.toFixed(2)}</td>
@@ -851,7 +880,7 @@ export class InvoiceService {
               <th>VALUE AFTER TAX</th>
             </tr>
             <tr>
-              <td class="r">${subtotal.toFixed(2)}</td>
+              <td class="r">${taxableSubtotalFromLines.toFixed(2)}</td>
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
               <td class="r">${cgst.toFixed(2)}</td>
               <td class="r">${(gstPct / 2).toFixed(2)}</td>
@@ -871,7 +900,7 @@ export class InvoiceService {
         <table>
           <tr><td class="label">Discount</td><td class="r">${discount.toFixed(2)}</td></tr>
           ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r">${shipping.toFixed(2)}</td></tr>` : ""}
-          <tr><td class="label">Total Amount Before Tax</td><td class="r">${subtotal.toFixed(2)}</td></tr>
+          <tr><td class="label">Total Amount Before Tax</td><td class="r">${taxableSubtotalFromLines.toFixed(2)}</td></tr>
           ${
             useIgst
               ? `<tr><td class="label">IGST Total</td><td class="r">${igst.toFixed(2)}</td></tr>`

@@ -10,8 +10,7 @@ import { BaseChartDirective } from 'ng2-charts';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { environment } from '../../../environments/environment';
+import { GeminiCloudService } from '../../services/gemini-cloud.service';
 
 /* ----------------------------- Types ----------------------------- */
 
@@ -143,9 +142,6 @@ export class ReportComponent implements OnInit {
   insights: string[] = [];
 
   /* ---------- AI state ---------- */
-  private genAI?: GoogleGenerativeAI;
-  // Hardcoded per your ask (you can also read from localStorage if you want)
-  geminiApiKey =  environment.gemini;
   aiLoading = false;
   aiPlan: ReportPlan | null = null;
   aiNarrativeMd = '';
@@ -160,7 +156,8 @@ export class ReportComponent implements OnInit {
 
   constructor(
     private fs: Firestore,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private geminiCloud: GeminiCloudService
   ) {}
 
   ngOnInit(): void {
@@ -172,11 +169,6 @@ export class ReportComponent implements OnInit {
 
     if (!slug) { this.notify('Invalid store ID', 'error'); return; }
     this.storeId = slug;
-
-    if (this.geminiApiKey) {
-      try { this.genAI = new GoogleGenerativeAI(this.geminiApiKey); }
-      catch { this.genAI = undefined; }
-    }
 
     this.fetch();
   }
@@ -611,9 +603,6 @@ export class ReportComponent implements OnInit {
   /* ============================ AI ============================== */
 
   async aiSearchReport(userPrompt: string) {
-    if (!this.geminiApiKey) { this.notify('API key is missing', 'error'); return; }
-    if (!this.genAI) { this.genAI = new GoogleGenerativeAI(this.geminiApiKey); }
-
     this.aiLoading = true;
     this.aiNarrativeMd = '';
     try {
@@ -640,18 +629,13 @@ Rules:
 
       const user = `User prompt: ${userPrompt}\nReturn JSON only.`;
 
-      const model = this.genAI.getGenerativeModel({ model: 'gemini-2.5-pro' });
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: `${system}\n\n${user}` }]}],
-        // IMPORTANT: use a valid mime type for plan parsing
-        generationConfig: { responseMimeType: 'application/json' }
-      });
-
-      // Some SDK versions expose text() differently; handle both
-      let text = (result.response?.text?.() || '').trim();
-      if (!text && (result as any).response?.candidates?.[0]?.content?.parts?.[0]?.text) {
-        text = (result as any).response.candidates[0].content.parts[0].text;
-      }
+      let text = (
+        await this.geminiCloud.generateContent({
+          model: 'gemini-2.5-pro',
+          contents: [{ role: 'user', parts: [{ text: `${system}\n\n${user}` }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      ).trim();
 
       // Trim code fences just in case
       text = text.replace(/```json\s*/i, '').replace(/```\s*$/i, '').trim();
@@ -667,7 +651,7 @@ Rules:
       await this.generateAINarrative();
     } catch (err) {
       console.error('AI search error', err);
-      this.notify('AI search failed. Check key or prompt.', 'error');
+      this.notify('AI search failed. Sign in and try again.', 'error');
     } finally {
       this.aiLoading = false;
     }
@@ -734,9 +718,6 @@ Rules:
   }
 
   private async generateAINarrative() {
-    if (!this.genAI) return;
-    const model = this.genAI.getGenerativeModel({ model: 'gemini-2.5-pro' });
-
     const style = this.aiPlan?.output?.narrativeStyle || 'executive';
     const prompt = `
 Create a concise ${style} summary for the following store report aggregates.
@@ -749,21 +730,21 @@ INPUT JSON:
 ${JSON.stringify(this.buildAggregatesForAI())}
 `.trim();
 
-    const result = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: prompt }]}],
-      // Use a valid response type (plain text). We'll trust content is Markdown-like.
-      generationConfig: { responseMimeType: 'text/plain' }
-    });
-
-    let md = (result.response?.text?.() || '')
-      .replace(/```(?:md|markdown)?\s*/i,'')
-      .replace(/```\s*$/i,'')
-      .trim();
-
-    if (!md && (result as any).response?.candidates?.[0]?.content?.parts?.[0]?.text) {
-      md = (result as any).response.candidates[0].content.parts[0].text;
+    try {
+      let md = (
+        await this.geminiCloud.generateContent({
+          model: 'gemini-2.5-pro',
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'text/plain' }
+        })
+      )
+        .replace(/```(?:md|markdown)?\s*/i,'')
+        .replace(/```\s*$/i,'')
+        .trim();
+      this.aiNarrativeMd = md || '';
+    } catch {
+      this.aiNarrativeMd = '';
     }
-    this.aiNarrativeMd = md || '';
   }
 
   /* ============================ Export =========================== */

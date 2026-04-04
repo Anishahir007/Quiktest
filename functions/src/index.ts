@@ -213,3 +213,4 @@ export const updateUserAuth = onCall(async (request) => {
 
 // Export email service functions
 export { sendInvoiceEmail, sendBulkEmail } from "./email.service";
+export { geminiGenerateContent } from "./gemini";

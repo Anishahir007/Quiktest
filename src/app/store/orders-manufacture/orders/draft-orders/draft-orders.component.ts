@@ -221,7 +221,8 @@ export class DraftOrdersComponent implements OnInit {
         bankName: storeProfile?.bankName || '',
         bankAccount: storeProfile?.bankAccount || '',
         bankIfsc: storeProfile?.bankIfsc || '',
-        bankBranch: storeProfile?.bankBranch || ''
+        bankBranch: storeProfile?.bankBranch || '',
+        pricingMode: (data.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
       };
 
       const format = data.invoiceFormat === 'format3' ? 'format3' : 'format1';

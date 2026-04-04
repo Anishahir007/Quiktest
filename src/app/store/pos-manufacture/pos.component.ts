@@ -2997,7 +2997,8 @@ export class PosComponent implements OnInit {
             bankBranch: this.storeProfile?.bankBranch || '',
             cgst: this.calculateCGST(),
             sgst: this.calculateSGST(),
-            igst: this.calculateIGST()
+            igst: this.calculateIGST(),
+            pricingMode: this.pricingMode
           };
 
           invoiceData.customer.gstin = customerData.gstin || '';
@@ -3186,7 +3187,8 @@ export class PosComponent implements OnInit {
           bankBranch: this.storeProfile?.bankBranch || '',
           cgst: this.calculateCGST(),
           sgst: this.calculateSGST(),
-          igst: this.calculateIGST()
+          igst: this.calculateIGST(),
+          pricingMode: this.pricingMode
         };
 
         await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);

@@ -25,7 +25,6 @@
     "@fullcalendar/interaction": "^6.1.18",
     "@fullcalendar/timegrid": "^6.1.18",
     "@google/genai": "^1.19.0",
-    "@google/generative-ai": "^0.24.1",
     "@googlemaps/js-api-loader": "^1.16.10",
     "browser-image-compression": "^2.0.2",
     "chart.js": "^4.5.0",
