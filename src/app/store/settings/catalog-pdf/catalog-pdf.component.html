@@ -1,0 +1,62 @@
+<div class="container-fluid">
+  <div class="row">
+    <div class="col-12">
+      <h4 class="mb-2">Catalog PDF (storefront)</h4>
+      <p class="text-muted mb-4">
+        Choose which fields appear when customers download <strong>Download Catalog (PDF)</strong> on your live store.
+        Multi-color products show each color in the same product section with its own size/stock table.
+      </p>
+    </div>
+  </div>
+
+  @if (loading && !storeId) {
+    <p>Loading…</p>
+  } @else {
+    <form (ngSubmit)="save()" class="row g-4">
+      <div class="col-lg-8">
+        <div class="shopify-card">
+          <h6 class="mb-3">Visible fields</h6>
+          <p class="small text-muted mb-3">Uncheck to hide (e.g. turn off <em>Sleeve type</em> if you do not want it in the PDF).</p>
+
+          <div class="row g-2">
+            @for (f of fields; track f.key) {
+              <div class="col-md-6">
+                <div class="form-check mb-2">
+                  <input
+                    class="form-check-input"
+                    type="checkbox"
+                    [id]="'cat_' + f.key"
+                    [ngModel]="$any(settings)[f.key]"
+                    (ngModelChange)="$any(settings)[f.key] = $event"
+                    [name]="'cat_' + f.key"
+                  />
+                  <label class="form-check-label" [for]="'cat_' + f.key">{{ f.label }}</label>
+                </div>
+                @if (f.hint) {
+                  <div class="small text-muted ms-4 mb-2">{{ f.hint }}</div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="shopify-card mb-3">
+          <h6 class="mb-2">Tips</h6>
+          <ul class="small text-muted ps-3 mb-0">
+            <li>Changes apply to new PDF downloads from the storefront.</li>
+            <li>Color-variation products list each color under one product title.</li>
+            <li>If both price and MRP are off, the price row is omitted.</li>
+          </ul>
+        </div>
+        <div class="d-grid gap-2">
+          <button type="submit" class="btn btn-primary" [disabled]="loading">Save</button>
+          <button type="button" class="btn btn-outline-secondary" (click)="resetDefaults()" [disabled]="loading">
+            Reset to all on
+          </button>
+        </div>
+      </div>
+    </form>
+  }
+</div>

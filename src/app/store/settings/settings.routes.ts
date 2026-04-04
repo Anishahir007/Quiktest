@@ -12,6 +12,7 @@ import { InstagramPostsComponent } from './instagram-posts/instagram-posts.compo
 import { BlogComponent } from './blog/blog.component';
 import { EmailBroadcastComponent } from './email-broadcast/email-broadcast.component';
 import { BoutiqueInvoiceComponent } from './boutique-invoice/boutique-invoice.component';
+import { CatalogPdfComponent } from './catalog-pdf/catalog-pdf.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const settingsRoutes: Routes = [
@@ -38,6 +39,19 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/locations' },
         { label: 'Locations', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'catalog-pdf',
+    component: CatalogPdfComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'settings',
+      title: 'Catalog PDF',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/catalog-pdf' },
+        { label: 'Catalog PDF', link: '' }
       ]
     }
   },
