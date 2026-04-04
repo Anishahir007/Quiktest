@@ -26,7 +26,11 @@ import {
   StockTransferDeliveryNoteService
 } from './stock-transfer-delivery-note.service';
 import { v4 as uuidv4 } from 'uuid';
-import { totalInventoryFromColorVariants } from './product-color-variant.util';
+import {
+  aggregateSizesFromColorVariants,
+  totalInventoryFromColorVariants,
+  variantStockKey
+} from './product-color-variant.util';
 
 type ProductRow = {
   id: string;
@@ -67,6 +71,8 @@ type ProductRow = {
   rowHighlightClass?: string;
   inventoryStatusText: string;
   inventoryStatusClass: string;
+  useColorVariants?: boolean;
+  colorVariants?: any[];
 };
 
 interface InventorySummaryEntry {
@@ -1667,14 +1673,6 @@ export class ProductsComponent implements OnInit {
       return;
     }
     this.transferProducts = [...this.selectedProducts];
-    const multiColor = this.transferProducts.filter((p: any) => p.useColorVariants);
-    if (multiColor.length > 0) {
-      alert(
-        'Bulk stock transfer is not available for multi-color products. Open the product editor to set inventory per color and size on the main store, or extend transfers to variant-level keys when needed.'
-      );
-      this.transferProducts = [];
-      return;
-    }
     this.transferQtyBySize = {};
 
     // Compute intersection of branch locations across selected products
@@ -1696,15 +1694,28 @@ export class ProductsComponent implements OnInit {
     const [firstCommon] = Array.from(commonIds);
     this.transferTargetLocationId = firstCommon || null;
 
-    // Initialise qty map per product/size
+    // Initialise qty map: plain size labels, or `cv:variantId:sizeLabel` for multi-color products
     for (const p of this.transferProducts) {
       const pid = p.id;
       this.transferQtyBySize[pid] = {};
-      const sizes = Array.isArray(p.sizes) ? p.sizes : [];
-      for (const s of sizes) {
-        const label = (s.label || '').toString();
-        if (!label) continue;
-        this.transferQtyBySize[pid][label] = 0;
+      const anyP = p as any;
+      if (anyP.useColorVariants && Array.isArray(anyP.colorVariants) && anyP.colorVariants.length) {
+        for (const v of anyP.colorVariants) {
+          const vid = String(v?.id || '').trim();
+          if (!vid) continue;
+          for (const s of v.sizes || []) {
+            const label = (s.label || '').toString();
+            if (!label) continue;
+            this.transferQtyBySize[pid][variantStockKey(vid, label)] = 0;
+          }
+        }
+      } else {
+        const sizes = Array.isArray(p.sizes) ? p.sizes : [];
+        for (const s of sizes) {
+          const label = (s.label || '').toString();
+          if (!label) continue;
+          this.transferQtyBySize[pid][label] = 0;
+        }
       }
     }
 
@@ -1788,6 +1799,18 @@ export class ProductsComponent implements OnInit {
     this.transferQtyBySize[productId][sizeLabel] = q;
   }
 
+  /** Template: branch stock key for color × size (matches `locationStock`). */
+  variantTransferKey(variantId: string, sizeLabel: string): string {
+    return variantStockKey(String(variantId || '').trim(), String(sizeLabel || '').trim());
+  }
+
+  /** Internal: parse `cv:variantId:sizeLabel` from transfer qty maps. */
+  private parseCvStockKey(key: string): { variantId: string; sizeLabel: string } | null {
+    const m = String(key).match(/^cv:([^:]+):(.+)$/);
+    if (!m) return null;
+    return { variantId: m[1], sizeLabel: m[2] };
+  }
+
   async submitDeliveryNoteAndTransfer(): Promise<void> {
     if (!this.pendingTransferProducts || this.pendingTransferProducts.length === 0 || !this.pendingTargetLocationId) {
       alert('Something went wrong. Please reopen stock transfer.');
@@ -1806,11 +1829,6 @@ export class ProductsComponent implements OnInit {
 
     this.transferringStock = true;
     try {
-      const multiColorPending = this.pendingTransferProducts.filter((p: any) => p.useColorVariants);
-      if (multiColorPending.length > 0) {
-        alert('Stock transfer cannot run for multi-color products.');
-        return;
-      }
       // === 1) Apply stock transfer for each selected product (per-product transaction) ===
       for (const p of this.pendingTransferProducts) {
         const productId = p.id;
@@ -1823,14 +1841,55 @@ export class ProductsComponent implements OnInit {
           const snap = await tx.get(ref);
           if (!snap.exists()) throw new Error('Product not found.');
           const data: any = snap.data();
+
+          const locationStock: Record<string, Record<string, number>> =
+            data.locationStock && typeof data.locationStock === 'object' ? { ...data.locationStock } : {};
+          const targetStock = { ...(locationStock[targetLocId] || {}) };
+
+          if (data.useColorVariants && Array.isArray(data.colorVariants) && data.colorVariants.length) {
+            const colorVariants = data.colorVariants.map((v: any) => ({
+              ...v,
+              sizes: (v.sizes || []).map((s: any) => ({ ...s }))
+            }));
+
+            for (const [key, rawQty] of Object.entries(perProductQty)) {
+              const sendQty = Math.max(0, Number(rawQty) || 0);
+              if (sendQty <= 0) continue;
+              const parsed = this.parseCvStockKey(String(key));
+              if (!parsed) continue;
+              const { variantId, sizeLabel } = parsed;
+              const vIdx = colorVariants.findIndex((v: any) => String(v.id) === String(variantId));
+              if (vIdx < 0) {
+                throw new Error(`Unknown color variant for product "${p.name || p.sku || p.id}".`);
+              }
+              const sizes = colorVariants[vIdx].sizes || [];
+              const sIdx = sizes.findIndex((s: any) => String(s.label) === String(sizeLabel));
+              if (sIdx < 0) {
+                throw new Error(`Unknown size "${sizeLabel}" for product "${p.name || p.sku || p.id}".`);
+              }
+              const currentMain = Math.max(0, Number(sizes[sIdx].inventory || 0) || 0);
+              if (sendQty > currentMain) {
+                throw new Error(
+                  `Not enough stock in Main for "${p.name || p.sku || p.id}", ` +
+                    `${colorVariants[vIdx].color || 'variant'} / ${sizeLabel}. Available: ${currentMain}, requested: ${sendQty}`
+                );
+              }
+              sizes[sIdx].inventory = currentMain - sendQty;
+              const sk = variantStockKey(variantId, sizeLabel);
+              const existing = Math.max(0, Number(targetStock[sk] || 0) || 0);
+              targetStock[sk] = existing + sendQty;
+            }
+
+            const totalInventory = totalInventoryFromColorVariants(colorVariants);
+            const sizesAgg = aggregateSizesFromColorVariants(colorVariants);
+            locationStock[targetLocId] = targetStock;
+            tx.update(ref, { colorVariants, sizes: sizesAgg, totalInventory, locationStock });
+            return;
+          }
+
           const sizes: any[] = Array.isArray(data.sizes) ? data.sizes.map((s: any) => ({ ...s })) : [];
           if (sizes.length === 0) throw new Error('No sizes found on this product.');
 
-          const locationStock: Record<string, Record<string, number>> =
-            (data.locationStock && typeof data.locationStock === 'object') ? { ...data.locationStock } : {};
-          const targetStock = { ...(locationStock[targetLocId] || {}) };
-
-          // Apply transfer: deduct from main sizes, add to branch map
           for (const s of sizes) {
             const label = (s.label || '').toString();
             const sendQty = Math.max(0, Number(perProductQty[label] || 0) || 0);
@@ -1844,7 +1903,6 @@ export class ProductsComponent implements OnInit {
             targetStock[label] = existing + sendQty;
           }
 
-          // Recompute totalInventory from sizes (main only)
           const totalInventory = sizes.reduce((sum, s) => sum + (Math.max(0, Number(s.inventory || 0) || 0)), 0);
           locationStock[targetLocId] = targetStock;
           tx.update(ref, { sizes, totalInventory, locationStock });
@@ -1864,14 +1922,21 @@ export class ProductsComponent implements OnInit {
         const perProductQty = qtyBySize[p.id] || {};
         const cost =
           Number((p as any).costPerItem ?? (p as any).cost ?? 0) || 0;
-        for (const [sizeLabel, rawQty] of Object.entries(perProductQty)) {
+        for (const [mapKey, rawQty] of Object.entries(perProductQty)) {
           const q = Math.max(0, Number(rawQty) || 0);
           if (q <= 0) continue;
           const lineValue = Math.round(q * cost * 100) / 100;
+          const parsed = this.parseCvStockKey(mapKey);
+          let displaySize = mapKey;
+          if (parsed && Array.isArray((p as any).colorVariants)) {
+            const v = (p as any).colorVariants.find((x: any) => String(x.id) === parsed.variantId);
+            const c = (v?.color || '').trim();
+            displaySize = c ? `${c} / ${parsed.sizeLabel}` : parsed.sizeLabel;
+          }
           transferLedgerItems.push({
             productId: p.id,
             productName: String((p as any).name || ''),
-            sizeLabel: String(sizeLabel),
+            sizeLabel: displaySize,
             quantity: q,
             unitCost: cost,
             lineValue
@@ -1912,17 +1977,28 @@ export class ProductsComponent implements OnInit {
           if (label) sizePriceMap[label] = rate;
         }
 
-        for (const [sizeLabel, qty] of Object.entries(perProductQty)) {
+        for (const [mapKey, qty] of Object.entries(perProductQty)) {
           const q = Math.max(0, Number(qty) || 0);
           if (q <= 0) continue;
-          const rate = sizePriceMap[sizeLabel] ?? fallbackPrice;
+          const parsed = this.parseCvStockKey(mapKey);
+          let rate = sizePriceMap[mapKey] ?? fallbackPrice;
+          let desc = productName;
+          let sizeCol = mapKey;
+          if (parsed && Array.isArray((p as any).colorVariants)) {
+            const v = (p as any).colorVariants.find((x: any) => String(x.id) === parsed.variantId);
+            const sz = v?.sizes?.find((s: any) => String(s.label) === parsed.sizeLabel);
+            rate = Number(sz?.price || v?.price || fallbackPrice) || fallbackPrice;
+            const color = (v?.color || '').trim();
+            desc = color ? `${productName} (${color})` : productName;
+            sizeCol = parsed.sizeLabel;
+          }
           const amount = Math.round(q * rate * 100) / 100;
           totalQty += q;
           subTotal += amount;
           items.push({
-            description: productName,
+            description: desc,
             hsn: hsnDefault,
-            size: sizeLabel,
+            size: sizeCol,
             quantity: q,
             rate,
             unit: 'Pcs',

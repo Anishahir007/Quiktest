@@ -245,8 +245,8 @@
       </div>
 
       <div class="mb-2 d-flex justify-content-between align-items-center">
-        <strong>Size-wise quantities</strong>
-        <span class="text-muted small">Main → branch (applied to all selected products)</span>
+        <strong>Color / size-wise quantities</strong>
+        <span class="text-muted small">Main → branch (per line)</span>
       </div>
 
       <div class="table-responsive">
@@ -266,22 +266,47 @@
                   <span class="text-muted small ms-2">({{ p.sku || p.id }})</span>
                 </td>
               </tr>
-              @for (s of (p.sizes || []); track s.label) {
-                <tr>
-                  <td>{{ s.label }}</td>
-                  <td class="text-end">{{ s.inventory }}</td>
-                  <td class="text-end">
-                    <input
-                      type="number"
-                      class="form-control form-control-sm text-end"
-                      min="0"
-                      [max]="s.inventory"
-                      [ngModel]="transferQtyBySize[p.id]?.[s.label] || 0"
-                      (ngModelChange)="setTransferQty(p.id, s.label, $event)"
-                      [name]="'send_' + p.id + '_' + s.label"
-                    />
-                  </td>
-                </tr>
+              @if (p.useColorVariants && p.colorVariants?.length) {
+                @for (v of p.colorVariants; track v.id) {
+                  <tr class="table-light">
+                    <td colspan="3" class="py-1 small"><span class="text-muted">Color:</span> {{ v.color || '—' }}</td>
+                  </tr>
+                  @for (s of v.sizes || []; track s.label) {
+                    <tr>
+                      <td>{{ s.label }}</td>
+                      <td class="text-end">{{ s.inventory }}</td>
+                      <td class="text-end">
+                        <input
+                          type="number"
+                          class="form-control form-control-sm text-end"
+                          min="0"
+                          [max]="s.inventory"
+                          [ngModel]="transferQtyBySize[p.id]?.[variantTransferKey(v.id, s.label)] || 0"
+                          (ngModelChange)="setTransferQty(p.id, variantTransferKey(v.id, s.label), $event)"
+                          [name]="'send_' + p.id + '_' + v.id + '_' + s.label"
+                        />
+                      </td>
+                    </tr>
+                  }
+                }
+              } @else {
+                @for (s of (p.sizes || []); track s.label) {
+                  <tr>
+                    <td>{{ s.label }}</td>
+                    <td class="text-end">{{ s.inventory }}</td>
+                    <td class="text-end">
+                      <input
+                        type="number"
+                        class="form-control form-control-sm text-end"
+                        min="0"
+                        [max]="s.inventory"
+                        [ngModel]="transferQtyBySize[p.id]?.[s.label] || 0"
+                        (ngModelChange)="setTransferQty(p.id, s.label, $event)"
+                        [name]="'send_' + p.id + '_' + s.label"
+                      />
+                    </td>
+                  </tr>
+                }
               }
             }
           </tbody>
