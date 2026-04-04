@@ -1708,7 +1708,7 @@ Return JSON only.
     const labelIndex: Record<string, number> = this.sizeIndex;
     const rows = this.getSizesRowsForSetLogic();
     const active = (rows || [])
-      .filter((s: SizeRow) => Number(s.inventory) > 0 && Number(s.moq) > 0)
+      .filter((s: SizeRow) => this.sizeRowEligibleForSellAsSetTopology(s))
       .sort((a: SizeRow, b: SizeRow) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
     
     const sets: string[][] = [];
@@ -1806,7 +1806,7 @@ Return JSON only.
       const row = (rows || []).find((s: SizeRow) => s.label === label);
       const inv = Number(row?.inventory) || 0;
       const moq = Math.max(1, Number(row?.moq) || 1);
-      return Math.floor(inv / moq);
+      return Math.max(0, Math.floor(inv / moq));
     });
     return n.length ? Math.min(...n) : 0;
   }
@@ -1815,7 +1815,7 @@ Return JSON only.
   private detectContiguousSetsFromRows(rows: SizeRow[]): string[][] {
     const labelIndex: Record<string, number> = this.sizeIndex;
     const active = (rows || [])
-      .filter((s: SizeRow) => Number(s.inventory) > 0 && Number(s.moq) > 0)
+      .filter((s: SizeRow) => this.sizeRowEligibleForSellAsSetTopology(s))
       .sort((a: SizeRow, b: SizeRow) => (labelIndex[a.label] ?? 999) - (labelIndex[b.label] ?? 999));
     const sets: string[][] = [];
     let curr: string[] = [];
@@ -1845,9 +1845,21 @@ Return JSON only.
       if (!row) return 0;
       const inv = Number(row.inventory) || 0;
       const moq = Math.max(1, Number(row.moq) || 1);
-      return Math.floor(inv / moq);
+      return Math.max(0, Math.floor(inv / moq));
     });
     return n.length ? Math.min(...n) : 0;
+  }
+
+  /**
+   * Sizes with MOQ that are not exactly zero stock — includes minus stock (backorder)
+   * so Sell-as-set contiguous runs stay detected after overselling.
+   */
+  private sizeRowEligibleForSellAsSetTopology(s: SizeRow): boolean {
+    const moq = Number(s.moq);
+    if (!Number.isFinite(moq) || moq <= 0) return false;
+    const inv = Number(s.inventory);
+    if (!Number.isFinite(inv)) return false;
+    return inv !== 0;
   }
 
   /**

@@ -785,10 +785,9 @@ export class ViewOrderComponent implements OnInit {
       const totalShippableNow = this.lineMaxShippable.reduce((s, v) => s + Math.max(0, v), 0);
       // If we can ship everything right now → no need for partial dispatch; use normal Dispatch flow
       if (totalShippableNow >= totalRemaining) return false;
-      // Some stock is available but not all → partial dispatch needed
-      if (totalShippableNow > 0) return true;
-      // Zero stock → keep button hidden; openPartialDispatchModal handles the alert
-      return false;
+      // Cannot ship full remaining qty now (partial stock or zero / backorder) → show Partial dispatch;
+      // openPartialDispatchModal() shows guidance when nothing is shippable yet
+      return true;
     }
 
     // lineMaxShippable not yet computed (still loading) → fall back to stockPending flag

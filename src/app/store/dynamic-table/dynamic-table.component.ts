@@ -178,7 +178,20 @@ export class DynamicTableComponent implements OnInit, OnChanges {
 
     const lines = [
       headers.join(','),
-      ...rows.map(r => orderedCols.map(c => escapeCSV(r[c.field])).join(','))
+      ...rows.map(r =>
+        orderedCols
+          .map(c => {
+            if (c.field === 'dispatchProgress') {
+              const t = Number(r['dispatchQtyTotal'] ?? 0);
+              if (t <= 0) return escapeCSV('');
+              return escapeCSV(
+                `${r['dispatchQtyShipped'] ?? 0}/${t} (${r['dispatchProgressPct'] ?? 0}%)`
+              );
+            }
+            return escapeCSV(r[c.field]);
+          })
+          .join(',')
+      )
     ];
 
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -376,8 +389,9 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     };
 
     this.filteredData.sort((a, b) => {
-      const A = normalize(a[f]);
-      const B = normalize(b[f]);
+      const sortKey = f === 'dispatchProgress' ? 'dispatchProgressPct' : f;
+      const A = normalize(a[sortKey]);
+      const B = normalize(b[sortKey]);
       if (A < B) return -1 * dir;
       if (A > B) return  1 * dir;
       return 0;

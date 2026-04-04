@@ -331,6 +331,28 @@
                             [attr.title]="row[col.field]">
                             {{ row[col.field] }}
                           </span>
+                        } @else if (col.field === 'dispatchProgress') {
+                          @if ((row['dispatchQtyTotal'] ?? 0) > 0) {
+                            <div
+                              class="dispatch-progress-cell"
+                              [attr.title]="
+                                'Shipped ' + row['dispatchQtyShipped'] + ' / ' + row['dispatchQtyTotal'] + ' units'
+                              ">
+                              <div class="dispatch-progress-track">
+                                <div
+                                  class="dispatch-progress-fill"
+                                  [style.width.%]="row['dispatchProgressPct']"></div>
+                              </div>
+                              <div class="dispatch-progress-meta">
+                                <span class="dispatch-progress-pct">{{ row['dispatchProgressPct'] }}%</span>
+                                <span class="dispatch-progress-qty"
+                                  >{{ row['dispatchQtyShipped'] }}/{{ row['dispatchQtyTotal'] }}</span
+                                >
+                              </div>
+                            </div>
+                          } @else {
+                            <span class="text-muted">—</span>
+                          }
                         } @else {
                           <span [attr.title]="getTooltipValue(row[col.field])">
                             {{ row[col.field] }}

@@ -1,6 +1,14 @@
 @if (storeId) {
   <div class="order-summary-grid">
-    <div class="summary-card all-orders" role="button" tabindex="0" (click)="setKpiFilter('all')">
+    <div
+      class="summary-card all-orders"
+      [class.summary-card--active]="kpiFilter === 'all'"
+      role="button"
+      tabindex="0"
+      (click)="setKpiFilter('all')"
+      (keydown.enter)="setKpiFilter('all')"
+      (keydown.space)="$event.preventDefault(); setKpiFilter('all')"
+    >
       <div class="summary-icon">
         <i class="bi bi-receipt"></i>
       </div>
@@ -11,7 +19,15 @@
       </div>
     </div>
 
-    <div class="summary-card pending-orders">
+    <div
+      class="summary-card pending-orders"
+      [class.summary-card--active]="kpiFilter === 'pending'"
+      role="button"
+      tabindex="0"
+      (click)="setKpiFilter('pending')"
+      (keydown.enter)="setKpiFilter('pending')"
+      (keydown.space)="$event.preventDefault(); setKpiFilter('pending')"
+    >
       <div class="summary-icon">
         <i class="bi bi-hourglass-split"></i>
       </div>
@@ -22,14 +38,59 @@
       </div>
     </div>
 
-    <div class="summary-card pending-orders" role="button" tabindex="0" (click)="setKpiFilter('pendingStock')">
+    <div
+      class="summary-card pending-stock"
+      [class.summary-card--active]="kpiFilter === 'pendingStock'"
+      role="button"
+      tabindex="0"
+      (click)="setKpiFilter('pendingStock')"
+      (keydown.enter)="setKpiFilter('pendingStock')"
+      (keydown.space)="$event.preventDefault(); setKpiFilter('pendingStock')"
+    >
       <div class="summary-icon">
         <i class="bi bi-box-seam"></i>
       </div>
-      <div>
+      <div class="summary-card-body">
         <p class="summary-label">Pending Stock</p>
         <h3 class="summary-value">{{ orderSummary.pendingStock.count }}</h3>
         <small class="summary-trend text-warning">+{{ orderSummary.pendingStock.delta }} this week</small>
+        <div class="stock-bar-wrap" (click)="$event.stopPropagation()">
+          <div class="stock-bar" aria-hidden="true">
+            <span
+              class="stock-bar-seg stock-bar-seg--pending"
+              [style.width.%]="orderSummary.stockBreakdown.pendingPct"
+              [attr.title]="
+                'Pending: ' +
+                orderSummary.stockBreakdown.pendingPct +
+                '% (' +
+                orderSummary.stockBreakdown.pending +
+                ')'
+              "
+            ></span>
+            <span
+              class="stock-bar-seg stock-bar-seg--partial"
+              [style.width.%]="orderSummary.stockBreakdown.partialPct"
+              [attr.title]="
+                'Dispatched: ' +
+                orderSummary.stockBreakdown.partialPct +
+                '% (' +
+                orderSummary.stockBreakdown.partial +
+                ')'
+              "
+            ></span>
+            <span
+              class="stock-bar-seg stock-bar-seg--complete"
+              [style.width.%]="orderSummary.stockBreakdown.completePct"
+              [attr.title]="
+                'Complete: ' +
+                orderSummary.stockBreakdown.completePct +
+                '% (' +
+                orderSummary.stockBreakdown.complete +
+                ')'
+              "
+            ></span>
+          </div>
+        </div>
       </div>
     </div>
 

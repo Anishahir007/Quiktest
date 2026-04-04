@@ -18,13 +18,22 @@ export class OrdersComponent implements OnInit, OnDestroy {
   storeId = '';
   orders: any[] = [];
   itemsPerPage = 10;
-  kpiFilter: 'all' | 'pendingStock' = 'all';
+  kpiFilter: 'all' | 'pending' | 'pendingStock' = 'all';
   orderSummary = {
     total: { count: 0, delta: 0 },
     pending: { count: 0, delta: 0 },
     pendingStock: { count: 0, delta: 0 },
     returned: { count: 0, delta: 0 },
-    abandoned: { count: 0, delta: 0 }
+    abandoned: { count: 0, delta: 0 },
+    /** Pending vs partial dispatch vs fulfilled (manufacturer stock view). */
+    stockBreakdown: {
+      pending: 0,
+      partial: 0,
+      complete: 0,
+      pendingPct: 0,
+      partialPct: 0,
+      completePct: 0
+    }
   };
 
   rowRouteBase = '';
@@ -32,14 +41,25 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   get displayOrders(): any[] {
     if (this.kpiFilter === 'pendingStock') {
-      // stockPending=true covers: Pending, Partially Dispatched, and any other backlog status
-      return this.orders.filter((o) => !!o.stockPending);
+      return this.orders.filter((o) => this.hasPendingStockFlag(o));
+    }
+    if (this.kpiFilter === 'pending') {
+      return this.orders.filter((o) =>
+        this.isPendingStatus((o.status || '').toLowerCase())
+      );
     }
     return this.orders;
   }
 
-  setKpiFilter(filter: 'all' | 'pendingStock'): void {
+  setKpiFilter(filter: 'all' | 'pending' | 'pendingStock'): void {
     this.kpiFilter = filter;
+  }
+
+  /** Pending Stock KPI: stockPending flag or Partially Dispatched status. */
+  hasPendingStockFlag(order: any): boolean {
+    if (!!order.stockPending) return true;
+    const s = (order.status || '').toLowerCase();
+    return s.includes('partially dispatch');
   }
 
   private sub?: Subscription;
@@ -70,7 +90,16 @@ export class OrdersComponent implements OnInit, OnDestroy {
     options?: string[];
   }[] = [];
   // Requested default view: keep these selected; others (agent/channel/payment/discount/tax) off by default.
-  defaultOrderVisibleColumns: string[] = ['id', 'createdAt', 'customerName', 'subtotal', 'total', 'status', 'itemCount'];
+  defaultOrderVisibleColumns: string[] = [
+    'id',
+    'createdAt',
+    'customerName',
+    'subtotal',
+    'total',
+    'status',
+    'dispatchProgress',
+    'itemCount'
+  ];
 
   // Custom actions for orders table
   orderActions: Array<{ 
@@ -145,6 +174,10 @@ export class OrdersComponent implements OnInit, OnDestroy {
     if (this.isManufacturerStore) {
       // Keep agent close to customer context in list.
       baseColumns.splice(3, 0, { label: 'Agent', field: 'agentName' });
+    }
+    const statusIdx = baseColumns.findIndex((c) => c.field === 'status');
+    if (statusIdx >= 0) {
+      baseColumns.splice(statusIdx + 1, 0, { label: 'Dispatch', field: 'dispatchProgress' });
     }
     this.tableColumns = baseColumns;
   }
@@ -223,6 +256,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     const total = this.money(order.total); // Saved Grand Total (Tax Inclusive)
     
     const itemCount = this.getItemCount(order);
+    const dispatch = this.computeDispatchProgress(order);
 
     // Date normalization
     const createdAt: Date | null =
@@ -245,8 +279,43 @@ export class OrdersComponent implements OnInit, OnDestroy {
       taxTotal,
       total,
       itemCount,
-      status: order.status || 'Pending'
+      status: order.status || 'Pending',
+      dispatchQtyTotal: dispatch.qtyTotal,
+      dispatchQtyShipped: dispatch.qtyShipped,
+      dispatchProgressPct: dispatch.pct
     };
+  }
+
+  /** Shipped vs ordered line quantities (manufacturer dispatch). */
+  private computeDispatchProgress(order: any): {
+    qtyTotal: number;
+    qtyShipped: number;
+    pct: number;
+  } {
+    const items = Array.isArray(order.items) ? order.items : [];
+    let qtyTotal = 0;
+    let qtyShipped = 0;
+    for (const it of items) {
+      qtyTotal += Math.max(0, Number(it.quantity ?? 1));
+      qtyShipped += Math.max(0, Number(it.quantityDispatched ?? 0));
+    }
+    const st = (order.status || '').toLowerCase();
+    if (qtyTotal > 0 && qtyShipped < qtyTotal && !st.includes('partially dispatch')) {
+      if (
+        st === 'dispatched' ||
+        st.includes('delivered') ||
+        st.includes('fulfilled') ||
+        st === 'processed'
+      ) {
+        qtyShipped = qtyTotal;
+      }
+    }
+    if (qtyShipped > qtyTotal) qtyShipped = qtyTotal;
+    if (qtyTotal === 0) {
+      return { qtyTotal: 0, qtyShipped: 0, pct: 0 };
+    }
+    const pct = Math.round((qtyShipped / qtyTotal) * 1000) / 10;
+    return { qtyTotal, qtyShipped, pct };
   }
 
   /** ==================== Calculation Helpers (Simplified) ==================== **/
@@ -304,9 +373,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
       const status = (order.status || '').toLowerCase();
 
       const pendingFlag = this.isPendingStatus(status);
-      // stockPending=true already means inventory is outstanding — status check removed
-      // because "Partially Dispatched" does not contain the word "pending"
-      const pendingStockFlag = !!order.stockPending;
+      const pendingStockFlag = this.hasPendingStockFlag(order);
       const returnedFlag = this.isReturnedOrder(order);
       const abandonedFlag = this.isAbandonedOrder(order);
 
@@ -324,12 +391,35 @@ export class OrdersComponent implements OnInit, OnDestroy {
       if (abandonedFlag) abandoned++;
     }
 
+    let sbPending = 0;
+    let sbPartial = 0;
+    let sbComplete = 0;
+    for (const order of this.orders) {
+      if (!this.hasPendingStockFlag(order)) {
+        sbComplete++;
+        continue;
+      }
+      const waves = Array.isArray(order.dispatches) ? order.dispatches.length : 0;
+      if (waves > 0) sbPartial++;
+      else sbPending++;
+    }
+    const n = this.orders.length;
+    const stockBreakdown = {
+      pending: sbPending,
+      partial: sbPartial,
+      complete: sbComplete,
+      pendingPct: n ? Math.round((sbPending / n) * 1000) / 10 : 0,
+      partialPct: n ? Math.round((sbPartial / n) * 1000) / 10 : 0,
+      completePct: n ? Math.round((sbComplete / n) * 1000) / 10 : 0
+    };
+
     this.orderSummary = {
       total: { count: this.orders.length, delta: totalDelta },
       pending: { count: pending, delta: pendingDelta },
       pendingStock: { count: pendingStock, delta: pendingStockDelta },
       returned: { count: returned, delta: returnedDelta },
-      abandoned: { count: abandoned, delta: abandonedDelta }
+      abandoned: { count: abandoned, delta: abandonedDelta },
+      stockBreakdown
     };
   }
 

@@ -1,3 +1,39 @@
+/* Orders list: shipped vs ordered units */
+.dispatch-progress-cell {
+  min-width: 112px;
+  max-width: 160px;
+}
+.dispatch-progress-track {
+  height: 8px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.dispatch-progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: #22c55e;
+  min-width: 0;
+  transition: width 0.15s ease;
+}
+.dispatch-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #64748b;
+}
+.dispatch-progress-pct {
+  font-weight: 600;
+  color: #0f172a;
+}
+.dispatch-progress-qty {
+  font-variant-numeric: tabular-nums;
+}
+
 :root {
   --theme-primary: #0c9349;
   --theme-danger: #e53935;

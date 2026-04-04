@@ -56,10 +56,70 @@
   background: #dbeafe;
   color: #1d4ed8;
 }
-.summary-card.pending-orders .summary-icon {
+.summary-card.pending-orders .summary-icon,
+.summary-card.pending-stock .summary-icon {
   background: #fff7ed;
   color: #c2410c;
 }
+
+.summary-card--active {
+  border-color: #94a3b8;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  outline: 2px solid rgba(59, 130, 246, 0.35);
+  outline-offset: 0;
+}
+
+.summary-card[role='button'] {
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.summary-card[role='button']:hover {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.summary-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.stock-bar-wrap {
+  margin-top: 0.65rem;
+}
+
+.stock-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f1f5f9;
+}
+
+.stock-bar-seg {
+  display: block;
+  flex: 0 0 auto;
+  height: 100%;
+  min-width: 0;
+  cursor: help;
+  transition: width 0.2s ease, filter 0.15s ease;
+}
+
+.stock-bar-seg:hover {
+  filter: brightness(1.08);
+}
+
+.stock-bar-seg--pending {
+  background: #94a3b8;
+}
+
+.stock-bar-seg--partial {
+  background: #f59e0b;
+}
+
+.stock-bar-seg--complete {
+  background: #22c55e;
+}
+
 .summary-card.returned-orders .summary-icon {
   background: #fee2e2;
   color: #b91c1c;

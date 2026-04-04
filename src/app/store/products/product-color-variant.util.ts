@@ -20,6 +20,12 @@ export type ColorVariantDoc = {
   setConfig?: ColorVariantSetConfig;
 };
 
+/** Signed qty (allows backorder / minus stock); NaN → 0. */
+function parseSignedInventory(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+}
+
 export function aggregateSizesFromColorVariants(
   variants: ColorVariantDoc[]
 ): Array<{ label: string; inventory: number; price: number; moq: number }> {
@@ -28,7 +34,7 @@ export function aggregateSizesFromColorVariants(
     for (const s of v.sizes || []) {
       const label = (s.label || '').trim();
       if (!label) continue;
-      const inv = Math.max(0, Number(s.inventory) || 0);
+      const inv = parseSignedInventory(s.inventory);
       const price = Math.max(0, Number(s.price) || 0);
       const moq = Math.max(1, Number(s.moq) || 1);
       const cur = map.get(label);
@@ -47,7 +53,7 @@ export function aggregateSizesFromColorVariants(
 export function totalInventoryFromColorVariants(variants: ColorVariantDoc[]): number {
   let sum = 0;
   for (const v of variants || []) {
-    for (const s of v.sizes || []) sum += Math.max(0, Number(s.inventory) || 0);
+    for (const s of v.sizes || []) sum += parseSignedInventory(s.inventory);
   }
   return sum;
 }
