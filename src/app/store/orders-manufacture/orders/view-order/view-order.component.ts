@@ -117,7 +117,10 @@ export class ViewOrderComponent implements OnInit {
   private readonly SHIPPING_COST = 99;      // 99 fixed shipping charge
   
   // 🎯 NEW: Store base price data fetched from Firestore (for tax check)
-  private productMetadata: Record<string, { price: number }> = {}; 
+  private productMetadata: Record<
+    string,
+    { price: number; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
+  > = {}; 
 
   // Local calculation storage, updated on item edit or load
   private tot: Totals = {
@@ -531,7 +534,10 @@ export class ViewOrderComponent implements OnInit {
     }
     
     try {
-      const metadata: Record<string, { price: number }> = {};
+      const metadata: Record<
+        string,
+        { price: number; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
+      > = {};
       const productPromises = productIds.map(id => 
         getDoc(doc(this.firestore, `stores/${this.storeId}/products/${id}`))
       );
@@ -541,8 +547,12 @@ export class ViewOrderComponent implements OnInit {
       snapshots.forEach(snap => {
         if (snap.exists()) {
           const data = snap.data() as any;
-          // Store the base price (from Firestore) for the tax rate check
-          metadata[snap.id] = { price: Number(data.price || 0) };
+          metadata[snap.id] = {
+            price: Number(data.price || 0),
+            color: data.color,
+            useColorVariants: !!data.useColorVariants,
+            colorVariants: Array.isArray(data.colorVariants) ? data.colorVariants : []
+          };
         }
       });
       
@@ -552,6 +562,65 @@ export class ViewOrderComponent implements OnInit {
     }
   }
 
+  /** Color label for order UI + manufacturer invoice COLOR column (variant or single-color product). */
+  getOrderLineColorLabel(item: any): string {
+    return this.resolveInvoiceColor(item);
+  }
+
+  private resolveInvoiceColor(item: any): string {
+    const direct = String(item?.color || item?.colorName || '').trim();
+    if (direct) return direct;
+    const pid = String(item?.productId || item?.id || '').trim();
+    if (!pid) return '';
+    const meta = this.productMetadata[pid] as any;
+    if (!meta) return '';
+    const vid = String(item?.variantId || item?.selectedOptionId || '').trim();
+    if (vid && meta.useColorVariants && Array.isArray(meta.colorVariants)) {
+      const v = meta.colorVariants.find((x: any) => String(x?.id) === vid);
+      if (v) {
+        return String(v.colorName || v.name || v.label || v.color || '').trim();
+      }
+    }
+    if (!meta.useColorVariants && meta.color) {
+      return String(meta.color).trim();
+    }
+    return '';
+  }
+
+  /** Builds `InvoiceData.items` with tax fields and resolved `color` for manufacturer PDF. */
+  private mapOrderItemsToInvoicePayload(rawItems: any[]): InvoiceData['items'] {
+    return rawItems.map(item => {
+      const setSizes: string[] = item.selectedSetSizes?.length
+        ? item.selectedSetSizes
+        : item.selectedSizes?.length
+          ? item.selectedSizes
+          : [];
+      const isSetItem = !!item.isSet || setSizes.length > 1;
+      let pieceCount = Number(item.pieceCount) || 1;
+      if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
+      const pid = item.id || item.productId;
+      const basePrice = this.productMetadata[String(pid)]?.price || item.unitPrice || 0;
+      const taxRate =
+        this.selectedInvoiceFormat === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
+      const color = this.resolveInvoiceColor(item);
+      return {
+        name: item.name,
+        sku: item.sku || '',
+        color,
+        size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
+        selectedSetSizes: setSizes,
+        sizes: setSizes,
+        isSet: isSetItem,
+        pieceCount,
+        sizeQuantities: item.sizeQuantities,
+        hsn: item.hsn || '621142',
+        quantity: Number(item.quantity || item.qty || 0),
+        unitPrice: Number(item.unitPrice || 0),
+        total: Number(item.total || 0),
+        taxRate
+      };
+    });
+  }
 
   // ================= Core Recalculation Logic (SYNCHRONIZED) =================
   
@@ -1250,26 +1319,13 @@ export class ViewOrderComponent implements OnInit {
     };
 
     const waveItems = Array.isArray(d.items) ? d.items : [];
-    const items = waveItems.map((item: any) => {
-      let pieceCount = Number(item.pieceCount) || 1;
-      if (pieceCount === 1 && (item.isSet || (item.selectedSizes?.length ?? 0) > 0)) {
-        pieceCount = item.selectedSizes?.length || pieceCount;
-      }
-      const pid = item.productId || item.id;
-      const basePrice = this.productMetadata[pid]?.price || item.unitPrice || 0;
-      const taxRate =
-        this.selectedInvoiceFormat === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
-      return {
-        name: item.name,
-        sku: item.sku || '',
-        size: item.selectedSize || (item.selectedSizes?.join(', ') || item.size || ''),
-        hsn: item.hsn || '621142',
-        quantity: Number(item.quantity || item.qty || 0),
-        unitPrice: Number(item.unitPrice || 0),
-        total: Number(item.total || 0),
-        taxRate
-      };
-    });
+    const items = this.mapOrderItemsToInvoicePayload(
+      waveItems.map((item: any) => ({
+        ...item,
+        id: item.productId || item.id,
+        productId: item.productId || item.id
+      }))
+    );
 
     const storeLocation = this.order.location || null;
     const invDate = d.dispatchedAt?.toDate ? d.dispatchedAt.toDate() : new Date(d.dispatchedAt || Date.now());
@@ -1590,41 +1646,8 @@ export class ViewOrderComponent implements OnInit {
         agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
       };
 
-      // Get invoice items
       const invoiceItems = this.getInvoiceItems();
-
-      // Prepare items data with tax rates
-      const items = invoiceItems.map(item => {
-        // Get piece count for sets
-        const setSizes: string[] = item.selectedSetSizes?.length
-          ? item.selectedSetSizes
-          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
-        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
-        let pieceCount = Number((item as any).pieceCount) || 1;
-        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
-
-        // Get base price for tax calculation
-        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1'
-          ? getGstRate(basePrice, pieceCount) * 100
-          : 0;
-
-        return {
-          name: item.name,
-          sku: (item as any).sku || '',
-          // size kept for format3 / fallback; invoice service uses selectedSetSizes for format1 columns
-          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
-          selectedSetSizes: setSizes,        // ← drives individual size columns in format1
-          sizes: setSizes,                   // ← alternate field used by buildSizeMapForItem
-          isSet: isSetItem,
-          pieceCount,
-          hsn: (item as any).hsn || '621142',
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          total: item.total,
-          taxRate
-        };
-      });
+      const items = this.mapOrderItemsToInvoicePayload(invoiceItems);
 
       // Get invoice totals snapshot
       const invoiceTotals = this.getInvoiceTotalsSnapshot();
@@ -1753,33 +1776,7 @@ export class ViewOrderComponent implements OnInit {
       };
 
       const invoiceItems = this.getInvoiceItems();
-      const items = invoiceItems.map(item => {
-        const setSizes: string[] = item.selectedSetSizes?.length
-          ? item.selectedSetSizes
-          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
-        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
-        let pieceCount = Number((item as any).pieceCount) || 1;
-        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
-        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1'
-          ? getGstRate(basePrice, pieceCount) * 100
-          : 0;
-
-        return {
-          name: item.name,
-          sku: (item as any).sku || '',
-          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
-          selectedSetSizes: setSizes,
-          sizes: setSizes,
-          isSet: isSetItem,
-          pieceCount,
-          hsn: (item as any).hsn || '621142',
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          total: item.total,
-          taxRate
-        };
-      });
+      const items = this.mapOrderItemsToInvoicePayload(invoiceItems);
 
       const invoiceTotals = this.getInvoiceTotalsSnapshot();
       const storeLocation = this.order.location || null;
@@ -1947,33 +1944,7 @@ export class ViewOrderComponent implements OnInit {
       };
 
       const invoiceItems = this.getInvoiceItems();
-      const items = invoiceItems.map(item => {
-        const setSizes: string[] = item.selectedSetSizes?.length
-          ? item.selectedSetSizes
-          : ((item as any).selectedSizes?.length ? (item as any).selectedSizes : []);
-        const isSetItem = !!(item as any).isSet || setSizes.length > 1;
-        let pieceCount = Number((item as any).pieceCount) || 1;
-        if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
-        const basePrice = this.productMetadata[item.id]?.price || item.unitPrice || 0;
-        const taxRate = this.selectedInvoiceFormat === 'format1'
-          ? getGstRate(basePrice, pieceCount) * 100
-          : 0;
-
-        return {
-          name: item.name,
-          sku: (item as any).sku || '',
-          size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
-          selectedSetSizes: setSizes,
-          sizes: setSizes,
-          isSet: isSetItem,
-          pieceCount,
-          hsn: (item as any).hsn || '621142',
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          total: item.total,
-          taxRate
-        };
-      });
+      const items = this.mapOrderItemsToInvoicePayload(invoiceItems);
 
       const invoiceTotals = this.getInvoiceTotalsSnapshot();
       const storeLocation = this.order.location || null;
@@ -2920,8 +2891,8 @@ export class ViewOrderComponent implements OnInit {
     const map = new Map<string, OrderItem>();
 
     if (Array.isArray(this.order?.items)) {
-      for (const item of this.order.items) {
-        const key = item.id || item.productId || item.name;
+      this.order.items.forEach((item: any, idx: number) => {
+        const key = `${item.productId || item.id || 'item'}__${String(item.variantId || item.selectedOptionId || '')}__${idx}`;
         const cloned: OrderItem = {
           ...item,
           quantity: Number(item.quantity || 0),
@@ -2929,7 +2900,7 @@ export class ViewOrderComponent implements OnInit {
           total: this.money(Number(item.unitPrice || item.price || 0) * Number(item.quantity || 0))
         };
         map.set(key, cloned);
-      }
+      });
     }
 
     if (Array.isArray(this.order?.returnHistory)) {

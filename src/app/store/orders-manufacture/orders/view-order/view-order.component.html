@@ -250,7 +250,7 @@
             }
           </div>
           <div class="card-body">
-            @for (item of order.items; track item.id) {
+            @for (item of order.items; track $index) {
               <div
                 class="d-flex justify-content-between align-items-center border rounded p-3 mb-3"
               >
@@ -263,6 +263,9 @@
                   />
                   <div>
                     <div class="fw-semibold">{{ item.name }}</div>
+                    @if (getOrderLineColorLabel(item)) {
+                      <div class="text-muted small">Color: {{ getOrderLineColorLabel(item) }}</div>
+                    }
                     <div class="text-muted small">
                       {{ item.selectedSetSizes?.join(", ") }}
                     </div>

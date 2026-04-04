@@ -71,6 +71,10 @@ export interface InvoiceData {
     /** Sizes per set (manufacturer); used when deriving per-piece rate from set price. */
     pieceCount?: number;
     isSet?: boolean;
+    /** Resolved color label (variant or single-color product) for manufacturer TAX INVOICE COLOR column. */
+    color?: string;
+    /** Per-size qty when present on the line (manufacturer). */
+    sizeQuantities?: Array<{ label?: string; size?: string; name?: string; qty?: number; quantity?: number }>;
   }>;
   subtotal: number;
   shipping: number;
@@ -496,9 +500,16 @@ export class InvoiceService {
         .replace(/\s+/g, " ")
         .toUpperCase();
 
+    const escHtml = (v: any): string =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
     /**
      * Order of sizes as defined on the line — ONLY for set items (isSet=true).
-     * Single-size items never get individual size columns; their size shows in the COLOR cell.
+     * Single-size lines: size text goes in DESCRIPTION with the name; COLOR holds the color only.
      */
     const sizeOrderFromItem = (item: any): string[] => {
       // Non-set items: no size columns
@@ -660,12 +671,13 @@ export class InvoiceService {
             ? listPrice
             : listPrice / taxDivisor;
 
-        // For non-set items: show size in the COLOR/name cell; no individual size columns
-        const nameCell = item.isSet
-          ? (item.name || "-")
-          : `${item.name || "-"}${item.size ? ` (${item.size})` : ""}`;
+        const descParts: string[] = [];
+        if (String(item.name || "").trim()) descParts.push(String(item.name).trim());
+        if (!item?.isSet && String(item.size || "").trim()) descParts.push(`(${String(item.size).trim()})`);
+        if (String(item.sku || "").trim()) descParts.push(`· ${String(item.sku).trim()}`);
+        const descriptionCell = descParts.length ? descParts.join(" ") : "—";
+        const colorCell = String(item.color || "").trim();
 
-        // Size cells: only populated for set items; empty cells for non-set rows
         const sizeCells = finalSizeCols
           .map((sz) => `<td class="c">${sizeMap[sz] != null ? sizeMap[sz] : ""}</td>`)
           .join("");
@@ -673,8 +685,8 @@ export class InvoiceService {
         return `
           <tr>
             <td class="c">${index + 1}</td>
-            <td>${item.sku || `R-${String(index + 7).padStart(3, "0")}`}</td>
-            <td>${nameCell}</td>
+            <td>${escHtml(descriptionCell)}</td>
+            <td>${escHtml(colorCell)}</td>
             <td class="c">${item.hsn || "621142"}</td>
             ${sizeCells}
             <td class="c">${rowTotalPcs}</td>

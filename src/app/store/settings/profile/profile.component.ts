@@ -19,6 +19,9 @@ export class ProfileComponent {
   storeId: string = '';
   loading: boolean = false;
 
+  /** Not stored in Firestore — used only to verify before saving `bankAccount`. */
+  bankAccountConfirm: string = '';
+
   profile: any = {
     brandName: '',
     companyName: '',
@@ -35,7 +38,11 @@ export class ProfileComponent {
     facebook: '',
     linkedin: '',
     youtube: '',
-    whatsapp: ''
+    whatsapp: '',
+    bankName: '',
+    bankAccount: '',
+    bankIfsc: '',
+    bankBranch: ''
   };
 
   storeMeta: any = {};
@@ -73,6 +80,7 @@ export class ProfileComponent {
     if (snap.exists()) {
       const data = snap.data() as any;
       this.profile = { ...this.profile, ...data };
+      this.bankAccountConfirm = String(this.profile.bankAccount || '');
       
       // If state is not set but address contains state name, try to extract it
       if (!this.profile.state && this.profile.address) {
@@ -110,10 +118,31 @@ export class ProfileComponent {
       return;
     }
 
+    const acct = String(this.profile.bankAccount || '').trim();
+    const acct2 = String(this.bankAccountConfirm || '').trim();
+    const anyBank =
+      !!String(this.profile.bankName || '').trim() ||
+      !!acct ||
+      !!String(this.profile.bankIfsc || '').trim() ||
+      !!String(this.profile.bankBranch || '').trim();
+    if (anyBank) {
+      if (!acct) {
+        this.toast.show('Please enter Account Number when bank details are filled.', 'error');
+        return;
+      }
+      if (acct !== acct2) {
+        this.toast.show('Account number and Confirm Account Number must match.', 'error');
+        return;
+      }
+    }
+
     this.loading = true;
     try {
       const docRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      await setDoc(docRef, this.profile, { merge: true });
+      const toSave = { ...this.profile };
+      delete (toSave as any).bankAccountConfirm;
+      await setDoc(docRef, toSave, { merge: true });
+      this.bankAccountConfirm = String(toSave.bankAccount || '');
       this.toast.show('Profile updated successfully!', 'success');
     } catch (error) {
       console.error(error);

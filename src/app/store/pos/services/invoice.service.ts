@@ -71,6 +71,10 @@ export interface InvoiceData {
     /** Sizes per set (manufacturer); used when deriving per-piece rate from set price. */
     pieceCount?: number;
     isSet?: boolean;
+    /** Resolved color label (variant or single-color product) for manufacturer TAX INVOICE COLOR column. */
+    color?: string;
+    /** Per-size qty when present on the line (manufacturer). */
+    sizeQuantities?: Array<{ label?: string; size?: string; name?: string; qty?: number; quantity?: number }>;
   }>;
   subtotal: number;
   shipping: number;
@@ -496,8 +500,19 @@ export class InvoiceService {
         .replace(/\s+/g, " ")
         .toUpperCase();
 
-    /** Order of sizes as defined on the line (product / variant) — used for column order and range expand. */
+    const escHtml = (v: any): string =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    /**
+     * Order of sizes as defined on the line — ONLY for set items (isSet=true).
+     * Single-size lines use the COLOR column for color + optional size text, not per-size columns.
+     */
     const sizeOrderFromItem = (item: any): string[] => {
+      if (!item?.isSet) return [];
       const n = normalizeSize;
       if (Array.isArray(item?.sizeQuantities) && item.sizeQuantities.length) {
         const out: string[] = item.sizeQuantities
@@ -550,7 +565,8 @@ export class InvoiceService {
       const qty = Number(item?.quantity || 0);
       const map: Record<string, number> = {};
 
-      // Highest priority: explicit size-wise quantities from payload.
+      if (!item?.isSet) return map;
+
       const sizeQuantities = Array.isArray(item?.sizeQuantities) ? item.sizeQuantities : [];
       if (sizeQuantities.length > 0) {
         for (const sq of sizeQuantities) {
@@ -562,7 +578,6 @@ export class InvoiceService {
         if (Object.keys(map).length > 0) return map;
       }
 
-      // Next: explicit selected sizes array for set products.
       const selectedSizesRaw = Array.isArray(item?.selectedSetSizes)
         ? item.selectedSetSizes
         : Array.isArray(item?.sizes)
@@ -576,21 +591,12 @@ export class InvoiceService {
         return map;
       }
 
-      // Fallback: parse from size label; range expansion uses product order when present.
       const lineOrder = sizeOrderFromItem(item);
       const parsedFromLabel = parseSizeTokens(
         String(item?.size || ""),
         lineOrder.length ? lineOrder : null
       );
-      if (parsedFromLabel.length > 1) {
-        // For set-like labels, each size gets full set quantity.
-        for (const s of parsedFromLabel) map[s] = qty;
-        return map;
-      }
-      if (parsedFromLabel.length === 1) {
-        map[parsedFromLabel[0]] = qty;
-        return map;
-      }
+      for (const s of parsedFromLabel) map[s] = qty;
       return map;
     };
 
@@ -664,14 +670,22 @@ export class InvoiceService {
               ? listPrice
               : listPrice / taxDivisor;
         const sizeCells = finalSizeCols
-          .map((sz) => `<td class="c">${sz === "SIZE" ? "-" : (sizeMap[sz] ?? "")}</td>`)
+          .map((sz) => `<td class="c">${sizeMap[sz] != null ? sizeMap[sz] : ""}</td>`)
           .join("");
+
+        const descParts: string[] = [];
+        if (String(item.name || "").trim()) descParts.push(String(item.name).trim());
+        if (!item?.isSet && String(item.size || "").trim()) descParts.push(`(${String(item.size).trim()})`);
+        if (String(item.sku || "").trim()) descParts.push(`· ${String(item.sku).trim()}`);
+        const descriptionCell = descParts.length ? descParts.join(" ") : "—";
+        const colorCell = String(item.color || "").trim();
+
         return `
           <tr>
             <td class="c">${index + 1}</td>
-            <td>${item.sku || `R-${String(index + 7).padStart(3, "0")}`}</td>
-            <td>${item.name || "-"}</td>
-            <td class="c">${item.hsn || "620462"}</td>
+            <td>${escHtml(descriptionCell)}</td>
+            <td>${escHtml(colorCell)}</td>
+            <td class="c">${item.hsn || "621142"}</td>
             ${sizeCells}
             <td class="c">${rowTotalPcs}</td>
             <td class="r">${ratePerPiece.toFixed(2)}</td>

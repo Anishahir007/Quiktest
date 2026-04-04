@@ -121,6 +121,46 @@
             <label class="form-label">Pincode</label>
             <input type="text" class="form-control" [(ngModel)]="profile.pincode" name="pincode" placeholder="e.g. 302013" maxlength="6" />
           </div>
+
+          <hr class="my-4" />
+          <h6 class="mb-3 text-muted">🏦 Account details (shown on tax invoice)</h6>
+          <p class="small text-muted mb-3">
+            These values appear in the bank block at the bottom of GST / manufacturer invoices.
+          </p>
+
+          <div class="mb-3">
+            <label class="form-label">Bank name</label>
+            <input type="text" class="form-control" [(ngModel)]="profile.bankName" name="bankName" autocomplete="organization" placeholder="e.g. HDFC Bank" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Account number</label>
+            <input type="text" class="form-control" [(ngModel)]="profile.bankAccount" name="bankAccount" autocomplete="off" inputmode="numeric" placeholder="Account number" />
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label">Confirm account number</label>
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="bankAccountConfirm"
+              name="bankAccountConfirm"
+              autocomplete="off"
+              inputmode="numeric"
+              placeholder="Re-enter account number"
+            />
+          </div>
+
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">IFSC code</label>
+              <input type="text" class="form-control text-uppercase" [(ngModel)]="profile.bankIfsc" name="bankIfsc" maxlength="11" placeholder="e.g. HDFC0001234" />
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Branch</label>
+              <input type="text" class="form-control" [(ngModel)]="profile.bankBranch" name="bankBranch" placeholder="Branch name / location" />
+            </div>
+          </div>
         </div>
   
        
