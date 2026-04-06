@@ -1,19 +1,26 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Auth, onAuthStateChanged } from '@angular/fire/auth';
+import { Auth } from '@angular/fire/auth';
 
-export const AuthGuard: CanActivateFn = () => {
+/**
+ * Wait until Firebase has finished restoring the session from persistence.
+ * Using only the first `onAuthStateChanged` emit can incorrectly see `null` and
+ * redirect to login right after a successful sign-in.
+ */
+export const AuthGuard: CanActivateFn = async () => {
   const auth = inject(Auth);
   const router = inject(Router);
 
-  return new Promise<boolean>((resolve) => {
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        resolve(true);
-      } else {
-        router.navigate(['/login']);
-        resolve(false);
-      }
-    });
-  });
+  try {
+    await auth.authStateReady();
+  } catch {
+    router.navigate(['/login']);
+    return false;
+  }
+
+  if (auth.currentUser) {
+    return true;
+  }
+  router.navigate(['/login']);
+  return false;
 };

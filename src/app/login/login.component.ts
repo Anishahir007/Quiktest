@@ -93,11 +93,15 @@ export class LoginComponent implements OnInit {
 
         const userRef = doc(this.firestore, 'Users', uid);
         const snap = await getDoc(userRef);
-        const role = snap.exists() ? snap.data()['userRole'] : null;
+        const roleRaw = snap.exists() ? snap.data()['userRole'] : null;
+        const role =
+          typeof roleRaw === 'string' ? roleRaw.trim().toLowerCase() : null;
         const slug = snap.exists() ? snap.data()['slug'] : null;
 
         if (role === 'admin') {
-          this.router.navigate(['/admin/dashboard']);
+          this.router.navigate(['/admin']);
+        } else if (role === 'sales-manager' || role === 'sales-associate') {
+          this.router.navigate(['/admin/crm']);
         } else if (slug && typeof slug === 'string' && slug.length > 0) {
           const storeRef = doc(this.firestore, 'stores', slug);
           const storeSnap = await getDoc(storeRef);
