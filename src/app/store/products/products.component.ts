@@ -896,7 +896,26 @@ export class ProductsComponent implements OnInit {
       }
     }
 
-    const newCategories: Set<string> = new Set();
+    await this.loadCategories();
+
+    const missingCategories = new Set<string>();
+    for (const row of normalized) {
+      const category = row.category?.trim();
+      if (!category) continue;
+      if (!this.allCategories.includes(category)) {
+        missingCategories.add(category);
+      }
+    }
+    if (missingCategories.size > 0) {
+      const list = Array.from(missingCategories)
+        .sort((a, b) => a.localeCompare(b))
+        .join('\n• ');
+      alert(
+        `These categories are not created in your store yet. Please add them first (under Categories / store settings), then run bulk upload again:\n\n• ${list}`
+      );
+      return;
+    }
+
     const skuByCounterKey: Record<string, { prefixLabel: string; indices: number[] }> = {};
     const generatedSkus: Record<number, string> = {};
 
@@ -907,10 +926,6 @@ export class ProductsComponent implements OnInit {
       normalized.forEach((row, index) => {
         const category = row.category?.trim();
         const id = row.id?.trim();
-
-        if (category && !this.allCategories.includes(category)) {
-          newCategories.add(category);
-        }
 
         const wantsAutoSku =
           !id && category && (!(row.sku || '').trim() || (row.sku || '').trim() === '_GENERATE_SKU_');
@@ -927,16 +942,8 @@ export class ProductsComponent implements OnInit {
         }
       });
 
-      if (newCategories.size > 0 || Object.keys(skuByCounterKey).length > 0) {
+      if (Object.keys(skuByCounterKey).length > 0) {
         await runTransaction(this.db, async (transaction) => {
-          for (const category of Array.from(newCategories)) {
-            const catRef = doc(this.db, `stores/${this.storeId}/category/${category}`);
-            const catSnap = await transaction.get(catRef);
-            if (!catSnap.exists()) {
-              transaction.set(catRef, { name: category, createdAt: Timestamp.now() });
-            }
-          }
-
           for (const counterKey of Object.keys(skuByCounterKey)) {
             const { prefixLabel, indices } = skuByCounterKey[counterKey];
             const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${counterKey}`);
@@ -949,10 +956,6 @@ export class ProductsComponent implements OnInit {
             transaction.set(counterRef, { last: lastUsedNumber }, { merge: true });
           }
         });
-          
-          // Update local list after transaction succeeds
-          this.allCategories.push(...Array.from(newCategories));
-          this.allCategories = Array.from(new Set(this.allCategories));
       }
 
       // 2. Commit all products in batches
