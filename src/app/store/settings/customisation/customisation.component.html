@@ -254,6 +254,53 @@
           This setting dictates how prices are calculated at checkout. If **Exclusive**, tax will be added on top of the listed price.
         </p>
       </div>
+
+      <div class="shopify-card">
+        <label class="form-label">Product SKU (auto-generated)</label>
+        <p class="text-muted small mb-3">
+          Controls how new SKUs are built when you leave SKU blank or use bulk import auto-SKU. Manual SKUs must stay unique; duplicates are blocked on save.
+        </p>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small mb-0">Store slug — first N chars</label>
+            <input type="number" class="form-control form-control-sm" min="0" max="24"
+                   [(ngModel)]="customisation.skuGenStoreSlugLen" name="skuGenStoreSlugLen" />
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-0">Category — first N chars</label>
+            <input type="number" class="form-control form-control-sm" min="0" max="48"
+                   [(ngModel)]="customisation.skuGenCategoryLen" name="skuGenCategoryLen" />
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Product name — first N letters/digits (ignore spaces/punctuation)</label>
+            <input type="number" class="form-control form-control-sm" min="0" max="24"
+                   [(ngModel)]="customisation.skuGenProductNameLen" name="skuGenProductNameLen" />
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-0">Between prefix parts</label>
+            <input type="text" class="form-control form-control-sm" maxlength="4"
+                   [(ngModel)]="customisation.skuGenBetweenSegments" name="skuGenBetweenSegments"
+                   placeholder="blank or -" />
+            <small class="text-muted">Leave blank to join parts with no extra character (legacy style), or type <code>-</code> only — do not type words like &quot;empty&quot;.</small>
+          </div>
+          <div class="col-6">
+            <label class="form-label small mb-0">Before sequence number</label>
+            <input type="text" class="form-control form-control-sm" maxlength="4"
+                   [(ngModel)]="customisation.skuGenBeforeNumber" name="skuGenBeforeNumber"
+                   placeholder="-" />
+            <small class="text-muted">Usually a single dash (<code>-</code>). Not the digit width — use &quot;Sequence width&quot; below.</small>
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Sequence width (zero-padded)</label>
+            <input type="number" class="form-control form-control-sm" min="1" max="12"
+                   [(ngModel)]="customisation.skuGenSequencePad" name="skuGenSequencePad" />
+          </div>
+        </div>
+        <p class="text-muted small mb-0">
+          Example with sample category &quot;Fusion Wear&quot; and name &quot;FW126&quot;:
+          <code class="ms-1">{{ skuGenPreviewLine }}</code>
+        </p>
+      </div>
       <div class="shopify-card">
         <label class="form-label mb-2">Header Logo Size</label>
         <div class="row g-3">

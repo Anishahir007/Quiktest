@@ -294,7 +294,8 @@
         <div class="row ">
           <div class="col-md-8">
             <label class="form-label">Product Title</label>
-            <input type="text" class="form-control" [(ngModel)]="product.name" name="name" required />
+            <input type="text" class="form-control" [(ngModel)]="product.name" name="name" required
+                   (ngModelChange)="onProductNameChangeForSku()" />
             <small class="text-muted d-block">Hint: upload an image then click AI Suggest to auto-suggest details.</small>
             @if (titleVariants.length) {
               <div class="mt-2 d-flex flex-wrap gap-2">
@@ -323,7 +324,7 @@
               @if (productId) {
                 You can edit the SKU code manually.
               } @else {
-                Leave empty to auto-generate, or enter manually. Auto-generate uses category-based format.
+                Preview shows the next SKU; on Save the real number comes from your store counter (always increments) unless you type a custom SKU in this field.
               }
             </small>
           </div>

@@ -31,6 +31,12 @@ import {
   totalInventoryFromColorVariants,
   variantStockKey
 } from './product-color-variant.util';
+import {
+  computeSkuPrefix,
+  formatSkuWithSequence,
+  skuSettingsFromCustomisation,
+  type SkuGenerationSettings
+} from '../sku-generation.util';
 
 type ProductRow = {
   id: string;
@@ -176,6 +182,8 @@ export class ProductsComponent implements OnInit {
   // Plan info (starter/classic/pro) loaded from stores/{storeId}/settings/plan
   currentPlan: string | null = null;
 
+  private skuGenSettings: SkuGenerationSettings = skuSettingsFromCustomisation(undefined);
+
   inventorySummary: Record<'total' | 'active' | 'inactive' | 'lowStock', InventorySummaryEntry> = {
     total: { count: 0, delta: 0 },
     active: { count: 0, delta: 0 },
@@ -240,6 +248,7 @@ export class ProductsComponent implements OnInit {
     this.rowRouteBase = `stores/${this.storeId}/products/edit`;
     this.addProductRoute = `add`;
 
+    await this.loadSkuGenerationSettings();
     await this.loadPlan();
     await this.loadCategories();
     await this.loadStoreProfileForDeliveryNote();
@@ -247,6 +256,18 @@ export class ProductsComponent implements OnInit {
     await this.loadUserContext();
     await this.loadCanAddProductPermission();
     this.loadProducts();
+  }
+
+  private async loadSkuGenerationSettings(): Promise<void> {
+    try {
+      const snap = await getDoc(doc(this.db, `stores/${this.storeId}/settings/customisation`));
+      this.skuGenSettings = skuSettingsFromCustomisation(
+        snap.exists() ? (snap.data() as Record<string, unknown>) : undefined
+      );
+    } catch (e) {
+      console.warn('SKU generation settings failed, using defaults', e);
+      this.skuGenSettings = skuSettingsFromCustomisation(undefined);
+    }
   }
 
   private async loadPlan(): Promise<void> {
@@ -643,6 +664,29 @@ export class ProductsComponent implements OnInit {
   // --------------------
   // CSV Bulk Upload
   // --------------------
+
+  /** Case-insensitive CSV cell read (handles Category vs category, SKU vs sku). */
+  private pickCsvRowValue(row: Record<string, string>, logicalKey: string): string {
+    const low = logicalKey.toLowerCase();
+    for (const k of Object.keys(row)) {
+      if (k.replace(/^\uFEFF/, '').trim().toLowerCase() === low) {
+        return String(row[k] ?? '').trim();
+      }
+    }
+    return '';
+  }
+
+  private setCsvRowField(row: Record<string, string>, logicalKey: string, value: string): void {
+    const low = logicalKey.toLowerCase();
+    for (const k of Object.keys(row)) {
+      if (k.replace(/^\uFEFF/, '').trim().toLowerCase() === low) {
+        row[k] = value;
+        return;
+      }
+    }
+    row[logicalKey] = value;
+  }
+
   triggerBulkUpload() {
     this.fileInput?.nativeElement?.click();
   }
@@ -661,28 +705,21 @@ export class ProductsComponent implements OnInit {
         return;
       }
 
-      // Calculate and generate SKUs in the preview rows
+      // Mark new rows (blank SKU + category) for atomic SKU generation; respect header casing
       for (const row of rows) {
-        const category = (row['category'] || '').trim();
-        const id = (row['id'] || '').trim();
-        const existingSku = (row['sku'] || '').trim();
-        
-        // Clean up preview row
-        delete row['discount']; 
+        const category = this.pickCsvRowValue(row, 'category');
+        const id = this.pickCsvRowValue(row, 'id');
+        const existingSku = this.pickCsvRowValue(row, 'sku');
+
+        delete row['discount'];
         delete row['selectedSizes'];
-        
-        // SKU generation logic:
-        // - If user has manually entered a SKU, keep it
-        // - If it's a new product (no ID) with category and no manual SKU, mark for generation
-        // - If it's an update (has ID) but the SKU is missing, leave it blank for merge:true
+        if (row['Discount']) delete row['Discount'];
+        if (row['SelectedSizes']) delete row['SelectedSizes'];
+
         if (!id && category && !existingSku) {
-          row['sku'] = '_GENERATE_SKU_'; // 👈 Placeholder for atomic generation
+          this.setCsvRowField(row, 'sku', '_GENERATE_SKU_');
         } else if (id && category && !existingSku) {
-           // If it's an update (has ID) but the SKU is missing, leave it blank for merge:true
-           row['sku'] = '';
-        } else if (existingSku && existingSku !== '_GENERATE_SKU_') {
-          // User has manually entered a SKU, keep it as is
-          row['sku'] = existingSku;
+          this.setCsvRowField(row, 'sku', '');
         }
       }
       
@@ -707,21 +744,17 @@ export class ProductsComponent implements OnInit {
    */
   async onCategoryChangeInPreview(index: number) {
     const row = this.csvPreview[index];
-    const category = (row['category'] || '').trim();
-    const id = (row['id'] || '').trim();
-    const currentSku = (row['sku'] || '').trim();
+    const category = this.pickCsvRowValue(row, 'category');
+    const id = this.pickCsvRowValue(row, 'id');
+    const currentSku = this.pickCsvRowValue(row, 'sku');
 
-    // Only update SKU placeholder for NEW products if user hasn't manually entered a SKU
-    // If user has manually entered a SKU (not empty and not the placeholder), don't override it
     const hasManualSku = currentSku && currentSku !== '_GENERATE_SKU_' && currentSku.length > 0;
-    
+
     if (!hasManualSku) {
       if (!id && category) {
-          // Mark for atomic generation
-          row['sku'] = '_GENERATE_SKU_'; 
+        this.setCsvRowField(row, 'sku', '_GENERATE_SKU_');
       } else if (!id && !category) {
-          // If the category is cleared, clear the SKU preview for a new product
-          row['sku'] = '';
+        this.setCsvRowField(row, 'sku', '');
       }
     }
   }
@@ -743,12 +776,10 @@ export class ProductsComponent implements OnInit {
         else newRow[h] = '';
     });
     
-    // Automatically mark new rows for SKU generation if they have a category (or will have one)
-    if (newRow['category']) {
-         newRow['sku'] = '_GENERATE_SKU_';
+    if (this.pickCsvRowValue(newRow, 'category')) {
+      this.setCsvRowField(newRow, 'sku', '_GENERATE_SKU_');
     } else {
-         // Default to an empty sku until a category is chosen
-         newRow['sku'] = '';
+      this.setCsvRowField(newRow, 'sku', '');
     }
 
     this.csvPreview.push(newRow);
@@ -766,17 +797,15 @@ export class ProductsComponent implements OnInit {
 
   hasValidationErrors(): boolean {
     return this.csvPreview.some((row) => {
-      // Basic checks for required fields
-      if (!row['name'] || !row['category'] || !row['price']) return true;
-      
-      // Check if a new product needs SKU generation or has manual SKU
-      const id = (row['id'] || '').trim();
-      const sku = (row['sku'] || '').trim();
-      const category = (row['category'] || '').trim();
-      
-      // For new products: must have either manual SKU or generation placeholder if category exists
+      const name = this.pickCsvRowValue(row, 'name');
+      const category = this.pickCsvRowValue(row, 'category');
+      const priceRaw = this.pickCsvRowValue(row, 'price');
+      if (!name || !category || !priceRaw) return true;
+
+      const id = this.pickCsvRowValue(row, 'id');
+      const sku = this.pickCsvRowValue(row, 'sku');
+
       if (!id && category) {
-        // Must have either manual SKU or generation placeholder
         if (!sku || (sku !== '_GENERATE_SKU_' && sku.length === 0)) return true;
       } else if (!id && !category) {
         // If no category, SKU should be empty or manually entered
@@ -784,18 +813,17 @@ export class ProductsComponent implements OnInit {
         // No validation error here
       }
 
-      const price = Number(row['price']);
-      const cost = Number(row['costPerItem']);
+      const price = Number(priceRaw);
+      const costRaw = this.pickCsvRowValue(row, 'costPerItem');
+      const cost = Number(costRaw);
       
       // Price check
       if (isNaN(price) || price < 0) return true;
       
-      // Cost check
-      if (row['costPerItem'] && (isNaN(cost) || cost < 0)) return true;
-      
-      // SizeInventory format check
-      if (row['sizeInventory']) {
-          const sizeInvString = row['sizeInventory'];
+      if (costRaw && (isNaN(cost) || cost < 0)) return true;
+
+      const sizeInvString = this.pickCsvRowValue(row, 'sizeInventory');
+      if (sizeInvString) {
           const parts = sizeInvString.split(',');
           for (const part of parts) {
               const [label, inv] = part.split(':').map(s => s.trim());
@@ -809,30 +837,27 @@ export class ProductsComponent implements OnInit {
 
   isCellInvalid(row: Record<string, string>, header: string): boolean {
     const value = (row[header] || '').trim();
-    const price = Number(row['price']);
-    const cost = Number(row['costPerItem']);
-    const id = (row['id'] || '').trim();
-    const category = (row['category'] || '').trim();
+    const h = header.replace(/^\uFEFF/, '').trim().toLowerCase();
+    const id = this.pickCsvRowValue(row, 'id');
+    const category = this.pickCsvRowValue(row, 'category');
 
-    if (['name', 'category'].includes(header)) {
+    if (['name', 'category'].includes(h)) {
       return !value;
     }
-    
-    // Check for SKU: allow manual entry or generation placeholder
-    if (header === 'sku' && !id) {
-        // For new products with category: must have either manual SKU or generation placeholder
-        if (category && !value) return true; // Needs either manual SKU or '_GENERATE_SKU_'
-        // If no category, allow manual SKU or empty (no validation error)
+
+    if (h === 'sku' && !id) {
+      if (category && !value) return true;
     }
 
-    if (header === 'price') {
-      return !value || isNaN(price) || price < 0;
+    if (h === 'price') {
+      const n = Number(value);
+      return !value || isNaN(n) || n < 0;
     }
-    if (header === 'costPerItem' && value) {
-      return isNaN(cost) || cost < 0;
+    if (h === 'costperitem' && value) {
+      const c = Number(value);
+      return isNaN(c) || c < 0;
     }
-    // validation for sizeInventory
-    if (header === 'sizeInventory' && value) {
+    if (h === 'sizeinventory' && value) {
         const parts = value.split(',');
         for (const part of parts) {
             const [label, inv] = part.split(':').map(s => s.trim());
@@ -850,80 +875,80 @@ export class ProductsComponent implements OnInit {
     }
 
     const normalized = this.csvPreview.map((r) => this.normalizeCSVRow(r));
+
+    const seenSkuInFile = new Set<string>();
+    for (const row of normalized) {
+      const id = (row.id || '').trim();
+      const sku = (row.sku || '').trim();
+      if (!sku || sku === '_GENERATE_SKU_') continue;
+      const k = sku.toLowerCase();
+      if (seenSkuInFile.has(k)) {
+        alert(`Duplicate SKU in this import: ${sku}`);
+        return;
+      }
+      seenSkuInFile.add(k);
+      const conflict = this.allProducts.find(
+        (p) => (p.sku || '').trim().toLowerCase() === k && p.id !== id
+      );
+      if (conflict) {
+        alert(`SKU "${sku}" is already used by another product (${conflict.name || conflict.id}).`);
+        return;
+      }
+    }
+
     const newCategories: Set<string> = new Set();
-    
-    // Store categories that need new SKUs, and the rows that belong to them
-    const newSkuRequests: Record<string, number[]> = {}; // category -> row index array
-    const categoryPrefixes: Record<string, string> = {}; // category -> prefix string
-    const generatedSkus: Record<number, string> = {}; // row index -> generated SKU
+    const skuByCounterKey: Record<string, { prefixLabel: string; indices: number[] }> = {};
+    const generatedSkus: Record<number, string> = {};
 
     try {
       this.importing = true;
       this.progress = 0;
-      
-      // PRE-STEP: Identify new categories and rows needing new SKUs
-      normalized.forEach((row, index) => {
-          const category = row.category?.trim();
-          const id = row.id?.trim();
-          const sku = (row.sku || '').trim();
-          
-          if (category && !this.allCategories.includes(category)) {
-              newCategories.add(category);
-          }
-          
-          // Check for new products marked for SKU generation
-          // Only generate SKU if it's the placeholder, not if user manually entered one
-          if (!id && category && sku === '_GENERATE_SKU_') {
-              if (!newSkuRequests[category]) {
-                  newSkuRequests[category] = [];
-                  categoryPrefixes[category] = (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
-              }
-              newSkuRequests[category].push(index);
-          }
-      });
-      
-      // 1. ATOMICALLY Create new categories AND Generate/Reserve all required SKUs
-      // This is the CRITICAL change to ensure uniqueness and sequencing.
-      if (newCategories.size > 0 || Object.keys(newSkuRequests).length > 0) {
-          await runTransaction(this.db, async (transaction) => {
-              // A. Handle New Categories
-              for (const category of Array.from(newCategories)) {
-                  const catRef = doc(this.db, `stores/${this.storeId}/category/${category}`);
-                  const catSnap = await transaction.get(catRef);
 
-                  if (!catSnap.exists()) {
-                      // Create the new category document
-                      transaction.set(catRef, { name: category, createdAt: Timestamp.now() });
-                      
-                      // Also initialize the SKU counter for this new category
-                      const prefix = categoryPrefixes[category] || (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
-                      const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${prefix}`);
-                      // Initialize counter with last: 0
-                      transaction.set(counterRef, { last: 0 }, { merge: true });
-                  }
-              }
-              
-              // B. Generate and Reserve SKUs for new products
-              for (const category in newSkuRequests) {
-                  const indices = newSkuRequests[category];
-                  const prefix = categoryPrefixes[category];
-                  const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${prefix}`);
-                  const counterSnap = await transaction.get(counterRef);
-                  
-                  let lastUsedNumber = counterSnap.exists() ? counterSnap.data()?.['last'] || 0 : 0;
-                  
-                  // Generate SKUs sequentially and reserve the counter value
-                  for (const index of indices) {
-                      lastUsedNumber++;
-                      const newSku = `${prefix}-${String(lastUsedNumber).padStart(4, '0')}`;
-                      generatedSkus[index] = newSku; // Store the generated SKU
-                  }
-                  
-                  // Write the new, reserved counter value back in the same transaction
-                  // Use set/merge in case the counter didn't exist previously.
-                  transaction.set(counterRef, { last: lastUsedNumber }, { merge: true });
-              }
+      normalized.forEach((row, index) => {
+        const category = row.category?.trim();
+        const id = row.id?.trim();
+
+        if (category && !this.allCategories.includes(category)) {
+          newCategories.add(category);
+        }
+
+        const wantsAutoSku =
+          !id && category && (!(row.sku || '').trim() || (row.sku || '').trim() === '_GENERATE_SKU_');
+        if (wantsAutoSku) {
+          const { counterKey, prefixLabel } = computeSkuPrefix(this.skuGenSettings, {
+            storeId: this.storeId,
+            category: category || '',
+            productName: (row.name || '').trim()
           });
+          if (!skuByCounterKey[counterKey]) {
+            skuByCounterKey[counterKey] = { prefixLabel, indices: [] };
+          }
+          skuByCounterKey[counterKey].indices.push(index);
+        }
+      });
+
+      if (newCategories.size > 0 || Object.keys(skuByCounterKey).length > 0) {
+        await runTransaction(this.db, async (transaction) => {
+          for (const category of Array.from(newCategories)) {
+            const catRef = doc(this.db, `stores/${this.storeId}/category/${category}`);
+            const catSnap = await transaction.get(catRef);
+            if (!catSnap.exists()) {
+              transaction.set(catRef, { name: category, createdAt: Timestamp.now() });
+            }
+          }
+
+          for (const counterKey of Object.keys(skuByCounterKey)) {
+            const { prefixLabel, indices } = skuByCounterKey[counterKey];
+            const counterRef = doc(this.db, `stores/${this.storeId}/counters/sku_${counterKey}`);
+            const counterSnap = await transaction.get(counterRef);
+            let lastUsedNumber = counterSnap.exists() ? counterSnap.data()?.['last'] || 0 : 0;
+            for (const index of indices) {
+              lastUsedNumber++;
+              generatedSkus[index] = formatSkuWithSequence(this.skuGenSettings, prefixLabel, lastUsedNumber);
+            }
+            transaction.set(counterRef, { last: lastUsedNumber }, { merge: true });
+          }
+        });
           
           // Update local list after transaction succeeds
           this.allCategories.push(...Array.from(newCategories));
@@ -940,18 +965,14 @@ export class ProductsComponent implements OnInit {
       for (let i = 0; i < normalized.length; i++) {
         const row = normalized[i];
         const rawPreview = this.csvPreview[i] || {};
-        // --- Apply Generated SKU (only if it was marked for generation) ---
-        const originalSku = (rawPreview['sku'] || '').trim();
-        
-        // Only use generated SKU if it was marked for generation (placeholder)
-        // If user manually entered a SKU, keep that instead
-        if (generatedSkus[i] && originalSku === '_GENERATE_SKU_') {
-            row.sku = generatedSkus[i]; // Use the guaranteed unique SKU
-        } else if (originalSku && originalSku !== '_GENERATE_SKU_') {
-            // User manually entered a SKU, use that
-            row.sku = originalSku;
+        const previewSku = this.pickCsvRowValue(rawPreview, 'sku');
+        if (generatedSkus[i]) {
+          row.sku = generatedSkus[i];
+        } else if (previewSku && previewSku !== '_GENERATE_SKU_') {
+          row.sku = previewSku;
+        } else if ((row.sku || '').trim() && (row.sku || '').trim() !== '_GENERATE_SKU_') {
+          row.sku = (row.sku || '').trim();
         }
-        // -------------------------
 
         const id = (row.id && String(row.id).trim()) || undefined;
         const docRef = id
@@ -1084,8 +1105,10 @@ export class ProductsComponent implements OnInit {
   }
 
   private normalizeCSVRow(row: Record<string, string>): Partial<ProductRow> {
-    const pick = (k: string) =>
-      row[k] ?? row[k.toLowerCase()] ?? row[k.toUpperCase()];
+    const pick = (k: string) => {
+      const v = this.pickCsvRowValue(row, k);
+      return v.length ? v : undefined;
+    };
     const toNumber = (v: any) => {
       const s = String(v ?? '').trim();
       if (s === '') return undefined;

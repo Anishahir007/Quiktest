@@ -4,6 +4,11 @@ import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage
 import { ActivatedRoute } from '@angular/router';
 import { v4 as uuidv4 } from 'uuid';
 import { ToastService } from '../../../services/toast.service';
+import {
+  computeSkuPrefix,
+  formatSkuWithSequence,
+  skuSettingsFromCustomisation
+} from '../../sku-generation.util';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
@@ -66,7 +71,16 @@ export class CustomisationComponent implements OnInit {
         { text: 'Easy Returns', icon: 'bi-arrow-repeat' },
         { text: 'Secure Payments', icon: 'bi-shield-check' },
         { text: 'Quality Assured', icon: 'bi-stars' }
-    ] as USPItem[]
+    ] as USPItem[],
+
+    /** Product auto-SKU (saved flat for Firestore merge) */
+    skuGenStoreSlugLen: 3,
+    skuGenCategoryLen: 3,
+    skuGenProductNameLen: 0,
+    /** e.g. '' (legacy MOHFUS) or '-' → MOH-FUS */
+    skuGenBetweenSegments: '',
+    skuGenBeforeNumber: '-',
+    skuGenSequencePad: 4
   };
 
   currentTheme: 'classic' | 'modern' | 'minimal' = 'classic';
@@ -146,7 +160,24 @@ export class CustomisationComponent implements OnInit {
       this.customisation.headerBackgroundAutoColor = data['headerBackgroundAutoColor'] ?? this.customisation.headerBackgroundAutoColor;
       this.customisation.headerBackgroundImage = data['headerBackgroundImage'] ?? this.customisation.headerBackgroundImage;
       this.customisation.headerBackgroundImageOpacity = data['headerBackgroundImageOpacity'] ?? this.customisation.headerBackgroundImageOpacity;
+      this.customisation.skuGenStoreSlugLen = data['skuGenStoreSlugLen'] ?? this.customisation.skuGenStoreSlugLen;
+      this.customisation.skuGenCategoryLen = data['skuGenCategoryLen'] ?? this.customisation.skuGenCategoryLen;
+      this.customisation.skuGenProductNameLen = data['skuGenProductNameLen'] ?? this.customisation.skuGenProductNameLen;
+      this.customisation.skuGenBetweenSegments = data['skuGenBetweenSegments'] ?? this.customisation.skuGenBetweenSegments;
+      this.customisation.skuGenBeforeNumber = data['skuGenBeforeNumber'] ?? this.customisation.skuGenBeforeNumber;
+      this.customisation.skuGenSequencePad = data['skuGenSequencePad'] ?? this.customisation.skuGenSequencePad;
     }
+  }
+
+  /** Example SKU for the form (does not reserve counters). */
+  get skuGenPreviewLine(): string {
+    const cfg = skuSettingsFromCustomisation(this.customisation as unknown as Record<string, unknown>);
+    const { prefixLabel } = computeSkuPrefix(cfg, {
+      storeId: this.storeId || 'store',
+      category: 'Fusion Wear',
+      productName: 'FW126'
+    });
+    return formatSkuWithSequence(cfg, prefixLabel, 1);
   }
 
   async uploadLogo(event: any) {

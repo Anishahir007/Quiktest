@@ -12,6 +12,13 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { buildKeywords, slugify } from '../search-keywords.util';
 import {
+  computeSkuPrefix,
+  formatSkuWithSequence,
+  skuGenerationRequiresProductName,
+  skuSettingsFromCustomisation,
+  type SkuGenerationSettings
+} from '../../sku-generation.util';
+import {
   aggregateSizesFromColorVariants,
   ColorVariantDoc,
   ColorVariantSetConfig,
@@ -70,6 +77,7 @@ export class AddProductComponent implements OnInit {
   // ---------- store + storage ----------
   storeId = localStorage.getItem('storeId') || '';
   storage = getStorage();
+  private skuGenSettings: SkuGenerationSettings = skuSettingsFromCustomisation(undefined);
 
   // ---------- options ----------
   categories: string[] = [];
@@ -333,9 +341,21 @@ export class AddProductComponent implements OnInit {
     await this.loadLocations();
     await this.loadCustomAttributes(); // Load custom attributes from Firestore
     this.loadAllTags();
+    await this.loadSkuGenerationSettings();
     
     this.productId = this.route.snapshot.paramMap.get('id');
     if (this.productId) await this.loadProduct();
+  }
+
+  private async loadSkuGenerationSettings(): Promise<void> {
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
+      const snap = await getDoc(ref);
+      this.skuGenSettings = skuSettingsFromCustomisation(snap.exists() ? (snap.data() as Record<string, unknown>) : undefined);
+    } catch (e) {
+      console.warn('SKU settings load failed, using defaults', e);
+      this.skuGenSettings = skuSettingsFromCustomisation(undefined);
+    }
   }
 
   private async loadPlan(): Promise<void> {
@@ -1171,18 +1191,16 @@ export class AddProductComponent implements OnInit {
         delete this.product.sizeChartId;
       }
 
-      // 💡 SKU HANDLING: Check uniqueness BEFORE transaction (for manual SKUs)
+      // 💡 SKU: Preview fills product.sku but must NOT skip counter — only manualSkuEntered means "fixed" SKU.
       let finalSku = (this.product.sku || '').trim();
-      
-      // Check for SKU uniqueness if manually entered (before transaction)
-      if (finalSku) {
+
+      if (finalSku && this.manualSkuEntered) {
         const existingProductQuery = collection(this.firestore, `stores/${this.storeId}/products`);
         const existingProducts = await getDocs(existingProductQuery);
-        const skuExists = existingProducts.docs.some(doc => {
-          const data = doc.data();
-          return data['sku'] === finalSku && doc.id !== productId;
+        const skuExists = existingProducts.docs.some((d) => {
+          const data = d.data();
+          return data['sku'] === finalSku && d.id !== productId;
         });
-        
         if (skuExists) {
           throw new Error(`SKU "${finalSku}" already exists. Please use a different SKU.`);
         }
@@ -1200,31 +1218,36 @@ export class AddProductComponent implements OnInit {
           this.product.businessLocationIds = [];
         }
         
-        // 1. For new products: generate SKU if not manually entered
+        // 1. New product: real manual SKU only when user typed/edited SKU; preview-filled values still go through counter.
         if (isNew) {
-          if (finalSku) {
-            // Use manually entered SKU (already validated above)
+          if (this.manualSkuEntered && finalSku) {
             this.product.sku = finalSku;
           } else {
-            // Auto-generate SKU if not manually entered
             if (!this.product.category) {
               throw new Error("Category is required for auto SKU generation. Either enter a category or provide a manual SKU.");
             }
-            
-            const prefix = (this.storeId.substring(0, 3) + this.product.category.substring(0, 3)).toUpperCase();
-            const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${prefix}`);
-            
-            // Read the current counter value within the transaction
+            if (skuGenerationRequiresProductName(this.skuGenSettings)) {
+              const nm = (this.product.name || '').trim();
+              if (!nm) {
+                throw new Error('Product name is required for SKU generation (your settings include the product title).');
+              }
+            }
+            const { counterKey, prefixLabel } = computeSkuPrefix(this.skuGenSettings, {
+              storeId: this.storeId,
+              category: this.product.category,
+              productName: this.product.name || ''
+            });
+            const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${counterKey}`);
+
             const counterSnap = await transaction.get(counterRef);
-            
+
             let newNumber = 1;
             if (counterSnap.exists()) {
               const data: any = counterSnap.data();
               newNumber = data.last ? data.last + 1 : 1;
             }
-            
-            const formatted = newNumber.toString().padStart(4,'0');
-            finalSku = `${prefix}-${formatted}`; // Generate the unique SKU
+
+            finalSku = formatSkuWithSequence(this.skuGenSettings, prefixLabel, newNumber);
             
             // Update the product object with the generated SKU
             this.product.sku = finalSku;
@@ -1552,7 +1575,7 @@ Return JSON only.
       
       // 💡 Auto-generate SKU preview only if user hasn't manually entered one
       if (!this.productId && suggestedCategory && !this.manualSkuEntered && !this.product.sku) {
-        this.product.sku = await this.generateSequentialSKU(suggestedCategory);
+        this.product.sku = await this.generateSequentialSKU(suggestedCategory, this.product.name || '');
       }
 
     } catch (err) {
@@ -1910,10 +1933,18 @@ Return JSON only.
 
   // ----------------- Misc -----------------
   onCategoryChange() {
-    // 💡 Auto-generate SKU preview only if user hasn't manually entered one
-    if (!this.productId && this.product.category && !this.manualSkuEntered && !this.product.sku) {
-      this.generateSequentialSKU(this.product.category).then(sku => this.product.sku = sku);
-    }
+    this.refreshAutoSkuPreview();
+  }
+
+  onProductNameChangeForSku() {
+    this.refreshAutoSkuPreview();
+  }
+
+  private refreshAutoSkuPreview() {
+    if (this.productId || this.manualSkuEntered || !this.product.category) return;
+    void this.generateSequentialSKU(this.product.category, this.product.name || '').then((sku) => {
+      this.product.sku = sku;
+    });
   }
   
   /**
@@ -1924,7 +1955,7 @@ Return JSON only.
       alert('Please select a category first to auto-generate SKU.');
       return;
     }
-    const sku = await this.generateSequentialSKU(this.product.category);
+    const sku = await this.generateSequentialSKU(this.product.category, this.product.name || '');
     this.product.sku = sku;
     this.manualSkuEntered = false; // Reset flag since we're auto-generating
   }
@@ -1950,24 +1981,27 @@ Return JSON only.
    * NOTE: This is NOT atomic and does not guarantee uniqueness on its own.
    * Uniqueness is guaranteed by the transaction in createProduct().
    */
-  async generateSequentialSKU(category: string): Promise<string> {
+  async generateSequentialSKU(category: string, productName: string): Promise<string> {
     if (!category || !this.storeId) return 'XXXX-0000';
-    const prefix = (this.storeId.substring(0, 3) + category.substring(0, 3)).toUpperCase();
-    const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${prefix}`);
-    
+    const { counterKey, prefixLabel } = computeSkuPrefix(this.skuGenSettings, {
+      storeId: this.storeId,
+      category,
+      productName: productName || ''
+    });
+    const counterRef = doc(this.firestore, `stores/${this.storeId}/counters/sku_${counterKey}`);
+
     try {
-        const snap = await getDoc(counterRef);
-        let currentNumber = 0;
-        if (snap.exists()) {
-          const data: any = snap.data();
-          currentNumber = data.last || 0;
-        }
-        const nextNumber = currentNumber + 1; // Predict the next number
-        const formatted = nextNumber.toString().padStart(4,'0');
-        return `${prefix}-${formatted}`;
+      const snap = await getDoc(counterRef);
+      let currentNumber = 0;
+      if (snap.exists()) {
+        const data: any = snap.data();
+        currentNumber = data.last || 0;
+      }
+      const nextNumber = currentNumber + 1;
+      return formatSkuWithSequence(this.skuGenSettings, prefixLabel, nextNumber);
     } catch (e) {
-        console.warn("Failed to retrieve SKU counter for preview, defaulting to 1.", e);
-        return `${prefix}-0001`;
+      console.warn('Failed to retrieve SKU counter for preview, defaulting to 1.', e);
+      return formatSkuWithSequence(this.skuGenSettings, prefixLabel, 1);
     }
   }
 
