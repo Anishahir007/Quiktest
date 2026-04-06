@@ -35,6 +35,9 @@ export class LoginComponent implements OnInit {
   toastType: 'error' | 'success' | 'info' = 'error';
   showPassword = false;
   isSignupMode = false;
+  /** Forgot-password step: email-only form */
+  isForgotPasswordMode = false;
+  forgotEmail = '';
 
   // Signup fields
   signupStore = {
@@ -308,15 +311,94 @@ export class LoginComponent implements OnInit {
 
   switchToLogin() {
     this.isSignupMode = false;
+    this.isForgotPasswordMode = false;
     this.toastMsg = '';
     this.resetSignupForm();
   }
 
   switchToSignup() {
     this.isSignupMode = true;
+    this.isForgotPasswordMode = false;
     this.toastMsg = '';
     this.email = '';
     this.password = '';
+  }
+
+  openForgotPassword(): void {
+    this.isSignupMode = false;
+    this.isForgotPasswordMode = true;
+    this.toastMsg = '';
+    this.forgotEmail = (this.email || '').trim();
+    this.resetSignupForm();
+  }
+
+  closeForgotPassword(): void {
+    this.isForgotPasswordMode = false;
+    this.forgotEmail = '';
+  }
+
+  sendPasswordReset(): void {
+    const addr = (this.forgotEmail || this.email).trim().toLowerCase();
+    if (!addr) {
+      this.showToast('Please enter your email address.', 'error');
+      return;
+    }
+    const basicEmailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr);
+    if (!basicEmailOk) {
+      this.showToast('Please enter a valid email address.', 'error');
+      return;
+    }
+
+    this.loading = true;
+    this.authService.sendPasswordResetEmail(addr).subscribe({
+      next: () => {
+        this.loading = false;
+        this.showToast(
+          'Password reset link sent. Check your inbox and spam folder.',
+          'success',
+          9000
+        );
+        this.closeForgotPassword();
+      },
+      error: (err: any) => {
+        this.loading = false;
+        const code = String(err?.code || '');
+        if (code === 'auth/user-not-found') {
+          this.showToast(
+            err?.message ||
+              'This email is not registered. Use the correct address or contact your administrator.',
+            'error',
+            8000
+          );
+        } else if (code === 'auth/no-email-password-provider') {
+          this.showToast(
+            err?.message ||
+              'This email uses Google or another sign-in method. Sign in that way, or contact support.',
+            'error',
+            8000
+          );
+        } else if (code === 'auth/invalid-email') {
+          this.showToast('Invalid email address.', 'error');
+        } else if (code === 'auth/too-many-requests') {
+          this.showToast('Too many attempts. Please try again later.', 'error');
+        } else if (
+          code === 'auth/unauthorized-continue-uri' ||
+          code === 'auth/invalid-continue-uri'
+        ) {
+          this.showToast(
+            'This app URL is not allowed for reset links. Add it in Firebase → Authentication → Authorized domains.',
+            'error',
+            12000
+          );
+        } else {
+          console.error('sendPasswordReset', err);
+          this.showToast(
+            err?.message || 'Could not send reset email. Please try again.',
+            'error'
+          );
+        }
+      }
+    });
   }
 
   togglePassword() {

@@ -8,7 +8,7 @@
       </div>
 
       <!-- Mode Toggle -->
-      <div class="text-center mb-3">
+      <div class="text-center mb-3" *ngIf="!isForgotPasswordMode">
         <div class="btn-group" role="group">
           <button type="button" class="btn btn-sm" [class.btn-primary]="!isSignupMode" [class.btn-outline-primary]="isSignupMode" (click)="switchToLogin()">
             Login
@@ -35,8 +35,30 @@
           </div>
         </div>
 
+        <!-- Forgot password -->
+        <div *ngIf="isForgotPasswordMode" class="d-grid gap-3">
+          <div>
+            <h2 class="h6 fw-semibold mb-1">Reset your password</h2>
+            <p class="text-muted small mb-0">Please enter your email address. If an account exists, we will send you a link to choose a new password.</p>
+          </div>
+          <input
+            type="email"
+            class="form-control"
+            placeholder="Email address"
+            [(ngModel)]="forgotEmail"
+            name="forgotEmail"
+            autocomplete="email"
+            (keyup.enter)="sendPasswordReset()" />
+          <button class="btn btn-primary w-100 fw-semibold" type="button" (click)="sendPasswordReset()" [disabled]="loading">
+            Send reset link
+          </button>
+          <button class="btn btn-link text-decoration-none p-0 text-start small" type="button" (click)="closeForgotPassword(); switchToLogin()">
+            ← Back to login
+          </button>
+        </div>
+
         <!-- Login Form -->
-        <form *ngIf="!isSignupMode" autocomplete="off" class="d-grid gap-2">
+        <form *ngIf="!isSignupMode && !isForgotPasswordMode" autocomplete="off" class="d-grid gap-2">
           <input type="email" class="form-control" placeholder="Email address" [(ngModel)]="email" name="email" required />
 
           <div class="position-relative">
@@ -130,18 +152,18 @@
         </form>
 
         <!-- Action Buttons -->
-        <div class="mt-3 d-flex justify-content-between align-items-center">
+        <div class="mt-3 d-flex justify-content-between align-items-center" *ngIf="!isForgotPasswordMode">
           <ng-container *ngIf="isSignupMode; else loginActions">
             <button class="btn btn-signup fw-semibold" type="button" (click)="signup()" [disabled]="loading || slugExists || !isSignupFormValid()">
               Signup
             </button>
-            <button class="btn btn-link text-decoration-none p-0" type="button">
+            <button class="btn btn-link text-decoration-none p-0" type="button" (click)="openForgotPassword()">
               Forgot Password?
             </button>
           </ng-container>
           <ng-template #loginActions>
             <div class="w-100"></div>
-            <button class="btn btn-link text-decoration-none p-0" type="button">
+            <button class="btn btn-link text-decoration-none p-0" type="button" (click)="openForgotPassword()">
               Forgot Password?
             </button>
           </ng-template>

@@ -281,13 +281,20 @@ export class StoreFormComponent {
   async createStore() {
     try {
       this.isCreating = true;
+
+      const emailNorm = (this.store.email || '').trim().toLowerCase();
+      if (!emailNorm) {
+        this.toast.show('Store email is required', 'error');
+        this.isCreating = false;
+        return;
+      }
   
       // 1. Initialize secondary Firebase app to avoid logging out admin
       const secondaryApp: FirebaseApp = initializeApp(firebaseConfig, 'SecondaryApp');
       const secondaryAuth = getAuth(secondaryApp);
   
-      // 2. Create user
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, this.store.email, this.store.password);
+      // 2. Create user (lowercase email so forgot-password + Auth match)
+      const cred = await createUserWithEmailAndPassword(secondaryAuth, emailNorm, this.store.password);
   
       // 3. Send email verification
       await sendEmailVerification(cred.user);
@@ -297,7 +304,7 @@ export class StoreFormComponent {
       (secondaryApp as any).delete?.(); // Safe TypeScript-compatible cleanup
   
       // 5. Save created user info
-      this.createdUserEmail = this.store.email;
+      this.createdUserEmail = emailNorm;
       this.createdSlug = this.store.slug;
       this.createdUid = cred.user.uid;
       this.showResend = true;
@@ -329,7 +336,7 @@ export class StoreFormComponent {
         name: this.store.name,
         slug: this.store.slug,
         type: this.store.type,
-        email: this.store.email,
+        email: emailNorm,
         phone: this.store.phone,
         status: this.store.status,
         ownerUid: cred.user.uid,
@@ -351,7 +358,7 @@ export class StoreFormComponent {
   
       const userData = {
         uid: cred.user.uid,
-        email: this.store.email,
+        email: emailNorm,
         phone: this.store.phone,
         userRole: 'store-admin',
         slug: this.store.slug,

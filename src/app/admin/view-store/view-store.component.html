@@ -273,6 +273,18 @@
             <button type="submit" [disabled]="savingSettings">{{ savingSettings ? 'Saving...' : 'Save Changes' }}</button>
           </div>
         </form>
+        <div class="owner-reset-panel" style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e8e8e8;">
+          <p class="small text-muted mb-2" style="max-width: 520px;">
+            Store owner uses this email to log in at the same login page as admin. Send them a Firebase password reset (same as “Forgot password” on login).
+          </p>
+          <button
+            type="button"
+            class="btn outline"
+            (click)="sendOwnerPasswordReset()"
+            [disabled]="sendingOwnerReset || !(editableSettings['email'] || storeData?.email)">
+            {{ sendingOwnerReset ? 'Sending…' : 'Send password reset to owner email' }}
+          </button>
+        </div>
       </div>
     }
   }

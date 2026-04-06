@@ -18,6 +18,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, Router } from '@angular/router';
 import { ToastService } from '../../services/toast.service';
+import { AuthService } from '../../services/auth.service';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
@@ -110,6 +111,7 @@ export class ViewStoreComponent implements OnInit {
   storeData: StoreDoc | null = null;
   loading = true;
   savingSettings = false;
+  sendingOwnerReset = false;
 
   // tabs
   tabs: TabKey[] = ['overview','products','orders','subscriptions','settings','activity'];
@@ -154,7 +156,8 @@ export class ViewStoreComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private toast: ToastService,
-    public router: Router
+    public router: Router,
+    private authService: AuthService
   ) {}
 
   /* ------------------ computed helpers ------------------ */
@@ -426,7 +429,9 @@ export class ViewStoreComponent implements OnInit {
       const ref = doc(this.firestore, 'stores', this.storeId);
       const payload: any = {
         name: this.editableSettings['name'],
-        email: this.editableSettings['email'],
+        email: String(this.editableSettings['email'] || '')
+          .trim()
+          .toLowerCase(),
         phone: this.editableSettings['phone'],
         type: this.editableSettings['type'],
         gstNo: this.editableSettings['gstNo'],
@@ -489,6 +494,55 @@ export class ViewStoreComponent implements OnInit {
       console.error('markEmailAsVerified', err);
       this.toast.show('Failed to mark email verified', 'error');
     }
+  }
+
+  /** Same Firebase flow as login “Forgot password” — works for store-admin and all email/password users. */
+  sendOwnerPasswordReset(): void {
+    const raw =
+      (this.editableSettings['email'] || this.storeData?.email || '').trim();
+    const email = raw.toLowerCase();
+    if (!email) {
+      this.toast.show('No store email on file', 'error');
+      return;
+    }
+    this.sendingOwnerReset = true;
+    this.authService.sendPasswordResetEmail(email).subscribe({
+      next: () => {
+        this.sendingOwnerReset = false;
+        this.toast.show(
+          'Password reset link sent to the store email. Owner can set a new password from the email.',
+          'success'
+        );
+        void this.createActivityLog(
+          'setting_update',
+          `Password reset email sent to store owner (${email}) by admin.`
+        );
+      },
+      error: (err: any) => {
+        this.sendingOwnerReset = false;
+        const code = String(err?.code || '');
+        if (code === 'auth/user-not-found') {
+          this.toast.show(
+            err?.message ||
+              'No login account found for this email. Check the email or recreate the owner user.',
+            'error'
+          );
+        } else if (code === 'auth/no-email-password-provider') {
+          this.toast.show(err?.message || 'This account does not use email/password.', 'error');
+        } else if (
+          code === 'auth/unauthorized-continue-uri' ||
+          code === 'auth/invalid-continue-uri'
+        ) {
+          this.toast.show(
+            'Add your admin app domain under Firebase → Authentication → Authorized domains.',
+            'error'
+          );
+        } else {
+          console.error('sendOwnerPasswordReset', err);
+          this.toast.show(err?.message || 'Could not send reset email', 'error');
+        }
+      }
+    });
   }
 
   /* ------------------ activity log helper ------------------ */

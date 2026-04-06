@@ -129,9 +129,10 @@ export class UserFormComponent implements OnInit {
     const secondaryAuth = getAuth(secondaryApp);
 
     try {
+      const emailNorm = this.model.email.trim().toLowerCase();
       const cred = await createUserWithEmailAndPassword(
         secondaryAuth,
-        this.model.email.trim(),
+        emailNorm,
         this.model.password
       );
 
@@ -167,7 +168,7 @@ export class UserFormComponent implements OnInit {
     const userRef = doc(this.firestore, 'Users', uid);
     const userData: Partial<UserDoc> = {
       name: this.model.name.trim(),
-      email: this.model.email.trim(),
+      email: this.model.email.trim().toLowerCase(),
       phone: this.model.phone?.trim() || '',
       userRole: this.model.role,
       active: this.model.active,
