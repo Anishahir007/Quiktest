@@ -1661,6 +1661,27 @@ export class PosComponent implements OnInit {
     return tokens.length ? tokens : undefined;
   }
 
+  /**
+   * Manufacturer tax invoice COLOR column — same rules as Orders view-order (variant vs single-color product).
+   */
+  private resolvePosInvoiceItemColor(item: OrderItem): string {
+    const option = this.getSelectedOption(item);
+    const fromOption = String(option?.color || '').trim();
+    if (fromOption) return fromOption;
+    const vid = String(option?.variantId || '').trim();
+    const product = item.originalProduct;
+    if (vid && product?.useColorVariants && Array.isArray(product.colorVariants)) {
+      const v = product.colorVariants.find((x: any) => String(x?.id) === vid);
+      if (v) {
+        return String(v.colorName || v.name || v.label || v.color || '').trim();
+      }
+    }
+    if (product && !product.useColorVariants && String(product.color || '').trim()) {
+      return String(product.color).trim();
+    }
+    return '';
+  }
+
   /** Display label for the selected size in order (no dropdown – size is fixed from barcode/card). */
   getSelectedSizeLabel(item: OrderItem): string {
     const option = this.getSelectedOption(item);
@@ -2963,6 +2984,7 @@ export class PosComponent implements OnInit {
               return {
                 name: item.name,
                 sku: item.sku,
+                color: this.resolvePosInvoiceItemColor(item),
                 size: option?.label || '',
                 sizes: lineSizes,
                 selectedSetSizes: lineSizes,
@@ -3098,6 +3120,8 @@ export class PosComponent implements OnInit {
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
             pieceCount: pieceCount,
+            color: String(option?.color || '').trim(),
+            variantId: String(option?.variantId || '').trim(),
             photo: photoUrl,
             photos: photoUrl ? [photoUrl] : []
           };
@@ -3155,6 +3179,7 @@ export class PosComponent implements OnInit {
             return {
               name: item.name,
               sku: item.sku,
+              color: this.resolvePosInvoiceItemColor(item),
               size: option?.label || '',
               sizes: lineSizes,
               selectedSetSizes: lineSizes,

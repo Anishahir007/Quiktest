@@ -14,6 +14,7 @@ import {
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
+import { getGstRate } from '../../../../utils/gst-slab.util';
 
 @Component({
   selector: 'app-draft-orders',
@@ -134,6 +135,150 @@ export class DraftOrdersComponent implements OnInit {
     this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId } });
   }
 
+  /**
+   * GST vs non-GST invoice settings (`settings/invoices`) — same as POS / view-order.
+   */
+  private resolveDraftInvoiceFormat(raw: unknown): 'format1' | 'format3' {
+    const s = String(raw ?? '')
+      .trim()
+      .toLowerCase();
+    if (s === 'format3' || s === 'non-gst' || s === 'nongst') return 'format3';
+    return 'format1';
+  }
+
+  /** Leading segment of POS `selectedSize` / option label: `"black · Set S–L"` → `black`. */
+  private colorFromDraftSelectedLabel(item: any): string {
+    const label = String(item?.selectedSize || '').trim();
+    if (!label) return '';
+    const parts = label.split(/\s*·\s*/);
+    const head = parts.length >= 2 ? parts[0].trim() : '';
+    if (head && !/^set\b/i.test(head)) return head;
+    return '';
+  }
+
+  /** Same rules as `pos-manufacture` `resolvePosInvoiceItemColor` (incl. `cvset:` set lines). */
+  private resolveDraftLineColor(item: any, meta: any): string {
+    const direct = String(item?.color || item?.colorName || '').trim();
+    if (direct) return direct;
+
+    const fromLabel = this.colorFromDraftSelectedLabel(item);
+    if (fromLabel) return fromLabel;
+
+    let vid = String(item?.variantId || '').trim();
+    if (!vid && item?.selectedOptionId) {
+      const so = String(item.selectedOptionId);
+      let m = so.match(/^cvset:([^:]+):/);
+      if (m) vid = m[1];
+      if (!vid) {
+        m = so.match(/^cv:([^:]+):/);
+        if (m) vid = m[1];
+      }
+    }
+    if (vid && meta?.useColorVariants && Array.isArray(meta.colorVariants)) {
+      const v = meta.colorVariants.find((x: any) => String(x?.id) === vid);
+      if (v) {
+        return String(v.colorName || v.name || v.label || v.color || '').trim();
+      }
+    }
+    if (meta && !meta.useColorVariants && String(meta.color || '').trim()) {
+      return String(meta.color).trim();
+    }
+    return '';
+  }
+
+  /** Align draft lines with `mapOrderItemsToInvoicePayload` / POS invoice (color, set grid, GST rate). */
+  private mapDraftItemsToInvoicePayload(
+    rawItems: any[],
+    productMap: Record<string, any>,
+    format: 'format1' | 'format3'
+  ): InvoiceData['items'] {
+    return rawItems.map((item) => {
+      const setSizes: string[] = Array.isArray(item.selectedSizes)
+        ? item.selectedSizes.map((s: any) => String(s).trim()).filter(Boolean)
+        : [];
+      const isSetItem = !!item.isSet || setSizes.length > 1;
+      let pieceCount = Number(item.pieceCount) || 1;
+      if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
+      const pid = String(item.productId || item.id || '').trim();
+      const meta = productMap[pid];
+      const basePrice = Number(meta?.price ?? item.unitPrice ?? 0) || 0;
+      const taxRate = format === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
+      const color = this.resolveDraftLineColor(item, meta);
+      const lineSizes = setSizes.length ? setSizes : undefined;
+      return {
+        name: item.name || 'Item',
+        sku: item.sku || '',
+        color,
+        size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
+        sizes: lineSizes,
+        selectedSetSizes: lineSizes,
+        isSet: isSetItem,
+        pieceCount,
+        sizeQuantities: Array.isArray(item.sizeQuantities) ? item.sizeQuantities : undefined,
+        hsn: item.hsn || '621142',
+        quantity: Number(item.quantity) || 0,
+        unitPrice: Number(item.unitPrice) || 0,
+        total: Number(item.total) || 0,
+        taxRate,
+      };
+    });
+  }
+
+  private buildDraftInvoiceCustomer(data: any, customerName: string): InvoiceData['customer'] {
+    const shipName = customerName || 'Guest';
+    const receiverGst = String(data.gstin || '').trim();
+    const shipTo = {
+      name: shipName,
+      phone: String(data.phone || ''),
+      email: String(data.email || ''),
+      address: String(data.address || ''),
+      city: String(data.city || ''),
+      state: String(data.state || ''),
+      pin: String(data.pin || ''),
+      gstin: receiverGst,
+    };
+    const ba = data.billingAddress;
+    const useBilling =
+      ba &&
+      typeof ba === 'object' &&
+      (String(ba.firstName || '').trim() ||
+        String(ba.lastName || '').trim() ||
+        String(ba.address || '').trim() ||
+        String(ba.gstin || '').trim());
+    const billFirst = useBilling
+      ? String(ba.firstName || data.firstName || '').trim()
+      : String(data.firstName || '').trim();
+    const billLast = useBilling
+      ? String(ba.lastName || data.lastName || '').trim()
+      : String(data.lastName || '').trim();
+    const billName = (`${billFirst} ${billLast}`.trim() || shipName).toString().trim();
+    const billTo = {
+      name: billName,
+      phone: String(useBilling ? ba.phone || data.phone || '' : data.phone || ''),
+      email: String(useBilling ? ba.email || data.email || '' : data.email || ''),
+      address: String(useBilling ? ba.address || data.address || '' : data.address || ''),
+      city: String(useBilling ? ba.city || data.city || '' : data.city || ''),
+      state: String(useBilling ? ba.state || data.state || '' : data.state || ''),
+      pin: String(useBilling ? ba.pin || data.pin || '' : data.pin || ''),
+      gstin: String(useBilling ? (ba.gstin || '').trim() || receiverGst : receiverGst),
+    };
+    const c: InvoiceData['customer'] = {
+      name: shipTo.name,
+      phone: shipTo.phone,
+      email: shipTo.email,
+      address: shipTo.address,
+      city: shipTo.city,
+      state: shipTo.state,
+      pin: shipTo.pin,
+      gstin: billTo.gstin,
+      billTo,
+      shipTo,
+    };
+    const agentName = String(data.agentName || '').trim();
+    if (agentName) (c as any).agentName = agentName;
+    return c;
+  }
+
   async deleteDraft(draftId: string): Promise<void> {
     if (!this.canManageDraftOrders) return;
     if (!this.storeId) return;
@@ -176,31 +321,36 @@ export class DraftOrdersComponent implements OnInit {
         if (storeSnap.exists()) storeDoc = storeSnap.data();
       } catch (_) {}
 
+      const productIds: string[] = [
+        ...new Set<string>(
+          items
+            .map((i: any) => String(i?.productId || i?.id || '').trim())
+            .filter((id: string): id is string => id.length > 0)
+        ),
+      ];
+      const productMap: Record<string, any> = {};
+      await Promise.all(
+        productIds.map(async (pid: string) => {
+          try {
+            const ps = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${pid}`));
+            if (ps.exists()) productMap[pid] = ps.data();
+          } catch {
+            /* skip */
+          }
+        })
+      );
+
+      const format = this.resolveDraftInvoiceFormat(data.invoiceFormat);
       const location = data.location || null;
+      const invoiceItems = this.mapDraftItemsToInvoicePayload(items, productMap, format);
+
       const invoiceData: InvoiceData = {
         orderId: draftId,
         orderNumber,
+        invoiceTitle: 'POS SALES INVOICE',
         date: createdAt,
-        customer: {
-          name: customerName,
-          phone: data.phone || '',
-          email: data.email || '',
-          address: data.address || '',
-          city: data.city || '',
-          state: data.state || '',
-          pin: data.pin || '',
-          gstin: data.gstin || ''
-        },
-        items: items.map((item: any) => ({
-          name: item.name || 'Item',
-          sku: item.sku || '',
-          size: item.selectedSize || (Array.isArray(item.selectedSizes) ? item.selectedSizes.join(', ') : ''),
-          hsn: '621142',
-          quantity: Number(item.quantity) || 0,
-          unitPrice: Number(item.unitPrice) || 0,
-          total: Number(item.total) || 0,
-          taxRate: 0
-        })),
+        customer: this.buildDraftInvoiceCustomer(data, customerName),
+        items: invoiceItems,
         subtotal: Number(data.subtotal) || 0,
         shipping: Number(data.shipping) || 0,
         tax: Number(tax.total) || 0,
@@ -222,12 +372,10 @@ export class DraftOrdersComponent implements OnInit {
         bankAccount: storeProfile?.bankAccount || '',
         bankIfsc: storeProfile?.bankIfsc || '',
         bankBranch: storeProfile?.bankBranch || '',
-        pricingMode: (data.pricingMode || 'inclusive') as 'inclusive' | 'exclusive'
+        pricingMode: (data.pricingMode || 'inclusive') as 'inclusive' | 'exclusive',
       };
 
-      const format = data.invoiceFormat === 'format3' ? 'format3' : 'format1';
-      const storeType = String(storeDoc?.storeType || storeDoc?.businessType || storeProfile?.storeType || storeProfile?.businessType || '');
-      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId, storeType);
+      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId, 'manufacturer');
     } catch (e) {
       console.error(e);
     } finally {

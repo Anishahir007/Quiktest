@@ -467,7 +467,11 @@ export class InvoiceService {
       .replace(/[_-]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    return normalized.includes("manufacturer") || normalized.includes("manufacture");
+    return (
+      normalized.includes("manufacturer") ||
+      normalized.includes("manufacture") ||
+      normalized.includes("manufacturing")
+    );
   }
 
   private getManufacturerTemplate(
