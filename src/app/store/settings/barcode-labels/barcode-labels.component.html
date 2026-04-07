@@ -1,0 +1,96 @@
+<div class="barcode-labels-page container py-3">
+  <div class="shopify-card p-4">
+    <h2 class="h5 mb-1">Barcode labels (purchase &amp; products)</h2>
+    <p class="text-muted small mb-4">
+      Labels downloaded from <strong>Purchase</strong> and <strong>Products</strong> (manufacture) use these options.
+      Sticker size and which lines print (name, color, size, barcode, SKU, price) apply after you save.
+    </p>
+
+    @if (loading) {
+      <p class="text-muted">Loading…</p>
+    } @else {
+      <div class="row g-4">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Label size (width × height)</label>
+          <select class="form-select" [(ngModel)]="settings.labelSize" name="labelSize">
+            <option value="small">Small — 38 × 21 mm</option>
+            <option value="medium">Medium — 50 × 30 mm</option>
+            <option value="large">Large — 62 × 38 mm</option>
+          </select>
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="lpu" [(ngModel)]="settings.labelsPerUnit" name="labelsPerUnit" />
+            <label class="form-check-label" for="lpu">One label per unit (repeat by quantity)</label>
+          </div>
+        </div>
+      </div>
+
+      <hr class="my-4" />
+      <p class="fw-semibold mb-2">Label generation mode (Products)</p>
+      <div class="row g-2 mb-3">
+        <div class="col-sm-6">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="lsz" [(ngModel)]="settings.enableSizeWise" name="enableSizeWise" />
+            <label class="form-check-label" for="lsz">Size-wise labels</label>
+          </div>
+        </div>
+        <div class="col-sm-6">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="lst" [(ngModel)]="settings.enableSetWise" name="enableSetWise" />
+            <label class="form-check-label" for="lst">Set-wise labels</label>
+          </div>
+        </div>
+      </div>
+
+      <p class="fw-semibold mb-2">Show on each label</p>
+      <div class="row g-2">
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sb" [(ngModel)]="settings.showBarcode" name="showBarcode" />
+            <label class="form-check-label" for="sb">Barcode</label>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ss" [(ngModel)]="settings.showSku" name="showSku" />
+            <label class="form-check-label" for="ss">SKU text</label>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sp" [(ngModel)]="settings.showPrice" name="showPrice" />
+            <label class="form-check-label" for="sp">Price (MRP / cost on line)</label>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sn" [(ngModel)]="settings.showProductName" name="showProductName" />
+            <label class="form-check-label" for="sn">Product name</label>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sz" [(ngModel)]="settings.showSize" name="showSize" />
+            <label class="form-check-label" for="sz">Size</label>
+          </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sc" [(ngModel)]="settings.showColor" name="showColor" />
+            <label class="form-check-label" for="sc">Color</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving">
+          {{ saving ? 'Saving…' : 'Save settings' }}
+        </button>
+        <button type="button" class="btn btn-outline-secondary" (click)="resetDefaults()" [disabled]="saving">
+          Reset to defaults
+        </button>
+      </div>
+    }
+  </div>
+</div>

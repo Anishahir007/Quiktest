@@ -13,6 +13,7 @@ import { BlogComponent } from './blog/blog.component';
 import { EmailBroadcastComponent } from './email-broadcast/email-broadcast.component';
 import { BoutiqueInvoiceComponent } from './boutique-invoice/boutique-invoice.component';
 import { CatalogPdfComponent } from './catalog-pdf/catalog-pdf.component';
+import { BarcodeLabelsComponent } from './barcode-labels/barcode-labels.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const settingsRoutes: Routes = [
@@ -52,6 +53,19 @@ export const settingsRoutes: Routes = [
       breadcrumb: [
         { label: 'Settings', link: 'settings/catalog-pdf' },
         { label: 'Catalog PDF', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'barcode-labels',
+    component: BarcodeLabelsComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'settings',
+      title: 'Barcode labels',
+      breadcrumb: [
+        { label: 'Settings', link: 'settings/barcode-labels' },
+        { label: 'Barcode labels', link: '' }
       ]
     }
   },

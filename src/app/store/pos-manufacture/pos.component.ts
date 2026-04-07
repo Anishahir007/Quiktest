@@ -1289,7 +1289,40 @@ export class PosComponent implements OnInit {
     return sizePart || undefined;
   }
 
-  addProductFromSearch(product: any, preferredSizeLabel?: string): void {
+  addProductFromSearch(product: any, preferredSizeLabel?: string, preferredOptionId?: string): void {
+    if (preferredOptionId && product._sizeOptions?.length) {
+      const byId = product._sizeOptions.find((opt: SizeOption) => opt.id === preferredOptionId);
+      let robustSetMatch: SizeOption | undefined;
+      if (!byId) {
+        const m = String(preferredOptionId).match(/^(cvset|set):([^:]*):?(.*)$/);
+        if (m) {
+          const kind = m[1];
+          const vid = String(m[2] || '').trim();
+          const labels = String(m[3] || '')
+            .split('|')
+            .map((x) => String(x || '').trim().toUpperCase())
+            .filter(Boolean);
+          const sortedLabels = [...labels].sort();
+          robustSetMatch = product._sizeOptions.find((opt: SizeOption) => {
+            if (kind === 'cvset' && !String(opt.id || '').startsWith(`cvset:${vid}:`)) return false;
+            if (kind === 'set' && !String(opt.id || '').startsWith('set:')) return false;
+            const optLabels = Array.isArray(opt.sizes)
+              ? opt.sizes.map((x: string) => String(x || '').trim().toUpperCase()).filter(Boolean)
+              : [];
+            if (optLabels.length !== labels.length) return false;
+            const sortedOpt = [...optLabels].sort();
+            return sortedLabels.every((lb, i) => lb === sortedOpt[i]);
+          });
+        }
+      }
+      if (byId || robustSetMatch) {
+        this.addProductToOrder(product, byId || robustSetMatch);
+        this.productSearch = '';
+        this.showSearchResults = false;
+        this.productSearchInput?.nativeElement?.focus();
+        return;
+      }
+    }
     const sizeLabel = preferredSizeLabel ?? this.getPreferredSizeFromSearch();
     let option: SizeOption | undefined;
     if (sizeLabel && product._sizeOptions?.length) {
@@ -1318,7 +1351,7 @@ export class PosComponent implements OnInit {
     const result = await this.findProductByBarcodeOrSku(code);
     if (result?.product) {
       this.playScanBeep();
-      this.addProductFromSearch(result.product, result.preferredSizeLabel);
+      this.addProductFromSearch(result.product, result.preferredSizeLabel, result.preferredOptionId);
       this.toast.show('Product added from scan', 'success');
     } else {
       this.searchProducts();
@@ -1326,10 +1359,124 @@ export class PosComponent implements OnInit {
   }
 
   /** Find product by barcode/SKU. Returns product + preferredSizeLabel when barcode is "baseSKU-Size" (e.g. TESKUR-0014-3XL). */
-  async findProductByBarcodeOrSku(code: string): Promise<{ product: any; preferredSizeLabel?: string } | null> {
+  async findProductByBarcodeOrSku(code: string): Promise<{ product: any; preferredSizeLabel?: string; preferredOptionId?: string } | null> {
     const raw = (code || '').replace(/[\r\n\t]+/g, '').trim();
     if (!this.storeId || !raw) return null;
     const normalized = raw.toUpperCase();
+    const compact = normalized.replace(/[^A-Z0-9]/g, '');
+    const optMatch = raw.match(/^QKOPT(?:~~|\|\|)(.+?)(?:~~|\|\|)(.+)$/i);
+    if (optMatch) {
+      const productId = String(optMatch[1] || '').trim();
+      const encodedOpt = String(optMatch[2] || '').trim();
+      if (productId && encodedOpt) {
+        try {
+          let preferredOptionId = encodedOpt;
+          try {
+            preferredOptionId = decodeURIComponent(encodedOpt);
+          } catch {
+            preferredOptionId = encodedOpt;
+          }
+          const productRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+          const productSnap = await getDoc(productRef);
+          if (productSnap.exists()) {
+            const product = this.attachSizeOptions({ id: productSnap.id, ...productSnap.data() });
+            return { product, preferredOptionId };
+          }
+        } catch (e) {
+          console.error('findProductByBarcodeOrSku option decode error', e);
+        }
+      }
+    }
+    const setScanMatch = normalized.match(/^(.+)-SET(?:-(.+))?$/i);
+    if (setScanMatch) {
+      const baseSku = String(setScanMatch[1] || '').trim();
+      const labels = String(setScanMatch[2] || '')
+        .split('-')
+        .map((x) => String(x || '').trim().toUpperCase())
+        .filter(Boolean);
+      try {
+        const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+        const skuQuery = query(productsRef, where('sku', '==', baseSku), limit(1));
+        const skuSnap = await getDocs(skuQuery);
+        if (!skuSnap.empty) {
+          const d = skuSnap.docs[0];
+          const product = this.attachSizeOptions({ id: d.id, ...d.data() });
+          const setOptions: SizeOption[] = Array.isArray(product?._sizeOptions)
+            ? product._sizeOptions.filter((o: SizeOption) => o.type === 'set')
+            : [];
+          if (setOptions.length) {
+            const target = labels.length
+              ? setOptions.find((opt: SizeOption) => {
+                  const optLabels = (opt.sizes || []).map((x) => String(x || '').trim().toUpperCase()).filter(Boolean);
+                  if (optLabels.length !== labels.length) return false;
+                  const a = [...optLabels].sort();
+                  const b = [...labels].sort();
+                  return a.every((v, i) => v === b[i]);
+                }) || setOptions[0]
+              : setOptions[0];
+            if (target?.id) {
+              return { product, preferredOptionId: target.id };
+            }
+          }
+          return { product };
+        }
+      } catch (e) {
+        console.error('findProductByBarcodeOrSku set-scan error', e);
+      }
+    }
+    // Compact "SKUSET" / "SKUSETSML" scanner text (hyphens dropped by camera/scanner).
+    const compactSetMatch = compact.match(/^([A-Z0-9]+)SET([A-Z0-9]*)$/);
+    if (compactSetMatch) {
+      const baseCompact = String(compactSetMatch[1] || '').trim();
+      const local = this.allProducts.find((p: any) => {
+        const skuCompact = String(p?.sku || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        return skuCompact === baseCompact;
+      });
+      if (local) {
+        const product = this.attachSizeOptions({ ...local });
+        const setOptions: SizeOption[] = Array.isArray(product?._sizeOptions)
+          ? product._sizeOptions.filter((o: SizeOption) => o.type === 'set')
+          : [];
+        if (setOptions.length) return { product, preferredOptionId: setOptions[0].id };
+        return { product };
+      }
+    }
+
+    const setMatch = raw.match(/^QKSET\|([^|]+)\|([^|]*)\|(.+)$/i);
+    if (setMatch) {
+      const baseSkuRaw = String(setMatch[1] || '').trim();
+      const variantId = String(setMatch[2] || '').trim();
+      const labels = String(setMatch[3] || '')
+        .split(',')
+        .map((x) => String(x || '').trim())
+        .filter(Boolean);
+      if (baseSkuRaw && labels.length) {
+        try {
+          const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+          const skuCandidates = [...new Set([baseSkuRaw, baseSkuRaw.toUpperCase(), baseSkuRaw.toLowerCase()])];
+          for (const skuCandidate of skuCandidates) {
+            const skuQuery = query(productsRef, where('sku', '==', skuCandidate), limit(1));
+            const skuSnap = await getDocs(skuQuery);
+            if (!skuSnap.empty) {
+              const d = skuSnap.docs[0];
+              const product = this.attachSizeOptions({ id: d.id, ...d.data() });
+              const setKey = labels.join('|');
+              const preferredOptionId = variantId ? `cvset:${variantId}:${setKey}` : `set:${setKey}`;
+              return { product, preferredOptionId };
+            }
+          }
+          const local = this.allProducts.find((p: any) => String(p?.sku || '').toUpperCase() === baseSkuRaw.toUpperCase());
+          if (local) {
+            const product = this.attachSizeOptions({ ...local });
+            const setKey = labels.join('|');
+            const preferredOptionId = variantId ? `cvset:${variantId}:${setKey}` : `set:${setKey}`;
+            return { product, preferredOptionId };
+          }
+        } catch (e) {
+          console.error('findProductByBarcodeOrSku set decode error', e);
+        }
+      }
+    }
     // Try "baseSKU" + size first so we get preferredSizeLabel; then try full barcode as SKU
     const candidates: { sku: string; sizeLabel?: string }[] = [];
     if (normalized.includes('-')) {
@@ -1354,6 +1501,24 @@ export class PosComponent implements OnInit {
       if (!barcodeSnap.empty) {
         const d = barcodeSnap.docs[0];
         const product = this.attachSizeOptions({ id: d.id, ...d.data() });
+        return { product };
+      }
+      // Final fuzzy fallback from already loaded product list for imperfect scans.
+      const localFallback = this.allProducts.find((p: any) => {
+        const sku = String(p?.sku || '').toUpperCase();
+        const skuCompact = sku.replace(/[^A-Z0-9]/g, '');
+        if (!skuCompact || compact.length < 5) return false;
+        return compact === skuCompact || compact.endsWith(skuCompact) || skuCompact.endsWith(compact);
+      });
+      if (localFallback) {
+        const product = this.attachSizeOptions({ ...localFallback });
+        const wantsSet = compact.includes('SET');
+        if (wantsSet) {
+          const setOptions: SizeOption[] = Array.isArray(product?._sizeOptions)
+            ? product._sizeOptions.filter((o: SizeOption) => o.type === 'set')
+            : [];
+          if (setOptions.length) return { product, preferredOptionId: setOptions[0].id };
+        }
         return { product };
       }
     } catch (e) {
@@ -1436,7 +1601,7 @@ export class PosComponent implements OnInit {
     this.stopBarcodeCamera();
     const result = await this.findProductByBarcodeOrSku(code);
     if (result?.product) {
-      this.addProductFromSearch(result.product, result.preferredSizeLabel);
+      this.addProductFromSearch(result.product, result.preferredSizeLabel, result.preferredOptionId);
       this.toast.show('Product added from scan', 'success');
     } else {
       this.toast.show('Product not found for barcode: ' + code, 'error');

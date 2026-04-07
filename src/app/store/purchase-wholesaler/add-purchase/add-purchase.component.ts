@@ -17,6 +17,12 @@ import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from '../services/purchase-invoice.service';
 import { getGstRate, determineGstSplit, normalizeState } from '../../../utils/gst-slab.util';
+import { BarcodeLabelPrintService } from '../../settings/barcode-labels/barcode-label-print.service';
+import {
+  BarcodeLabelPdfItem,
+  BarcodeLabelSettings,
+  DEFAULT_BARCODE_LABEL_SETTINGS,
+} from '../../settings/barcode-labels/barcode-label.types';
 
 type Vendor = {
   id?: string;
@@ -89,16 +95,6 @@ type PurchaseLine = {
   skuBase?: string;
 };
 
-// Define the flexible LabelItem type
-type LabelItem = { 
-  sku: string; 
-  textTop?: string; 
-  textMid?: string; 
-  textBottom?: string; 
-  price?: number 
-};
-
-
 @Component({
   selector: 'app-add-purchase',
   standalone: true,
@@ -149,9 +145,8 @@ export class AddPurchaseComponent implements OnInit {
 
   costingMethod: 'average' | 'replace' = 'average';
 
-  // ===== Label preferences =====
-  labelsPerUnit = true; 
-  labelFormat: 'small' | 'medium' | 'large' = 'small';
+  /** From Store Settings → Barcode labels */
+  labelSettings: BarcodeLabelSettings = { ...DEFAULT_BARCODE_LABEL_SETTINGS };
   labelOutput: 'pdf' | 'print' = 'pdf'; 
 
   // ===== TEMP maintenance tool state (unchanged) =====
@@ -166,7 +161,8 @@ export class AddPurchaseComponent implements OnInit {
     private firestore: Firestore,
     private toast: ToastService,
     private functions: Functions,
-    private purchaseInvoiceService: PurchaseInvoiceService
+    private purchaseInvoiceService: PurchaseInvoiceService,
+    private barcodeLabelPrint: BarcodeLabelPrintService
   ) {}
 
   ngOnInit(): void {
@@ -187,6 +183,8 @@ export class AddPurchaseComponent implements OnInit {
     } else {
       this.recalcTotals();
     }
+
+    this.barcodeLabelPrint.getSettings(this.storeId).then((s) => (this.labelSettings = s));
   }
 
   // ---------- Utils ----------
@@ -825,266 +823,49 @@ export class AddPurchaseComponent implements OnInit {
   }
 
   private async handleLabelsAfterSave(payload: any) {
-    const labelItems = this.buildLabelItemsFromPayload(payload);
+    const settings = await this.barcodeLabelPrint.getSettings(this.storeId);
+    this.labelSettings = settings;
+    const labelItems = this.buildLabelItemsFromPayload(payload, settings.labelsPerUnit);
     if (!labelItems.length) return;
-
+    const fname = `labels_${(payload.invoiceNo || 'purchase').replace(/[/\\?%*:|"<>]/g, '-')}_${new Date().toISOString().slice(0, 10)}.pdf`;
     if (this.labelOutput === 'pdf') {
-      await this.downloadLabelPDF(labelItems, {
-        vendor: payload.vendorName,
-        invoiceNo: payload.invoiceNo,
-        date: payload.invoiceDate
-      });
+      await this.barcodeLabelPrint.downloadPdf(this.storeId, labelItems, fname, settings);
     } else {
-      this.openLabelPrintWindow(labelItems, {
-        vendor: payload.vendorName,
-        invoiceNo: payload.invoiceNo,
-        date: payload.invoiceDate
-      });
+      this.barcodeLabelPrint.openPrintWindow(labelItems, settings);
     }
   }
 
-  // ---------- Labels: build items (CORRECTED SKU PRIORITIZATION) ----------
-  private buildLabelItemsFromPayload(payload: any): LabelItem[] {
-    const items: LabelItem[] = [];
-    
+  private buildLabelItemsFromPayload(payload: any, labelsPerUnit: boolean): BarcodeLabelPdfItem[] {
+    const items: BarcodeLabelPdfItem[] = [];
+    const perUnit = labelsPerUnit;
+
     for (const it of payload.items || []) {
-      // Base SKU comes from the payload item's 'sku' field, which is guaranteed to be the product SKU
       const baseSku = it.sku;
       const unitPrice = Number(it.unitCost) || 0;
-      
+      const productName = String(it.productName || '').trim() || undefined;
+
       for (const sq of it.sizeQuantities || []) {
         const count = Math.max(Number(sq.qty || 0), 0);
-        
-        // Final SKU/Barcode text is base SKU + Size Label
-        const sizeComponent = (sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '') ? '' : sq.label;
+        const sizeComponent =
+          sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '' ? '' : String(sq.label || '');
         const skuFull = [baseSku, sizeComponent].filter(Boolean).join('-');
-        
-        const one: LabelItem = {
+        const sizeLabel = sizeComponent || undefined;
+
+        const one: BarcodeLabelPdfItem = {
           sku: skuFull,
-          textTop: undefined,
-          textMid: undefined,
-          textBottom: skuFull, // Use final SKU for display
-          price: unitPrice > 0 ? unitPrice : undefined
+          productName,
+          sizeLabel,
+          price: unitPrice > 0 ? unitPrice : undefined,
         };
 
-        if (this.labelsPerUnit) {
+        if (perUnit) {
           for (let i = 0; i < count; i++) items.push({ ...one });
-        } else {
-          items.push({ ...one }); 
+        } else if (count > 0) {
+          items.push({ ...one });
         }
       }
     }
     return items;
-  }
-
-  // ---------- Labels: PRINT (existing window approach) ----------
-  private openLabelPrintWindow(labelItems: LabelItem[], meta: { vendor: string; invoiceNo?: string; date?: Date }) {
-    const w = window.open('', '_blank', 'noopener,noreferrer,width=1080,height=800');
-    if (!w) return;
-
-    const sizeCSS = this.labelFormat === 'large'
-      ? { w: 62, h: 38, fontTop: 10.5, fontMid: 9.5, fontBot: 9 }
-      : this.labelFormat === 'medium'
-      ? { w: 50, h: 30, fontTop: 10, fontMid: 9, fontBot: 8.5 }
-      : { w: 38, h: 21, fontTop: 9, fontMid: 8.5, fontBot: 8 };
-
-    const mm = (n: number) => Math.round(n * 3.78);
-
-    const styles = `
-      <style>
-        @page { margin: 6mm; }
-        body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji','Segoe UI Emoji', 'Segoe UI Symbol'; }
-        .meta { font-size: 11px; color: #374151; margin-bottom: 10px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(${mm(sizeCSS.w)}px, 1fr)); gap: 8px; }
-        .label { width: ${mm(sizeCSS.w)}px; height: ${mm(sizeCSS.h)}px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 6px 4px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; }
-        .t1 { font-size: ${sizeCSS.fontTop}px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 0; visibility: hidden; } 
-        .row2 { display:none; }
-        .barcode-wrap { display: flex; justify-content: center; align-items: center; flex-grow: 1; padding: 2px 0; }
-        .barcode { width: 100%; height: 100%; }
-        .bot { font-size: ${sizeCSS.fontBot}px; color:#6b7280; display:flex; justify-content:center; align-items:flex-end; }
-        .sku { font-weight: 600; color:#111827; }
-        @media print { .meta { display:none; } .label { border: 0; } body { margin: 0; } }
-      </style>
-    `;
-
-    const head = `
-      <head>
-        <meta charset="utf-8">
-        <title>Inventory Labels</title>
-        ${styles}
-        <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
-      </head>
-    `;
-
-    const labelHtml = labelItems.map((it, i) => {
-      const elId = `bc_${i}`;
-      return `
-        <div class="label">
-          <div class="t1" title="${this.escape(it.textTop)}">${this.escape(it.textTop)}</div>
-          <div class="row2"></div>
-          <div class="barcode-wrap"><svg id="${elId}" class="barcode"></svg></div>
-          <div class="bot"><span class="sku">${this.escape(it.sku)}</span></div>
-        </div>
-      `;
-    }).join('');
-
-    const body = `
-      <body>
-        <div class="grid">${labelHtml}</div>
-        <script>
-          (function init() {
-            function draw() {
-              var items = ${JSON.stringify(labelItems.map(l => l.sku))};
-              for (var i = 0; i < items.length; i++) {
-                var id = 'bc_' + i;
-                var el = document.getElementById(id);
-                if (!el) continue;
-                try { 
-                  JsBarcode(el, items[i], { format:"CODE128", width:1.3, height: 60, displayValue:false, margin:0, textMargin:0 }); 
-                } catch(e) { console.error("Barcode fail:", e); }
-              }
-              setTimeout(function(){ window.print(); }, 250);
-            }
-            if (window.JsBarcode) { draw(); } else { window.addEventListener('load', draw); }
-          })();
-        </script>
-      </body>
-    `;
-
-    w.document.open();
-    w.document.write(`<html>${head}${body}</html>`);
-    w.document.close();
-  }
-
-  // ---------- Labels: PDF DOWNLOAD ----------
-  private async downloadLabelPDF(
-    labelItems: LabelItem[],
-    meta: { vendor: string; invoiceNo?: string; date?: Date }
-  ) {
-    await this.ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
-    await this.ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
-
-    // @ts-ignore
-    const { jsPDF } = (window as any).jspdf;
-    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-
-    const label = this.labelFormat === 'large'
-      ? { w: 62, h: 38, fBot: 7.8, barH: 26 }
-      : this.labelFormat === 'medium'
-      ? { w: 50, h: 30, fBot: 7.6, barH: 20 }
-      : { w: 38, h: 21, fBot: 7, barH: 12 };
-
-    const page = { w: 210, h: 297, margin: 6, gap: 3 };
-    const innerW = page.w - page.margin * 2;
-    const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
-    const xStart = page.margin;
-    let x = xStart, y = page.margin; 
-
-    const canvas = document.createElement('canvas');
-
-    const skuRowY = label.h - 5.5;
-    const priceRowY = label.h - 2;
-    const barcodeAreaHeight = skuRowY - 1; 
-    const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
-
-    let col = 0;
-    for (let i = 0; i < labelItems.length; i++) {
-      if (y + label.h + page.margin > page.h) {
-        doc.addPage();
-        y = page.margin; 
-        x = xStart; col = 0;
-      }
-
-      const it = labelItems[i];
-      doc.setDrawColor(225); doc.setLineWidth(0.2);
-      doc.roundedRect(x, y, label.w, label.h, 2, 2);
-
-      // --- Barcode ---
-      try {
-        const barcodeText = it.sku || 'N/A';
-        const imgWidth = label.w - 4; 
-        
-        (window as any).JsBarcode(canvas, barcodeText, { 
-          format: 'CODE128', 
-          displayValue: false,
-          width: 1.3,
-          height: barcodeDrawHeight,
-          margin: 0,
-          textMargin: 0 
-        }); 
-        
-        const data = canvas.toDataURL('image/png');
-        
-        const barcodeYCenter = y + (barcodeAreaHeight / 2);
-        
-        doc.addImage(data, 'PNG', x + 2, barcodeYCenter - barcodeDrawHeight / 2, imgWidth, barcodeDrawHeight, undefined, 'FAST');
-      } catch (error) {
-         console.warn(`Barcode failed for SKU ${it.sku}:`, error);
-      }
-
-      // --- SKU Text (Bottom Row) ---
-      doc.setFontSize(label.fBot); doc.setFont('helvetica', 'bold'); doc.setTextColor(20);
-      const skuTxt = it.sku || '';
-      const skuTxtWidth = doc.getTextWidth(skuTxt);
-      const skuXCenter = x + (label.w / 2) - (skuTxtWidth / 2);
-      doc.text(skuTxt, skuXCenter, y + skuRowY);
-
-      // --- Price Text (just below SKU) ---
-      const priceNum = typeof it.price === 'number' ? it.price : undefined;
-      if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
-        const priceTxt = `₹${priceNum.toFixed(2)}`;
-        doc.setFontSize(label.fBot - 1);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(55);
-        const priceTxtWidth = doc.getTextWidth(priceTxt);
-        const priceXCenter = x + (label.w / 2) - (priceTxtWidth / 2);
-        doc.text(priceTxt, priceXCenter, y + priceRowY);
-      }
-
-      // Advance grid
-      col++;
-      if (col >= cols) {
-        col = 0; x = xStart; y += label.h + page.gap;
-      } else {
-        x += label.w + page.gap;
-      }
-    }
-
-    const fname = `labels_${new Date().toISOString().slice(0,10)}_sku_only.pdf`;
-    doc.save(fname);
-  }
-
-  // Fit long text to width: truncate with ellipsis if needed
-  private fitText(doc: any, text: string, maxWidth: number, fontSize: number): string {
-    if (!text) return '';
-    let t = text;
-    while (doc.getTextWidth(t) > maxWidth) {
-      if (t.length <= 1) break;
-      t = t.slice(0, -2) + '…';
-    }
-    return t;
-  }
-
-  // Dynamically load external libs once
-  private ensureLib(globalName: string, src: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      // @ts-ignore
-      if ((window as any)[globalName]) return resolve();
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error(`Failed to load ${src}`));
-      document.head.appendChild(s);
-    });
-  }
-
-  private escape(s: any) {
-    return String(s ?? '')
-      .replace(/&/g,'&amp;')
-      .replace(/</g,'&lt;')
-      .replace(/>/g,'&gt;')
-      .replace(/"/g,'&quot;');
   }
 
 

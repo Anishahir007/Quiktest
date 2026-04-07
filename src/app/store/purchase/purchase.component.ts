@@ -8,6 +8,8 @@ import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from './services/purchase-invoice.service';
 import { migratePurchaseGstin } from '../../utils/migrate-purchase-gstin';
+import { BarcodeLabelPrintService } from '../settings/barcode-labels/barcode-label-print.service';
+import { BarcodeLabelPdfItem } from '../settings/barcode-labels/barcode-label.types';
 import { Subscription } from 'rxjs';
 
 type PurchaseDoc = {
@@ -124,7 +126,8 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     private firestore: Firestore,
     private toast: ToastService,
     private purchaseInvoiceService: PurchaseInvoiceService,
-    private functions: Functions
+    private functions: Functions,
+    private barcodeLabelPrint: BarcodeLabelPrintService
   ) {}
 
   ngOnInit(): void {
@@ -697,7 +700,6 @@ export class PurchaseComponent implements OnInit, OnDestroy {
   // ================= Barcode labels from purchase (prefer GRN received qty) =================
   async downloadLabelsForPurchase(purchase: any): Promise<void> {
     try {
-      // Reuse AddPurchase label builder by mimicking its payload shape
       const hasGrn = !!purchase?.grn?.items?.length;
 
       let labelSourceItems: any[] = [];
@@ -721,41 +723,28 @@ export class PurchaseComponent implements OnInit, OnDestroy {
         }));
       }
 
-      // Build a payload compatible with AddPurchaseComponent.buildLabelItemsFromPayload
-      const payload: any = {
-        vendorName: purchase.vendorName,
-        invoiceNo: purchase.invoiceNo,
-        invoiceDate: this.toDate(purchase.invoiceDate) || new Date(),
-        items: labelSourceItems
-      };
-
-      // Inline minimal version of buildLabelItemsFromPayload just for label generation
-      type LabelItem = {
-        sku: string;
-        textTop?: string;
-        textMid?: string;
-        textBottom?: string;
-        price?: number;
-      };
-
-      const labelItems: LabelItem[] = [];
-      for (const it of payload.items || []) {
+      const settings = await this.barcodeLabelPrint.getSettings(this.storeId);
+      const perUnit = settings.labelsPerUnit;
+      const labelItems: BarcodeLabelPdfItem[] = [];
+      for (const it of labelSourceItems || []) {
         const baseSku = it.sku;
         const unitPrice = Number(it.unitCost) || 0;
+        const productName = String(it.productName || '').trim() || undefined;
         for (const sq of it.sizeQuantities || []) {
           const count = Math.max(Number(sq.qty || 0), 0);
           const sizeComponent =
-            sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '' ? '' : sq.label;
+            sq.label === 'FS' || sq.label === 'Free Size' || sq.label === '' ? '' : String(sq.label || '');
           const skuFull = [baseSku, sizeComponent].filter(Boolean).join('-');
-          const one: LabelItem = {
+          const one: BarcodeLabelPdfItem = {
             sku: skuFull,
-            textTop: undefined,
-            textMid: undefined,
-            textBottom: skuFull,
+            productName,
+            sizeLabel: sizeComponent || undefined,
             price: unitPrice > 0 ? unitPrice : undefined
           };
           if (count <= 0) continue;
-          for (let i = 0; i < count; i++) {
+          if (perUnit) {
+            for (let i = 0; i < count; i++) labelItems.push({ ...one });
+          } else {
             labelItems.push({ ...one });
           }
         }
@@ -766,109 +755,11 @@ export class PurchaseComponent implements OnInit, OnDestroy {
         return;
       }
 
-      // Use the same PDF layout as AddPurchase labels (small size, PDF)
-      // We recreate only the PDF render part here to avoid coupling to AddPurchase component.
       this.toast.show('Generating barcode labels...', 'info');
-
-      // Load libs
-      const ensureLib = (globalName: string, src: string): Promise<void> =>
-        new Promise((resolve, reject) => {
-          if ((window as any)[globalName]) return resolve();
-          const s = document.createElement('script');
-          s.src = src;
-          s.async = true;
-          s.onload = () => resolve();
-          s.onerror = () => reject(new Error(`Failed to load ${src}`));
-          document.head.appendChild(s);
-        });
-
-      await ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
-      await ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
-
-      const { jsPDF } = (window as any).jspdf;
-      const docPdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-      const label = { w: 38, h: 21, fBot: 7, barH: 12 };
-      const page = { w: 210, h: 297, margin: 6, gap: 3 };
-      const innerW = page.w - page.margin * 2;
-      const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
-      const xStart = page.margin;
-      let x = xStart,
-        y = page.margin;
-      const canvas = document.createElement('canvas');
-      const skuRowY = label.h - 5.5;
-      const priceRowY = label.h - 2;
-      const barcodeAreaHeight = skuRowY - 1;
-      const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
-      let col = 0;
-
-      for (let i = 0; i < labelItems.length; i++) {
-        if (y + label.h + page.margin > page.h) {
-          docPdf.addPage();
-          y = page.margin;
-          x = xStart;
-          col = 0;
-        }
-        const it = labelItems[i];
-        docPdf.setDrawColor(225);
-        docPdf.setLineWidth(0.2);
-        docPdf.roundedRect(x, y, label.w, label.h, 2, 2);
-        try {
-          const barcodeText = it.sku || 'N/A';
-          (window as any).JsBarcode(canvas, barcodeText, {
-            format: 'CODE128',
-            displayValue: false,
-            width: 1.3,
-            height: barcodeDrawHeight,
-            margin: 0,
-            textMargin: 0
-          });
-          const dataUrl = canvas.toDataURL('image/png');
-          const barcodeYCenter = y + barcodeAreaHeight / 2;
-          docPdf.addImage(
-            dataUrl,
-            'PNG',
-            x + 2,
-            barcodeYCenter - barcodeDrawHeight / 2,
-            label.w - 4,
-            barcodeDrawHeight,
-            undefined,
-            'FAST'
-          );
-        } catch (err) {
-          console.warn('Barcode fail', it.sku, err);
-        }
-
-        docPdf.setFontSize(label.fBot);
-        docPdf.setFont('helvetica', 'bold');
-        docPdf.setTextColor(20);
-        const skuTxt = it.sku || '';
-        const skuTxtWidth = docPdf.getTextWidth(skuTxt);
-        docPdf.text(skuTxt, x + label.w / 2 - skuTxtWidth / 2, y + skuRowY);
-
-        const priceNum = typeof it.price === 'number' ? it.price : undefined;
-        if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
-          const priceTxt = `₹${priceNum.toFixed(2)}`;
-          docPdf.setFontSize(label.fBot - 1);
-          docPdf.setFont('helvetica', 'normal');
-          docPdf.setTextColor(55);
-          const priceTxtWidth = docPdf.getTextWidth(priceTxt);
-          docPdf.text(priceTxt, x + label.w / 2 - priceTxtWidth / 2, y + priceRowY);
-        }
-
-        col++;
-        if (col >= cols) {
-          col = 0;
-          x = xStart;
-          y += label.h + page.gap;
-        } else {
-          x += label.w + page.gap;
-        }
-      }
-
       const fname = `purchase_labels_${purchase.invoiceNo || purchase.id || ''}_${new Date()
         .toISOString()
         .slice(0, 10)}.pdf`;
-      docPdf.save(fname);
+      await this.barcodeLabelPrint.downloadPdf(this.storeId, labelItems, fname, settings);
       this.toast.show('Barcode labels downloaded', 'success');
     } catch (err: any) {
       console.error('Failed to generate labels for purchase', err);

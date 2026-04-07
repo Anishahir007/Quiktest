@@ -1,0 +1,5 @@
+.barcode-labels-page .shopify-card {
+  background: var(--bs-body-bg, #fff);
+  border-radius: 8px;
+  border: 1px solid var(--bs-border-color, #e5e7eb);
+}

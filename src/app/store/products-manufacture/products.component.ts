@@ -31,6 +31,8 @@ import {
   totalInventoryFromColorVariants,
   variantStockKey
 } from './product-color-variant.util';
+import { BarcodeLabelPrintService } from '../settings/barcode-labels/barcode-label-print.service';
+import { BarcodeLabelPdfItem } from '../settings/barcode-labels/barcode-label.types';
 import {
   computeSkuPrefix,
   formatSkuWithSequence,
@@ -80,14 +82,12 @@ type ProductRow = {
   useColorVariants?: boolean;
   colorVariants?: any[];
 };
+type LabelMode = 'size' | 'set';
 
 interface InventorySummaryEntry {
   count: number;
   delta: number;
 }
-
-/** For product label PDF (same as purchase labels). */
-type ProductLabelItem = { sku: string; textTop?: string; textMid?: string; textBottom?: string; price?: number };
 
 @Component({
   selector: 'app-products',
@@ -232,7 +232,8 @@ export class ProductsComponent implements OnInit {
     private authSvc: AuthService,
     private storage: Storage,
     private planService: PlanService,
-    private deliveryNoteService: StockTransferDeliveryNoteService
+    private deliveryNoteService: StockTransferDeliveryNoteService,
+    private barcodeLabelPrint: BarcodeLabelPrintService
   ) {
     this.db = getFirestore();
   }
@@ -2185,132 +2186,201 @@ export class ProductsComponent implements OnInit {
     return this.inventoryModalProduct?.businessLocationIds || [];
   }
 
-  private buildLabelItemsFromProduct(row: ProductRow): ProductLabelItem[] {
-    const items: ProductLabelItem[] = [];
+  private buildSizeWiseLabelItems(row: ProductRow, labelsPerUnit: boolean): BarcodeLabelPdfItem[] {
+    const items: BarcodeLabelPdfItem[] = [];
     const baseSku = (row.sku || row.id || '').toString().trim() || 'SKU';
+    const productName = String(row.name || '').trim() || undefined;
+    const singleColor = String(row.color || '').trim() || undefined;
+
+    const pushRepeated = (one: BarcodeLabelPdfItem, inv: number) => {
+      if (inv <= 0) return;
+      if (labelsPerUnit) {
+        for (let i = 0; i < inv; i++) items.push({ ...one });
+      } else {
+        items.push({ ...one });
+      }
+    };
+
+    if (row.useColorVariants && Array.isArray(row.colorVariants) && row.colorVariants.length) {
+      for (const v of row.colorVariants) {
+        const color = String(v?.color || '').trim() || undefined;
+        const sizes = Array.isArray(v?.sizes) ? v.sizes : [];
+        for (const s of sizes) {
+          const label = (s.label || 'FS').trim();
+          const inv = Math.max(0, Number(s.inventory) || 0);
+          const sizePart = label === 'FS' || label === 'Free Size' || label === '' ? '' : label;
+          const skuFull = [baseSku, sizePart].filter(Boolean).join('-');
+          const sizePrice = Number(s.price ?? row.price ?? 0) || 0;
+          pushRepeated(
+            {
+              sku: skuFull,
+              productName,
+              sizeLabel: sizePart || undefined,
+              color,
+              price: sizePrice > 0 ? sizePrice : undefined,
+            },
+            inv
+          );
+        }
+      }
+      return items;
+    }
+
     const sizes = Array.isArray(row.sizes) ? row.sizes : [];
     if (sizes.length === 0) {
       const total = Number(row.totalInventory) || 0;
-      if (total > 0) {
-        const skuFull = baseSku;
-        const price = Number(row.price ?? 0) || 0;
-        for (let i = 0; i < total; i++) {
-          items.push({ sku: skuFull, textBottom: skuFull, price: price > 0 ? price : undefined });
-        }
-      }
+      const price = Number(row.price ?? 0) || 0;
+      pushRepeated(
+        {
+          sku: baseSku,
+          productName,
+          color: singleColor,
+          price: price > 0 ? price : undefined,
+        },
+        total
+      );
       return items;
     }
     for (const s of sizes) {
       const label = (s.label || 'FS').trim();
       const inv = Math.max(0, Number(s.inventory) || 0);
-      const sizePart = (label === 'FS' || label === 'Free Size' || label === '') ? '' : label;
+      const sizePart = label === 'FS' || label === 'Free Size' || label === '' ? '' : label;
       const skuFull = [baseSku, sizePart].filter(Boolean).join('-');
-      for (let i = 0; i < inv; i++) {
-        const sizePrice = Number(s.price ?? row.price ?? 0) || 0;
-        items.push({ sku: skuFull, textBottom: skuFull, price: sizePrice > 0 ? sizePrice : undefined });
-      }
+      const sizePrice = Number(s.price ?? row.price ?? 0) || 0;
+      pushRepeated(
+        {
+          sku: skuFull,
+          productName,
+          sizeLabel: sizePart || undefined,
+          color: singleColor,
+          price: sizePrice > 0 ? sizePrice : undefined,
+        },
+        inv
+      );
     }
     return items;
   }
 
-  async downloadLabelsForProduct(row: ProductRow): Promise<void> {
-    const labelItems = this.buildLabelItemsFromProduct(row);
-    if (labelItems.length === 0) {
-      alert('No inventory/sizes for this product. Add sizes and inventory first.');
-      return;
+  private buildSetWiseLabelItems(row: ProductRow, labelsPerUnit: boolean): BarcodeLabelPdfItem[] {
+    const items: BarcodeLabelPdfItem[] = [];
+    const baseSku = (row.sku || row.id || '').toString().trim() || 'SKU';
+    const productName = String(row.name || '').trim() || undefined;
+    const basePrice = Number(row.price ?? 0) || 0;
+
+    const pushSets = (one: BarcodeLabelPdfItem, setCount: number) => {
+      if (setCount <= 0) return;
+      if (labelsPerUnit) {
+        for (let i = 0; i < setCount; i++) items.push({ ...one });
+      } else {
+        items.push({ ...one });
+      }
+    };
+
+    const safeSetLabels = (raw: any): string[] =>
+      Array.isArray(raw) ? raw.map((x: any) => String(x || '').trim()).filter(Boolean) : [];
+
+    if (row.useColorVariants && Array.isArray(row.colorVariants) && row.colorVariants.length) {
+      for (const v of row.colorVariants) {
+        const color = String(v?.color || '').trim() || undefined;
+        const cfg = v?.setConfig?.enabled ? v.setConfig : row.setConfig;
+        if (!cfg?.enabled) continue;
+        const setLabels = safeSetLabels(cfg?.setLabels);
+        if (!setLabels.length) continue;
+        const sizes = Array.isArray(v?.sizes) ? v.sizes : [];
+        const perLabelInv = setLabels.map((lbl) => {
+          const rowSize = sizes.find((s: any) => String(s?.label || '').trim() === lbl);
+          return Math.max(0, Number(rowSize?.inventory || 0));
+        });
+        if (perLabelInv.some((x) => x <= 0)) continue;
+        const setCount = Math.floor(Math.min(...perLabelInv));
+        if (setCount <= 0) continue;
+        const setText = `SET ${setLabels.join('-')}`;
+        const skuFull = `${baseSku}-SET`;
+        const barcodeValue = `${baseSku}-SET`;
+        const setPrice = Number(cfg?.pricePerSet ?? basePrice) || basePrice || undefined;
+        pushSets(
+          {
+            sku: skuFull,
+              barcodeValue,
+            productName,
+            sizeLabel: setText,
+            color,
+            price: setPrice,
+          },
+          setCount
+        );
+      }
+      return items;
     }
+
+    const cfg = row.setConfig;
+    if (!cfg?.enabled) return items;
+    const setLabels = safeSetLabels(cfg?.setLabels);
+    if (!setLabels.length) return items;
+    const sizes = Array.isArray(row.sizes) ? row.sizes : [];
+    const perLabelInv = setLabels.map((lbl) => {
+      const s = sizes.find((x: any) => String(x?.label || '').trim() === lbl);
+      return Math.max(0, Number(s?.inventory || 0));
+    });
+    if (perLabelInv.some((x) => x <= 0)) return items;
+    const setCount = Math.floor(Math.min(...perLabelInv));
+    if (setCount <= 0) return items;
+    const setText = `SET ${setLabels.join('-')}`;
+    const skuFull = `${baseSku}-SET`;
+    const barcodeValue = `${baseSku}-SET`;
+    const setPrice = Number(cfg?.pricePerSet ?? basePrice) || basePrice || undefined;
+    pushSets(
+      {
+        sku: skuFull,
+        barcodeValue,
+        productName,
+        sizeLabel: setText,
+        color: String(row.color || '').trim() || undefined,
+        price: setPrice,
+      },
+      setCount
+    );
+    return items;
+  }
+
+  private resolveLabelModeForDownload(enableSizeWise: boolean, enableSetWise: boolean): LabelMode | null {
+    if (enableSizeWise && !enableSetWise) return 'size';
+    if (enableSetWise && !enableSizeWise) return 'set';
+    if (!enableSizeWise && !enableSetWise) return null;
+    const raw = (window.prompt("Label mode? Type 'size' for Size-wise or 'set' for Set-wise.", 'size') || '')
+      .trim()
+      .toLowerCase();
+    if (raw === 'set') return 'set';
+    if (raw === 'size') return 'size';
+    return null;
+  }
+
+  async downloadLabelsForProduct(row: ProductRow): Promise<void> {
     try {
-      await this.downloadProductLabelsPDF(labelItems);
+      const settings = await this.barcodeLabelPrint.getSettings(this.storeId);
+      const mode = this.resolveLabelModeForDownload(settings.enableSizeWise, settings.enableSetWise);
+      if (!mode) {
+        alert('Please select a valid label mode (size/set), or enable one mode in Settings.');
+        return;
+      }
+      const labelItems =
+        mode === 'set'
+          ? this.buildSetWiseLabelItems(row, settings.labelsPerUnit)
+          : this.buildSizeWiseLabelItems(row, settings.labelsPerUnit);
+      if (labelItems.length === 0) {
+        alert(
+          mode === 'set'
+            ? 'No set-wise labels found. Check set config and inventory for this product.'
+            : 'No inventory/sizes for this product. Add sizes and inventory first.'
+        );
+        return;
+      }
+      const fname = `product_labels_${mode}_${(row.sku || row.id || 'sku').toString().replace(/[/\\?%*:|"<>]/g, '-')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+      await this.barcodeLabelPrint.downloadPdf(this.storeId, labelItems, fname, settings);
     } catch (e) {
       console.error(e);
       alert('Failed to generate labels. Try again.');
     }
-  }
-
-  private ensureLib(globalName: string, src: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      if ((window as any)[globalName]) return resolve();
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.onload = () => resolve();
-      s.onerror = () => reject(new Error(`Failed to load ${src}`));
-      document.head.appendChild(s);
-    });
-  }
-
-  private async downloadProductLabelsPDF(labelItems: ProductLabelItem[]): Promise<void> {
-    await this.ensureLib('JsBarcode', 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js');
-    await this.ensureLib('jspdf', 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
-    const { jsPDF } = (window as any).jspdf;
-    const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-    const label = { w: 38, h: 21, fBot: 7, barH: 12 };
-    const page = { w: 210, h: 297, margin: 6, gap: 3 };
-    const innerW = page.w - page.margin * 2;
-    const cols = Math.max(1, Math.floor((innerW + page.gap) / (label.w + page.gap)));
-    const xStart = page.margin;
-    let x = xStart, y = page.margin;
-    const canvas = document.createElement('canvas');
-    const skuRowY = label.h - 5.5;
-    const priceRowY = label.h - 2;
-    const barcodeAreaHeight = skuRowY - 1;
-    const barcodeDrawHeight = Math.min(label.barH, barcodeAreaHeight * 0.9);
-    let col = 0;
-    for (let i = 0; i < labelItems.length; i++) {
-      if (y + label.h + page.margin > page.h) {
-        doc.addPage();
-        y = page.margin;
-        x = xStart;
-        col = 0;
-      }
-      const it = labelItems[i];
-      doc.setDrawColor(225);
-      doc.setLineWidth(0.2);
-      doc.roundedRect(x, y, label.w, label.h, 2, 2);
-      try {
-        const barcodeText = it.sku || 'N/A';
-        (window as any).JsBarcode(canvas, barcodeText, {
-          format: 'CODE128',
-          displayValue: false,
-          width: 1.3,
-          height: barcodeDrawHeight,
-          margin: 0,
-          textMargin: 0
-        });
-        const data = canvas.toDataURL('image/png');
-        const barcodeYCenter = y + (barcodeAreaHeight / 2);
-        doc.addImage(data, 'PNG', x + 2, barcodeYCenter - barcodeDrawHeight / 2, label.w - 4, barcodeDrawHeight, undefined, 'FAST');
-      } catch (err) {
-        console.warn('Barcode fail', it.sku, err);
-      }
-      doc.setFontSize(label.fBot);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(20);
-      const skuTxt = it.sku || '';
-      const skuTxtWidth = doc.getTextWidth(skuTxt);
-      doc.text(skuTxt, x + (label.w / 2) - (skuTxtWidth / 2), y + skuRowY);
-
-      const priceNum = typeof it.price === 'number' ? it.price : undefined;
-      if (priceNum !== undefined && !Number.isNaN(priceNum) && priceNum > 0) {
-        const priceTxt = `₹${priceNum.toFixed(2)}`;
-        doc.setFontSize(label.fBot - 1);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(55);
-        const priceTxtWidth = doc.getTextWidth(priceTxt);
-        const priceXCenter = x + (label.w / 2) - (priceTxtWidth / 2);
-        doc.text(priceTxt, priceXCenter, y + priceRowY);
-      }
-      col++;
-      if (col >= cols) {
-        col = 0;
-        x = xStart;
-        y += label.h + page.gap;
-      } else {
-        x += label.w + page.gap;
-      }
-    }
-    const fname = `product_labels_${new Date().toISOString().slice(0, 10)}.pdf`;
-    doc.save(fname);
   }
 
   // Helper methods for template

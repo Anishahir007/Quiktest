@@ -53,29 +53,18 @@
             </div>
           </div>
 
-          <!-- Label preferences -->
           <div class="col-md-4">
             <div class="label-pref">
-              <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="labelsPerUnit" [(ngModel)]="labelsPerUnit" name="labelsPerUnit">
-                <label class="form-check-label" for="labelsPerUnit">
-                  One label per unit (qty)
-                </label>
+              <div class="small text-muted mb-2">
+                Label size &amp; fields:
+                <a [routerLink]="['/stores', storeId, 'settings', 'barcode-labels']">Store Settings → Barcode labels</a>
               </div>
-
-              <label class="form-label small mb-1">Label Size</label>
-              <select class="form-select form-select-sm mb-2" [(ngModel)]="labelFormat" name="labelFormat">
-                <option value="small">Small (38×21 mm)</option>
-                <option value="medium">Medium (50×30 mm)</option>
-                <option value="large">Large (62×38 mm)</option>
-              </select>
-
               <label class="form-label small mb-1">Output</label>
               <select class="form-select form-select-sm" [(ngModel)]="labelOutput" name="labelOutput">
                 <option value="pdf">PDF (download)</option>
                 <option value="print">Print dialog</option>
               </select>
-              <div class="tiny mt-2">Labels auto-generate after save.</div>
+              <div class="tiny mt-2 text-muted">Labels use saved settings and auto-generate after save.</div>
             </div>
           </div>
         </div>
