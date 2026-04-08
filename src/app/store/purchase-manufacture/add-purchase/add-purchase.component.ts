@@ -23,6 +23,7 @@ import {
   BarcodeLabelSettings,
   DEFAULT_BARCODE_LABEL_SETTINGS,
 } from '../../settings/barcode-labels/barcode-label.types';
+import { resolvePurchaseInvoiceStore } from '../../utils/resolve-purchase-invoice-store';
 
 type Vendor = {
   id?: string;
@@ -788,10 +789,18 @@ private refreshProductsIfChanged() {
     }
 
     try {
-      // Load store profile
       const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeRootRef = doc(this.firestore, `stores/${this.storeId}`);
+      const [storeProfileSnap, storeRootSnap] = await Promise.all([
+        getDoc(storeProfileRef),
+        getDoc(storeRootRef)
+      ]);
       const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+      const storeRoot = storeRootSnap.exists() ? storeRootSnap.data() : {};
+      const storeFields = resolvePurchaseInvoiceStore(
+        storeProfile as Record<string, unknown>,
+        storeRoot as Record<string, unknown>
+      );
 
       // Prepare invoice items
       const invoiceItems = (payload.items || []).flatMap((item: any) => {
@@ -841,13 +850,7 @@ private refreshProductsIfChanged() {
         other: Number(payload.charges?.other || 0),
         discount: Number(payload.charges?.discount || 0),
         total: Number(payload.total || 0),
-        storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
-        storeAddress: (storeProfile as any)?.address || '',
-        storePhone: (storeProfile as any)?.contactNo || '',
-        storeEmail: (storeProfile as any)?.email || '',
-        storeGstin: (storeProfile as any)?.gstNo || '',
-        storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || ''
+        ...storeFields
       };
 
       // Generate invoice PDF as blob
@@ -867,7 +870,7 @@ private refreshProductsIfChanged() {
       // Prepare email subject and body
       const vendorName = (vendor as any)?.name || payload.vendorName;
       const invoiceNo = payload.invoiceNo || purchaseId;
-      const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
+      const storeName = storeFields.storeName;
       
       const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
       const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n${deliveryDate ? `- Delivery Date: ${deliveryDate.toLocaleDateString()}\n` : ''}- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${payload.agentName ? `- Agent: ${payload.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;

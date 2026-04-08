@@ -628,12 +628,13 @@ export class PurchaseInvoiceService {
       <div class="lbl">Invoice To (Company)</div>
       <div class="box">
         <strong>${this.esc(data.storeName || "Company")}</strong><br/>
-        ${data.storeAddress ? this.esc(data.storeAddress) + "<br/>" : ""}
+        ${data.storeAddress ? this.escLinesHtml(data.storeAddress) + "<br/>" : ""}
         ${data.storeGstin ? `GSTIN: ${this.esc(data.storeGstin)}<br/>` : ""}
         ${data.storeState ? `State: ${this.esc(data.storeState)}${data.storeStateCode ? " (" + this.esc(data.storeStateCode) + ")" : ""}<br/>` : ""}
         ${data.companyPan ? `PAN: ${this.esc(data.companyPan)}<br/>` : ""}
         ${data.companyCin ? `CIN: ${this.esc(data.companyCin)}<br/>` : ""}
-        ${data.storePhone ? `Ph: ${this.esc(data.storePhone)}` : ""}
+        ${data.storePhone ? `Ph: ${this.esc(data.storePhone)}<br/>` : ""}
+        ${data.storeEmail ? `Email: ${this.esc(data.storeEmail)}` : ""}
       </div>
       <div class="lbl" style="margin-top:8px">Supplier</div>
       <div class="box">

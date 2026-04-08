@@ -6,6 +6,7 @@ import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from '../services/purchase-invoice.service';
 import { RouterModule } from '@angular/router';
+import { resolvePurchaseInvoiceStore } from '../../utils/resolve-purchase-invoice-store';
 
 export type ViewPurchaseLine = {
   productId: string;
@@ -449,8 +450,17 @@ export class ViewPurchaseComponent implements OnInit {
     try {
       this.toast.show('Generating invoice...', 'info');
       const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeRootRef = doc(this.firestore, `stores/${this.storeId}`);
+      const [storeProfileSnap, storeRootSnap] = await Promise.all([
+        getDoc(storeProfileRef),
+        getDoc(storeRootRef)
+      ]);
       const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+      const storeRoot = storeRootSnap.exists() ? storeRootSnap.data() : {};
+      const storeFields = resolvePurchaseInvoiceStore(
+        storeProfile as Record<string, unknown>,
+        storeRoot as Record<string, unknown>
+      );
       let vendorData: any = { name: this.purchase.vendorName };
       if (this.purchase.vendorId) {
         const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${this.purchase.vendorId}`);
@@ -568,16 +578,7 @@ export class ViewPurchaseComponent implements OnInit {
           igst: Number(taxObj.igst || 0),
           total: Number(taxObj.total || 0)
         },
-        storeName: (storeProfile as any)?.companyName || (storeProfile as any)?.brandName || 'Store',
-        storeAddress: (storeProfile as any)?.address || '',
-        storePhone: (storeProfile as any)?.contactNo || '',
-        storeEmail: (storeProfile as any)?.email || '',
-        storeGstin: (storeProfile as any)?.gstNo || '',
-        storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || '',
-        brandName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || '',
-        companyPan: (storeProfile as any)?.pan || (storeProfile as any)?.PAN || '',
-        companyCin: (storeProfile as any)?.cin || (storeProfile as any)?.CIN || '',
+        ...storeFields,
         paidAmount: this.paidAmount,
         balancePending: this.balancePending,
         ...this.poReferenceFieldsForPdf()
@@ -595,8 +596,17 @@ export class ViewPurchaseComponent implements OnInit {
     try {
       this.toast.show('Generating GRN invoice...', 'info');
       const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-      const storeProfileSnap = await getDoc(storeProfileRef);
+      const storeRootRef = doc(this.firestore, `stores/${this.storeId}`);
+      const [storeProfileSnap, storeRootSnap] = await Promise.all([
+        getDoc(storeProfileRef),
+        getDoc(storeRootRef)
+      ]);
       const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+      const storeRoot = storeRootSnap.exists() ? storeRootSnap.data() : {};
+      const storeFields = resolvePurchaseInvoiceStore(
+        storeProfile as Record<string, unknown>,
+        storeRoot as Record<string, unknown>
+      );
       let vendorData: any = { name: this.purchase.vendorName };
       if (this.purchase.vendorId) {
         const vendorRef = doc(this.firestore, `stores/${this.storeId}/vendors/${this.purchase.vendorId}`);
@@ -680,16 +690,7 @@ export class ViewPurchaseComponent implements OnInit {
           igst: 0,
           total: Number(batch.taxTotal || 0)
         },
-        storeName: (storeProfile as any)?.companyName || (storeProfile as any)?.brandName || 'Store',
-        storeAddress: (storeProfile as any)?.address || '',
-        storePhone: (storeProfile as any)?.contactNo || '',
-        storeEmail: (storeProfile as any)?.email || '',
-        storeGstin: (storeProfile as any)?.gstNo || '',
-        storeState: (storeProfile as any)?.state || '',
-        storeStateCode: (storeProfile as any)?.stateCode || '',
-        brandName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || '',
-        companyPan: (storeProfile as any)?.pan || (storeProfile as any)?.PAN || '',
-        companyCin: (storeProfile as any)?.cin || (storeProfile as any)?.CIN || '',
+        ...storeFields,
         paidAmount,
         balancePending,
         ...this.poReferenceFieldsForPdf()

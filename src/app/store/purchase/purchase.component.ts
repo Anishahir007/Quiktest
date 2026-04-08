@@ -11,6 +11,7 @@ import { migratePurchaseGstin } from '../../utils/migrate-purchase-gstin';
 import { BarcodeLabelPrintService } from '../settings/barcode-labels/barcode-label-print.service';
 import { BarcodeLabelPdfItem } from '../settings/barcode-labels/barcode-label.types';
 import { Subscription } from 'rxjs';
+import { resolvePurchaseInvoiceStore } from '../utils/resolve-purchase-invoice-store';
 
 type PurchaseDoc = {
   id?: string;
@@ -582,11 +583,15 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     return Math.round((Number(n) || 0) * 100) / 100;
   }
 
-  private async loadStoreAndVendor(purchase: any): Promise<[any, any]> {
-    // Load store profile
+  private async loadStoreAndVendor(purchase: any): Promise<[any, any, any]> {
     const storeProfileRef = doc(this.firestore, `stores/${this.storeId}/settings/profile`);
-    const storeProfileSnap = await getDoc(storeProfileRef);
+    const storeRootRef = doc(this.firestore, `stores/${this.storeId}`);
+    const [storeProfileSnap, storeRootSnap] = await Promise.all([
+      getDoc(storeProfileRef),
+      getDoc(storeRootRef)
+    ]);
     const storeProfile = storeProfileSnap.exists() ? storeProfileSnap.data() : {};
+    const storeRoot = storeRootSnap.exists() ? storeRootSnap.data() : {};
 
     // Load vendor details
     let vendorData: any = { name: purchase.vendorName };
@@ -602,13 +607,14 @@ export class PurchaseComponent implements OnInit, OnDestroy {
       }
     }
 
-    return [storeProfile, vendorData];
+    return [storeProfile, vendorData, storeRoot];
   }
 
   private async buildInvoiceData(
     purchase: any,
     storeProfile: any,
     vendorData: any,
+    storeRoot: any,
     forGrn: boolean
   ): Promise<PurchaseInvoiceData> {
     const invoiceDate = this.toDate(purchase.invoiceDate) || this.toDate(purchase.createdAt) || new Date();
@@ -642,6 +648,8 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     const paidAmount = this.getPurchasePaidAmount(purchase);
     const balancePending = Math.max(0, this.round2(total - paidAmount));
 
+    const storeFields = resolvePurchaseInvoiceStore(storeProfile, storeRoot);
+
     return {
       purchaseId: purchase.id || '',
       invoiceNo: purchase.invoiceNo || purchase.id || '',
@@ -661,13 +669,7 @@ export class PurchaseComponent implements OnInit, OnDestroy {
       other,
       discount,
       total,
-      storeName: (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store',
-      storeAddress: (storeProfile as any)?.address || '',
-      storePhone: (storeProfile as any)?.contactNo || '',
-      storeEmail: (storeProfile as any)?.email || '',
-      storeGstin: (storeProfile as any)?.gstNo || '',
-      storeState: (storeProfile as any)?.state || '',
-      storeStateCode: (storeProfile as any)?.stateCode || '',
+      ...storeFields,
       paidAmount,
       balancePending
     };
@@ -676,9 +678,9 @@ export class PurchaseComponent implements OnInit, OnDestroy {
   async downloadInvoice(purchase: any) {
     try {
       this.toast.show('Generating invoice...', 'info');
-      const [storeProfile, vendorData] = await this.loadStoreAndVendor(purchase);
+      const [storeProfile, vendorData, storeRoot] = await this.loadStoreAndVendor(purchase);
       const hasGrn = !!purchase?.grn?.items?.length;
-      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
+      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, storeRoot, hasGrn);
 
       await this.purchaseInvoiceService.downloadPurchaseInvoice(invoiceData, this.storeId);
       this.toast.show('Invoice downloaded successfully', 'success');
@@ -838,7 +840,7 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
 
     try {
       this.toast.show('Preparing invoice...', 'info');
-      const [storeProfile, vendorData] = await this.loadStoreAndVendor(purchase);
+      const [storeProfile, vendorData, storeRoot] = await this.loadStoreAndVendor(purchase);
 
       const vendorEmail = vendorData?.email || purchase.vendorEmail || '';
       if (!vendorEmail) {
@@ -846,7 +848,7 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
         return;
       }
       const hasGrn = !!purchase?.grn?.items?.length;
-      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, hasGrn);
+      const invoiceData = await this.buildInvoiceData(purchase, storeProfile, vendorData, storeRoot, hasGrn);
       invoiceData.vendor.email = vendorEmail;
       const invoiceDate = invoiceData.invoiceDate;
 
@@ -867,7 +869,7 @@ Your purchases now have vendor GSTIN and will appear in GSTR-2A reports.`;
       // Prepare email subject and body
       const vendorName = vendorData.name || purchase.vendorName;
       const invoiceNo = purchase.invoiceNo || purchase.id || '';
-      const storeName = (storeProfile as any)?.brandName || (storeProfile as any)?.companyName || 'Store';
+      const storeName = resolvePurchaseInvoiceStore(storeProfile, storeRoot).storeName;
       
       const emailSubject = `Purchase Invoice - ${invoiceNo} - ${storeName}`;
       const emailBody = `Hello ${vendorName},\n\nPlease find attached the Purchase Invoice for Invoice #${invoiceNo}.\n\nPurchase Details:\n- Invoice Number: ${invoiceNo}\n- Invoice Date: ${invoiceDate.toLocaleDateString()}\n${invoiceData.deliveryDate ? `- Delivery Date: ${invoiceData.deliveryDate.toLocaleDateString()}\n` : ''}- Total Amount: ₹${invoiceData.total.toFixed(2)}\n${purchase.agentName ? `- Agent: ${purchase.agentName}\n` : ''}\nThank you for your business!\n\nBest regards,\n${storeName}`;
