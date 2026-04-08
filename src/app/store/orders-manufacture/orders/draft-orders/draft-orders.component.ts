@@ -204,10 +204,11 @@ export class DraftOrdersComponent implements OnInit {
       const basePrice = Number(meta?.price ?? item.unitPrice ?? 0) || 0;
       const taxRate = format === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
       const color = this.resolveDraftLineColor(item, meta);
+      const metaSku = String(meta?.sku || '').trim();
       const lineSizes = setSizes.length ? setSizes : undefined;
       return {
         name: item.name || 'Item',
-        sku: item.sku || '',
+        sku: String(item.sku || item.skuBase || item.article || '').trim() || metaSku || '',
         color,
         size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
         sizes: lineSizes,

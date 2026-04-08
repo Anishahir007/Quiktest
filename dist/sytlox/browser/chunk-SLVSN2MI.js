@@ -1,4 +1,4 @@
-import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js";import{p as Z,pc as J,s as K,wc as _,xc as tt}from"./chunk-B2BW6W6M.js";import{a as ht}from"./chunk-P6KQUN7B.js";import{e as mt,g as I}from"./chunk-RA2WU32H.js";var D=mt(ht());var yt=(()=>{class N{firestore;constructor(t){this.firestore=t}loadInvoiceSettings(t,o){return I(this,null,function*(){if(!this.firestore||!t)return null;try{let s=_(this.firestore,`stores/${t}/settings/invoices`),a=yield tt(s);if(a.exists())return a.data()[o]||null}catch(s){console.error("Error loading invoice settings:",s)}return null})}downloadInvoice(t,o,s,a){return I(this,null,function*(){let g=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,g,a),r=document.createElement("div");r.style.position="absolute",r.style.left="-9999px",r.style.width="210mm",r.style.padding="20px",r.style.backgroundColor="white",r.innerHTML=l,document.body.appendChild(r);try{yield new Promise(F=>setTimeout(F,100));let m=yield(0,D.default)(r,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),v=new G("p","mm","a4"),h=v.internal.pageSize.getWidth(),$=m.height*h/m.width,T=m.toDataURL("image/png");v.addImage(T,"PNG",0,0,h,$,"","FAST");let A=`Invoice-${t.orderNumber||t.orderId}-${new Date().getTime()}.pdf`;v.save(A),document.body.removeChild(r)}catch(m){console.error("Error generating PDF:",m),this.printInvoice(t,o,s,a),document.body.removeChild(r)}})}generateInvoiceBlob(t,o,s,a){return I(this,null,function*(){let g=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,g,a),r=document.createElement("div");r.style.position="absolute",r.style.left="-9999px",r.style.width="210mm",r.style.padding="20px",r.style.backgroundColor="white",r.innerHTML=l,document.body.appendChild(r);try{yield new Promise(F=>setTimeout(F,100));let m=yield(0,D.default)(r,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),v=new G("p","mm","a4"),h=v.internal.pageSize.getWidth(),$=m.height*h/m.width,T=m.toDataURL("image/png");v.addImage(T,"PNG",0,0,h,$,"","FAST");let A=v.output("blob");return document.body.removeChild(r),A}catch(m){throw console.error("Error generating PDF blob:",m),document.body.removeChild(r),m}})}printInvoice(t,o,s,a){return I(this,null,function*(){let g=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,g,a),r=window.open("","_blank");if(!r){alert("Please allow popups to print invoice");return}r.document.write(l),r.document.close(),r.onload=()=>{setTimeout(()=>{r.print()},250)}})}getInvoiceTemplate(t,o,s,a){if(this.isManufacturerStoreType(a))return this.getManufacturerTemplate(t,s);switch(o){case"format1":return this.getFormat1Template(t,s);case"format3":return this.getFormat3Template(t,s);default:return this.getFormat1Template(t,s)}}getFormat1Template(t,o){let s=o||{headerColor:"#0c9349",accentColor:"#28a745",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank you for your business!",showTaxBreakdown:!0,headerText:"TAX INVOICE"},a=String(t.invoiceTitle||s.headerText||"INVOICE"),g=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
+import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js";import{p as Z,pc as J,s as K,wc as _,xc as tt}from"./chunk-B2BW6W6M.js";import{a as ht}from"./chunk-P6KQUN7B.js";import{e as gt,g as z}from"./chunk-RA2WU32H.js";var D=gt(ht());var yt=(()=>{class S{firestore;constructor(t){this.firestore=t}loadInvoiceSettings(t,o){return z(this,null,function*(){if(!this.firestore||!t)return null;try{let s=_(this.firestore,`stores/${t}/settings/invoices`),a=yield tt(s);if(a.exists())return a.data()[o]||null}catch(s){console.error("Error loading invoice settings:",s)}return null})}downloadInvoice(t,o,s,a){return z(this,null,function*(){let m=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,m,a),r=document.createElement("div");r.style.position="absolute",r.style.left="-9999px",r.style.width="210mm",r.style.padding="20px",r.style.backgroundColor="white",r.innerHTML=l,document.body.appendChild(r);try{yield new Promise(A=>setTimeout(A,100));let g=yield(0,D.default)(r,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),v=new G("p","mm","a4"),h=v.internal.pageSize.getWidth(),y=g.height*h/g.width,$=g.toDataURL("image/png");v.addImage($,"PNG",0,0,h,y,"","FAST");let N=`Invoice-${t.orderNumber||t.orderId}-${new Date().getTime()}.pdf`;v.save(N),document.body.removeChild(r)}catch(g){console.error("Error generating PDF:",g),this.printInvoice(t,o,s,a),document.body.removeChild(r)}})}generateInvoiceBlob(t,o,s,a){return z(this,null,function*(){let m=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,m,a),r=document.createElement("div");r.style.position="absolute",r.style.left="-9999px",r.style.width="210mm",r.style.padding="20px",r.style.backgroundColor="white",r.innerHTML=l,document.body.appendChild(r);try{yield new Promise(A=>setTimeout(A,100));let g=yield(0,D.default)(r,{scale:2,useCORS:!0,allowTaint:!0,logging:!1,backgroundColor:"#ffffff"}),v=new G("p","mm","a4"),h=v.internal.pageSize.getWidth(),y=g.height*h/g.width,$=g.toDataURL("image/png");v.addImage($,"PNG",0,0,h,y,"","FAST");let N=v.output("blob");return document.body.removeChild(r),N}catch(g){throw console.error("Error generating PDF blob:",g),document.body.removeChild(r),g}})}printInvoice(t,o,s,a){return z(this,null,function*(){let m=s?yield this.loadInvoiceSettings(s,o):null,l=this.getInvoiceTemplate(t,o,m,a),r=window.open("","_blank");if(!r){alert("Please allow popups to print invoice");return}r.document.write(l),r.document.close(),r.onload=()=>{setTimeout(()=>{r.print()},250)}})}getInvoiceTemplate(t,o,s,a){if(this.isManufacturerStoreType(a))return this.getManufacturerTemplate(t,s);switch(o){case"format1":return this.getFormat1Template(t,s);case"format3":return this.getFormat3Template(t,s);default:return this.getFormat1Template(t,s)}}getFormat1Template(t,o){let s=o||{headerColor:"#0c9349",accentColor:"#28a745",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank you for your business!",showTaxBreakdown:!0,headerText:"TAX INVOICE"},a=String(t.invoiceTitle||s.headerText||"INVOICE"),m=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
 <!DOCTYPE html>
 <html>
 <head>
@@ -102,7 +102,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
           <span>\u20B9${t.shipping.toFixed(2)}</span>
         </div>
         ${(t.discount??0)>0?`<div class="summary-row"><span>Discount:</span><span>- \u20B9${(t.discount||0).toFixed(2)}</span></div>`:""}
-        ${t.tax>0&&s.showTaxBreakdown!==!1?g?`
+        ${t.tax>0&&s.showTaxBreakdown!==!1?m?`
         <div class="summary-row"><span>CGST:</span><span>\u20B9${(t.cgst||0).toFixed(2)}</span></div>
         <div class="summary-row"><span>SGST:</span><span>\u20B9${(t.sgst||0).toFixed(2)}</span></div>
         `:`
@@ -124,21 +124,21 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
   </div>
 </body>
 </html>
-    `}isManufacturerStoreType(t){let o=String(t||"").toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ").trim();return o.includes("manufacturer")||o.includes("manufacture")||o.includes("manufacturing")}getManufacturerTemplate(t,o){let s=o||{},a=String(s?.topHeading||"*SHREE GANESHAY NAMAH*"),g=String(t.invoiceTitle||"TAX INVOICE"),l=g.trim().toUpperCase()==="POS SALES INVOICE"?"PO SALES ORDER":g,r=String(s?.termsHeading||"TERMS & CONDITIONS"),v=String(s?.termsText||`1. Interest @ 18% p.a will be charged if payment not made within due date.
+    `}isManufacturerStoreType(t){let o=String(t||"").toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ").trim();return o.includes("manufacturer")||o.includes("manufacture")||o.includes("manufacturing")}getManufacturerTemplate(t,o){let s=o||{},a=String(s?.topHeading||"*SHREE GANESHAY NAMAH*"),m=String(t.invoiceTitle||"TAX INVOICE"),l=m.trim().toUpperCase()==="POS SALES INVOICE"?"PO SALES ORDER":m,r=String(s?.termsHeading||"TERMS & CONDITIONS"),v=String(s?.termsText||`1. Interest @ 18% p.a will be charged if payment not made within due date.
 2. Goods once sold will not be taken back.
 3. Subject to local jurisdiction.`).split(`
-`).map(e=>e.trim()).filter(Boolean).map(e=>`${e}<br>`).join(""),h=e=>String(e||"").trim().replace(/\s+/g," ").toUpperCase(),$=e=>String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"),T=e=>{if(!e?.isSet)return[];let i=h;if(Array.isArray(e?.sizeQuantities)&&e.sizeQuantities.length){let p=e.sizeQuantities.map(c=>i(c?.label??c?.size??c?.name)).filter(c=>!!c);return[...new Set(p)]}let n=Array.isArray(e?.selectedSetSizes)?e.selectedSetSizes:Array.isArray(e?.sizes)?e.sizes:[];if(n.length){let p=n.map(c=>i(c)).filter(c=>!!c);return[...new Set(p)]}return[]},A=(e,i)=>{let n=String(e||"").split(/[,/|\s]+/g).map(c=>h(c)).filter(Boolean),p=[];for(let c of n){let u=c.match(/^([A-Z0-9]+)-([A-Z0-9]+)$/);if(u&&i&&i.length){let y=u[1],w=u[2],d=i.indexOf(y),x=i.indexOf(w);if(d!==-1&&x!==-1){let S=Math.min(d,x),L=Math.max(d,x);for(let b=S;b<=L;b++)p.push(i[b]);continue}}p.push(c)}return Array.from(new Set(p))},F=e=>{let i=Number(e?.quantity||0),n={};if(!e?.isSet)return n;let p=Array.isArray(e?.sizeQuantities)?e.sizeQuantities:[];if(p.length>0){for(let d of p){let x=h(d?.label??d?.size??d?.name),S=Number(d?.qty??d?.quantity??0);!x||S<=0||(n[x]=(n[x]||0)+S)}if(Object.keys(n).length>0)return n}let u=(Array.isArray(e?.selectedSetSizes)?e.selectedSetSizes:Array.isArray(e?.sizes)?e.sizes:[]).map(d=>h(d)).filter(Boolean);if(u.length>0){for(let d of u)n[d]=(n[d]||0)+i;return n}let y=T(e),w=A(String(e?.size||""),y.length?y:null);for(let d of w)n[d]=i;return n},E=t.items.map(e=>F(e)),R=Array.from(new Set(E.flatMap(e=>Object.keys(e)))),C=[],O=new Set;for(let e of t.items)for(let i of T(e))R.includes(i)&&!O.has(i)&&(O.add(i),C.push(i));let st=R.filter(e=>!O.has(e)).sort((e,i)=>e.localeCompare(i));C.push(...st);let z=C.length>0?C:["SIZE"],j=t.items.map((e,i)=>{let n=E[i]||{},p=Object.values(n).reduce((c,u)=>c+Number(u||0),0);return p>0?p:Number(e?.quantity||0)}),ot=j.reduce((e,i)=>e+Number(i||0),0),W=t.pricingMode||"inclusive",B=e=>{let i=Number(e?.taxRate);if(i>0)return i;let n=Number(e?.pieceCount)||1,p=Number(e?.unitPrice||0);return et(p,n)*100},it=e=>{let i=Number(e.total||0),n=B(e);return n<=0||W==="exclusive"?i:i/(1+n/100)},U=t.items.map(e=>it(e)),rt=t.items.map((e,i)=>{let n=Number(e.quantity||0),p=Number(e.unitPrice||0),c=B(e),u=c>0?1+c/100:1,y=U[i],w=E[i]||{},d=j[i]||n,x=d>0?d:e?.isSet&&Number(e?.pieceCount)>1&&n>0?n*Number(e.pieceCount):n>0?n:0,S=x>0&&y?y/x:W==="exclusive"?p:p/u,L=z.map(X=>`<td class="c">${w[X]!=null?w[X]:""}</td>`).join(""),b=[];String(e.name||"").trim()&&b.push(String(e.name).trim()),!e?.isSet&&String(e.size||"").trim()&&b.push(`(${String(e.size).trim()})`),String(e.sku||"").trim()&&b.push(`\xB7 ${String(e.sku).trim()}`);let pt=b.length?b.join(" "):"\u2014",gt=String(e.color||"").trim();return`
+`).map(e=>e.trim()).filter(Boolean).map(e=>`${e}<br>`).join(""),h=e=>String(e||"").trim().replace(/\s+/g," ").toUpperCase(),y=e=>String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"),$=e=>{if(!e?.isSet)return[];let i=h;if(Array.isArray(e?.sizeQuantities)&&e.sizeQuantities.length){let p=e.sizeQuantities.map(c=>i(c?.label??c?.size??c?.name)).filter(c=>!!c);return[...new Set(p)]}let n=Array.isArray(e?.selectedSetSizes)?e.selectedSetSizes:Array.isArray(e?.sizes)?e.sizes:[];if(n.length){let p=n.map(c=>i(c)).filter(c=>!!c);return[...new Set(p)]}return[]},N=(e,i)=>{let n=String(e||"").split(/[,/|\s]+/g).map(c=>h(c)).filter(Boolean),p=[];for(let c of n){let u=c.match(/^([A-Z0-9]+)-([A-Z0-9]+)$/);if(u&&i&&i.length){let f=u[1],T=u[2],d=i.indexOf(f),x=i.indexOf(T);if(d!==-1&&x!==-1){let w=Math.min(d,x),L=Math.max(d,x);for(let k=w;k<=L;k++)p.push(i[k]);continue}}p.push(c)}return Array.from(new Set(p))},A=e=>{let i=Number(e?.quantity||0),n={};if(!e?.isSet)return n;let p=Array.isArray(e?.sizeQuantities)?e.sizeQuantities:[];if(p.length>0){for(let d of p){let x=h(d?.label??d?.size??d?.name),w=Number(d?.qty??d?.quantity??0);!x||w<=0||(n[x]=(n[x]||0)+w)}if(Object.keys(n).length>0)return n}let u=(Array.isArray(e?.selectedSetSizes)?e.selectedSetSizes:Array.isArray(e?.sizes)?e.sizes:[]).map(d=>h(d)).filter(Boolean);if(u.length>0){for(let d of u)n[d]=(n[d]||0)+i;return n}let f=$(e),T=N(String(e?.size||""),f.length?f:null);for(let d of T)n[d]=i;return n},E=t.items.map(e=>A(e)),R=Array.from(new Set(E.flatMap(e=>Object.keys(e)))),I=[],O=new Set;for(let e of t.items)for(let i of $(e))R.includes(i)&&!O.has(i)&&(O.add(i),I.push(i));let st=R.filter(e=>!O.has(e)).sort((e,i)=>e.localeCompare(i));I.push(...st);let F=I.length>0?I:["SIZE"],j=t.items.map((e,i)=>{let n=E[i]||{},p=Object.values(n).reduce((c,u)=>c+Number(u||0),0);return p>0?p:Number(e?.quantity||0)}),ot=j.reduce((e,i)=>e+Number(i||0),0),W=t.pricingMode||"inclusive",B=e=>{let i=Number(e?.taxRate);if(i>0)return i;let n=Number(e?.pieceCount)||1,p=Number(e?.unitPrice||0);return et(p,n)*100},it=e=>{let i=Number(e.total||0),n=B(e);return n<=0||W==="exclusive"?i:i/(1+n/100)},U=t.items.map(e=>it(e)),rt=t.items.map((e,i)=>{let n=Number(e.quantity||0),p=Number(e.unitPrice||0),c=B(e),u=c>0?1+c/100:1,f=U[i],T=E[i]||{},d=j[i]||n,x=d>0?d:e?.isSet&&Number(e?.pieceCount)>1&&n>0?n*Number(e.pieceCount):n>0?n:0,w=x>0&&f?f/x:W==="exclusive"?p:p/u,L=F.map(X=>`<td class="c">${T[X]!=null?T[X]:""}</td>`).join(""),pt=String(e.sku||"").trim()||"-",mt=String(e.color||"").trim();return`
           <tr>
             <td class="c">${i+1}</td>
-            <td>${$(pt)}</td>
-            <td>${$(gt)}</td>
+            <td>${y(pt)}</td>
+            <td>${y(mt)}</td>
             <td class="c">${e.hsn||"621142"}</td>
             ${L}
             <td class="c">${d}</td>
-            <td class="r">${S.toFixed(2)}</td>
-            <td class="r">${y.toFixed(2)}</td>
+            <td class="r">${w.toFixed(2)}</td>
+            <td class="r">${f.toFixed(2)}</td>
         </tr>
-        `}).join(""),nt=Number(t.subtotal||0),at=Number(t.discount||0),H=Number(t.shipping||0),q=Number(t.cgst||0),V=Number(t.sgst||0),P=Number(t.igst||0),k=Number(t.tax||0),lt=Number(t.total||0),f=t.items.length>0?U.reduce((e,i)=>e+i,0):nt,ct=f,Q=f+k,M=f>0?k/f*100:0,dt=!!t.storeState&&!!t.customer.state&&String(t.storeState).toLowerCase()===String(t.customer.state).toLowerCase(),Y=P>0||!dt;return`
+        `}).join(""),nt=Number(t.subtotal||0),at=Number(t.discount||0),H=Number(t.shipping||0),q=Number(t.cgst||0),V=Number(t.sgst||0),P=Number(t.igst||0),C=Number(t.tax||0),lt=Number(t.total||0),b=t.items.length>0?U.reduce((e,i)=>e+i,0):nt,ct=b,Q=b+C,M=b>0?C/b*100:0,dt=!!t.storeState&&!!t.customer.state&&String(t.storeState).toLowerCase()===String(t.customer.state).toLowerCase(),Y=P>0||!dt;return`
 <!DOCTYPE html>
 <html>
 <head>
@@ -244,7 +244,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
           <th style="width:90px;">DESCRIPTION OF<br>GOODS</th>
           <th>COLOR</th>
           <th class="c" style="width:72px;">HSN CODE</th>
-          ${z.map(e=>`<th class="c" style="width:26px;">${e}</th>`).join("")}
+          ${F.map(e=>`<th class="c" style="width:26px;">${e}</th>`).join("")}
           <th class="c" style="width:54px;">TOTAL PCS</th>
           <th class="r" style="width:72px;">RATE</th>
           <th class="r" style="width:92px;">GROSS<br>AMT</th>
@@ -256,18 +256,18 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
             <td>-</td>
             <td>-</td>
             <td class="c">-</td>
-            ${z.map(()=>'<td class="c"></td>').join("")}
+            ${F.map(()=>'<td class="c"></td>').join("")}
             <td class="c">0</td>
             <td class="r">0.00</td>
             <td class="r">0.00</td>
           </tr>`}
         ${Array.from({length:Math.max(0,7-t.items.length)}).map(()=>`
           <tr class="fill">
-            ${Array.from({length:7+z.length}).map(()=>"<td></td>").join("")}
+            ${Array.from({length:7+F.length}).map(()=>"<td></td>").join("")}
           </tr>
         `).join("")}
         <tr>
-          <td colspan="${4+z.length}" class="r"><strong>TOTAL</strong></td>
+          <td colspan="${4+F.length}" class="r"><strong>TOTAL</strong></td>
           <td class="c"><strong>${ot}</strong></td>
           <td></td>
           <td class="r"><strong>${ct.toFixed(2)}</strong></td>
@@ -278,7 +278,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
     <div class="totals">
       <div class="notes">
         <div class="pad"><strong>Remark :</strong></div>
-        <div class="pad amount-words">In Words : ${this.amountInWords(f)}</div>
+        <div class="pad amount-words">In Words : ${this.amountInWords(b)}</div>
         <div class="pad">
           <table class="gst-summary">
             ${Y?`
@@ -290,7 +290,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
               <th>VALUE AFTER TAX</th>
           </tr>
           <tr>
-              <td class="r">${f.toFixed(2)}</td>
+              <td class="r">${b.toFixed(2)}</td>
               <td class="r">${M.toFixed(2)}</td>
               <td class="r">${P.toFixed(2)}</td>
               <td class="r">${Q.toFixed(2)}</td>
@@ -306,7 +306,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
               <th>VALUE AFTER TAX</th>
           </tr>
             <tr>
-              <td class="r">${f.toFixed(2)}</td>
+              <td class="r">${b.toFixed(2)}</td>
               <td class="r">${(M/2).toFixed(2)}</td>
               <td class="r">${q.toFixed(2)}</td>
               <td class="r">${(M/2).toFixed(2)}</td>
@@ -325,12 +325,12 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
         <table>
           <tr><td class="label">Discount</td><td class="r">${at.toFixed(2)}</td></tr>
           ${H>0?`<tr><td class="label">Freight Paid</td><td class="r">${H.toFixed(2)}</td></tr>`:""}
-          <tr><td class="label">Total Amount Before Tax</td><td class="r">${f.toFixed(2)}</td></tr>
+          <tr><td class="label">Total Amount Before Tax</td><td class="r">${b.toFixed(2)}</td></tr>
           ${Y?`<tr><td class="label">IGST Total</td><td class="r">${P.toFixed(2)}</td></tr>`:`
                 <tr><td class="label">CGST Total</td><td class="r">${q.toFixed(2)}</td></tr>
                 <tr><td class="label">SGST Total</td><td class="r">${V.toFixed(2)}</td></tr>
               `}
-          ${k>0?`<tr><td class="label">Tax Amount GST</td><td class="r">${k.toFixed(2)}</td></tr>`:'<tr><td class="label">Tax Amount GST</td><td class="r">0.00</td></tr>'}
+          ${C>0?`<tr><td class="label">Tax Amount GST</td><td class="r">${C.toFixed(2)}</td></tr>`:'<tr><td class="label">Tax Amount GST</td><td class="r">0.00</td></tr>'}
           <tr><td class="label">TCS</td><td class="r">0.00</td></tr>
           <tr><td class="label"><strong>Total Amount After Tax</strong></td><td class="r"><strong>${lt.toFixed(2)}</strong></td></tr>
         </table>
@@ -353,7 +353,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
   </div>
 </body>
 </html>
-    `}getFormat3Template(t,o){let s=o||{headerColor:"#0c9349",accentColor:"#dc3545",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank You! For Purchase",showTaxBreakdown:!1,headerText:"INVOICE"},a=String(t.invoiceTitle||s.headerText||"INVOICE"),g=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
+    `}getFormat3Template(t,o){let s=o||{headerColor:"#0c9349",accentColor:"#dc3545",fontFamily:"Arial, sans-serif",showLogo:!0,showStoreAddress:!0,footerText:"Thank You! For Purchase",showTaxBreakdown:!1,headerText:"INVOICE"},a=String(t.invoiceTitle||s.headerText||"INVOICE"),m=t.storeState&&t.customer.state&&t.storeState.toLowerCase()===t.customer.state.toLowerCase();return`
 <!DOCTYPE html>
 <html>
 <head>
@@ -446,7 +446,7 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
       <div class="total-row"><span>Subtotal:</span><span>\u20B9${t.subtotal.toFixed(2)}</span></div>
       <div class="total-row"><span>Shipping:</span><span>\u20B9${t.shipping.toFixed(2)}</span></div>
       ${(t.discount??0)>0?`<div class="total-row"><span>Discount:</span><span>- \u20B9${(t.discount||0).toFixed(2)}</span></div>`:""}
-      ${t.tax>0&&s.showTaxBreakdown!==!1?g?`
+      ${t.tax>0&&s.showTaxBreakdown!==!1?m?`
       <div class="tax-summary">
         <div class="tax-row"><span>CGST:</span><span>\u20B9${(t.cgst||0).toFixed(2)}</span></div>
         <div class="tax-row"><span>SGST:</span><span>\u20B9${(t.sgst||0).toFixed(2)}</span></div>
@@ -477,4 +477,4 @@ import{b as et}from"./chunk-G2ANKOCA.js";import{a as G}from"./chunk-JE4SLKSH.js"
   </div>
 </body>
 </html>
-    `}formatDate(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(t)}formatDateShort(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"short",day:"numeric"}).format(t)}numberToWords(t){let o=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"],s=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];return t===0?"Zero":t<20?o[t]:t<100?s[Math.floor(t/10)]+(t%10!==0?" "+o[t%10]:""):t<1e3?o[Math.floor(t/100)]+" Hundred"+(t%100!==0?" "+this.numberToWords(t%100):""):t<1e5?this.numberToWords(Math.floor(t/1e3))+" Thousand"+(t%1e3!==0?" "+this.numberToWords(t%1e3):""):t<1e7?this.numberToWords(Math.floor(t/1e5))+" Lakh"+(t%1e5!==0?" "+this.numberToWords(t%1e5):""):this.numberToWords(Math.floor(t/1e7))+" Crore"+(t%1e7!==0?" "+this.numberToWords(t%1e7):"")}formatInvoiceAgentLine(t){let o=t,s=String(o?.agentName||o?.agencyName||"").trim(),a=String(o?.agentPhone||"").trim();return!s&&!a?"-":s&&a?`${s} \u2014 ${a}`:s||a}amountInWords(t){let o=Math.floor(t),s=Math.round((t-o)*100),a=this.numberToWords(o)+" Rupees";return s>0&&(a+=" and "+this.numberToWords(s)+" Paise"),a+" Only"}static \u0275fac=function(o){return new(o||N)(K(J))};static \u0275prov=Z({token:N,factory:N.\u0275fac,providedIn:"root"})}return N})();export{yt as a};
+    `}formatDate(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}).format(t)}formatDateShort(t){return new Intl.DateTimeFormat("en-IN",{year:"numeric",month:"short",day:"numeric"}).format(t)}numberToWords(t){let o=["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"],s=["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];return t===0?"Zero":t<20?o[t]:t<100?s[Math.floor(t/10)]+(t%10!==0?" "+o[t%10]:""):t<1e3?o[Math.floor(t/100)]+" Hundred"+(t%100!==0?" "+this.numberToWords(t%100):""):t<1e5?this.numberToWords(Math.floor(t/1e3))+" Thousand"+(t%1e3!==0?" "+this.numberToWords(t%1e3):""):t<1e7?this.numberToWords(Math.floor(t/1e5))+" Lakh"+(t%1e5!==0?" "+this.numberToWords(t%1e5):""):this.numberToWords(Math.floor(t/1e7))+" Crore"+(t%1e7!==0?" "+this.numberToWords(t%1e7):"")}formatInvoiceAgentLine(t){let o=t,s=String(o?.agentName||o?.agencyName||"").trim(),a=String(o?.agentPhone||"").trim();return!s&&!a?"-":s&&a?`${s} \u2014 ${a}`:s||a}amountInWords(t){let o=Math.floor(t),s=Math.round((t-o)*100),a=this.numberToWords(o)+" Rupees";return s>0&&(a+=" and "+this.numberToWords(s)+" Paise"),a+" Only"}static \u0275fac=function(o){return new(o||S)(K(J))};static \u0275prov=Z({token:S,factory:S.\u0275fac,providedIn:"root"})}return S})();export{yt as a};

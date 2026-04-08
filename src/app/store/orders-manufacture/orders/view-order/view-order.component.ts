@@ -119,7 +119,7 @@ export class ViewOrderComponent implements OnInit {
   // 🎯 NEW: Store base price data fetched from Firestore (for tax check)
   private productMetadata: Record<
     string,
-    { price: number; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
+    { price: number; sku?: string; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
   > = {}; 
 
   // Local calculation storage, updated on item edit or load
@@ -526,7 +526,13 @@ export class ViewOrderComponent implements OnInit {
    */
   private async fetchProductMetadata(): Promise<void> {
     const items: OrderItem[] = this.order?.items || [];
-    const productIds = Array.from(new Set(items.map(item => item.id)));
+    const productIds = Array.from(
+      new Set(
+        items
+          .map((item: any) => String(item?.productId || item?.id || '').trim())
+          .filter(Boolean)
+      )
+    );
 
     if (productIds.length === 0) {
       this.productMetadata = {};
@@ -536,7 +542,7 @@ export class ViewOrderComponent implements OnInit {
     try {
       const metadata: Record<
         string,
-        { price: number; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
+        { price: number; sku?: string; color?: string; useColorVariants?: boolean; colorVariants?: any[] }
       > = {};
       const productPromises = productIds.map(id => 
         getDoc(doc(this.firestore, `stores/${this.storeId}/products/${id}`))
@@ -549,6 +555,7 @@ export class ViewOrderComponent implements OnInit {
           const data = snap.data() as any;
           metadata[snap.id] = {
             price: Number(data.price || 0),
+            sku: String(data.sku || '').trim(),
             color: data.color,
             useColorVariants: !!data.useColorVariants,
             colorVariants: Array.isArray(data.colorVariants) ? data.colorVariants : []
@@ -600,12 +607,13 @@ export class ViewOrderComponent implements OnInit {
       if (pieceCount <= 1 && setSizes.length > 1) pieceCount = setSizes.length;
       const pid = item.id || item.productId;
       const basePrice = this.productMetadata[String(pid)]?.price || item.unitPrice || 0;
+      const metaSku = String(this.productMetadata[String(pid)]?.sku || '').trim();
       const taxRate =
         this.selectedInvoiceFormat === 'format1' ? getGstRate(basePrice, pieceCount) * 100 : 0;
       const color = this.resolveInvoiceColor(item);
       return {
         name: item.name,
-        sku: item.sku || '',
+        sku: String(item.sku || item.skuBase || item.article || '').trim() || metaSku || '',
         color,
         size: item.selectedSize || (setSizes.length ? setSizes.join(', ') : ''),
         selectedSetSizes: setSizes,

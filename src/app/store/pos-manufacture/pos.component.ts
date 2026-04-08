@@ -3148,7 +3148,7 @@ export class PosComponent implements OnInit {
               const lineSizes = this.invoiceLineSizeTokens(option);
               return {
                 name: item.name,
-                sku: item.sku,
+                sku: String(item.sku || item.originalProduct?.sku || '').trim(),
                 color: this.resolvePosInvoiceItemColor(item),
                 size: option?.label || '',
                 sizes: lineSizes,
@@ -3276,7 +3276,7 @@ export class PosComponent implements OnInit {
             id: item.productId,
             productId: item.productId,
             name: item.name,
-            sku: item.sku || '',
+            sku: String(item.sku || item.originalProduct?.sku || '').trim(),
             quantity: item.qty,
             unitPrice: item.price,
             total: item.total,
@@ -3343,7 +3343,7 @@ export class PosComponent implements OnInit {
             const lineSizes = this.invoiceLineSizeTokens(option);
             return {
               name: item.name,
-              sku: item.sku,
+              sku: String(item.sku || item.originalProduct?.sku || '').trim(),
               color: this.resolvePosInvoiceItemColor(item),
               size: option?.label || '',
               sizes: lineSizes,

@@ -677,11 +677,8 @@ export class InvoiceService {
           .map((sz) => `<td class="c">${sizeMap[sz] != null ? sizeMap[sz] : ""}</td>`)
           .join("");
 
-        const descParts: string[] = [];
-        if (String(item.name || "").trim()) descParts.push(String(item.name).trim());
-        if (!item?.isSet && String(item.size || "").trim()) descParts.push(`(${String(item.size).trim()})`);
-        if (String(item.sku || "").trim()) descParts.push(`· ${String(item.sku).trim()}`);
-        const descriptionCell = descParts.length ? descParts.join(" ") : "—";
+        const skuText = String(item.sku || "").trim();
+        const descriptionCell = skuText || "-";
         const colorCell = String(item.color || "").trim();
 
         return `

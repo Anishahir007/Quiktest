@@ -675,11 +675,8 @@ export class InvoiceService {
             ? listPrice
             : listPrice / taxDivisor;
 
-        const descParts: string[] = [];
-        if (String(item.name || "").trim()) descParts.push(String(item.name).trim());
-        if (!item?.isSet && String(item.size || "").trim()) descParts.push(`(${String(item.size).trim()})`);
-        if (String(item.sku || "").trim()) descParts.push(`· ${String(item.sku).trim()}`);
-        const descriptionCell = descParts.length ? descParts.join(" ") : "—";
+        const skuText = String(item.sku || "").trim();
+        const descriptionCell = skuText || "-";
         const colorCell = String(item.color || "").trim();
 
         const sizeCells = finalSizeCols
