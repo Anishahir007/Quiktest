@@ -61,3 +61,49 @@
   </app-dynamic-table>
 </div>
 
+@if (selectedHistoryNote) {
+  <div class="modal-overlay" (click)="closeHistory()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Credit Note History - {{ selectedHistoryNote.id }}</h5>
+        <button class="btn-close" (click)="closeHistory()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-2">
+          <strong>Customer:</strong> {{ selectedHistoryNote.customerName }}<br />
+          <strong>Total:</strong> ₹{{ selectedHistoryNote.amount | number:'1.2-2' }} |
+          <strong>Used:</strong> {{ selectedHistoryNote.usedPercentLabel }} |
+          <strong>Remaining:</strong> ₹{{ selectedHistoryNote.remainingAmount | number:'1.2-2' }}
+        </div>
+
+        @if (selectedHistoryNote.usageHistory.length === 0) {
+          <div class="text-muted">No redemption history yet.</div>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Used Amount</th>
+                  <th>Used At</th>
+                  <th>Redeemed By</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (u of selectedHistoryNote.usageHistory; track $index) {
+                  <tr>
+                    <td>{{ u.orderNumber || u.orderId || '—' }}</td>
+                    <td>₹{{ u.amountUsed | number:'1.2-2' }}</td>
+                    <td>{{ u.usedAt ? (u.usedAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</td>
+                    <td>{{ u.redeemedByName || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+}
+

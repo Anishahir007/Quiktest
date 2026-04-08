@@ -380,10 +380,14 @@ export class ReturnService {
           ...creditNoteEntry,
           status: 'issued',
           redeemedAmount: 0,
+          remainingAmount: Number(creditNoteEntry.amount || 0),
+          usedPercent: 0,
+          usageHistory: [],
           redeemedAt: null,
           redeemedOrderId: null,
           redeemedOrderNumber: null,
-          redeemedBy: null
+          redeemedBy: null,
+          redeemedByName: null
         });
       }
 

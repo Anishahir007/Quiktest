@@ -24,6 +24,19 @@ interface CreditNoteRow {
   createdAt: Date | null;
   redeemedAt: Date | null;
   redeemedAmount: number;
+  remainingAmount: number;
+  usedPercent: number;
+  usedPercentLabel: string;
+  usageCount: number;
+  usageSummary: string;
+  usageHistory: Array<{
+    orderId: string;
+    orderNumber?: string;
+    amountUsed: number;
+    usedAt: Date | null;
+    redeemedByName?: string;
+  }>;
+  lastRedeemedByName: string;
   issuedBy: string;
   rowHighlightClass?: string;
 }
@@ -52,6 +65,7 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
   creditNotes: CreditNoteRow[] = [];
   addOrderRoute = '';
   itemsPerPage = 10;
+  selectedHistoryNote: CreditNoteRow | null = null;
 
   stats: CreditNoteStats = {
     totalIssued: 0,
@@ -71,6 +85,10 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
     { label: 'Customer', field: 'customerName' },
     { label: 'Order #', field: 'orderNumber' },
     { label: 'Amount (₹)', field: 'amount' },
+    { label: 'Used %', field: 'usedPercentLabel' },
+    { label: 'Remaining (₹)', field: 'remainingAmount' },
+    { label: 'Used In Orders', field: 'usageSummary' },
+    { label: 'Redeemed By', field: 'lastRedeemedByName' },
     { label: 'Status', field: 'status' },
     { label: 'Redeemed On', field: 'redeemedAt' }
   ];
@@ -92,6 +110,11 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
       label: 'Redeem via POS',
       icon: 'bi bi-upc-scan me-1',
       route: () => `/stores/${this.storeId}/pos`
+    },
+    {
+      label: 'View History',
+      icon: 'bi bi-clock-history me-1',
+      click: (row: CreditNoteRow) => this.openHistory(row)
     }
   ];
 
@@ -139,7 +162,29 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
   private normalizeNote(note: any): CreditNoteRow {
     const createdAt = this.toDate(note?.createdAt);
     const redeemedAt = this.toDate(note?.redeemedAt);
-    const status = (note?.status || 'issued') as CreditNoteRow['status'];
+    const totalAmount = Number(note?.amount || 0);
+    const redeemedAmount = Number(note?.redeemedAmount || 0);
+    const remainingAmount = Math.max(0, Number(note?.remainingAmount ?? (totalAmount - redeemedAmount)));
+    const usedPercent = totalAmount > 0
+      ? Math.min(100, Math.round(((totalAmount - remainingAmount) / totalAmount) * 10000) / 100)
+      : 0;
+    const derivedStatus: CreditNoteRow['status'] = remainingAmount <= 0.01 ? 'redeemed' : 'issued';
+    const status = (note?.status === 'void' ? 'void' : derivedStatus) as CreditNoteRow['status'];
+    const usageHistoryRaw = Array.isArray(note?.usageHistory) ? note.usageHistory : [];
+    const usageHistory = usageHistoryRaw.map((u: any) => ({
+      orderId: String(u?.orderId || '').trim(),
+      orderNumber: String(u?.orderNumber || '').trim(),
+      amountUsed: Number(u?.amountUsed || 0),
+      usedAt: this.toDate(u?.usedAt),
+      redeemedByName: String(u?.redeemedByName || '').trim()
+    }));
+    const usageSummary = usageHistory.length
+      ? usageHistory
+          .map((u: any) => `${u?.orderNumber || u?.orderId || '—'}: ₹${Number(u?.amountUsed || 0).toFixed(2)}`)
+          .join(' | ')
+      : '—';
+    const lastUsage = usageHistory.length ? usageHistory[usageHistory.length - 1] : null;
+    const lastRedeemedByName = String(lastUsage?.redeemedByName || note?.redeemedByName || '').trim() || '—';
 
     return {
       id: note?.id || note?.creditNoteId || '-',
@@ -148,11 +193,18 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
       customerName: note?.customerName || '—',
       customerPhone: note?.customerPhone || '',
       customerEmail: note?.customerEmail || '',
-      amount: Number(note?.amount || 0),
+      amount: totalAmount,
       status,
       createdAt,
       redeemedAt,
-      redeemedAmount: Number(note?.redeemedAmount || 0),
+      redeemedAmount,
+      remainingAmount,
+      usedPercent,
+      usedPercentLabel: `${usedPercent.toFixed(2)}%`,
+      usageCount: usageHistory.length,
+      usageSummary,
+      usageHistory,
+      lastRedeemedByName,
       issuedBy: note?.issuedBy || '',
       rowHighlightClass: this.getRowHighlight(status)
     };
@@ -185,7 +237,7 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
 
       if (note.status === 'issued') {
         pendingCount += 1;
-        pendingAmount += note.amount;
+        pendingAmount += note.remainingAmount;
       }
     });
 
@@ -229,6 +281,14 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
       default:
         return undefined;
     }
+  }
+
+  openHistory(row: CreditNoteRow): void {
+    this.selectedHistoryNote = row;
+  }
+
+  closeHistory(): void {
+    this.selectedHistoryNote = null;
   }
 }
 

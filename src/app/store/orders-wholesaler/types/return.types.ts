@@ -78,7 +78,18 @@ export interface CreditNoteEntry {
   redeemedOrderNumber?: string;
   redeemedAt?: any;
   redeemedAmount?: number;
+  remainingAmount?: number;
+  usedPercent?: number;
+  usageHistory?: Array<{
+    orderId: string;
+    orderNumber?: string;
+    amountUsed: number;
+    usedAt: any;
+    redeemedBy?: string;
+    redeemedByName?: string;
+  }>;
   redeemedBy?: string;
+  redeemedByName?: string;
   issuedBy: string;
   createdAt: any; // Timestamp
 }

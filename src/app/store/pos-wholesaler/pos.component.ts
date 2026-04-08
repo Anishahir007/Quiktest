@@ -204,6 +204,7 @@ export class PosComponent implements OnInit {
   creditNoteError = '';
   creditNoteDeduction = 0;
   creditNoteLookupLoading = false;
+  creditNoteRedeemedByName = '';
 
   // Products Grid (Right Side)
   allProducts: any[] = [];
@@ -2302,9 +2303,9 @@ export class PosComponent implements OnInit {
     let remainingTotal = this.totals.total;
     let totalDeduction = 0;
     
-    // Calculate deduction for each credit note, respecting order
+    // Calculate deduction for each credit note, respecting order.
     for (const note of this.appliedCreditNotes) {
-      const availableAmount = Number(note.amount || 0);
+      const availableAmount = Math.max(0, Number((note.remainingAmount ?? note.amount) || 0));
       const noteDeduction = Math.min(availableAmount, remainingTotal);
       note.deductionAmount = noteDeduction;
       totalDeduction += noteDeduction;
@@ -2373,6 +2374,9 @@ export class PosComponent implements OnInit {
     }
     this.creditNoteInput = '';
     this.recalculateCreditNoteAdjustment();
+    if (this.appliedCreditNotes.length === 0) {
+      this.creditNoteRedeemedByName = '';
+    }
     this.creditNoteError = '';
     this.calculateChange();
   }
@@ -2400,17 +2404,28 @@ export class PosComponent implements OnInit {
         ...legacyNote,
         status: 'issued',
         redeemedAmount: 0,
+        remainingAmount: Number(legacyNote?.amount || 0),
+        usedPercent: 0,
+        usageHistory: [],
         redeemedAt: null,
         redeemedOrderId: null,
         redeemedOrderNumber: null,
-        redeemedBy: null
+        redeemedBy: null,
+        redeemedByName: null
       }, { merge: true });
       noteSnap = await getDoc(noteRef);
     }
 
     const noteData = noteSnap.data() as any;
-    if (noteData.status && noteData.status !== 'issued') {
+    if (noteData.status === 'void') {
       this.creditNoteError = 'Credit note already used or invalid';
+      return null;
+    }
+    const totalAmount = Number(noteData.amount || 0);
+    const redeemedAmount = Number(noteData.redeemedAmount || 0);
+    const remainingAmount = Math.max(0, Number(noteData.remainingAmount ?? (totalAmount - redeemedAmount)));
+    if (remainingAmount <= 0) {
+      this.creditNoteError = 'Credit note already fully used';
       return null;
     }
     const customerId = noteData.customerId || noteData.customer?.id || null;
@@ -2419,7 +2434,13 @@ export class PosComponent implements OnInit {
       return null;
     }
 
-    return { noteRef, noteData };
+    return {
+      noteRef,
+      noteData: {
+        ...noteData,
+        remainingAmount
+      }
+    };
   }
 
   private async findLegacyCreditNote(noteId: string): Promise<any | null> {
@@ -2665,6 +2686,11 @@ export class PosComponent implements OnInit {
       this.toast.show('Please select a customer', 'error');
       return;
     }
+    const redeemedByName = String(this.creditNoteRedeemedByName || '').trim();
+    if (this.appliedCreditNotes.length > 0 && !redeemedByName) {
+      this.toast.show('Please enter Redeemed By name for credit note usage', 'error');
+      return;
+    }
 
     // Wholesaler only: block order if "Bill on credit" is checked and limit exceeded or account on hold/blocked
     if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount) {
@@ -2770,6 +2796,18 @@ export class PosComponent implements OnInit {
         orderData.creditNoteAdjustment = {
           creditNoteIds: appliedCreditNotes.map(note => note.id),
           creditNoteAmount: creditNoteDeduction,
+          redeemedByName: redeemedByName || null,
+          noteDetails: appliedCreditNotes
+            .filter(note => Number(note?.deductionAmount || 0) > 0)
+            .map(note => ({
+              id: note.id,
+              amountUsed: Math.round(Number(note.deductionAmount || 0) * 100) / 100,
+              originalAmount: Math.round(Number(note.amount || 0) * 100) / 100,
+              remainingAfterApply: Math.max(
+                0,
+                Math.round((Number((note.remainingAmount ?? note.amount) || 0) - Number(note.deductionAmount || 0)) * 100) / 100
+              )
+            })),
           originalTotal: orderTotal,
           appliedAt: Timestamp.now()
         };
@@ -2781,6 +2819,7 @@ export class PosComponent implements OnInit {
               amount: Math.round(note.deductionAmount * 100) / 100,
               mode: 'credit-note',
               creditNoteId: note.id,
+              redeemedByName: redeemedByName || null,
               createdAt: Timestamp.now()
             });
           }
@@ -2829,8 +2868,9 @@ export class PosComponent implements OnInit {
         doc(this.firestore, note.refPath || `stores/${this.storeId}/creditNotes/${note.id}`)
       );
       const creditNoteSnaps: any[] = [];
-      const originalCreditOrderRefs: any[] = [];
-      const originalCreditOrderSnaps: any[] = [];
+        const originalCreditOrderRefs: any[] = [];
+        const originalCreditOrderSnaps: any[] = [];
+        const creditNoteMeta: Array<{ totalAmount: number; redeemedBefore: number; remainingBefore: number }> = [];
 
       await runTransaction(this.firestore, async (t) => {
         // STEP 1: Read all products first (ALL READS FIRST)
@@ -2852,14 +2892,24 @@ export class PosComponent implements OnInit {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} not found`);
           }
           const creditNoteData = creditNoteSnap.data() as any;
-          if (creditNoteData['status'] && creditNoteData['status'] !== 'issued') {
+          if (creditNoteData['status'] === 'void') {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} already used or void`);
           }
           const noteCustomerId = creditNoteData['customerId'] || creditNoteData['customer']?.id || null;
           if (noteCustomerId && noteCustomerId !== this.selectedCustomer.id) {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} belongs to another customer`);
           }
+          const totalAmount = Number(creditNoteData['amount'] || 0);
+          const redeemedBefore = Number(creditNoteData['redeemedAmount'] || 0);
+          const remainingBefore = Math.max(
+            0,
+            Number(creditNoteData['remainingAmount'] ?? (totalAmount - redeemedBefore))
+          );
+          if (remainingBefore <= 0) {
+            throw new Error(`Credit note ${appliedCreditNotes[i].id} already fully used`);
+          }
           creditNoteSnaps.push(creditNoteSnap);
+          creditNoteMeta.push({ totalAmount, redeemedBefore, remainingBefore });
           
           if (creditNoteData['orderId']) {
             const originalCreditOrderRef = doc(this.firestore, `stores/${this.storeId}/orders/${creditNoteData['orderId']}`);
@@ -2958,15 +3008,36 @@ export class PosComponent implements OnInit {
         for (let i = 0; i < creditNoteRefs.length; i++) {
           const creditNoteRef = creditNoteRefs[i];
           const note = appliedCreditNotes[i];
-          const noteDeduction = note.deductionAmount || 0;
+          const meta = creditNoteMeta[i] || { totalAmount: 0, redeemedBefore: 0, remainingBefore: 0 };
+          const requestedDeduction = Number(note.deductionAmount || 0);
+          const noteDeduction = Math.min(requestedDeduction, meta.remainingBefore);
+          if (noteDeduction <= 0) continue;
+          const redeemedAmount = Math.min(meta.totalAmount, meta.redeemedBefore + noteDeduction);
+          const remainingAmount = Math.max(0, meta.totalAmount - redeemedAmount);
+          const usedPercent = meta.totalAmount > 0 ? Math.min(100, Math.round((redeemedAmount / meta.totalAmount) * 10000) / 100) : 0;
+          const nextStatus: 'issued' | 'redeemed' = remainingAmount <= 0.01 ? 'redeemed' : 'issued';
+          const existingData = (creditNoteSnaps[i]?.data?.() || {}) as any;
+          const usageHistory = Array.isArray(existingData.usageHistory) ? [...existingData.usageHistory] : [];
+          usageHistory.push({
+            orderId: savedOrderId,
+            orderNumber,
+            amountUsed: noteDeduction,
+            usedAt: redemptionTimestamp,
+            redeemedBy: userId,
+            redeemedByName: redeemedByName || ''
+          });
           
           t.update(creditNoteRef, {
-            status: 'redeemed',
+            status: nextStatus,
             redeemedAt: redemptionTimestamp,
             redeemedOrderId: savedOrderId,
             redeemedOrderNumber: orderNumber,
-            redeemedAmount: noteDeduction,
-            redeemedBy: userId
+            redeemedAmount,
+            remainingAmount,
+            usedPercent,
+            usageHistory,
+            redeemedBy: userId,
+            redeemedByName: redeemedByName || null
           });
 
           if (originalCreditOrderRefs[i] && originalCreditOrderSnaps[i]?.exists()) {
@@ -2975,12 +3046,15 @@ export class PosComponent implements OnInit {
               if (cn.id === note.id) {
                 return {
                   ...cn,
-                  status: 'redeemed',
+                  status: nextStatus,
                   redeemedAt: redemptionTimestamp,
                   redeemedOrderId: savedOrderId,
                   redeemedOrderNumber: orderNumber,
-                  redeemedAmount: noteDeduction,
-                  redeemedBy: userId
+                  redeemedAmount,
+                  remainingAmount,
+                  usedPercent,
+                  redeemedBy: userId,
+                  redeemedByName: redeemedByName || null
                 };
               }
               return cn;

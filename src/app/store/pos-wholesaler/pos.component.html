@@ -389,6 +389,16 @@
               {{ creditNoteLookupLoading ? 'Checking...' : 'Apply' }}
             </button>
           </div>
+          <div class="mt-2">
+            <label class="form-label mb-1">Redeemed By Name *</label>
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              [(ngModel)]="creditNoteRedeemedByName"
+              placeholder="Enter name of person redeeming credit"
+            />
+            <small class="text-muted">Required when any credit note is applied.</small>
+          </div>
           @if (creditNoteError) {
             <div class="text-danger small mt-1">{{ creditNoteError }}</div>
           }
@@ -399,6 +409,7 @@
                   <div class="small">
                     <span class="text-success fw-semibold">{{ note.id }}</span>
                     <span class="text-muted ms-2">₹{{ (note.deductionAmount || 0) | number:'1.2-2' }}</span>
+                    <small class="d-block text-secondary">Remaining: ₹{{ (note.remainingAmount || 0) | number:'1.2-2' }}</small>
                   </div>
                   <button 
                     class="btn btn-sm btn-outline-danger" 
