@@ -1237,8 +1237,8 @@ export class PosComponent implements OnInit {
   }
 
   async saveNewCustomer(): Promise<void> {
-    if (!this.newCustomer.firstName || !this.newCustomer.phone || !this.newCustomer.email) {
-      this.toast.show('Please fill all required fields', 'error');
+    if (!this.newCustomer.firstName || !this.newCustomer.city || !this.newCustomer.state) {
+      this.toast.show('Please fill required fields: First Name, City, State', 'error');
       return;
     }
 
@@ -1248,8 +1248,8 @@ export class PosComponent implements OnInit {
       const payload: any = {
         firstName: this.newCustomer.firstName,
         lastName: this.newCustomer.lastName || '',
-        phone: this.newCustomer.phone,
-        email: this.newCustomer.email,
+        phone: this.newCustomer.phone || '',
+        email: this.newCustomer.email || '',
         address: this.newCustomer.address || '',
         city: this.newCustomer.city || '',
         state: this.newCustomer.state || '',
