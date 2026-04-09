@@ -68,7 +68,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
           'manufacture-purchase', 'manufacture-master', 'manufacture-size-master', 'manufacture-sampling',
           'manufacture-sales-order', 'manufacture-inventory', 'manufacture-requirement',
           'manufacture-ta-master', 'manufacture-procurement', 'manufacture-job-cards',
-          'payment-approvals'
+          'payment-approvals', 'accounts'
         ];
         if (manufacturerOnlyPaths.some(p => currentPath.startsWith(p) || routePath === p)) {
           isManufacturerOnlyRoute = true;
@@ -98,7 +98,7 @@ export const ManufacturerGuard: CanActivateFn = (route: ActivatedRouteSnapshot) 
             'manufacture-purchase', 'manufacture-master', 'manufacture-size-master', 'manufacture-sampling',
             'manufacture-sales-order', 'manufacture-inventory', 'manufacture-requirement',
             'manufacture-ta-master', 'manufacture-procurement', 'manufacture-job-cards',
-            'payment-approvals'
+            'payment-approvals', 'accounts'
           ];
           let isInsideManufacturerModule = isManufacturerOnlyRoute;
           let parent = route.parent;

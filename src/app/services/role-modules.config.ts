@@ -21,6 +21,65 @@ export interface RoleModuleDef {
   group?: string;
 }
 
+/**
+ * Manufacturer: one role tick grants the entire Accounts sidebar (all sub-items).
+ * Replaces separate checkboxes for each ledger/report.
+ */
+export const ACCOUNTS_WORKSPACE_KEY = 'accounts.workspace';
+
+/** Old roles may still have these; normalized to ACCOUNTS_WORKSPACE_KEY in the manufacturer role form. */
+export const LEGACY_ACCOUNTS_MODULE_KEYS: readonly string[] = [
+  'accounts.customerLedger',
+  'accounts.vendorLedger',
+  'accounts.orderTaxInvoices',
+  'accounts.totalPayments',
+  'accounts.receivable',
+  'accounts.payable',
+  'accounts.profitLoss'
+];
+
+/**
+ * All module keys required for the Accounts menu + full product/order/purchase access for that workflow.
+ */
+export const ACCOUNTS_WORKSPACE_EXPAND_KEYS: readonly string[] = [
+  'products.view',
+  'products.create',
+  'products.edit',
+  'products.collections.view',
+  'products.collections.create',
+  'products.collections.edit',
+  'products.categories.view',
+  'products.categories.create',
+  'products.categories.edit',
+  'products.sizeCharts',
+  'products.rackRow',
+  'purchase.view',
+  'purchase.create',
+  'purchase.edit',
+  'purchase.returns',
+  'orders.view',
+  'orders.create',
+  'orders.modify',
+  'orders.return',
+  'orders.draft',
+  'orders.creditNotes',
+  'orders.paymentApprovals',
+  'accounts.receivable',
+  'accounts.payable',
+  'accounts.profitLoss',
+  'accounts.customerLedger',
+  'accounts.orderTaxInvoices',
+  'accounts.totalPayments',
+  'accounts.vendorLedger',
+  'manufacture-purchase.vendors',
+  'manufacture-purchase.agents',
+  'expenses.view',
+  'expenses.edit',
+  'expenses.delete',
+  'manufacture-job-cards',
+  'sales-person-commission-tracker'
+];
+
 /** Order for plan comparison */
 const planOrder: Record<string, number> = { 'free-trial': 0, starter: 1, classic: 2, pro: 3 };
 
@@ -90,6 +149,27 @@ export function expandLegacyRoleModules(mods: string[] | undefined): Set<string>
     s.add('products.categories.view');
     s.add('products.categories.create');
   }
+  if (s.has('orders.view')) s.add('accounts.customerLedger');
+  if (s.has('orders.paymentApprovals')) s.add('accounts.customerLedger');
+  if (s.has('purchase.view')) s.add('accounts.vendorLedger');
+  /** Accounts workspace: payment approvals role can open commission tracker without a separate module tick. */
+  if (s.has('orders.paymentApprovals')) s.add('sales-person-commission-tracker');
+  if (s.has('orders.view')) s.add('accounts.orderTaxInvoices');
+  if (s.has('orders.paymentApprovals')) s.add('accounts.orderTaxInvoices');
+  if (s.has('accounts.customerLedger')) s.add('accounts.orderTaxInvoices');
+  if (s.has('gst-report')) s.add('accounts.orderTaxInvoices');
+  if (s.has('accounts.customerLedger')) s.add('accounts.totalPayments');
+  if (s.has('accounts.orderTaxInvoices')) s.add('accounts.totalPayments');
+  if (s.has('accounts.customerLedger')) s.add('accounts.receivable');
+  if (s.has('accounts.orderTaxInvoices')) s.add('accounts.receivable');
+  if (s.has('accounts.vendorLedger')) s.add('accounts.payable');
+  if (s.has('purchase.view')) s.add('accounts.payable');
+  if (s.has('accounts.receivable')) s.add('accounts.profitLoss');
+  if (s.has('accounts.payable')) s.add('accounts.profitLoss');
+  if (s.has('accounts.totalPayments')) s.add('accounts.profitLoss');
+  if (s.has(ACCOUNTS_WORKSPACE_KEY)) {
+    for (const k of ACCOUNTS_WORKSPACE_EXPAND_KEYS) s.add(k);
+  }
   return s;
 }
 
@@ -122,6 +202,14 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
     key: 'orders.paymentApprovals',
     label: 'Payment approvals (pending payments queue)',
     group: 'Orders',
+    minPlan: 'starter',
+    manufacturerOnly: true
+  },
+  {
+    key: ACCOUNTS_WORKSPACE_KEY,
+    label:
+      'Accounts (full menu: products, purchases, orders, all finance screens, expenses, job cards, commission)',
+    group: 'Accounts',
     minPlan: 'starter',
     manufacturerOnly: true
   },

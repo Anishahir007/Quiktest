@@ -1,0 +1,136 @@
+<section class="total-payments-page container-fluid py-3">
+  <div class="total-payments-inner">
+    <header class="page-header-row">
+      <div class="page-eyebrow">Accounts</div>
+      <h1 class="page-title">Total payments</h1>
+      <p class="page-sub text-muted small mb-0 mt-1">
+        Cash, online (card / UPI / wallet), credit note, and other — grouped by customer. Filter by order date.
+      </p>
+    </header>
+
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Loading orders…
+      </div>
+    } @else {
+      <div class="order-summary-grid">
+        <div class="summary-card all-orders">
+          <div class="summary-icon"><i class="bi bi-wallet2"></i></div>
+          <div>
+            <p class="summary-label">Total collected</p>
+            <h3 class="summary-value">{{ formatMoney(grandTotal) }}</h3>
+            <small class="summary-sub text-muted">{{ customersWithPayments }} customers · {{ contributingOrderCount }} orders</small>
+          </div>
+        </div>
+        <div class="summary-card cash-card">
+          <div class="summary-icon"><i class="bi bi-cash-stack"></i></div>
+          <div>
+            <p class="summary-label">Cash</p>
+            <h3 class="summary-value">{{ formatMoney(totalCash) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card online-card">
+          <div class="summary-icon"><i class="bi bi-phone"></i></div>
+          <div>
+            <p class="summary-label">Online</p>
+            <h3 class="summary-value">{{ formatMoney(totalOnline) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card cn-card">
+          <div class="summary-icon"><i class="bi bi-ticket-perforated"></i></div>
+          <div>
+            <p class="summary-label">Credit note</p>
+            <h3 class="summary-value">{{ formatMoney(totalCreditNote) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card other-card">
+          <div class="summary-icon"><i class="bi bi-three-dots"></i></div>
+          <div>
+            <p class="summary-label">Other</p>
+            <h3 class="summary-value">{{ formatMoney(totalOther) }}</h3>
+          </div>
+        </div>
+      </div>
+
+      <div class="tp-toolbar">
+        <div class="tp-toolbar__filters">
+          <div>
+            <label class="form-label small text-muted mb-0">Order date from</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onDateChange()" />
+          </div>
+          <div>
+            <label class="form-label small text-muted mb-0">Order date to</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onDateChange()" />
+          </div>
+          <div class="tp-toolbar__search">
+            <label class="form-label small text-muted mb-0">Search</label>
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              placeholder="Customer or phone…"
+              [(ngModel)]="search"
+              (ngModelChange)="onSearchChange()"
+            />
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearFilters()">Clear</button>
+        </div>
+        <div class="tp-toolbar__actions">
+          <button type="button" class="btn btn-sm btn-outline-success" (click)="exportCsv()" [disabled]="!tableRows.length">
+            <i class="bi bi-filetype-csv me-1"></i> Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="tp-table-card">
+        <div class="tp-table-wrap table-responsive">
+          <table class="table table-hover align-middle mb-0 tp-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th class="num">Cash</th>
+                <th class="num">Online</th>
+                <th class="num">Credit note</th>
+                <th class="num">Other</th>
+                <th class="num">Total</th>
+                <th class="num">Orders</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of pagedRows; track r.rowTrackId) {
+                <tr>
+                  <td class="fw-semibold">{{ r.customerName }}</td>
+                  <td><span class="text-muted">{{ r.phone }}</span></td>
+                  <td class="num">{{ formatMoney(r.cash) }}</td>
+                  <td class="num">{{ formatMoney(r.online) }}</td>
+                  <td class="num">{{ formatMoney(r.creditNote) }}</td>
+                  <td class="num">{{ formatMoney(r.other) }}</td>
+                  <td class="num fw-semibold">{{ formatMoney(r.total) }}</td>
+                  <td class="num">{{ r.orderLineCount }}</td>
+                </tr>
+              }
+              @if (tableRows.length === 0) {
+                <tr>
+                  <td colspan="8" class="text-center text-muted py-5">No payments in this range.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (tableRows.length > 0) {
+          <div class="tp-pager d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 border-top">
+            <span class="small text-muted">
+              Showing {{ currentPage * pageSize + 1 }}–{{ (currentPage + 1) * pageSize > tableRows.length ? tableRows.length : (currentPage + 1) * pageSize }} of
+              {{ tableRows.length }}
+            </span>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage <= 0" (click)="prevPage()">Previous</button>
+              <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage >= totalPages - 1" (click)="nextPage()">Next</button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>

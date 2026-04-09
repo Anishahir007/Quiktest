@@ -1,0 +1,82 @@
+import { Routes } from '@angular/router';
+import { CustomerPaymentLedgerComponent } from './customer-payment-ledger.component';
+import { VendorPaymentLedgerComponent } from './vendor-payment-ledger.component';
+import { OrderTaxInvoicesComponent } from './order-tax-invoices.component';
+import { TotalPaymentsComponent } from './total-payments.component';
+import { AccountsReceivableComponent } from './accounts-receivable.component';
+import { AccountsPayableComponent } from './accounts-payable.component';
+import { ProfitLossComponent } from './profit-loss.component';
+import { moduleAccessGuard } from '../guards/module-access.guard';
+
+export const paymentLedgersRoutes: Routes = [
+  {
+    path: 'tax-invoices',
+    component: OrderTaxInvoicesComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.orderTaxInvoices',
+      title: 'Order tax invoices',
+      breadcrumb: [{ label: 'Order tax invoices', link: '' }]
+    }
+  },
+  {
+    path: 'total-payments',
+    component: TotalPaymentsComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.totalPayments',
+      title: 'Total payments',
+      breadcrumb: [{ label: 'Total payments', link: '' }]
+    }
+  },
+  {
+    path: 'receivables',
+    component: AccountsReceivableComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.receivable',
+      title: 'Accounts receivable',
+      breadcrumb: [{ label: 'Accounts receivable', link: '' }]
+    }
+  },
+  {
+    path: 'payables',
+    component: AccountsPayableComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.payable',
+      title: 'Accounts payable',
+      breadcrumb: [{ label: 'Accounts payable', link: '' }]
+    }
+  },
+  {
+    path: 'profit-loss',
+    component: ProfitLossComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.profitLoss',
+      title: 'Profit & loss',
+      breadcrumb: [{ label: 'Profit & loss', link: '' }]
+    }
+  },
+  {
+    path: 'customer-payments',
+    component: CustomerPaymentLedgerComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.customerLedger',
+      title: 'Customer payment ledger',
+      breadcrumb: [{ label: 'Customer payment ledger', link: '' }]
+    }
+  },
+  {
+    path: 'vendor-payments',
+    component: VendorPaymentLedgerComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.vendorLedger',
+      title: 'Vendor payment ledger',
+      breadcrumb: [{ label: 'Vendor payment ledger', link: '' }]
+    }
+  }
+];

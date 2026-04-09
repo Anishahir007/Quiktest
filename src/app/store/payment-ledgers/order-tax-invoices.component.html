@@ -1,0 +1,164 @@
+<section class="tax-invoices-page container-fluid py-3">
+  <div class="tax-invoices-inner">
+    <header class="page-header-row">
+      <div class="page-eyebrow">Accounts</div>
+      <h1 class="page-title">Order tax invoices</h1>
+    </header>
+
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Loading orders…
+      </div>
+    } @else {
+      <div class="order-summary-grid">
+        <div class="summary-card all-orders">
+          <div class="summary-icon">
+            <i class="bi bi-receipt"></i>
+          </div>
+          <div>
+            <p class="summary-label">Orders with tax invoice</p>
+            <h3 class="summary-value">{{ distinctOrderCount }}</h3>
+            @if (invoiceLineCount > distinctOrderCount) {
+              <small class="summary-sub text-muted"
+                >{{ invoiceLineCount }} lines (partial dispatches)</small
+              >
+            }
+          </div>
+        </div>
+
+        <div class="summary-card amount-card">
+          <div class="summary-icon">
+            <i class="bi bi-currency-rupee"></i>
+          </div>
+          <div>
+            <p class="summary-label">Invoice amounts (sum)</p>
+            <h3 class="summary-value">{{ formatMoney(sumInvoiceTotals) }}</h3>
+          </div>
+        </div>
+
+        <div class="summary-card pending-orders">
+          <div class="summary-icon">
+            <i class="bi bi-hourglass-split"></i>
+          </div>
+          <div>
+            <p class="summary-label">Payment pending</p>
+            <h3 class="summary-value text-warning">{{ ordersWithPendingCount }}</h3>
+            <small class="summary-sub text-muted">Due: {{ formatMoney(totalPendingAcrossOrders) }}</small>
+          </div>
+        </div>
+
+        <div class="summary-card paid-card">
+          <div class="summary-icon">
+            <i class="bi bi-check-circle"></i>
+          </div>
+          <div>
+            <p class="summary-label">Payment complete</p>
+            <h3 class="summary-value text-success">{{ ordersFullyPaidCount }}</h3>
+          </div>
+        </div>
+
+        <div class="summary-card totals-card">
+          <div class="summary-icon">
+            <i class="bi bi-wallet2"></i>
+          </div>
+          <div>
+            <p class="summary-label">Order payable / collected</p>
+            <h3 class="summary-value">{{ formatMoney(totalPayableAcrossOrders) }}</h3>
+            <small class="summary-sub text-muted">Collected: {{ formatMoney(totalPaidAcrossOrders) }}</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters-toolbar flex-wrap align-items-end gap-2">
+        <div>
+          <label class="form-label small text-muted mb-0">Invoice date from</label>
+          <input
+            type="date"
+            class="form-control form-control-sm"
+            [(ngModel)]="dateFrom"
+            (ngModelChange)="onDateOrPaymentChange()"
+          />
+        </div>
+        <div>
+          <label class="form-label small text-muted mb-0">Invoice date to</label>
+          <input
+            type="date"
+            class="form-control form-control-sm"
+            [(ngModel)]="dateTo"
+            (ngModelChange)="onDateOrPaymentChange()"
+          />
+        </div>
+        <div>
+          <label class="form-label small text-muted mb-0">Order payment</label>
+          <select
+            class="form-select form-select-sm"
+            [(ngModel)]="paymentFilter"
+            (ngModelChange)="onDateOrPaymentChange()"
+          >
+            <option value="">All</option>
+            <option value="pending">Pending balance</option>
+            <option value="complete">Fully paid</option>
+          </select>
+        </div>
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          style="min-width: 200px; max-width: 280px"
+          placeholder="Search invoice #, order id, customer…"
+          [(ngModel)]="search"
+          (ngModelChange)="onSearchChange()"
+        />
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
+      </div>
+
+      <div class="table-card table-responsive">
+        <table class="table table-hover align-middle mb-0 data-table">
+          <thead>
+            <tr>
+              <th>Tax invoice #</th>
+              <th>Date</th>
+              <th>Order</th>
+              <th>Customer</th>
+              <th class="num">Invoice total</th>
+              <th class="num">Order payable</th>
+              <th class="num">Paid</th>
+              <th class="num">Balance due</th>
+              <th>Payment</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of filteredRows; track r.rowTrackId) {
+              <tr>
+                <td class="fw-semibold">{{ r.invoiceNumber }}</td>
+                <td>{{ r.invoiceDate ? (r.invoiceDate | date: 'mediumDate') : '—' }}</td>
+                <td>
+                  <a class="link-order" [routerLink]="['/stores', storeId, 'orders', 'view', r.orderId]">{{ r.orderId }}</a>
+                </td>
+                <td>{{ r.customerName }}</td>
+                <td class="num">{{ formatMoney(r.invoiceTotal) }}</td>
+                <td class="num">{{ formatMoney(r.orderPayable) }}</td>
+                <td class="num">{{ formatMoney(r.orderPaid) }}</td>
+                <td class="num fw-semibold" [class.text-danger]="r.orderBalance > 0.01">{{ formatMoney(r.orderBalance) }}</td>
+                <td>
+                  @if (r.paymentComplete) {
+                    <span class="badge-soft badge-ok">Complete</span>
+                  } @else {
+                    <span class="badge-soft badge-due">Pending</span>
+                  }
+                </td>
+                <td><small class="text-muted">{{ r.orderStatus }}</small></td>
+              </tr>
+            }
+            @if (filteredRows.length === 0) {
+              <tr>
+                <td colspan="10" class="text-center text-muted py-4">No tax invoices match your filters.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</section>

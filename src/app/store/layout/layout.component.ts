@@ -31,7 +31,18 @@ import {
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
-import { expandLegacyRoleModules } from '../../services/role-modules.config';
+import { ACCOUNTS_WORKSPACE_KEY, expandLegacyRoleModules } from '../../services/role-modules.config';
+
+/** Top-level sidebar rows that duplicate entries under Accounts; hidden for manufacturer roles with `accounts.workspace`. */
+const ACCOUNTS_WORKSPACE_HIDE_TOP_LEVEL_LABELS = new Set([
+  'Products',
+  'Orders',
+  'Purchases',
+  'Manufacture vendors & agents',
+  'Job Cards',
+  'Expenses',
+  'Commission Tracker'
+]);
 import { FormsModule } from '@angular/forms';
 import {
   normalizeStoreUserRole,
@@ -142,6 +153,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
   /** When set, nav is filtered by role's modules (dynamic roles) */
   roleProfileId: string | null = null;
   allowedModules: Set<string> | null = null;
+  /** Raw `modules[]` from Firestore (before expansion); used for Accounts workspace sidebar mode */
+  roleModulesRaw: string[] | null = null;
   userSlug: string | null = null;
   isManufacturer = false;
   /** Store type from store doc: retailer, wholesaler, manufacturer */
@@ -199,6 +212,46 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         { label: 'Vendors', route: '/purchase/vendor', moduleKey: 'purchase.vendors', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], retailerWholesalerOnly: true },
         { label: 'Agents', route: '/purchase/agent', moduleKey: 'purchase.agents', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], retailerWholesalerOnly: true }
+      ]
+    },
+    {
+      label: 'Accounts',
+      icon: 'bi-briefcase',
+      isOpen: false,
+      
+      manufacturerOnly: true,
+      allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
+      children: [
+        { label: 'All Products', route: '/products', moduleKey: 'products.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Size Charts', route: '/products/size-charts', moduleKey: 'products.sizeCharts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        {
+          label: 'Rack & Row Position',
+          route: '/products/rack-row-position',
+          moduleKey: 'products.rackRow',
+          allowedRoles: ['store-admin','inventory-manager','store-owner'],
+          minPlan: 'classic'
+        },
+        { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Add Purchase', route: '/purchase/add', moduleKey: 'purchase.create', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Draft Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true },
+        { label: 'Accounts receivable', route: '/accounts/receivables', moduleKey: 'accounts.receivable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Accounts payable', route: '/accounts/payables', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Profit & loss', route: '/accounts/profit-loss', moduleKey: 'accounts.profitLoss', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Customer payment ledger', route: '/accounts/customer-payments', moduleKey: 'accounts.customerLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Order tax invoices', route: '/accounts/tax-invoices', moduleKey: 'accounts.orderTaxInvoices', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Total payments', route: '/accounts/total-payments', moduleKey: 'accounts.totalPayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Vendor payment ledger', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Expenses', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+        { label: 'Job Cards', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Commission Tracker', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
       ]
     },
     {
@@ -301,8 +354,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
           getDoc(doc(this.firestore, `stores/${slug}/roles/${this.roleProfileId}`)).then(roleSnap => {
             if (roleSnap.exists()) {
               const mods = roleSnap.data()['modules'] as string[] | undefined;
+              this.roleModulesRaw = Array.isArray(mods) ? mods : null;
               this.allowedModules = this.expandRoleModulesWithLegacyManufacture(mods);
             } else {
+              this.roleModulesRaw = null;
               this.allowedModules = null;
             }
             this.ngZone.run(() => this.applyRoleToNav());
@@ -469,6 +524,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.userSlug = null;
         this.roleProfileId = null;
         this.allowedModules = null;
+        this.roleModulesRaw = null;
         this.userLocationId = null;
         this.locationName = '';
         this.roleProfileNameForNav = null;
@@ -487,11 +543,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
             const roleSnap = await getDoc(doc(this.firestore, `stores/${this.slug}/roles/${this.roleProfileId}`));
             if (roleSnap.exists()) {
               const mods = roleSnap.data()['modules'] as string[] | undefined;
+              this.roleModulesRaw = Array.isArray(mods) ? mods : null;
               this.allowedModules = this.expandRoleModulesWithLegacyManufacture(mods);
             } else {
+              this.roleModulesRaw = null;
               this.allowedModules = null;
             }
           } else {
+            this.roleModulesRaw = null;
             this.allowedModules = null;
           }
           this.roleProfileNameForNav = null;
@@ -512,6 +571,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
           this.userSlug = null;
           this.roleProfileId = null;
           this.allowedModules = null;
+          this.roleModulesRaw = null;
           this.userLocationId = null;
           this.locationName = '';
           this.roleProfileNameForNav = null;
@@ -521,6 +581,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.userRole = null;
         this.roleProfileId = null;
         this.allowedModules = null;
+        this.roleModulesRaw = null;
         this.userLocationId = null;
         this.locationName = '';
         this.roleProfileNameForNav = null;
@@ -695,6 +756,17 @@ export class LayoutComponent implements OnInit, OnDestroy {
     return expandLegacyRoleModules(mods);
   }
 
+  /**
+   * Manufacturer dynamic role with `accounts.workspace`: show Products/Orders/Purchases only under Accounts,
+   * not as separate top-level rows (avoids duplicate sidebar noise).
+   */
+  private shouldHideDuplicateTopLevelForAccountsWorkspace(): boolean {
+    if (!this.isManufacturer || !this.roleProfileId || !this.roleModulesRaw?.length) {
+      return false;
+    }
+    return this.roleModulesRaw.includes(ACCOUNTS_WORKSPACE_KEY);
+  }
+
   /** Apply role filter */
   applyRoleToNav() {
     const role = this.userRole;
@@ -786,7 +858,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
       return it.allowedRoles.includes(role!);
     };
 
-    this.visibleNavItems = this.navItems.map(it => {
+    const baseNav = this.shouldHideDuplicateTopLevelForAccountsWorkspace()
+      ? this.navItems.filter((it) => !ACCOUNTS_WORKSPACE_HIDE_TOP_LEVEL_LABELS.has(it.label))
+      : this.navItems;
+
+    this.visibleNavItems = baseNav.map(it => {
         if (!it.children) return { ...it };
         // Filter children based on role and theme
         const children = (it.children || []).filter(c => {

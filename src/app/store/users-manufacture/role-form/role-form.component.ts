@@ -4,7 +4,11 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { RoleService } from '../../../services/role.service';
 import { ToastService } from '../../../services/toast.service';
-import type { RoleModuleDef } from '../../../services/role-modules.config';
+import {
+  ACCOUNTS_WORKSPACE_KEY,
+  LEGACY_ACCOUNTS_MODULE_KEYS,
+  type RoleModuleDef
+} from '../../../services/role-modules.config';
 
 interface RolePreset {
   name: string;
@@ -112,6 +116,7 @@ export class RoleFormComponent implements OnInit {
         }
         this.name = role.name || '';
         this.selectedModules = new Set(role.modules || []);
+        this.normalizeAccountsWorkspaceSelection();
       }
       this.syncPresetByName();
     } catch (e) {
@@ -160,6 +165,27 @@ export class RoleFormComponent implements OnInit {
     return new Set(this.groupedModules.flatMap((g) => g.modules.map((m) => m.key)));
   }
 
+  /**
+   * Collapse former per-ledger account modules into the single Accounts workspace tick in the UI.
+   */
+  private normalizeAccountsWorkspaceSelection(): void {
+    const s = new Set(this.selectedModules);
+    const hasWorkspace = s.has(ACCOUNTS_WORKSPACE_KEY);
+    const hasLegacy = LEGACY_ACCOUNTS_MODULE_KEYS.some((k) => s.has(k));
+    if (!hasWorkspace && !hasLegacy) return;
+    for (const k of LEGACY_ACCOUNTS_MODULE_KEYS) s.delete(k);
+    s.add(ACCOUNTS_WORKSPACE_KEY);
+    this.selectedModules = s;
+  }
+
+  private modulesForSave(): string[] {
+    const s = new Set(this.selectedModules);
+    if (s.has(ACCOUNTS_WORKSPACE_KEY)) {
+      LEGACY_ACCOUNTS_MODULE_KEYS.forEach((k) => s.delete(k));
+    }
+    return Array.from(s);
+  }
+
   get recommendedModuleLabels(): string[] {
     const preset = this.matchedRolePreset;
     if (!preset) return [];
@@ -201,7 +227,7 @@ export class RoleFormComponent implements OnInit {
     }
     this.saving = true;
     try {
-      const modules = Array.from(this.selectedModules);
+      const modules = this.modulesForSave();
       await this.roleService.saveRole(this.storeSlug, { name: this.name.trim(), modules }, this.roleId ?? undefined);
       this.toast.show(this.isEdit() ? 'Role updated' : 'Role created', 'success');
       this.router.navigate(['../'], { relativeTo: this.route });

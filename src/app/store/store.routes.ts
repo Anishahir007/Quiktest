@@ -140,6 +140,16 @@ export const dashboardRoutes: Routes = [
           breadcrumb: [{ label: 'Payment approvals', link: '' }]
         }
       },
+      {
+        path: 'accounts',
+        loadChildren: () =>
+          import('./payment-ledgers/payment-ledgers.routes').then((m) => m.paymentLedgersRoutes),
+        canActivate: [ManufacturerGuard],
+        data: {
+          title: 'Accounts',
+          breadcrumb: [{ label: 'Accounts', link: '' }]
+        }
+      },
        {
         path: 'purchase',
         loadChildren: () =>

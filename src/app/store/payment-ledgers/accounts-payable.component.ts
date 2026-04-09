@@ -1,0 +1,295 @@
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterModule } from '@angular/router';
+import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Subscription } from 'rxjs';
+import {
+  isPurchaseCancelled,
+  money,
+  purchaseBalancePending,
+  purchaseGrandTotal,
+  purchasePaidAmount
+} from './ledger-helpers';
+import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
+
+export interface ApBillLine {
+  purchaseId: string;
+  invoiceNo: string;
+  invoiceDate: Date | null;
+  total: number;
+  paid: number;
+  pending: number;
+  receiveStatus: string;
+}
+
+export interface ApVendorRow {
+  key: string;
+  vendorId: string;
+  vendorName: string;
+  lines: ApBillLine[];
+  billCount: number;
+  totalPayable: number;
+  totalPaid: number;
+  totalPending: number;
+}
+
+@Component({
+  standalone: true,
+  selector: 'app-accounts-payable',
+  imports: [CommonModule, FormsModule, RouterModule],
+  templateUrl: './accounts-payable.component.html',
+  styleUrls: ['./accounts-payable.component.scss']
+})
+export class AccountsPayableComponent implements OnInit, OnDestroy {
+  storeId = '';
+  loading = true;
+  rows: ApVendorRow[] = [];
+  filteredRows: ApVendorRow[] = [];
+  search = '';
+  dateFrom = '';
+  dateTo = '';
+  payStatusFilter = '';
+  expandedKey: string | null = null;
+
+  totalApOutstanding = 0;
+  vendorsWithBalance = 0;
+  sumBilled = 0;
+  sumPaid = 0;
+
+  private sub?: Subscription;
+
+  constructor(
+    private route: ActivatedRoute,
+    private firestore: Firestore
+  ) {}
+
+  ngOnInit(): void {
+    const slug = this.resolveStoreSlug(this.route);
+    if (!slug) {
+      this.loading = false;
+      return;
+    }
+    this.storeId = slug;
+    this.load();
+  }
+
+  private resolveStoreSlug(route: ActivatedRoute): string | null {
+    let r: ActivatedRoute | null = route;
+    while (r) {
+      const s = r.snapshot.paramMap.get('slug');
+      if (s) return s;
+      r = r.parent;
+    }
+    return null;
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
+  private load(): void {
+    const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
+    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
+      next: (purchases: any[]) => {
+        this.rows = this.buildRows(purchases);
+        this.applyFilter();
+        this.loading = false;
+      },
+      error: () => {
+        this.loading = false;
+      }
+    });
+  }
+
+  private toDate(v: any): Date | null {
+    if (v == null) return null;
+    if (typeof v === 'number' && !isNaN(v)) {
+      const d = new Date(v);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+    if (typeof v?.toDate === 'function') {
+      try {
+        const d = v.toDate();
+        return d instanceof Date && !isNaN(d.getTime()) ? d : null;
+      } catch {
+        return null;
+      }
+    }
+    const sec =
+      typeof v?.seconds === 'number' ? v.seconds : typeof v?._seconds === 'number' ? v._seconds : null;
+    if (sec != null) {
+      const d = new Date(sec * 1000);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+  }
+
+  private receiveStatus(p: any): string {
+    const items = p.items || [];
+    const totalOrdered = items.reduce(
+      (sum: number, it: any) =>
+        sum + (it.sizeQuantities || []).reduce((s: number, sq: any) => s + (Number(sq.qty) || 0), 0),
+      0
+    );
+    const grn = p.grn || {};
+    const received = typeof grn.totalReceived === 'number' ? grn.totalReceived : 0;
+    const rejected = typeof grn.totalRejected === 'number' ? grn.totalRejected : 0;
+    const pending = Math.max(0, totalOrdered - received - rejected);
+    if (received <= 0 && rejected <= 0) return 'Pending';
+    if (pending <= 0) return 'Complete';
+    return 'Partial';
+  }
+
+  private buildRows(purchases: any[]): ApVendorRow[] {
+    const map = new Map<string, ApVendorRow>();
+
+    for (const raw of purchases) {
+      if (isPurchaseCancelled(raw)) continue;
+      const total = purchaseGrandTotal(raw);
+      const paid = purchasePaidAmount(raw);
+      const pending = purchaseBalancePending(raw);
+      if (total <= 0 && paid <= 0) continue;
+
+      const vid = String(raw.vendorId || '').trim();
+      const vname = String(raw.vendorName || '').trim() || '—';
+      const key = vid || `vn:${vname.toLowerCase()}`;
+
+      const line: ApBillLine = {
+        purchaseId: raw.id,
+        invoiceNo: String(raw.invoiceNo || '').trim() || raw.id,
+        invoiceDate: this.toDate(raw.invoiceDate) || this.toDate(raw.createdAt),
+        total,
+        paid,
+        pending,
+        receiveStatus: this.receiveStatus(raw)
+      };
+
+      const existing = map.get(key);
+      if (existing) {
+        existing.lines.push(line);
+        existing.billCount = existing.lines.length;
+        existing.totalPayable = money(existing.totalPayable + total);
+        existing.totalPaid = money(existing.totalPaid + paid);
+        existing.totalPending = money(existing.totalPending + pending);
+      } else {
+        map.set(key, {
+          key,
+          vendorId: vid,
+          vendorName: vname,
+          lines: [line],
+          billCount: 1,
+          totalPayable: total,
+          totalPaid: paid,
+          totalPending: pending
+        });
+      }
+    }
+
+    return [...map.values()].sort((a, b) => b.totalPending - a.totalPending);
+  }
+
+  onSearchChange(): void {
+    this.applyFilter();
+  }
+
+  onFilterChange(): void {
+    this.applyFilter();
+  }
+
+  clearFilters(): void {
+    this.search = '';
+    this.dateFrom = '';
+    this.dateTo = '';
+    this.payStatusFilter = '';
+    this.applyFilter();
+  }
+
+  private applyFilter(): void {
+    let list: ApVendorRow[] = this.rows
+      .map((r) => this.rowForDateRange(r))
+      .filter((x): x is ApVendorRow => x != null);
+
+    if (this.payStatusFilter === 'pending') {
+      list = list.filter((r) => r.totalPending > 0.01);
+    } else if (this.payStatusFilter === 'clear') {
+      list = list.filter((r) => r.totalPending <= 0.01);
+    }
+
+    const q = this.search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (r) => r.vendorName.toLowerCase().includes(q) || r.vendorId.toLowerCase().includes(q)
+      );
+    }
+
+    this.filteredRows = list;
+    this.computeTotalsFrom(list);
+  }
+
+  private rowForDateRange(r: ApVendorRow): ApVendorRow | null {
+    if (!dateRangeActive(this.dateFrom, this.dateTo)) {
+      return r;
+    }
+    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.invoiceDate, this.dateFrom, this.dateTo));
+    if (lines.length === 0) return null;
+    const totalPayable = money(lines.reduce((s, l) => s + l.total, 0));
+    const totalPaid = money(lines.reduce((s, l) => s + l.paid, 0));
+    const totalPending = money(lines.reduce((s, l) => s + l.pending, 0));
+    return {
+      ...r,
+      lines,
+      billCount: lines.length,
+      totalPayable,
+      totalPaid,
+      totalPending
+    };
+  }
+
+  private computeTotalsFrom(source: ApVendorRow[]): void {
+    let due = 0;
+    let cnt = 0;
+    let bill = 0;
+    let paid = 0;
+    for (const r of source) {
+      bill += r.totalPayable;
+      paid += r.totalPaid;
+      if (r.totalPending > 0.01) {
+        due += r.totalPending;
+        cnt++;
+      }
+    }
+    this.totalApOutstanding = money(due);
+    this.vendorsWithBalance = cnt;
+    this.sumBilled = money(bill);
+    this.sumPaid = money(paid);
+  }
+
+  toggleExpand(key: string): void {
+    this.expandedKey = this.expandedKey === key ? null : key;
+  }
+
+  formatMoney(n: number): string {
+    return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  exportCsv(): void {
+    if (!this.filteredRows.length) return;
+    const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+    const hdr = ['Vendor', 'VendorId', 'Bills', 'Billed', 'Paid', 'Pending_AP'];
+    const lines = [
+      hdr.join(','),
+      ...this.filteredRows.map((r) =>
+        [esc(r.vendorName), esc(r.vendorId), r.billCount, r.totalPayable, r.totalPaid, r.totalPending].join(',')
+      )
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `accounts-payable_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}

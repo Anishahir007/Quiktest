@@ -1,0 +1,228 @@
+<section class="accounts-report-page container-fluid py-3">
+  <div class="accounts-report-inner">
+    <header class="page-header-row">
+      <div class="page-eyebrow">Accounts</div>
+      <h1 class="page-title">Profit &amp; loss</h1>
+      <p class="page-sub text-muted small mb-0 mt-1">
+        Simplified operating view for the selected period: <strong>sales</strong> use order billed totals by order date;
+        <strong>purchases</strong> use vendor bill totals by invoice date; <strong>expenses</strong> use booked amounts by
+        expense date. This is not audited statutory P&amp;L or exact COGS.
+      </p>
+    </header>
+
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Loading…
+      </div>
+    } @else {
+      <div class="order-summary-grid">
+        <div class="summary-card kpi-revenue">
+          <div class="summary-icon"><i class="bi bi-graph-up-arrow"></i></div>
+          <div>
+            <p class="summary-label">Revenue (sales)</p>
+            <h3 class="summary-value">{{ formatMoney(revenueSales) }}</h3>
+            <small class="summary-sub text-muted">{{ orderCount }} orders in period</small>
+          </div>
+        </div>
+        <div class="summary-card kpi-purchase">
+          <div class="summary-icon"><i class="bi bi-truck"></i></div>
+          <div>
+            <p class="summary-label">Purchase bills</p>
+            <h3 class="summary-value">{{ formatMoney(purchaseSpend) }}</h3>
+            <small class="summary-sub text-muted">{{ purchaseCount }} bills in period</small>
+          </div>
+        </div>
+        <div class="summary-card kpi-expense">
+          <div class="summary-icon"><i class="bi bi-wallet2"></i></div>
+          <div>
+            <p class="summary-label">Operating expenses</p>
+            <h3 class="summary-value">{{ formatMoney(operatingExpenses) }}</h3>
+            <small class="summary-sub text-muted">{{ expenseCount }} entries in period</small>
+          </div>
+        </div>
+        <div class="summary-card kpi-gross">
+          <div class="summary-icon"><i class="bi bi-percent"></i></div>
+          <div>
+            <p class="summary-label">Gross contribution</p>
+            <h3 class="summary-value" [class.text-success]="grossContribution > 0.01" [class.text-danger]="grossContribution < -0.01">
+              {{ formatMoney(grossContribution) }}
+            </h3>
+            <small class="summary-sub text-muted">Revenue − purchases</small>
+          </div>
+        </div>
+        <div class="summary-card kpi-net">
+          <div class="summary-icon"><i class="bi bi-flag"></i></div>
+          <div>
+            <p class="summary-label">Net operating result</p>
+            <h3 class="summary-value fw-bold" [ngClass]="netClass()">{{ formatMoney(netOperating) }}</h3>
+            <small class="summary-sub text-muted">After expenses</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="tp-toolbar">
+        <div class="tp-toolbar__filters">
+          <div>
+            <label class="form-label small text-muted mb-0">Period from</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFilterChange()" />
+          </div>
+          <div>
+            <label class="form-label small text-muted mb-0">Period to</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFilterChange()" />
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="useThisMonth()">This month</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearDateFilters()">All time</button>
+        </div>
+        <div>
+          <button type="button" class="btn btn-sm btn-outline-success" (click)="exportCsv()">
+            <i class="bi bi-filetype-csv me-1"></i> Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="tp-table-card pl-statement-card mb-3">
+        <h2 class="h6 fw-semibold px-3 pt-3 mb-0">Income statement (period)</h2>
+        <div class="px-3 pb-3">
+          <table class="table table-sm mb-0 pl-statement-table">
+            <tbody>
+              <tr>
+                <td>Revenue — order billed value</td>
+                <td class="num fw-semibold">{{ formatMoney(revenueSales) }}</td>
+              </tr>
+              <tr class="pl-sub">
+                <td>Less: purchase bills (inventory inward)</td>
+                <td class="num text-danger">({{ formatMoney(purchaseSpend) }})</td>
+              </tr>
+              <tr class="pl-line">
+                <td>Gross contribution</td>
+                <td class="num fw-semibold" [class.text-success]="grossContribution > 0.01" [class.text-danger]="grossContribution < -0.01">
+                  {{ formatMoney(grossContribution) }}
+                </td>
+              </tr>
+              <tr class="pl-sub">
+                <td>Less: operating expenses</td>
+                <td class="num text-danger">({{ formatMoney(operatingExpenses) }})</td>
+              </tr>
+              <tr class="pl-total">
+                <td>Net operating result</td>
+                <td class="num fw-bold" [ngClass]="netClass()">{{ formatMoney(netOperating) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tp-table-card">
+        <div class="pl-detail-head px-3 py-2 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <span class="fw-semibold small text-muted text-uppercase">Supporting detail</span>
+        </div>
+        <div class="p-3">
+          <div class="pl-accordion">
+            <button type="button" class="pl-acc-btn" (click)="showRevenueDetail = !showRevenueDetail">
+              <i class="bi" [ngClass]="showRevenueDetail ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+              Orders — {{ orderCount }} lines
+            </button>
+            @if (showRevenueDetail) {
+              <div class="table-responsive mb-3">
+                <table class="table table-hover table-sm align-middle mb-0 tp-table">
+                  <thead>
+                    <tr>
+                      <th>Order</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th class="num">Billed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (o of orderLines; track o.orderId) {
+                      <tr>
+                        <td>
+                          <a class="link-order" [routerLink]="['/stores', storeId, 'orders', 'view', o.orderId]">{{ o.orderId }}</a>
+                        </td>
+                        <td>{{ o.createdAt ? (o.createdAt | date: 'mediumDate') : '—' }}</td>
+                        <td><span class="text-muted small">{{ o.status }}</span></td>
+                        <td class="num">{{ formatMoney(o.payable) }}</td>
+                      </tr>
+                    }
+                    @if (!orderLines.length) {
+                      <tr><td colspan="4" class="text-center text-muted py-3">No orders in this period.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <button type="button" class="pl-acc-btn" (click)="showPurchaseDetail = !showPurchaseDetail">
+              <i class="bi" [ngClass]="showPurchaseDetail ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+              Purchases — {{ purchaseCount }} lines
+            </button>
+            @if (showPurchaseDetail) {
+              <div class="table-responsive mb-3">
+                <table class="table table-hover table-sm align-middle mb-0 tp-table">
+                  <thead>
+                    <tr>
+                      <th>Invoice / ref.</th>
+                      <th>Date</th>
+                      <th class="num">Bill total</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (p of purchaseLines; track p.purchaseId) {
+                      <tr>
+                        <td class="fw-medium">{{ p.invoiceNo }}</td>
+                        <td>{{ p.invoiceDate ? (p.invoiceDate | date: 'mediumDate') : '—' }}</td>
+                        <td class="num">{{ formatMoney(p.total) }}</td>
+                        <td>
+                          <a class="link-order" [routerLink]="['/stores', storeId, 'purchase', 'view', p.purchaseId]">View</a>
+                        </td>
+                      </tr>
+                    }
+                    @if (!purchaseLines.length) {
+                      <tr><td colspan="4" class="text-center text-muted py-3">No purchases in this period.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <button type="button" class="pl-acc-btn" (click)="showExpenseDetail = !showExpenseDetail">
+              <i class="bi" [ngClass]="showExpenseDetail ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
+              Expenses — {{ expenseCount }} lines
+            </button>
+            @if (showExpenseDetail) {
+              <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle mb-0 tp-table">
+                  <thead>
+                    <tr>
+                      <th>Expense</th>
+                      <th>Date</th>
+                      <th class="num">Total</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (e of expenseLines; track e.expenseId) {
+                      <tr>
+                        <td>{{ e.label }}</td>
+                        <td>{{ e.date ? (e.date | date: 'mediumDate') : '—' }}</td>
+                        <td class="num">{{ formatMoney(e.totalAmount) }}</td>
+                        <td>
+                          <a class="link-order" [routerLink]="['/stores', storeId, 'expenses', 'view', e.expenseId]">View</a>
+                        </td>
+                      </tr>
+                    }
+                    @if (!expenseLines.length) {
+                      <tr><td colspan="4" class="text-center text-muted py-3">No expenses in this period.</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

@@ -64,6 +64,14 @@
           @for (group of groupedModules; track trackGroup($index, group)) {
             <div class="mb-4">
               <h6 class="text-secondary small text-uppercase mb-2">{{ group.group }}</h6>
+              @if (group.group === 'Accounts') {
+                <p class="small text-muted mb-2">
+                  Select <strong>Accounts</strong> once to grant the whole Accounts sidebar: products (view/add/edit,
+                  collections, categories, size charts, rack &amp; row), purchases, orders (including drafts,
+                  payment approvals, credit notes), all finance screens, expenses, manufacture vendors/agents, job cards,
+                  and commission tracker.
+                </p>
+              }
               <div class="d-flex flex-wrap gap-3">
                 @for (m of group.modules; track trackModuleKey($index, m)) {
                   <label class="d-flex align-items-center gap-2 cursor-pointer">

@@ -1,0 +1,176 @@
+<section class="accounts-report-page container-fluid py-3">
+  <div class="accounts-report-inner">
+    <header class="page-header-row">
+      <div class="page-eyebrow">Accounts</div>
+      <h1 class="page-title">Accounts payable</h1>
+      <p class="page-sub text-muted small mb-0 mt-1">
+        Amounts <strong>you owe vendors</strong> on purchase bills (full bill value vs payments recorded). Expand a vendor for each bill. GRN status is shown for operations context.
+      </p>
+    </header>
+
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Loading…
+      </div>
+    } @else {
+      <div class="order-summary-grid">
+        <div class="summary-card kpi-ap">
+          <div class="summary-icon"><i class="bi bi-arrow-up-circle"></i></div>
+          <div>
+            <p class="summary-label">A/P outstanding</p>
+            <h3 class="summary-value text-danger">{{ formatMoney(totalApOutstanding) }}</h3>
+            <small class="summary-sub text-muted">{{ vendorsWithBalance }} vendors with balance due</small>
+          </div>
+        </div>
+        <div class="summary-card kpi-billed">
+          <div class="summary-icon"><i class="bi bi-file-earmark-text"></i></div>
+          <div>
+            <p class="summary-label">Billed (filtered)</p>
+            <h3 class="summary-value">{{ formatMoney(sumBilled) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card kpi-paid">
+          <div class="summary-icon"><i class="bi bi-bank"></i></div>
+          <div>
+            <p class="summary-label">Paid to vendors</p>
+            <h3 class="summary-value">{{ formatMoney(sumPaid) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card kpi-count">
+          <div class="summary-icon"><i class="bi bi-building"></i></div>
+          <div>
+            <p class="summary-label">Vendors (filtered)</p>
+            <h3 class="summary-value">{{ filteredRows.length }}</h3>
+          </div>
+        </div>
+      </div>
+
+      <div class="tp-toolbar">
+        <div class="tp-toolbar__filters">
+          <div>
+            <label class="form-label small text-muted mb-0">Invoice date from</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFilterChange()" />
+          </div>
+          <div>
+            <label class="form-label small text-muted mb-0">Invoice date to</label>
+            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFilterChange()" />
+          </div>
+          <div>
+            <label class="form-label small text-muted mb-0">Status</label>
+            <select class="form-select form-select-sm" [(ngModel)]="payStatusFilter" (ngModelChange)="onFilterChange()">
+              <option value="">All</option>
+              <option value="pending">Has amount due</option>
+              <option value="clear">Fully paid only</option>
+            </select>
+          </div>
+          <div class="tp-toolbar__search">
+            <label class="form-label small text-muted mb-0">Search</label>
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              placeholder="Vendor name or id…"
+              [(ngModel)]="search"
+              (ngModelChange)="onSearchChange()"
+            />
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearFilters()">Clear</button>
+        </div>
+        <div>
+          <button type="button" class="btn btn-sm btn-outline-success" (click)="exportCsv()" [disabled]="!filteredRows.length">
+            <i class="bi bi-filetype-csv me-1"></i> Export
+          </button>
+        </div>
+      </div>
+
+      <div class="tp-table-card">
+        <div class="tp-table-wrap table-responsive">
+          <table class="table table-hover align-middle tp-table mb-0">
+            <thead>
+              <tr>
+                <th style="width: 7rem"></th>
+                <th>Vendor</th>
+                <th class="num">Bills</th>
+                <th class="num">Billed</th>
+                <th class="num">Paid</th>
+                <th class="num">Due (A/P)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of filteredRows; track r.key) {
+                <tr>
+                  <td>
+                    <button type="button" class="expand-btn" (click)="toggleExpand(r.key)">
+                      {{ expandedKey === r.key ? 'Hide' : 'Bills (' + r.billCount + ')' }}
+                    </button>
+                  </td>
+                  <td>
+                    <div class="fw-semibold">{{ r.vendorName }}</div>
+                    @if (r.vendorId) {
+                      <small class="text-muted">ID: {{ r.vendorId }}</small>
+                    }
+                  </td>
+                  <td class="num">{{ r.billCount }}</td>
+                  <td class="num">{{ formatMoney(r.totalPayable) }}</td>
+                  <td class="num">{{ formatMoney(r.totalPaid) }}</td>
+                  <td class="num fw-semibold text-danger">{{ formatMoney(r.totalPending) }}</td>
+                </tr>
+                @if (expandedKey === r.key) {
+                  <tr class="detail-row">
+                    <td colspan="6">
+                      <div class="detail-inner">
+                        <table class="detail-table">
+                          <thead>
+                            <tr>
+                              <th>Purchase</th>
+                              <th>Invoice #</th>
+                              <th>Date</th>
+                              <th>GRN</th>
+                              <th class="num">Total</th>
+                              <th class="num">Paid</th>
+                              <th class="num">Due</th>
+                              <th></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (ln of r.lines; track ln.purchaseId) {
+                              <tr>
+                                <td>
+                                  <a class="link-order" [routerLink]="['/stores', storeId, 'purchase', 'view', ln.purchaseId]">{{
+                                    ln.purchaseId
+                                  }}</a>
+                                </td>
+                                <td>{{ ln.invoiceNo }}</td>
+                                <td>{{ ln.invoiceDate ? (ln.invoiceDate | date: 'mediumDate') : '—' }}</td>
+                                <td>{{ ln.receiveStatus }}</td>
+                                <td class="num">{{ formatMoney(ln.total) }}</td>
+                                <td class="num">{{ formatMoney(ln.paid) }}</td>
+                                <td class="num">{{ formatMoney(ln.pending) }}</td>
+                                <td>
+                                  @if (ln.pending > 0.01) {
+                                    <span class="badge-soft badge-due">Open</span>
+                                  } @else {
+                                    <span class="badge-soft badge-ok">Clear</span>
+                                  }
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              }
+              @if (!filteredRows.length) {
+                <tr>
+                  <td colspan="6" class="text-center text-muted py-5">No rows for this view.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  </div>
+</section>

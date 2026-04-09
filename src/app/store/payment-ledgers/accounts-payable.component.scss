@@ -1,0 +1,22 @@
+@import './accounts-report.shared.scss';
+
+:host {
+  display: block;
+}
+
+.summary-card.kpi-ap .summary-icon {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.summary-card.kpi-billed .summary-icon {
+  background: #f1f5f9;
+  color: #334155;
+}
+.summary-card.kpi-paid .summary-icon {
+  background: #dcfce7;
+  color: #15803d;
+}
+.summary-card.kpi-count .summary-icon {
+  background: #e0f2fe;
+  color: #0369a1;
+}

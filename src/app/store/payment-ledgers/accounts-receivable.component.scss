@@ -1,0 +1,26 @@
+@import './accounts-report.shared.scss';
+
+:host {
+  display: block;
+}
+
+.summary-card.kpi-primary .summary-icon {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.summary-card.kpi-secondary .summary-icon {
+  background: #f1f5f9;
+  color: #334155;
+}
+.summary-card.kpi-paid .summary-icon {
+  background: #dcfce7;
+  color: #15803d;
+}
+.summary-card.kpi-advance .summary-icon {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+.summary-card.kpi-count .summary-icon {
+  background: #cffafe;
+  color: #0e7490;
+}

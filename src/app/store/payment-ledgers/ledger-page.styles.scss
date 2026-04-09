@@ -1,0 +1,219 @@
+/* Shared layout for Accounts payment ledgers (matches payment-approvals tone) */
+.ledger-page {
+  --ld-teal: #0d9488;
+  --ld-text: #0f172a;
+  --ld-muted: #64748b;
+  --ld-border: rgba(15, 23, 42, 0.08);
+  --ld-surface: rgba(255, 255, 255, 0.85);
+  --ld-radius: 14px;
+  --ld-shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
+
+  position: relative;
+  min-height: 70vh;
+  padding-bottom: 2rem;
+}
+
+.ledger-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.ledger-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.ledger-hero__eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ld-teal);
+  margin-bottom: 0.35rem;
+}
+
+.ledger-hero__title {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--ld-text);
+  margin: 0 0 0.35rem;
+  line-height: 1.2;
+}
+
+.ledger-hero__sub {
+  margin: 0;
+  color: var(--ld-muted);
+  font-size: 0.95rem;
+  max-width: 42rem;
+}
+
+.ledger-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.ledger-stat {
+  background: var(--ld-surface);
+  border: 1px solid var(--ld-border);
+  border-radius: var(--ld-radius);
+  padding: 0.85rem 1.1rem;
+  min-width: 140px;
+  box-shadow: var(--ld-shadow);
+}
+
+.ledger-stat__label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ld-muted);
+  margin-bottom: 0.25rem;
+}
+
+.ledger-stat__value {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ld-text);
+}
+
+.ledger-stat--due .ledger-stat__value {
+  color: #c2410c;
+}
+
+.ledger-stat--adv .ledger-stat__value {
+  color: var(--ld-teal);
+}
+
+.ledger-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.ledger-toolbar input {
+  max-width: 320px;
+}
+
+.ledger-table-wrap {
+  background: var(--ld-surface);
+  border: 1px solid var(--ld-border);
+  border-radius: var(--ld-radius);
+  box-shadow: var(--ld-shadow);
+  overflow: hidden;
+}
+
+.ledger-table {
+  width: 100%;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.ledger-table thead th {
+  background: rgba(13, 148, 136, 0.08);
+  color: var(--ld-text);
+  font-weight: 600;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ld-border);
+}
+
+.ledger-table tbody td {
+  padding: 0.65rem 1rem;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ld-border);
+}
+
+.ledger-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ledger-table tbody tr:hover {
+  background: rgba(13, 148, 136, 0.04);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-expand-btn {
+  border: none;
+  background: transparent;
+  color: var(--ld-teal);
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+}
+
+.ledger-expand-btn:hover {
+  text-decoration: underline;
+}
+
+.ledger-detail {
+  background: rgba(15, 23, 42, 0.02);
+}
+
+.ledger-detail-inner {
+  padding: 0.75rem 1rem 1rem 2.5rem;
+}
+
+.ledger-detail-table {
+  width: 100%;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.ledger-detail-table th,
+.ledger-detail-table td {
+  padding: 0.45rem 0.5rem;
+}
+
+.ledger-detail-table th {
+  color: var(--ld-muted);
+  font-weight: 600;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+
+.badge-soft {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+}
+
+.badge-due {
+  background: rgba(194, 65, 12, 0.12);
+  color: #9a3412;
+}
+
+.badge-ok {
+  background: rgba(13, 148, 136, 0.15);
+  color: #0f766e;
+}
+
+.badge-adv {
+  background: rgba(59,130,246,0.12);
+  color: #1d4ed8;
+}
+
+.link-order {
+  font-weight: 600;
+  color: var(--ld-teal);
+  text-decoration: none;
+}
+
+.link-order:hover {
+  text-decoration: underline;
+}
