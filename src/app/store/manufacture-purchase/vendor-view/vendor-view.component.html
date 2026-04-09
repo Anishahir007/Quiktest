@@ -1,0 +1,196 @@
+<div class="container-fluid">
+  @if (loading) {
+    <div class="d-flex justify-content-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+    </div>
+  } @else if (vendor) {
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+      <div>
+        <h4 class="mb-0">{{ vendor.name || 'Vendor' }}</h4>
+        <small class="text-muted">Vendor profile details</small>
+      </div>
+      <a class="btn btn-outline-primary btn-sm" [routerLink]="['/stores', storeId, 'manufacture-purchase', 'vendor', vendorId]">
+        Edit Vendor
+      </a>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Vendor ID</small>
+          <strong>{{ vendorCode() }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Status</small>
+          <strong>{{ vendor.status || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Phone</small>
+          <strong>{{ vendor.phone || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Email</small>
+          <strong>{{ vendor.email || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">GSTIN</small>
+          <strong>{{ vendor.gstin || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Contact Person</small>
+          <strong>{{ vendor.contactPerson || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Payment Terms</small>
+          <strong>{{ vendor.paymentTerms || '—' }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Opening Balance</small>
+          <strong>₹{{ vendor.openingBalance || 0 }}</strong>
+        </div>
+      </div>
+      <div class="col-md-12">
+        <div class="info-card">
+          <small class="text-muted d-block">Address</small>
+          <strong>
+            {{ vendor.address || '—' }}
+            @if (vendor.city || vendor.state || vendor.pin) {
+              , {{ vendor.city || '' }} {{ vendor.state || '' }} {{ vendor.pin || '' }}
+            }
+          </strong>
+        </div>
+      </div>
+      <div class="col-md-12">
+        <div class="info-card">
+          <small class="text-muted d-block">Notes</small>
+          <strong>{{ vendor.notes || '—' }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3 mt-3">
+      <h5 class="mb-3">Vendor Payment Summary</h5>
+      <div class="row g-2 mb-3">
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Total Payable</small>
+            <strong>{{ formatMoney(totalPayable) }}</strong>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Total Paid</small>
+            <strong>{{ formatMoney(totalPaid) }}</strong>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Balance Due</small>
+            <strong class="text-danger">{{ formatMoney(totalPending) }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <h6 class="mb-2">Payment Records (Purchase-wise)</h6>
+      <div class="record-box mb-3">
+        <h6 class="mb-2">Record Payment</h6>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label">Invoice</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentForm.purchaseId" name="paymentPurchaseId">
+              <option value="">Select invoice</option>
+              @for (r of paymentRows; track r.purchaseId) {
+                <option [value]="r.purchaseId">
+                  {{ r.invoiceNo || r.purchaseId }} (Pending: {{ formatMoney(r.pending) }})
+                </option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Amount</label>
+            <input type="number" min="0.01" step="0.01" class="form-control form-control-sm"
+                   [(ngModel)]="paymentForm.amount" name="paymentAmount" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Date</label>
+            <input type="date" class="form-control form-control-sm"
+                   [(ngModel)]="paymentForm.paymentDate" name="paymentDate" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Mode</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentForm.mode" name="paymentMode">
+              <option value="bank">Bank</option>
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="cheque">Cheque</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Reference</label>
+            <input type="text" class="form-control form-control-sm"
+                   [(ngModel)]="paymentForm.reference" name="paymentReference" />
+          </div>
+          <div class="col-md-8">
+            <label class="form-label">Note</label>
+            <input type="text" class="form-control form-control-sm"
+                   [(ngModel)]="paymentForm.notes" name="paymentNotes" />
+          </div>
+          <div class="col-md-4 d-flex justify-content-end">
+            <button type="button" class="btn btn-sm btn-success mt-3"
+                    [disabled]="recordingPayment" (click)="recordPayment()">
+              {{ recordingPayment ? 'Saving...' : 'Record Payment' }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Invoice #</th>
+              <th>Date</th>
+              <th class="text-end">Total</th>
+              <th class="text-end">Paid</th>
+              <th class="text-end">Pending</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (!paymentRows.length) {
+              <tr>
+                <td colspan="5" class="text-center text-muted py-3">No purchase/payment records found for this vendor.</td>
+              </tr>
+            } @else {
+              @for (row of paymentRows; track row.purchaseId) {
+                <tr>
+                  <td>{{ row.invoiceNo || row.purchaseId }}</td>
+                  <td>{{ row.invoiceDate ? (row.invoiceDate | date:'dd MMM yyyy') : '—' }}</td>
+                  <td class="text-end">{{ formatMoney(row.total) }}</td>
+                  <td class="text-end">{{ formatMoney(row.paid) }}</td>
+                  <td class="text-end" [class.text-danger]="row.pending > 0">{{ formatMoney(row.pending) }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else {
+    <div class="alert alert-warning">Vendor data unavailable.</div>
+  }
+</div>

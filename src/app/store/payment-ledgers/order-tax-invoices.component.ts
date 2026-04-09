@@ -139,10 +139,10 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Matches gst-report.service: manufacturer POS can keep gstReportEligible false until supply is
-   * released; once status is Dispatched / Delivered / etc., the order still belongs in GST / tax invoices.
+   * Same supply cut-off as gst-report.service (deferred manufacturer path): tax invoice / GST applies
+   * only after dispatch or delivery — not at Fulfilled / Processed (prep stages in orders/view-order).
    */
-  private isOrderInSuppliedLifecycle(o: any): boolean {
+  private isOrderSupplyReleasedForTax(o: any): boolean {
     const st = String(o?.status || '')
       .trim()
       .toLowerCase();
@@ -152,22 +152,24 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
       st === 'delivered' ||
       st === 'partially returned' ||
       st === 'fully returned' ||
-      st === 'fulfilled' ||
-      st === 'processed' ||
       st === 'shipped' ||
       st === 'complete' ||
       st === 'completed'
     );
   }
 
+  /** Include any tax-invoice row for this order (whole-order or per-dispatch wave). */
+  private canListTaxInvoicesForOrder(o: any): boolean {
+    if (o?.gstReportEligible === true) return true;
+    return this.isOrderSupplyReleasedForTax(o);
+  }
+
   /**
    * Single full-order tax row when there are no eligible dispatch waves.
-   * Retail/POS: gstReportEligible true (invoice at checkout). Manufacturer / fulfil: any Dispatched or Delivered row counts as a tax invoice.
+   * POS: gstReportEligible true at checkout. Otherwise only after supply is released (Dispatched+).
    */
   private shouldListWholeOrderTaxInvoice(o: any): boolean {
-    if (o?.gstReportEligible === true) return true;
-    if (this.isOrderInSuppliedLifecycle(o)) return true;
-    return false;
+    return this.canListTaxInvoicesForOrder(o);
   }
 
   private buildRows(orders: any[]): OrderTaxInvoiceRow[] {
@@ -187,7 +189,8 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
 
       const dispatches = Array.isArray(o.dispatches) ? o.dispatches : [];
       let dispatchRowsAdded = 0;
-      if (dispatches.length > 0) {
+      const orderCanListTax = this.canListTaxInvoicesForOrder(o);
+      if (dispatches.length > 0 && orderCanListTax) {
         for (let i = 0; i < dispatches.length; i++) {
           const d = dispatches[i];
           if (d?.gstReportEligible === false) continue;

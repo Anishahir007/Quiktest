@@ -249,6 +249,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'Vendor payment ledger', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Bank Master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Expenses', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Job Cards', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Commission Tracker', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
@@ -262,7 +263,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       manufacturerOnly: true,
       children: [
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true }
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Bank Master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true }
       ]
     },
     { label: 'Manufacture Inventory', icon: 'bi-box-seam', route: '/manufacture-inventory', moduleKey: 'manufacture-inventory', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },

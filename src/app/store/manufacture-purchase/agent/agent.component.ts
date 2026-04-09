@@ -117,6 +117,7 @@ export class ManufactureAgentComponent implements OnInit {
       field: 'status'
     }
   ];
+  customTableActions: Array<{ label: string; icon?: string; route?: (row: any) => string; class?: string }> = [];
 
   constructor(
     private route: ActivatedRoute,
@@ -132,6 +133,14 @@ export class ManufactureAgentComponent implements OnInit {
       return;
     }
     this.storeId = slug;
+    this.customTableActions = [
+      {
+        label: 'View',
+        icon: 'bi bi-eye',
+        route: (row: any) => `/stores/${this.storeId}/manufacture-purchase/agent/${row?.id}/view`,
+        class: 'text-primary'
+      }
+    ];
     await this.loadCurrentUserRoleContext();
     this.loadAgents();
     this.loadAgentKpiSources();

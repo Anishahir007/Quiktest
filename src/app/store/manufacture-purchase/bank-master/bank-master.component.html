@@ -1,0 +1,17 @@
+@if (storeId) {
+  <div class="bank-summary-card mb-3">
+    <h5 class="mb-1">Bank Master</h5>
+    <small class="text-muted">Company ke bank accounts yahan manage kar sakte ho (add/edit).</small>
+  </div>
+
+  <app-dynamic-table
+    [data]="bankAccounts"
+    [columns]="tableColumns"
+    [pageSize]="10"
+    [hasActions]="true"
+    [buttonLabel]="'Add Bank Account'"
+    [buttonRoute]="'/stores/' + storeId + '/manufacture-purchase/bank-master/add'"
+    [rowRouteBase]="'/stores/' + storeId + '/manufacture-purchase/bank-master'"
+    [rowIdField]="'id'">
+  </app-dynamic-table>
+}

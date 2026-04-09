@@ -73,6 +73,7 @@ export const ACCOUNTS_WORKSPACE_EXPAND_KEYS: readonly string[] = [
   'accounts.vendorLedger',
   'manufacture-purchase.vendors',
   'manufacture-purchase.agents',
+  'manufacture-purchase.banks',
   'expenses.view',
   'expenses.edit',
   'expenses.delete',
@@ -226,6 +227,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
 
   { key: 'manufacture-purchase.vendors', label: 'Manufacture Vendors', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-purchase.agents', label: 'Manufacture Agents', group: 'Manufacture', manufacturerOnly: true },
+  { key: 'manufacture-purchase.banks', label: 'Manufacture Bank Master', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-inventory', label: 'Manufacture Inventory', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-size-master', label: 'Manufacture Size Master', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-sampling', label: 'Sampling', group: 'Manufacture', manufacturerOnly: true },

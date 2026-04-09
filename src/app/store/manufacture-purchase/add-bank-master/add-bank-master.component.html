@@ -1,0 +1,64 @@
+<div class="container-fluid">
+  <form class="shopify-card" (ngSubmit)="save()">
+    <h5 class="mb-3">{{ bankId ? 'Edit Bank Account' : 'Add Bank Account' }}</h5>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Account Name</label>
+        <input class="form-control" [(ngModel)]="form.accountName" name="accountName" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Bank Name</label>
+        <input class="form-control" [(ngModel)]="form.bankName" name="bankName" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">Branch Name</label>
+        <input class="form-control" [(ngModel)]="form.branchName" name="branchName" />
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label">Account Number</label>
+        <input class="form-control" [(ngModel)]="form.accountNumber" name="accountNumber" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">IFSC Code</label>
+        <input class="form-control text-uppercase" [(ngModel)]="form.ifscCode" name="ifscCode" required />
+      </div>
+      <div class="col-md-4">
+        <label class="form-label">UPI ID (optional)</label>
+        <input class="form-control" [(ngModel)]="form.upiId" name="upiId" />
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label">Opening Balance</label>
+        <input type="number" step="0.01" class="form-control" [(ngModel)]="form.openingBalance" name="openingBalance" />
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Account Type</label>
+        <select class="form-select" [(ngModel)]="form.accountType" name="accountType">
+          <option value="current">Current</option>
+          <option value="savings">Savings</option>
+          <option value="cash-credit">Cash Credit</option>
+          <option value="od">OD</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Status</label>
+        <select class="form-select" [(ngModel)]="form.status" name="status">
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+      <div class="col-md-12">
+        <label class="form-label">Notes</label>
+        <textarea class="form-control" rows="3" [(ngModel)]="form.notes" name="notes"></textarea>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-end mt-3">
+      <button type="submit" class="btn btn-primary" [disabled]="loading">
+        {{ loading ? 'Saving...' : (bankId ? 'Update Account' : 'Add Account') }}
+      </button>
+    </div>
+  </form>
+</div>

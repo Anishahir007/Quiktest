@@ -3,6 +3,10 @@ import { ManufactureVendorComponent } from './vendor/vendor.component';
 import { AddManufactureVendorComponent } from './add-vendor/add-vendor.component';
 import { ManufactureAgentComponent } from './agent/agent.component';
 import { AddManufactureAgentComponent } from './add-agent/add-agent.component';
+import { ManufactureAgentViewComponent } from './agent-view/agent-view.component';
+import { ManufactureVendorViewComponent } from './vendor-view/vendor-view.component';
+import { ManufactureBankMasterComponent } from './bank-master/bank-master.component';
+import { AddManufactureBankMasterComponent } from './add-bank-master/add-bank-master.component';
 import { ManufacturerGuard } from '../guards/manufacturer.guard';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
@@ -46,6 +50,55 @@ export const manufacturePurchaseRoutes: Routes = [
     }
   },
   {
+    path: 'vendor/:id/view',
+    component: ManufactureVendorViewComponent,
+    canActivate: [ManufacturerGuard, moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-purchase.vendors',
+      title: 'View Vendor',
+      breadcrumb: [
+        { label: 'Vendor', link: 'manufacture-purchase/vendor' },
+        { label: 'View', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'bank-master',
+    component: ManufactureBankMasterComponent,
+    canActivate: [ManufacturerGuard, moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-purchase.banks',
+      title: 'Bank Master',
+      breadcrumb: [{ label: 'Bank Master', link: '' }]
+    }
+  },
+  {
+    path: 'bank-master/add',
+    component: AddManufactureBankMasterComponent,
+    canActivate: [ManufacturerGuard, moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-purchase.banks',
+      title: 'Add Bank Account',
+      breadcrumb: [
+        { label: 'Bank Master', link: 'manufacture-purchase/bank-master' },
+        { label: 'Add', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'bank-master/:id',
+    component: AddManufactureBankMasterComponent,
+    canActivate: [ManufacturerGuard, moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-purchase.banks',
+      title: 'Edit Bank Account',
+      breadcrumb: [
+        { label: 'Bank Master', link: 'manufacture-purchase/bank-master' },
+        { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
     path: 'agent',
     component: ManufactureAgentComponent,
     canActivate: [ManufacturerGuard, moduleAccessGuard],
@@ -78,6 +131,19 @@ export const manufacturePurchaseRoutes: Routes = [
       breadcrumb: [
         { label: 'Agent', link: 'manufacture-purchase/agent' },
         { label: 'Edit', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'agent/:id/view',
+    component: ManufactureAgentViewComponent,
+    canActivate: [ManufacturerGuard, moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-purchase.agents',
+      title: 'View Agent',
+      breadcrumb: [
+        { label: 'Agent', link: 'manufacture-purchase/agent' },
+        { label: 'View', link: '' }
       ]
     }
   }

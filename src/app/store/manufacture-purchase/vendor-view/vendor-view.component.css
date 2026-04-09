@@ -1,0 +1,26 @@
+.info-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  padding: 10px 12px;
+}
+
+.kpi-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  padding: 10px 12px;
+}
+
+.card {
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.record-box {
+  border: 1px dashed #d1d5db;
+  border-radius: 8px;
+  padding: 12px;
+  background: #f8fafc;
+}
