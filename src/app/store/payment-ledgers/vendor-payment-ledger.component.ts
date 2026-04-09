@@ -1,9 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isPurchaseCancelled,
   money,
@@ -38,7 +39,7 @@ export interface VendorLedgerRow {
 @Component({
   standalone: true,
   selector: 'app-vendor-payment-ledger',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './vendor-payment-ledger.component.html',
   styleUrls: ['./vendor-payment-ledger.component.scss', './ledger-page.styles.scss']
 })
@@ -46,13 +47,26 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
   storeId = '';
   loading = true;
   rows: VendorLedgerRow[] = [];
-  filteredRows: VendorLedgerRow[] = [];
-  search = '';
+  filteredRows: Array<
+    VendorLedgerRow & {
+      billCountDisplay: string;
+      totalPayableDisplay: string;
+      totalPaidDisplay: string;
+      totalPendingDisplay: string;
+    }
+  > = [];
   dateFrom = '';
   dateTo = '';
   /** '' | 'pending' | 'clear' */
   payStatusFilter = '';
-  expandedKey: string | null = null;
+  tableColumns = [
+    { label: 'Vendor', field: 'vendorName' },
+    { label: 'Vendor ID', field: 'vendorId' },
+    { label: 'Bills', field: 'billCountDisplay' },
+    { label: 'Billed total', field: 'totalPayableDisplay' },
+    { label: 'Paid', field: 'totalPaidDisplay' },
+    { label: 'Pending to pay', field: 'totalPendingDisplay' }
+  ];
 
   /** Total we still owe all vendors */
   totalPayableToVendors = 0;
@@ -167,16 +181,11 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
     return [...map.values()].sort((a, b) => b.totalPending - a.totalPending);
   }
 
-  onSearchChange(): void {
-    this.applyFilter();
-  }
-
   onFilterChange(): void {
     this.applyFilter();
   }
 
   clearFilters(): void {
-    this.search = '';
     this.dateFrom = '';
     this.dateTo = '';
     this.payStatusFilter = '';
@@ -192,14 +201,13 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
       list = list.filter((r) => r.totalPending <= 0.01);
     }
 
-    const q = this.search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (r) => r.vendorName.toLowerCase().includes(q) || r.vendorId.toLowerCase().includes(q)
-      );
-    }
-
-    this.filteredRows = list;
+    this.filteredRows = list.map((r) => ({
+      ...r,
+      billCountDisplay: String(r.billCount || 0),
+      totalPayableDisplay: this.formatMoney(r.totalPayable),
+      totalPaidDisplay: this.formatMoney(r.totalPaid),
+      totalPendingDisplay: this.formatMoney(r.totalPending)
+    }));
     this.computeTotalsFrom(list);
   }
 
@@ -233,10 +241,6 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
     }
     this.totalPayableToVendors = money(due);
     this.vendorsWithPending = cnt;
-  }
-
-  toggleExpand(key: string): void {
-    this.expandedKey = this.expandedKey === key ? null : key;
   }
 
   formatMoney(n: number): string {

@@ -1,9 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription, combineLatest } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
@@ -38,7 +39,7 @@ export interface PlExpenseLine {
 @Component({
   standalone: true,
   selector: 'app-profit-loss',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './profit-loss.component.html',
   styleUrls: ['./profit-loss.component.scss']
 })
@@ -65,6 +66,27 @@ export class ProfitLossComponent implements OnInit, OnDestroy {
   showRevenueDetail = false;
   showPurchaseDetail = false;
   showExpenseDetail = false;
+  orderRows: Array<PlOrderLine & { createdAtDisplay: string; payableDisplay: string }> = [];
+  purchaseRows: Array<PlPurchaseLine & { invoiceDateDisplay: string; totalDisplay: string }> = [];
+  expenseRows: Array<PlExpenseLine & { dateDisplay: string; totalAmountDisplay: string }> = [];
+  orderTableColumns = [
+    { label: 'Order', field: 'orderId' },
+    { label: 'Date', field: 'createdAtDisplay' },
+    { label: 'Status', field: 'status' },
+    { label: 'Billed', field: 'payableDisplay' }
+  ];
+  purchaseTableColumns = [
+    { label: 'Invoice / ref.', field: 'invoiceNo' },
+    { label: 'Date', field: 'invoiceDateDisplay' },
+    { label: 'Bill total', field: 'totalDisplay' },
+    { label: 'Purchase ID', field: 'purchaseId' }
+  ];
+  expenseTableColumns = [
+    { label: 'Expense', field: 'label' },
+    { label: 'Date', field: 'dateDisplay' },
+    { label: 'Total', field: 'totalAmountDisplay' },
+    { label: 'Expense ID', field: 'expenseId' }
+  ];
 
   private sub?: Subscription;
   private lastOrders: any[] = [];
@@ -243,6 +265,21 @@ export class ProfitLossComponent implements OnInit, OnDestroy {
     this.orderLines = ol;
     this.purchaseLines = pl;
     this.expenseLines = el;
+    this.orderRows = ol.map((o) => ({
+      ...o,
+      createdAtDisplay: o.createdAt ? o.createdAt.toLocaleDateString('en-IN') : '—',
+      payableDisplay: this.formatMoney(o.payable)
+    }));
+    this.purchaseRows = pl.map((p) => ({
+      ...p,
+      invoiceDateDisplay: p.invoiceDate ? p.invoiceDate.toLocaleDateString('en-IN') : '—',
+      totalDisplay: this.formatMoney(p.total)
+    }));
+    this.expenseRows = el.map((e) => ({
+      ...e,
+      dateDisplay: e.date ? e.date.toLocaleDateString('en-IN') : '—',
+      totalAmountDisplay: this.formatMoney(e.totalAmount)
+    }));
 
     this.orderCount = ol.length;
     this.purchaseCount = pl.length;

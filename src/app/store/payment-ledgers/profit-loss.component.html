@@ -124,33 +124,14 @@
               Orders — {{ orderCount }} lines
             </button>
             @if (showRevenueDetail) {
-              <div class="table-responsive mb-3">
-                <table class="table table-hover table-sm align-middle mb-0 tp-table">
-                  <thead>
-                    <tr>
-                      <th>Order</th>
-                      <th>Date</th>
-                      <th>Status</th>
-                      <th class="num">Billed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (o of orderLines; track o.orderId) {
-                      <tr>
-                        <td>
-                          <a class="link-order" [routerLink]="['/stores', storeId, 'orders', 'view', o.orderId]">{{ o.orderId }}</a>
-                        </td>
-                        <td>{{ o.createdAt ? (o.createdAt | date: 'mediumDate') : '—' }}</td>
-                        <td><span class="text-muted small">{{ o.status }}</span></td>
-                        <td class="num">{{ formatMoney(o.payable) }}</td>
-                      </tr>
-                    }
-                    @if (!orderLines.length) {
-                      <tr><td colspan="4" class="text-center text-muted py-3">No orders in this period.</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+              <app-dynamic-table
+                [data]="orderRows"
+                [columns]="orderTableColumns"
+                [pageSize]="10"
+                [hasActions]="false"
+                [showAddButton]="false"
+                [rowIdField]="'orderId'">
+              </app-dynamic-table>
             }
 
             <button type="button" class="pl-acc-btn" (click)="showPurchaseDetail = !showPurchaseDetail">
@@ -158,33 +139,14 @@
               Purchases — {{ purchaseCount }} lines
             </button>
             @if (showPurchaseDetail) {
-              <div class="table-responsive mb-3">
-                <table class="table table-hover table-sm align-middle mb-0 tp-table">
-                  <thead>
-                    <tr>
-                      <th>Invoice / ref.</th>
-                      <th>Date</th>
-                      <th class="num">Bill total</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (p of purchaseLines; track p.purchaseId) {
-                      <tr>
-                        <td class="fw-medium">{{ p.invoiceNo }}</td>
-                        <td>{{ p.invoiceDate ? (p.invoiceDate | date: 'mediumDate') : '—' }}</td>
-                        <td class="num">{{ formatMoney(p.total) }}</td>
-                        <td>
-                          <a class="link-order" [routerLink]="['/stores', storeId, 'purchase', 'view', p.purchaseId]">View</a>
-                        </td>
-                      </tr>
-                    }
-                    @if (!purchaseLines.length) {
-                      <tr><td colspan="4" class="text-center text-muted py-3">No purchases in this period.</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+              <app-dynamic-table
+                [data]="purchaseRows"
+                [columns]="purchaseTableColumns"
+                [pageSize]="10"
+                [hasActions]="false"
+                [showAddButton]="false"
+                [rowIdField]="'purchaseId'">
+              </app-dynamic-table>
             }
 
             <button type="button" class="pl-acc-btn" (click)="showExpenseDetail = !showExpenseDetail">
@@ -192,33 +154,14 @@
               Expenses — {{ expenseCount }} lines
             </button>
             @if (showExpenseDetail) {
-              <div class="table-responsive">
-                <table class="table table-hover table-sm align-middle mb-0 tp-table">
-                  <thead>
-                    <tr>
-                      <th>Expense</th>
-                      <th>Date</th>
-                      <th class="num">Total</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (e of expenseLines; track e.expenseId) {
-                      <tr>
-                        <td>{{ e.label }}</td>
-                        <td>{{ e.date ? (e.date | date: 'mediumDate') : '—' }}</td>
-                        <td class="num">{{ formatMoney(e.totalAmount) }}</td>
-                        <td>
-                          <a class="link-order" [routerLink]="['/stores', storeId, 'expenses', 'view', e.expenseId]">View</a>
-                        </td>
-                      </tr>
-                    }
-                    @if (!expenseLines.length) {
-                      <tr><td colspan="4" class="text-center text-muted py-3">No expenses in this period.</td></tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
+              <app-dynamic-table
+                [data]="expenseRows"
+                [columns]="expenseTableColumns"
+                [pageSize]="10"
+                [hasActions]="false"
+                [showAddButton]="false"
+                [rowIdField]="'expenseId'">
+              </app-dynamic-table>
             }
           </div>
         </div>

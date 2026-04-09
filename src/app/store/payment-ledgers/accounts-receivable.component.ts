@@ -1,9 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
@@ -38,7 +39,7 @@ export interface ArCustomerRow {
 @Component({
   standalone: true,
   selector: 'app-accounts-receivable',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './accounts-receivable.component.html',
   styleUrls: ['./accounts-receivable.component.scss']
 })
@@ -46,12 +47,28 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
   storeId = '';
   loading = true;
   rows: ArCustomerRow[] = [];
-  filteredRows: ArCustomerRow[] = [];
-  search = '';
+  filteredRows: Array<
+    ArCustomerRow & {
+      orderCountDisplay: string;
+      totalPayableDisplay: string;
+      totalPaidDisplay: string;
+      netBalanceDisplay: string;
+      bucketLabel: string;
+    }
+  > = [];
   dateFrom = '';
   dateTo = '';
   balanceFilter = '';
-  expandedKey: string | null = null;
+  tableColumns = [
+    { label: 'Customer', field: 'name' },
+    { label: 'Phone', field: 'phone' },
+    { label: 'Customer ID', field: 'customerId' },
+    { label: 'Orders', field: 'orderCountDisplay' },
+    { label: 'Payable', field: 'totalPayableDisplay' },
+    { label: 'Paid', field: 'totalPaidDisplay' },
+    { label: 'Net / A-R', field: 'netBalanceDisplay' },
+    { label: 'Bucket', field: 'bucketLabel' }
+  ];
 
   /** KPIs — outstanding amounts customers owe you */
   totalReceivable = 0;
@@ -184,16 +201,11 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
     );
   }
 
-  onSearchChange(): void {
-    this.applyFilter();
-  }
-
   onFilterChange(): void {
     this.applyFilter();
   }
 
   clearFilters(): void {
-    this.search = '';
     this.dateFrom = '';
     this.dateTo = '';
     this.balanceFilter = '';
@@ -213,17 +225,14 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
       list = list.filter((r) => r.netBalance >= -0.01 && r.netBalance <= 0.01);
     }
 
-    const q = this.search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          r.phone.toLowerCase().includes(q) ||
-          r.customerId.toLowerCase().includes(q)
-      );
-    }
-
-    this.filteredRows = list;
+    this.filteredRows = list.map((r) => ({
+      ...r,
+      orderCountDisplay: String(r.orderCount || 0),
+      totalPayableDisplay: this.formatMoney(r.totalPayable),
+      totalPaidDisplay: this.formatMoney(r.totalPaid),
+      netBalanceDisplay: this.formatMoney(r.netBalance),
+      bucketLabel: this.balanceLabel(r.netBalance)
+    }));
     this.computeTotalsFrom(list);
   }
 
@@ -269,10 +278,6 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
     this.sumPaid = money(spd);
   }
 
-  toggleExpand(key: string): void {
-    this.expandedKey = this.expandedKey === key ? null : key;
-  }
-
   formatMoney(n: number): string {
     return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
@@ -283,37 +288,4 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
     return 'Settled';
   }
 
-  balanceClass(net: number): string {
-    if (net > 0.01) return 'badge-due';
-    if (net < -0.01) return 'badge-adv';
-    return 'badge-ok';
-  }
-
-  exportCsv(): void {
-    if (!this.filteredRows.length) return;
-    const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-    const hdr = ['Customer', 'Phone', 'CustomerId', 'Orders', 'Payable', 'Paid', 'Net_balance', 'Status_bucket'];
-    const lines = [
-      hdr.join(','),
-      ...this.filteredRows.map((r) =>
-        [
-          esc(r.name),
-          esc(r.phone),
-          esc(r.customerId),
-          r.orderCount,
-          r.totalPayable,
-          r.totalPaid,
-          r.netBalance,
-          esc(this.balanceLabel(r.netBalance))
-        ].join(',')
-      )
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `accounts-receivable_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 }

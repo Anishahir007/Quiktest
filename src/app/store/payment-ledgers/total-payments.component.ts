@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
@@ -28,7 +29,7 @@ export interface TotalPaymentsCustomerRow {
 @Component({
   standalone: true,
   selector: 'app-total-payments',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './total-payments.component.html',
   styleUrls: ['./total-payments.component.scss']
 })
@@ -37,11 +38,15 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
   loading = true;
   dateFrom = '';
   dateTo = '';
-  search = '';
 
   private allOrders: any[] = [];
-  private allCustomerRows: TotalPaymentsCustomerRow[] = [];
-  tableRows: TotalPaymentsCustomerRow[] = [];
+  tableRows: Array<TotalPaymentsCustomerRow & {
+    cashDisplay: string;
+    onlineDisplay: string;
+    creditNoteDisplay: string;
+    otherDisplay: string;
+    totalDisplay: string;
+  }> = [];
 
   totalCash = 0;
   totalOnline = 0;
@@ -51,8 +56,16 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
   customersWithPayments = 0;
   contributingOrderCount = 0;
 
-  pageSize = 25;
-  currentPage = 0;
+  tableColumns = [
+    { label: 'Customer', field: 'customerName' },
+    { label: 'Phone', field: 'phone' },
+    { label: 'Cash', field: 'cashDisplay' },
+    { label: 'Online', field: 'onlineDisplay' },
+    { label: 'Credit note', field: 'creditNoteDisplay' },
+    { label: 'Other', field: 'otherDisplay' },
+    { label: 'Total', field: 'totalDisplay' },
+    { label: 'Orders', field: 'orderLineCount' }
+  ];
 
   private sub?: Subscription;
 
@@ -192,7 +205,13 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
 
     this.contributingOrderCount = contributingOrders;
 
-    const list: TotalPaymentsCustomerRow[] = [];
+    const list: Array<TotalPaymentsCustomerRow & {
+      cashDisplay: string;
+      onlineDisplay: string;
+      creditNoteDisplay: string;
+      otherDisplay: string;
+      totalDisplay: string;
+    }> = [];
     let tc = 0,
       to = 0,
       tn = 0,
@@ -215,102 +234,33 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
         creditNote: v.creditNote,
         other: v.other,
         total: v.total,
-        orderLineCount: v.orderLineCount
+        orderLineCount: v.orderLineCount,
+        cashDisplay: this.formatMoney(v.cash),
+        onlineDisplay: this.formatMoney(v.online),
+        creditNoteDisplay: this.formatMoney(v.creditNote),
+        otherDisplay: this.formatMoney(v.other),
+        totalDisplay: this.formatMoney(v.total)
       });
     }
 
     list.sort((a, b) => b.total - a.total);
-    this.allCustomerRows = list;
+    this.tableRows = list;
     this.totalCash = money(tc);
     this.totalOnline = money(to);
     this.totalCreditNote = money(tn);
     this.totalOther = money(tu);
     this.grandTotal = money(tg);
     this.customersWithPayments = list.length;
-    this.currentPage = 0;
-    this.applySearch();
   }
 
   onDateChange(): void {
     this.rebuild();
   }
 
-  onSearchChange(): void {
-    this.currentPage = 0;
-    this.applySearch();
-  }
-
   clearFilters(): void {
     this.dateFrom = '';
     this.dateTo = '';
-    this.search = '';
     this.rebuild();
-  }
-
-  private applySearch(): void {
-    const q = this.search.trim().toLowerCase();
-    this.tableRows = !q
-      ? [...this.allCustomerRows]
-      : this.allCustomerRows.filter(
-          (r) =>
-            r.customerName.toLowerCase().includes(q) ||
-            r.phone.toLowerCase().includes(q) ||
-            r.rowTrackId.toLowerCase().includes(q)
-        );
-  }
-
-  get pagedRows(): TotalPaymentsCustomerRow[] {
-    const start = this.currentPage * this.pageSize;
-    return this.tableRows.slice(start, start + this.pageSize);
-  }
-
-  get totalPages(): number {
-    return Math.max(1, Math.ceil(this.tableRows.length / this.pageSize));
-  }
-
-  prevPage(): void {
-    this.currentPage = Math.max(0, this.currentPage - 1);
-  }
-
-  nextPage(): void {
-    this.currentPage = Math.min(this.totalPages - 1, this.currentPage + 1);
-  }
-
-  exportCsv(): void {
-    if (!this.tableRows.length) return;
-    const headers = [
-      'Customer',
-      'Phone',
-      'Cash',
-      'Online',
-      'Credit_note',
-      'Other',
-      'Total',
-      'Orders'
-    ];
-    const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-    const lines = [
-      headers.join(','),
-      ...this.tableRows.map((r) =>
-        [
-          esc(r.customerName),
-          esc(r.phone),
-          r.cash,
-          r.online,
-          r.creditNote,
-          r.other,
-          r.total,
-          r.orderLineCount
-        ].join(',')
-      )
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `total-payments_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   formatMoney(n: number): string {

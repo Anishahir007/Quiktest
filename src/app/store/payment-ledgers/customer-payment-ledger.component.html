@@ -68,110 +68,17 @@
             <option value="settled">Settled (±0)</option>
           </select>
         </div>
-        <input
-          type="search"
-          class="form-control"
-          style="min-width: 200px; max-width: 280px"
-          placeholder="Search name, phone, customer id…"
-          [(ngModel)]="search"
-          (ngModelChange)="onSearchChange()"
-        />
         <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
       </div>
 
-      <div class="ledger-table-wrap table-responsive">
-        <table class="ledger-table table mb-0">
-          <thead>
-            <tr>
-              <th></th>
-              <th>Customer</th>
-              <th>Phone</th>
-              <th class="num">Orders</th>
-              <th class="num">Invoice / payable</th>
-              <th class="num">Paid</th>
-              <th class="num">Net balance</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of filteredRows; track r.key) {
-              <tr>
-                <td>
-                  <button
-                    type="button"
-                    class="ledger-expand-btn"
-                    (click)="toggleExpand(r.key)"
-                    [attr.aria-expanded]="expandedKey === r.key"
-                  >
-                    @if (expandedKey === r.key) {
-                      Hide
-                    } @else {
-                      Details ({{ r.orderCount }})
-                    }
-                  </button>
-                </td>
-                <td>
-                  <div class="fw-semibold">{{ r.name }}</div>
-                  @if (r.customerId) {
-                    <small class="text-muted">ID: {{ r.customerId }}</small>
-                  }
-                </td>
-                <td>{{ r.phone || '—' }}</td>
-                <td class="num">{{ r.orderCount }}</td>
-                <td class="num">{{ formatMoney(r.totalPayable) }}</td>
-                <td class="num">{{ formatMoney(r.totalPaid) }}</td>
-                <td class="num fw-semibold">{{ formatMoney(r.netBalance) }}</td>
-                <td>
-                  <span class="badge-soft" [ngClass]="balanceClass(r.netBalance)">{{ balanceLabel(r.netBalance) }}</span>
-                </td>
-              </tr>
-              @if (expandedKey === r.key) {
-                <tr class="ledger-detail">
-                  <td colspan="8">
-                    <div class="ledger-detail-inner">
-                      <table class="ledger-detail-table">
-                        <thead>
-                          <tr>
-                            <th>Order</th>
-                            <th>Date</th>
-                            <th>Order status</th>
-                            <th class="num">Payable</th>
-                            <th class="num">Paid</th>
-                            <th class="num">Balance</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          @for (ln of r.lines; track ln.orderId) {
-                            <tr>
-                              <td>
-                                <a class="link-order" [routerLink]="['/stores', storeId, 'orders', 'view', ln.orderId]">{{ ln.orderId }}</a>
-                              </td>
-                              <td>{{ ln.createdAt ? (ln.createdAt | date: 'mediumDate') : '—' }}</td>
-                              <td>{{ ln.status }}</td>
-                              <td class="num">{{ formatMoney(ln.payable) }}</td>
-                              <td class="num">{{ formatMoney(ln.paid) }}</td>
-                              <td class="num">{{ formatMoney(ln.balance) }}</td>
-                              <td>
-                                <span class="badge-soft" [ngClass]="balanceClass(ln.balance)">{{ balanceLabel(ln.balance) }}</span>
-                              </td>
-                            </tr>
-                          }
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              }
-            }
-            @if (filteredRows.length === 0) {
-              <tr>
-                <td colspan="8" class="text-center text-muted py-4">No customers match this view.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+      <app-dynamic-table
+        [data]="filteredRows"
+        [columns]="tableColumns"
+        [pageSize]="25"
+        [hasActions]="false"
+        [showAddButton]="false"
+        [rowIdField]="'key'">
+      </app-dynamic-table>
     }
   </div>
 </section>

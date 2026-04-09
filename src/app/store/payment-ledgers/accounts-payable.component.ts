@@ -1,9 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isPurchaseCancelled,
   money,
@@ -37,7 +38,7 @@ export interface ApVendorRow {
 @Component({
   standalone: true,
   selector: 'app-accounts-payable',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './accounts-payable.component.html',
   styleUrls: ['./accounts-payable.component.scss']
 })
@@ -45,12 +46,25 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
   storeId = '';
   loading = true;
   rows: ApVendorRow[] = [];
-  filteredRows: ApVendorRow[] = [];
-  search = '';
+  filteredRows: Array<
+    ApVendorRow & {
+      billCountDisplay: string;
+      totalPayableDisplay: string;
+      totalPaidDisplay: string;
+      totalPendingDisplay: string;
+    }
+  > = [];
   dateFrom = '';
   dateTo = '';
   payStatusFilter = '';
-  expandedKey: string | null = null;
+  tableColumns = [
+    { label: 'Vendor', field: 'vendorName' },
+    { label: 'Vendor ID', field: 'vendorId' },
+    { label: 'Bills', field: 'billCountDisplay' },
+    { label: 'Billed', field: 'totalPayableDisplay' },
+    { label: 'Paid', field: 'totalPaidDisplay' },
+    { label: 'Due (A/P)', field: 'totalPendingDisplay' }
+  ];
 
   totalApOutstanding = 0;
   vendorsWithBalance = 0;
@@ -190,16 +204,11 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
     return [...map.values()].sort((a, b) => b.totalPending - a.totalPending);
   }
 
-  onSearchChange(): void {
-    this.applyFilter();
-  }
-
   onFilterChange(): void {
     this.applyFilter();
   }
 
   clearFilters(): void {
-    this.search = '';
     this.dateFrom = '';
     this.dateTo = '';
     this.payStatusFilter = '';
@@ -217,14 +226,13 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
       list = list.filter((r) => r.totalPending <= 0.01);
     }
 
-    const q = this.search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (r) => r.vendorName.toLowerCase().includes(q) || r.vendorId.toLowerCase().includes(q)
-      );
-    }
-
-    this.filteredRows = list;
+    this.filteredRows = list.map((r) => ({
+      ...r,
+      billCountDisplay: String(r.billCount || 0),
+      totalPayableDisplay: this.formatMoney(r.totalPayable),
+      totalPaidDisplay: this.formatMoney(r.totalPaid),
+      totalPendingDisplay: this.formatMoney(r.totalPending)
+    }));
     this.computeTotalsFrom(list);
   }
 
@@ -266,30 +274,7 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
     this.sumPaid = money(paid);
   }
 
-  toggleExpand(key: string): void {
-    this.expandedKey = this.expandedKey === key ? null : key;
-  }
-
   formatMoney(n: number): string {
     return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
-
-  exportCsv(): void {
-    if (!this.filteredRows.length) return;
-    const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-    const hdr = ['Vendor', 'VendorId', 'Bills', 'Billed', 'Paid', 'Pending_AP'];
-    const lines = [
-      hdr.join(','),
-      ...this.filteredRows.map((r) =>
-        [esc(r.vendorName), esc(r.vendorId), r.billCount, r.totalPayable, r.totalPaid, r.totalPending].join(',')
-      )
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `accounts-payable_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 }

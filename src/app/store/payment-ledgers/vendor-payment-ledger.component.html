@@ -62,114 +62,17 @@
             <option value="clear">Fully paid bill(s) only</option>
           </select>
         </div>
-        <input
-          type="search"
-          class="form-control"
-          style="min-width: 200px; max-width: 280px"
-          placeholder="Search vendor name or id…"
-          [(ngModel)]="search"
-          (ngModelChange)="onSearchChange()"
-        />
         <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
       </div>
 
-      <div class="ledger-table-wrap table-responsive">
-        <table class="ledger-table table mb-0">
-          <thead>
-            <tr>
-              <th></th>
-              <th>Vendor</th>
-              <th class="num">Bills</th>
-              <th class="num">Billed total</th>
-              <th class="num">Paid</th>
-              <th class="num">Pending to pay</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of filteredRows; track r.key) {
-              <tr>
-                <td>
-                  <button
-                    type="button"
-                    class="ledger-expand-btn"
-                    (click)="toggleExpand(r.key)"
-                    [attr.aria-expanded]="expandedKey === r.key"
-                  >
-                    @if (expandedKey === r.key) {
-                      Hide
-                    } @else {
-                      Details ({{ r.billCount }})
-                    }
-                  </button>
-                </td>
-                <td>
-                  <div class="fw-semibold">{{ r.vendorName }}</div>
-                  @if (r.vendorId) {
-                    <small class="text-muted">ID: {{ r.vendorId }}</small>
-                  }
-                </td>
-                <td class="num">{{ r.billCount }}</td>
-                <td class="num">{{ formatMoney(r.totalPayable) }}</td>
-                <td class="num">{{ formatMoney(r.totalPaid) }}</td>
-                <td class="num fw-semibold text-danger">{{ formatMoney(r.totalPending) }}</td>
-              </tr>
-              @if (expandedKey === r.key) {
-                <tr class="ledger-detail">
-                  <td colspan="6">
-                    <div class="ledger-detail-inner">
-                      <table class="ledger-detail-table">
-                        <thead>
-                          <tr>
-                            <th>Purchase</th>
-                            <th>Invoice #</th>
-                            <th>Date</th>
-                            <th>Receive</th>
-                            <th class="num">Total</th>
-                            <th class="num">Paid</th>
-                            <th class="num">Pending</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          @for (ln of r.lines; track ln.purchaseId) {
-                            <tr>
-                              <td>
-                                <a
-                                  class="link-order"
-                                  [routerLink]="['/stores', storeId, 'purchase', 'view', ln.purchaseId]"
-                                  >{{ ln.purchaseId }}</a
-                                >
-                              </td>
-                              <td>{{ ln.invoiceNo }}</td>
-                              <td>{{ ln.invoiceDate ? (ln.invoiceDate | date: 'mediumDate') : '—' }}</td>
-                              <td>{{ ln.receiveStatus }}</td>
-                              <td class="num">{{ formatMoney(ln.total) }}</td>
-                              <td class="num">{{ formatMoney(ln.paid) }}</td>
-                              <td class="num">{{ formatMoney(ln.pending) }}</td>
-                              <td>
-                                @if (ln.pending > 0.01) {
-                                  <span class="badge-soft badge-due">Due</span>
-                                } @else {
-                                  <span class="badge-soft badge-ok">Paid</span>
-                                }
-                              </td>
-                            </tr>
-                          }
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
-              }
-            }
-            @if (filteredRows.length === 0) {
-              <tr>
-                <td colspan="6" class="text-center text-muted py-4">No vendors match this view.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+      <app-dynamic-table
+        [data]="filteredRows"
+        [columns]="tableColumns"
+        [pageSize]="25"
+        [hasActions]="false"
+        [showAddButton]="false"
+        [rowIdField]="'key'">
+      </app-dynamic-table>
     }
   </div>
 </section>

@@ -101,64 +101,17 @@
             <option value="complete">Fully paid</option>
           </select>
         </div>
-        <input
-          type="search"
-          class="form-control form-control-sm"
-          style="min-width: 200px; max-width: 280px"
-          placeholder="Search invoice #, order id, customer…"
-          [(ngModel)]="search"
-          (ngModelChange)="onSearchChange()"
-        />
         <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
       </div>
 
-      <div class="table-card table-responsive">
-        <table class="table table-hover align-middle mb-0 data-table">
-          <thead>
-            <tr>
-              <th>Tax invoice #</th>
-              <th>Date</th>
-              <th>Order</th>
-              <th>Customer</th>
-              <th class="num">Invoice total</th>
-              <th class="num">Order payable</th>
-              <th class="num">Paid</th>
-              <th class="num">Balance due</th>
-              <th>Payment</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of filteredRows; track r.rowTrackId) {
-              <tr>
-                <td class="fw-semibold">{{ r.invoiceNumber }}</td>
-                <td>{{ r.invoiceDate ? (r.invoiceDate | date: 'mediumDate') : '—' }}</td>
-                <td>
-                  <a class="link-order" [routerLink]="['/stores', storeId, 'orders', 'view', r.orderId]">{{ r.orderId }}</a>
-                </td>
-                <td>{{ r.customerName }}</td>
-                <td class="num">{{ formatMoney(r.invoiceTotal) }}</td>
-                <td class="num">{{ formatMoney(r.orderPayable) }}</td>
-                <td class="num">{{ formatMoney(r.orderPaid) }}</td>
-                <td class="num fw-semibold" [class.text-danger]="r.orderBalance > 0.01">{{ formatMoney(r.orderBalance) }}</td>
-                <td>
-                  @if (r.paymentComplete) {
-                    <span class="badge-soft badge-ok">Complete</span>
-                  } @else {
-                    <span class="badge-soft badge-due">Pending</span>
-                  }
-                </td>
-                <td><small class="text-muted">{{ r.orderStatus }}</small></td>
-              </tr>
-            }
-            @if (filteredRows.length === 0) {
-              <tr>
-                <td colspan="10" class="text-center text-muted py-4">No tax invoices match your filters.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+      <app-dynamic-table
+        [data]="filteredRows"
+        [columns]="tableColumns"
+        [pageSize]="25"
+        [hasActions]="false"
+        [showAddButton]="false"
+        [rowIdField]="'rowTrackId'">
+      </app-dynamic-table>
     }
   </div>
 </section>

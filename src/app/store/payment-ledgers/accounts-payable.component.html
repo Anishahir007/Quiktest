@@ -64,113 +64,18 @@
               <option value="clear">Fully paid only</option>
             </select>
           </div>
-          <div class="tp-toolbar__search">
-            <label class="form-label small text-muted mb-0">Search</label>
-            <input
-              type="search"
-              class="form-control form-control-sm"
-              placeholder="Vendor name or id…"
-              [(ngModel)]="search"
-              (ngModelChange)="onSearchChange()"
-            />
-          </div>
           <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearFilters()">Clear</button>
-        </div>
-        <div>
-          <button type="button" class="btn btn-sm btn-outline-success" (click)="exportCsv()" [disabled]="!filteredRows.length">
-            <i class="bi bi-filetype-csv me-1"></i> Export
-          </button>
         </div>
       </div>
 
-      <div class="tp-table-card">
-        <div class="tp-table-wrap table-responsive">
-          <table class="table table-hover align-middle tp-table mb-0">
-            <thead>
-              <tr>
-                <th style="width: 7rem"></th>
-                <th>Vendor</th>
-                <th class="num">Bills</th>
-                <th class="num">Billed</th>
-                <th class="num">Paid</th>
-                <th class="num">Due (A/P)</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (r of filteredRows; track r.key) {
-                <tr>
-                  <td>
-                    <button type="button" class="expand-btn" (click)="toggleExpand(r.key)">
-                      {{ expandedKey === r.key ? 'Hide' : 'Bills (' + r.billCount + ')' }}
-                    </button>
-                  </td>
-                  <td>
-                    <div class="fw-semibold">{{ r.vendorName }}</div>
-                    @if (r.vendorId) {
-                      <small class="text-muted">ID: {{ r.vendorId }}</small>
-                    }
-                  </td>
-                  <td class="num">{{ r.billCount }}</td>
-                  <td class="num">{{ formatMoney(r.totalPayable) }}</td>
-                  <td class="num">{{ formatMoney(r.totalPaid) }}</td>
-                  <td class="num fw-semibold text-danger">{{ formatMoney(r.totalPending) }}</td>
-                </tr>
-                @if (expandedKey === r.key) {
-                  <tr class="detail-row">
-                    <td colspan="6">
-                      <div class="detail-inner">
-                        <table class="detail-table">
-                          <thead>
-                            <tr>
-                              <th>Purchase</th>
-                              <th>Invoice #</th>
-                              <th>Date</th>
-                              <th>GRN</th>
-                              <th class="num">Total</th>
-                              <th class="num">Paid</th>
-                              <th class="num">Due</th>
-                              <th></th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            @for (ln of r.lines; track ln.purchaseId) {
-                              <tr>
-                                <td>
-                                  <a class="link-order" [routerLink]="['/stores', storeId, 'purchase', 'view', ln.purchaseId]">{{
-                                    ln.purchaseId
-                                  }}</a>
-                                </td>
-                                <td>{{ ln.invoiceNo }}</td>
-                                <td>{{ ln.invoiceDate ? (ln.invoiceDate | date: 'mediumDate') : '—' }}</td>
-                                <td>{{ ln.receiveStatus }}</td>
-                                <td class="num">{{ formatMoney(ln.total) }}</td>
-                                <td class="num">{{ formatMoney(ln.paid) }}</td>
-                                <td class="num">{{ formatMoney(ln.pending) }}</td>
-                                <td>
-                                  @if (ln.pending > 0.01) {
-                                    <span class="badge-soft badge-due">Open</span>
-                                  } @else {
-                                    <span class="badge-soft badge-ok">Clear</span>
-                                  }
-                                </td>
-                              </tr>
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-                    </td>
-                  </tr>
-                }
-              }
-              @if (!filteredRows.length) {
-                <tr>
-                  <td colspan="6" class="text-center text-muted py-5">No rows for this view.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <app-dynamic-table
+        [data]="filteredRows"
+        [columns]="tableColumns"
+        [pageSize]="25"
+        [hasActions]="false"
+        [showAddButton]="false"
+        [rowIdField]="'key'">
+      </app-dynamic-table>
     }
   </div>
 </section>

@@ -1,9 +1,10 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
@@ -39,7 +40,7 @@ export interface CustomerLedgerRow {
 @Component({
   standalone: true,
   selector: 'app-customer-payment-ledger',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './customer-payment-ledger.component.html',
   styleUrls: ['./customer-payment-ledger.component.scss', './ledger-page.styles.scss']
 })
@@ -47,13 +48,29 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
   storeId = '';
   loading = true;
   rows: CustomerLedgerRow[] = [];
-  filteredRows: CustomerLedgerRow[] = [];
-  search = '';
+  filteredRows: Array<
+    CustomerLedgerRow & {
+      orderCountDisplay: string;
+      totalPayableDisplay: string;
+      totalPaidDisplay: string;
+      netBalanceDisplay: string;
+      statusBucket: string;
+    }
+  > = [];
   dateFrom = '';
   dateTo = '';
   /** '' | 'due' | 'advance' | 'settled' */
   balanceFilter = '';
-  expandedKey: string | null = null;
+  tableColumns = [
+    { label: 'Customer', field: 'name' },
+    { label: 'Phone', field: 'phone' },
+    { label: 'Customer ID', field: 'customerId' },
+    { label: 'Orders', field: 'orderCountDisplay' },
+    { label: 'Invoice / payable', field: 'totalPayableDisplay' },
+    { label: 'Paid', field: 'totalPaidDisplay' },
+    { label: 'Net balance', field: 'netBalanceDisplay' },
+    { label: 'Status', field: 'statusBucket' }
+  ];
 
   totalReceivable = 0;
   totalAdvance = 0;
@@ -158,16 +175,11 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  onSearchChange(): void {
-    this.applyFilter();
-  }
-
   onFilterChange(): void {
     this.applyFilter();
   }
 
   clearFilters(): void {
-    this.search = '';
     this.dateFrom = '';
     this.dateTo = '';
     this.balanceFilter = '';
@@ -185,17 +197,14 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
       list = list.filter((r) => r.netBalance >= -0.01 && r.netBalance <= 0.01);
     }
 
-    const q = this.search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          r.phone.toLowerCase().includes(q) ||
-          r.customerId.toLowerCase().includes(q)
-      );
-    }
-
-    this.filteredRows = list;
+    this.filteredRows = list.map((r) => ({
+      ...r,
+      orderCountDisplay: String(r.orderCount || 0),
+      totalPayableDisplay: this.formatMoney(r.totalPayable),
+      totalPaidDisplay: this.formatMoney(r.totalPaid),
+      netBalanceDisplay: this.formatMoney(r.netBalance),
+      statusBucket: this.balanceLabel(r.netBalance)
+    }));
     this.computeTotalsFrom(list);
   }
 
@@ -236,10 +245,6 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     this.partiesWithDue = dueParties;
   }
 
-  toggleExpand(key: string): void {
-    this.expandedKey = this.expandedKey === key ? null : key;
-  }
-
   formatMoney(n: number): string {
     return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
@@ -250,9 +255,4 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     return 'Settled';
   }
 
-  balanceClass(net: number): string {
-    if (net > 0.01) return 'badge-due';
-    if (net < -0.01) return 'badge-adv';
-    return 'badge-ok';
-  }
 }
