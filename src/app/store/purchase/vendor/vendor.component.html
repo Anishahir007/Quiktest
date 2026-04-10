@@ -42,6 +42,7 @@
   <app-dynamic-table
     [data]="vendors"
     [columns]="tableColumns"
+    [defaultVisibleColumns]="['photos','name','vendorCode','contact','city','state','gstin']"
     [pageSize]="10"
     [hasActions]="false"
     [buttonLabel]="'Add Vendor'"

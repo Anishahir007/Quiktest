@@ -37,6 +37,10 @@ export class VendorComponent implements OnInit {
       field: 'name'
     },
     {
+      label: 'Vendor Code',
+      field: 'vendorCode'
+    },
+    {
       label: 'Contact',
       // show primary phone/email in one col if your table supports only a single field:
       // we'll prefer phone, fallback email (pre-flattened before passing to table)
@@ -84,6 +88,7 @@ export class VendorComponent implements OnInit {
         // Pre-shape a 'contact' field for the table (phone first, else email)
         this.vendors = (data || []).map(v => ({
           ...v,
+          vendorCode: v.vendorCode || '',
           contact: v.phone ? v.phone : (v.email || ''),
           createdAtDate: this.toDate(v.createdAt),
           totalPurchaseValue: Number(v.totalPurchaseValue || v.lifetimeSpend || 0),

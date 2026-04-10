@@ -1,6 +1,6 @@
 import { Component, OnInit, AfterViewInit, NgZone, ViewEncapsulation, CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, setDoc, updateDoc, getDoc } from '@angular/fire/firestore';
+import { Firestore, doc, setDoc, updateDoc, getDoc, collection, getDocs } from '@angular/fire/firestore';
 import {
   getStorage, ref, uploadBytesResumable, getDownloadURL, listAll, getMetadata
 } from '@angular/fire/storage';
@@ -15,6 +15,7 @@ type Vendor = {
   email: string;
   phone: string;
   gstin: string;
+  vendorCode?: string;
   address: string;
   city: string;
   state: string;
@@ -129,9 +130,11 @@ export class AddVendorComponent implements OnInit, AfterViewInit {
     try {
       const id = this.vendorId || uuidv4();
       const docRef = doc(this.firestore, `stores/${this.storeId}/vendors/${id}`);
+      const vendorCode = this.vendor.vendorCode || await this.generateVendorCode(this.vendor.city);
 
       const payload: Vendor = {
         ...this.vendor,
+        vendorCode,
         photos: this.previewUrls.slice(0, 1),
         updatedAt: new Date(),
         ...(this.vendorId ? {} : { createdAt: new Date() })
@@ -147,6 +150,32 @@ export class AddVendorComponent implements OnInit, AfterViewInit {
     } finally {
       this.loading = false;
     }
+  }
+
+  private normalizeCityPrefix(city: string): string {
+    const onlyLetters = (city || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z]/g, '');
+    return (onlyLetters.slice(0, 3) || 'gen').padEnd(3, 'x');
+  }
+
+  private async generateVendorCode(city: string): Promise<string> {
+    const cityPrefix = this.normalizeCityPrefix(city);
+    const vendorsRef = collection(this.firestore, `stores/${this.storeId}/vendors`);
+    const snapshot = await getDocs(vendorsRef);
+
+    let maxSerial = 0;
+    for (const vendorDoc of snapshot.docs) {
+      const code = String(vendorDoc.data()?.['vendorCode'] || '').toLowerCase();
+      const match = code.match(new RegExp(`^${cityPrefix}-(\\d+)$`));
+      if (!match) continue;
+      const serial = Number(match[1]);
+      if (!Number.isNaN(serial)) maxSerial = Math.max(maxSerial, serial);
+    }
+
+    const nextSerial = String(maxSerial + 1).padStart(3, '0');
+    return `${cityPrefix}-${nextSerial}`;
   }
 
   // =========================================================================
