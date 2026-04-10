@@ -1,7 +1,7 @@
 <div class="pos-container">
-  <div class="pos-layout">
+  <div class="pos-layout" [class.retailer-resizable]="isRetailerResizableLayout">
     <!-- Left Panel: Order Management -->
-    <div class="pos-left-panel">
+    <div class="pos-left-panel" [style.width.%]="isRetailerResizableLayout ? leftPanelWidthPct : null">
       <!-- Add Product Section -->
       <div class="add-product-section">
         <div class="search-box">
@@ -546,8 +546,18 @@
       }
     </div>
 
+    @if (isRetailerResizableLayout) {
+      <div
+        class="panel-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        title="Drag to resize panels"
+        (mousedown)="startPanelResize($event)">
+      </div>
+    }
+
     <!-- Right Panel: Product Catalog -->
-    <div class="pos-right-panel">
+    <div class="pos-right-panel" [style.width.%]="isRetailerResizableLayout ? (100 - leftPanelWidthPct) : null">
       <div class="filter-buttons">
         <button 
           class="btn btn-success" 

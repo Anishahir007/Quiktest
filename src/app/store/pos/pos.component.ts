@@ -182,8 +182,13 @@ export class PosComponent implements OnInit {
 
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
+  leftPanelWidthPct = 60;
+  private isResizingPanels = false;
   get isManufacturerStore(): boolean {
     return this.storeType === 'manufacturer';
+  }
+  get isRetailerResizableLayout(): boolean {
+    return this.storeType === 'retailer' && typeof window !== 'undefined' && window.innerWidth > 1200;
   }
 
   // Credit notes
@@ -494,6 +499,34 @@ export class PosComponent implements OnInit {
       this.showCustomerDropdown = false;
       this.showSearchResults = false;
     }
+  }
+
+  @HostListener('document:mousemove', ['$event'])
+  onPanelResizeMouseMove(event: MouseEvent): void {
+    if (!this.isResizingPanels || !this.isRetailerResizableLayout) return;
+    const viewportWidth = window.innerWidth;
+    if (!viewportWidth) return;
+    const nextPct = (event.clientX / viewportWidth) * 100;
+    this.leftPanelWidthPct = Math.min(75, Math.max(35, nextPct));
+  }
+
+  @HostListener('document:mouseup')
+  stopPanelResize(): void {
+    this.isResizingPanels = false;
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (!this.isRetailerResizableLayout) {
+      this.isResizingPanels = false;
+      this.leftPanelWidthPct = 60;
+    }
+  }
+
+  startPanelResize(event: MouseEvent): void {
+    if (!this.isRetailerResizableLayout) return;
+    event.preventDefault();
+    this.isResizingPanels = true;
   }
 
   // ==================== Settings ====================

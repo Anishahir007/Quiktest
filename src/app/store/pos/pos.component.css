@@ -24,6 +24,41 @@
     flex-direction: initial;
     min-height: 0;
   }
+
+  .pos-layout.retailer-resizable {
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .pos-layout.retailer-resizable .pos-left-panel,
+  .pos-layout.retailer-resizable .pos-right-panel {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+}
+
+.panel-resize-handle {
+  width: 10px;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  flex: 0 0 10px;
+}
+
+.panel-resize-handle::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  width: 2px;
+  height: 100%;
+  background: #d9dee3;
+}
+
+.panel-resize-handle:hover::before {
+  background: #198754;
 }
 
 /* Left Panel: scroll so Payable Total & action buttons stay reachable at 100% zoom */
