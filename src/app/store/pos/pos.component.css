@@ -1456,6 +1456,10 @@
   background: #f8f9fa;
 }
 
+.multiple-payment-item.payment-mode-locked {
+  opacity: 0.45;
+}
+
 .payment-checkbox {
   display: flex;
   align-items: center;

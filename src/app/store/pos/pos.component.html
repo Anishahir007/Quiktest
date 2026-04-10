@@ -432,19 +432,11 @@
         </button>
         <button 
           class="btn btn-primary btn-lg" 
-          (click)="multiplePay()" 
+          (click)="payNow()" 
           [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process multiple payment methods'))"
+          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process payment'))"
         >
-          <i class="bi bi-credit-card"></i> Multiple Pay
-        </button>
-        <button 
-          class="btn btn-secondary btn-lg" 
-          (click)="cashPay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || hasOutOfStockItems() || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : (hasOutOfStockItems() ? 'Out of quantity - Please adjust quantities' : 'Process cash payment'))"
-        >
-          <i class="bi bi-cash-coin"></i> Cash
+          <i class="bi bi-credit-card"></i> Pay
         </button>
       </div>
       @if (hasOutOfStockItems()) {
@@ -809,107 +801,18 @@
         </div>
 
         <div class="payment-methods">
-          <label class="form-label">Payment Method</label>
-          <div class="payment-options">
-            <button 
-              class="btn btn-outline-primary"
-              [class.active]="paymentMethod === 'cash'"
-              [class.disabled]="paymentMethod === 'multiple'"
-              [disabled]="paymentMethod === 'multiple'"
-              (click)="paymentMethod = 'cash'; calculateChange()">
-              <i class="bi bi-cash"></i> Cash
-            </button>
-            <button 
-              class="btn btn-outline-primary"
-              [class.active]="paymentMethod === 'card'"
-              [class.disabled]="paymentMethod === 'multiple'"
-              [disabled]="paymentMethod === 'multiple'"
-              (click)="paymentMethod = 'card'; calculateChange()">
-              <i class="bi bi-credit-card"></i> Card
-            </button>
-            <button 
-              class="btn btn-outline-primary"
-              [class.active]="paymentMethod === 'upi'"
-              [class.disabled]="paymentMethod === 'multiple'"
-              [disabled]="paymentMethod === 'multiple'"
-              (click)="paymentMethod = 'upi'; calculateChange()">
-              <i class="bi bi-phone"></i> UPI
-            </button>
-            <button 
-              class="btn btn-outline-primary"
-              [class.active]="paymentMethod === 'wallet'"
-              [class.disabled]="paymentMethod === 'multiple'"
-              [disabled]="paymentMethod === 'multiple'"
-              (click)="paymentMethod = 'wallet'; calculateChange()">
-              <i class="bi bi-wallet"></i> Wallet
-            </button>
-          </div>
-        </div>
-
-        @if (paymentMethod === 'cash') {
-          <div class="cash-payment">
-            <label class="form-label">Cash Received</label>
-            <input 
-              type="number" 
-              class="form-control form-control-lg"
-              [(ngModel)]="cashAmount"
-              (input)="calculateChange()"
-              placeholder="Enter amount"
-            />
-            <div class="cash-payment-summary mt-3">
-              @if (creditNoteDeduction > 0) {
-                <div class="summary-row">
-                  <span>Credit Notes:</span>
-                  <strong class="text-success">- ₹{{ creditNoteDeduction | number:'1.2-2' }}</strong>
-                </div>
-              }
-              <div class="summary-row">
-                <span>Cash Payment:</span>
-                <strong>₹{{ (cashAmount || 0) | number:'1.2-2' }}</strong>
-              </div>
-              <div class="summary-row total-paid-row">
-                <span>Total Paid:</span>
-                <strong>₹{{ getTotalPaidWithCreditNotes() | number:'1.2-2' }}</strong>
-              </div>
-              <div class="summary-row">
-                <span>Order Total:</span>
-                <strong>₹{{ getPayableTotal() | number:'1.2-2' }}</strong>
-              </div>
-              @if (change > 0) {
-                <div class="summary-row change-row">
-                  <span>Change:</span>
-                  <strong class="text-success">₹{{ change | number:'1.2-2' }}</strong>
-                </div>
-              }
-              @if (getRemainingBalance() > 0.01) {
-                <div class="summary-row remaining-row">
-                  <span>Remaining Balance:</span>
-                  <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
-                </div>
-                <div class="alert alert-warning mt-2 mb-0">
-                  <small><i class="bi bi-info-circle"></i> Partial payment - Order status: "Delivered", Payment status: "Partial"</small>
-                </div>
-              } @else if (cashAmount >= getPayableTotal() - creditNoteDeduction) {
-                <div class="alert alert-success mt-2 mb-0">
-                  <small><i class="bi bi-check-circle"></i> Full payment - Order status: "Delivered", Payment status: "Complete"</small>
-                </div>
-              }
-            </div>
-          </div>
-        }
-
-        @if (paymentMethod === 'multiple') {
           <div class="multiple-payment">
-            <label class="form-label">Select Payment Methods</label>
+            <label class="form-label">Select Payment Modes</label>
             <div class="multiple-payment-methods">
-              @for (payment of multiplePayments; track payment.method) {
-                <div class="multiple-payment-item">
+              @for (payment of paymentModes; track payment.method) {
+                <div class="multiple-payment-item" [class.payment-mode-locked]="isPaymentModeLocked(payment)">
                   <div class="payment-checkbox">
                     <input 
                       type="checkbox" 
                       [id]="'payment-' + payment.method"
                       [checked]="payment.enabled"
-                      (change)="toggleMultiplePayment(payment.method)"
+                      [disabled]="isPaymentModeLocked(payment)"
+                      (change)="togglePaymentMode(payment.method)"
                     />
                     <label [for]="'payment-' + payment.method" class="payment-method-label">
                       @if (payment.method === 'cash') {
@@ -921,8 +824,8 @@
                       @if (payment.method === 'upi') {
                         <i class="bi bi-phone"></i> UPI
                       }
-                      @if (payment.method === 'wallet') {
-                        <i class="bi bi-wallet"></i> Wallet
+                      @if (payment.method === 'bankTransfer') {
+                        <i class="bi bi-bank"></i> Bank Transfer
                       }
                     </label>
                   </div>
@@ -932,12 +835,16 @@
                         type="number" 
                         class="form-control"
                         [(ngModel)]="payment.amount"
-                        (input)="onMultiplePaymentAmountChange(payment.method)"
+                        (ngModelChange)="onPaymentAmountChange(payment, $event)"
                         (blur)="roundPaymentAmount(payment)"
                         placeholder="Enter amount"
                         min="0"
+                        [max]="getMaxAllowedForMode(payment.method)"
                         step="0.01"
                       />
+                      <small class="text-muted d-block mt-1">
+                        Max for this mode: ₹{{ getMaxAllowedForMode(payment.method) | number:'1.2-2' }}
+                      </small>
                     </div>
                   }
                 </div>
@@ -953,7 +860,7 @@
               }
               <div class="summary-row">
                 <span>Payment Methods:</span>
-                <strong>₹{{ calculateMultiplePaymentTotal() | number:'1.2-2' }}</strong>
+                <strong>₹{{ calculateSelectedPaymentTotal() | number:'1.2-2' }}</strong>
               </div>
               <div class="summary-row total-paid-row">
                 <span>Total Paid:</span>
@@ -963,10 +870,10 @@
                 <span>Order Total:</span>
                 <strong>₹{{ getPayableTotal() | number:'1.2-2' }}</strong>
               </div>
-              @if (getMultiplePaymentChange() > 0) {
+              @if (getPaymentChange() > 0) {
                 <div class="summary-row change-row">
                   <span>Change:</span>
-                  <strong class="text-success">₹{{ getMultiplePaymentChange() | number:'1.2-2' }}</strong>
+                  <strong class="text-success">₹{{ getPaymentChange() | number:'1.2-2' }}</strong>
                 </div>
               }
               @if (getRemainingBalance() > 0.01) {
@@ -984,17 +891,14 @@
               }
             </div>
           </div>
-        }
+        </div>
 
         <div class="modal-actions">
           <button class="btn btn-secondary" (click)="showPaymentModal = false">Cancel</button>
           <button 
             class="btn btn-success btn-lg"
             (click)="processPayment()"
-            [disabled]="loading || 
-                       (paymentMethod === 'cash' && (!cashAmount || cashAmount <= 0)) || 
-                       (paymentMethod === 'multiple' && !isMultiplePaymentValid()) ||
-                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod)">
+            [disabled]="loading || !isPaymentSelectionValid()">
             <i class="bi bi-check-circle"></i>
             {{ loading ? 'Processing...' : (getRemainingBalance() > 0.01 ? 'Complete Partial Payment' : 'Complete Payment') }}
           </button>
