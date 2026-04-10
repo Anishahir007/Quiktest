@@ -12,7 +12,6 @@ import {
   deleteDoc,
 } from '@angular/fire/firestore';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
-import { PoSalesInvoiceService } from '../../../pos-manufacture/services/po-sales-invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 import { getGstRate } from '../../../../utils/gst-slab.util';
@@ -44,7 +43,6 @@ export class DraftOrdersComponent implements OnInit {
     private router: Router,
     private firestore: Firestore,
     private invoiceService: InvoiceService,
-    private poSalesInvoiceService: PoSalesInvoiceService,
     private authService: AuthService
   ) {}
 
@@ -389,7 +387,7 @@ export class DraftOrdersComponent implements OnInit {
         pricingMode: (data.pricingMode || 'inclusive') as 'inclusive' | 'exclusive',
       };
 
-      await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
+      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId, 'manufacturer');
     } catch (e) {
       console.error(e);
     } finally {

@@ -20,7 +20,6 @@ import {
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
-import { PoSalesInvoiceService } from './services/po-sales-invoice.service';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 import { CreditManagementService } from '../credit-management/credit-management.service';
@@ -313,7 +312,6 @@ export class PosComponent implements OnInit {
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private poSalesInvoiceService: PoSalesInvoiceService,
     private functions: Functions,
     private creditService: CreditManagementService
   ) {}
@@ -3196,11 +3194,7 @@ export class PosComponent implements OnInit {
 
           invoiceData.customer.gstin = customerData.gstin || '';
 
-          if (invoiceData.invoiceTitle === 'POS SALES INVOICE') {
-            await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
-          } else {
-            await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
-          }
+          await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
           await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
         } catch (invoiceError) {
           console.error('Invoice download error:', invoiceError);
@@ -3404,7 +3398,7 @@ export class PosComponent implements OnInit {
           pricingMode: this.pricingMode
         };
 
-        await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
+        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
       } catch (invoiceError) {
         console.error('Draft invoice download error:', invoiceError);
       }
