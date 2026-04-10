@@ -76,6 +76,11 @@ export class DraftOrdersComponent implements OnInit {
     );
   }
 
+  /** Delete draft remains accounts roles only. */
+  get canDeleteDraft(): boolean {
+    return this.canResumeInPos;
+  }
+
   private async loadCurrentUserRoleContext(): Promise<void> {
     this.currentUserRoleResolved = '';
     try {
@@ -291,7 +296,7 @@ export class DraftOrdersComponent implements OnInit {
   }
 
   async deleteDraft(draftId: string): Promise<void> {
-    if (!this.canManageDraftOrders) return;
+    if (!this.canDeleteDraft) return;
     if (!this.storeId) return;
     this.deletingId = draftId;
     try {

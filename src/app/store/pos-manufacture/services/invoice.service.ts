@@ -116,6 +116,141 @@ export interface InvoiceCustomization {
 export class InvoiceService {
   constructor(private firestore?: Firestore) {}
 
+  private buildKeepTogetherRanges(
+    rootEl: HTMLElement,
+    sourceCanvas: HTMLCanvasElement
+  ): Array<{ start: number; end: number }> {
+    const selectors = [
+      ".notes",
+      ".totals",
+      ".summary",
+      ".bank-row",
+      ".amount-words",
+      ".gst-summary",
+      ".terms"
+    ];
+    const ratio = sourceCanvas.height / Math.max(1, rootEl.scrollHeight);
+    const ranges: Array<{ start: number; end: number }> = [];
+    for (const sel of selectors) {
+      const nodes = rootEl.querySelectorAll(sel);
+      nodes.forEach((node) => {
+        const el = node as HTMLElement;
+        const top = Math.max(0, Math.floor(el.offsetTop * ratio));
+        const end = Math.max(top + 1, Math.ceil((el.offsetTop + el.offsetHeight) * ratio));
+        ranges.push({ start: top, end });
+      });
+    }
+    return ranges.sort((a, b) => a.start - b.start);
+  }
+
+  /**
+   * Render large invoice canvas into paginated A4 PDF pages.
+   * Prevents bottom content cutoff when item count is high.
+   */
+  private findLowInkCutRow(
+    sourceCanvas: HTMLCanvasElement,
+    startY: number,
+    targetSliceHeight: number,
+    keepTogetherRanges: Array<{ start: number; end: number }>
+  ): number {
+    const minSliceHeight = Math.max(200, Math.floor(targetSliceHeight * 0.72));
+    if (targetSliceHeight <= minSliceHeight) return targetSliceHeight;
+
+    const scanWindow = Math.min(260, Math.floor(targetSliceHeight * 0.2));
+    const from = Math.max(minSliceHeight, targetSliceHeight - scanWindow);
+    const to = Math.min(sourceCanvas.height - startY, targetSliceHeight + scanWindow);
+    if (to <= from + 4) return targetSliceHeight;
+
+    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return targetSliceHeight;
+    const img = ctx.getImageData(0, startY + from, sourceCanvas.width, to - from);
+    const { data, width, height } = img;
+
+    let bestOffset = targetSliceHeight;
+    let bestInk = Number.MAX_SAFE_INTEGER;
+    const colStep = 4;
+    const rowStep = 2;
+    for (let y = 0; y < height; y += rowStep) {
+      let ink = 0;
+      const rowBase = y * width * 4;
+      for (let x = 0; x < width; x += colStep) {
+        const i = rowBase + x * 4;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = data[i + 3];
+        if (a > 20 && (r < 245 || g < 245 || b < 245)) ink++;
+      }
+      if (ink < bestInk) {
+        bestInk = ink;
+        bestOffset = from + y;
+      }
+    }
+    let cut = Math.max(minSliceHeight, Math.min(bestOffset, targetSliceHeight + scanWindow));
+    const absoluteCut = startY + cut;
+    for (const range of keepTogetherRanges) {
+      if (absoluteCut > range.start && absoluteCut < range.end) {
+        const moveAbove = range.start - startY - 4;
+        if (moveAbove >= minSliceHeight) cut = moveAbove;
+        break;
+      }
+    }
+    return cut;
+  }
+
+  private addCanvasAsPaginatedA4(
+    pdf: jsPDF,
+    sourceCanvas: HTMLCanvasElement,
+    keepTogetherRanges: Array<{ start: number; end: number }> = []
+  ): void {
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+
+    const pageCanvas = document.createElement("canvas");
+    const pageCtx = pageCanvas.getContext("2d");
+    if (!pageCtx) throw new Error("Could not create canvas context");
+
+    const pagePixelHeight = Math.floor((sourceCanvas.width * pageHeight) / pageWidth);
+    pageCanvas.width = sourceCanvas.width;
+    pageCanvas.height = pagePixelHeight;
+
+    let renderedHeight = 0;
+    let pageIndex = 0;
+
+    while (renderedHeight < sourceCanvas.height) {
+      const remaining = sourceCanvas.height - renderedHeight;
+      const suggestedHeight = Math.min(pagePixelHeight, remaining);
+      const sliceHeight =
+        remaining > pagePixelHeight
+          ? this.findLowInkCutRow(sourceCanvas, renderedHeight, suggestedHeight, keepTogetherRanges)
+          : suggestedHeight;
+      pageCanvas.height = sliceHeight;
+      pageCtx.clearRect(0, 0, pageCanvas.width, sliceHeight);
+      pageCtx.drawImage(
+        sourceCanvas,
+        0,
+        renderedHeight,
+        sourceCanvas.width,
+        sliceHeight,
+        0,
+        0,
+        sourceCanvas.width,
+        sliceHeight
+      );
+
+      const imgData = pageCanvas.toDataURL("image/png");
+      const renderHeightMm = (sliceHeight * pageWidth) / sourceCanvas.width;
+
+      if (pageIndex > 0) {
+        pdf.addPage();
+      }
+      pdf.addImage(imgData, "PNG", 0, 0, pageWidth, renderHeightMm, "", "FAST");
+
+      renderedHeight += sliceHeight;
+      pageIndex++;
+    }
+  }
+
   async loadInvoiceSettings(
     storeId: string,
     format: "format1" | "format3"
@@ -166,16 +301,16 @@ export class InvoiceService {
         allowTaint: true,
         logging: false,
         backgroundColor: "#ffffff",
+        width: tempDiv.scrollWidth,
+        height: tempDiv.scrollHeight,
+        windowWidth: tempDiv.scrollWidth,
+        windowHeight: tempDiv.scrollHeight,
       });
 
-      // Create PDF
+      // Create paginated A4 PDF (prevents cutoff on long invoices)
       const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      // Add image to PDF
-      const imgData = canvas.toDataURL("image/png");
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, "", "FAST");
+      const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
+      this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
 
       // Download PDF
       const fileName = `Invoice-${
@@ -225,16 +360,16 @@ export class InvoiceService {
         allowTaint: true,
         logging: false,
         backgroundColor: "#ffffff",
+        width: tempDiv.scrollWidth,
+        height: tempDiv.scrollHeight,
+        windowWidth: tempDiv.scrollWidth,
+        windowHeight: tempDiv.scrollHeight,
       });
 
-      // Create PDF
+      // Create paginated A4 PDF (prevents cutoff on long invoices)
       const pdf = new jsPDF("p", "mm", "a4");
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-
-      // Add image to PDF
-      const imgData = canvas.toDataURL("image/png");
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight, "", "FAST");
+      const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
+      this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
 
       // Generate PDF as Blob
       const blob = pdf.output("blob");

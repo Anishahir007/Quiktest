@@ -73,7 +73,7 @@
                 >
                   {{ downloadingId === d.id ? 'Downloading...' : 'Download Invoice' }}
                 </button>
-                @if (canManageDraftOrders) {
+                @if (canDeleteDraft) {
                   <button
                     type="button"
                     class="draft-btn delete"
