@@ -167,6 +167,18 @@ export class PosComponent implements OnInit {
   discountType: 'percentage' | 'fixed' | null = null;
   discountValue: number = 0;
   customerAutoDiscountPct: number | null = null;
+  couponCodeInput = '';
+  applyingCoupon = false;
+  couponError = '';
+  appliedCoupon: {
+    id: string;
+    code: string;
+    discountType: 'percentage' | 'fixed';
+    discountValue: number;
+    minValue: number;
+    maxValue?: number | null;
+    discountAmount: number;
+  } | null = null;
 
   // Store Locations
   locations: any[] = [];
@@ -182,8 +194,13 @@ export class PosComponent implements OnInit {
 
   // Store Type
   storeType: string = 'retailer'; // Default to 'retailer', 'manufacturer', 'wholesaler'
+  leftPanelWidthPct = 60;
+  private isResizingPanels = false;
   get isManufacturerStore(): boolean {
     return this.storeType === 'manufacturer';
+  }
+  get isRetailerResizableLayout(): boolean {
+    return this.storeType === 'retailer' && typeof window !== 'undefined' && window.innerWidth > 1200;
   }
 
   // Credit notes
@@ -217,16 +234,14 @@ export class PosComponent implements OnInit {
 
   // Payment Modal
   showPaymentModal = false;
-  paymentMethod: 'cash' | 'card' | 'upi' | 'wallet' | 'multiple' = 'cash';
+  paymentMethod = '';
   cashAmount = 0;
   change = 0;
-  
-  // Multiple Payment
-  multiplePayments: Array<{method: string, amount: number, enabled: boolean}> = [
+  paymentModes: Array<{method: 'cash' | 'card' | 'upi' | 'bankTransfer'; amount: number; enabled: boolean}> = [
     { method: 'cash', amount: 0, enabled: false },
     { method: 'card', amount: 0, enabled: false },
     { method: 'upi', amount: 0, enabled: false },
-    { method: 'wallet', amount: 0, enabled: false }
+    { method: 'bankTransfer', amount: 0, enabled: false }
   ];
 
   // New Customer
@@ -496,6 +511,34 @@ export class PosComponent implements OnInit {
     }
   }
 
+  @HostListener('document:mousemove', ['$event'])
+  onPanelResizeMouseMove(event: MouseEvent): void {
+    if (!this.isResizingPanels || !this.isRetailerResizableLayout) return;
+    const viewportWidth = window.innerWidth;
+    if (!viewportWidth) return;
+    const nextPct = (event.clientX / viewportWidth) * 100;
+    this.leftPanelWidthPct = Math.min(75, Math.max(35, nextPct));
+  }
+
+  @HostListener('document:mouseup')
+  stopPanelResize(): void {
+    this.isResizingPanels = false;
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    if (!this.isRetailerResizableLayout) {
+      this.isResizingPanels = false;
+      this.leftPanelWidthPct = 60;
+    }
+  }
+
+  startPanelResize(event: MouseEvent): void {
+    if (!this.isRetailerResizableLayout) return;
+    event.preventDefault();
+    this.isResizingPanels = true;
+  }
+
   // ==================== Settings ====================
   async loadSettings(): Promise<void> {
     try {
@@ -711,6 +754,7 @@ export class PosComponent implements OnInit {
       this.billOnCredit = false;
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetCreditNote(true);
       this.calculateTotals();
     }
@@ -763,6 +807,7 @@ export class PosComponent implements OnInit {
     // Billing is optional and only considered when user explicitly saves billing popup.
     this.billingAddressSaved = false;
     this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
+    this.clearAppliedCoupon();
     this.resetCreditNote(true);
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
@@ -1081,6 +1126,9 @@ export class PosComponent implements OnInit {
           orderNumber: data['orderNumber'] || doc.id,
           items: Array.isArray(data['items']) ? data['items'] : [],
           total: data['total'] ?? 0,
+          discount: Number(data['discount'] ?? 0),
+          discountType: data['discountType'] ?? null,
+          discountValue: data['discountValue'] ?? null,
           createdAt: createdAt?.toDate?.() ?? createdAt ?? null
         };
       }
@@ -2148,22 +2196,136 @@ export class PosComponent implements OnInit {
     // Total before discount
     const totalBeforeDiscount = Math.round((subtotal + totalTax + this.totals.shipping) * 100) / 100;
 
-    // Discount (percentage of total before discount, or fixed amount)
-    let discountAmount = 0;
+    // Discount (profile/manual + coupon)
+    let profileDiscountAmount = 0;
     if (this.discountType && this.discountValue != null && this.discountValue > 0) {
       if (this.discountType === 'percentage') {
-        discountAmount = Math.round((totalBeforeDiscount * Math.min(100, this.discountValue) / 100) * 100) / 100;
+        profileDiscountAmount = Math.round((totalBeforeDiscount * Math.min(100, this.discountValue) / 100) * 100) / 100;
       } else {
-        discountAmount = Math.round(Math.min(totalBeforeDiscount, this.discountValue) * 100) / 100;
+        profileDiscountAmount = Math.round(Math.min(totalBeforeDiscount, this.discountValue) * 100) / 100;
       }
     }
-    this.totals.discount = discountAmount;
-    this.totals.total = Math.round((totalBeforeDiscount - discountAmount) * 100) / 100;
+    let couponDiscountAmount = 0;
+    if (this.appliedCoupon) {
+      const baseAfterProfile = Math.max(0, totalBeforeDiscount - profileDiscountAmount);
+      couponDiscountAmount = this.calculateCouponDiscountAmount(this.appliedCoupon, baseAfterProfile);
+      this.appliedCoupon.discountAmount = couponDiscountAmount;
+    }
+    const totalDiscount = Math.min(totalBeforeDiscount, profileDiscountAmount + couponDiscountAmount);
+    this.totals.discount = Math.round(totalDiscount * 100) / 100;
+    this.totals.total = Math.round((totalBeforeDiscount - this.totals.discount) * 100) / 100;
 
     this.recalculateCreditNoteAdjustment();
     if (this.showPaymentModal) {
       this.calculateChange();
     }
+  }
+
+  private getCurrentTotalBeforeDiscount(): number {
+    return Math.round((Number(this.totals.subtotal || 0) + Number(this.totals.tax || 0) + Number(this.totals.shipping || 0)) * 100) / 100;
+  }
+
+  private calculateCouponDiscountAmount(
+    coupon: { discountType: 'percentage' | 'fixed'; discountValue: number; maxValue?: number | null },
+    baseAmount: number
+  ): number {
+    let amount = 0;
+    if (coupon.discountType === 'percentage') {
+      amount = Math.round((baseAmount * Math.min(100, Number(coupon.discountValue || 0)) / 100) * 100) / 100;
+    } else {
+      amount = Math.round(Math.min(baseAmount, Number(coupon.discountValue || 0)) * 100) / 100;
+    }
+    if (coupon.maxValue && Number(coupon.maxValue) > 0) {
+      amount = Math.min(amount, Number(coupon.maxValue));
+    }
+    return Math.max(0, Math.round(amount * 100) / 100);
+  }
+
+  async applyCouponCode(): Promise<void> {
+    const code = String(this.couponCodeInput || '').trim().toUpperCase();
+    this.couponError = '';
+    if (!code) {
+      this.couponError = 'Enter coupon code';
+      return;
+    }
+    if (!this.storeId) {
+      this.couponError = 'Store not found';
+      return;
+    }
+    if (this.orderItems.length === 0) {
+      this.couponError = 'Add items before applying coupon';
+      return;
+    }
+
+    this.applyingCoupon = true;
+    try {
+      const couponsRef = collection(this.firestore, `stores/${this.storeId}/coupons`);
+      const q = query(couponsRef, where('code', '==', code), limit(1));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        this.couponError = 'Invalid coupon code';
+        return;
+      }
+
+      const couponDoc = snap.docs[0];
+      const coupon: any = couponDoc.data();
+      const now = new Date();
+      const validFrom = coupon?.validFrom?.toDate?.() || (coupon?.validFrom ? new Date(coupon.validFrom) : null);
+      const validTo = coupon?.validTo?.toDate?.() || (coupon?.validTo ? new Date(coupon.validTo) : null);
+
+      if (!coupon?.active) {
+        this.couponError = 'Coupon is inactive';
+        return;
+      }
+      if (validFrom && now < validFrom) {
+        this.couponError = 'Coupon is not active yet';
+        return;
+      }
+      if (validTo && now > validTo) {
+        this.couponError = 'Coupon has expired';
+        return;
+      }
+      if (coupon?.usageLimit && Number(coupon.usedCount || 0) >= Number(coupon.usageLimit)) {
+        this.couponError = 'Coupon usage limit reached';
+        return;
+      }
+      if (Array.isArray(coupon?.assignedUsers) && coupon.assignedUsers.length > 0) {
+        if (!this.selectedCustomer?.id || !coupon.assignedUsers.includes(this.selectedCustomer.id)) {
+          this.couponError = 'Coupon not applicable for selected customer';
+          return;
+        }
+      }
+
+      const totalBeforeDiscount = this.getCurrentTotalBeforeDiscount();
+      const minValue = Number(coupon.minValue || 0);
+      if (totalBeforeDiscount < minValue) {
+        this.couponError = `Coupon requires minimum order ₹${minValue.toFixed(2)}`;
+        return;
+      }
+
+      this.appliedCoupon = {
+        id: couponDoc.id,
+        code: String(coupon.code || code),
+        discountType: coupon.discountType === 'fixed' ? 'fixed' : 'percentage',
+        discountValue: Number(coupon.discountValue || 0),
+        minValue,
+        maxValue: coupon.maxValue ?? null,
+        discountAmount: 0
+      };
+      this.calculateTotals();
+      this.toast.show(`Coupon ${this.appliedCoupon.code} applied`, 'success');
+    } catch (error) {
+      console.error('Coupon apply failed', error);
+      this.couponError = 'Failed to apply coupon';
+    } finally {
+      this.applyingCoupon = false;
+    }
+  }
+
+  clearAppliedCoupon(): void {
+    this.appliedCoupon = null;
+    this.couponCodeInput = '';
+    this.couponError = '';
   }
 
   /** User edited shipping in POS — lock to manual until "Auto" is used */
@@ -2377,65 +2539,45 @@ export class PosComponent implements OnInit {
       return;
     }
     this.showPaymentModal = true;
-    this.cashAmount = this.getPayableTotal();
+    this.paymentModes.forEach((p) => {
+      p.enabled = false;
+      p.amount = 0;
+    });
+    const cashMode = this.paymentModes.find((p) => p.method === 'cash');
+    if (cashMode) {
+      cashMode.enabled = true;
+      cashMode.amount = this.getPayableTotal();
+    }
     this.calculateChange();
   }
 
   calculateChange(): void {
     const payable = this.getPayableTotal();
-    if (this.paymentMethod === 'cash' && this.cashAmount >= payable) {
-      this.change = Math.round((this.cashAmount - payable) * 100) / 100;
-    } else {
-      this.change = 0;
-    }
-    // Round cash amount to 2 decimal places
-    if (this.cashAmount) {
-      this.cashAmount = Math.round(this.cashAmount * 100) / 100;
-    }
+    const paid = this.calculateSelectedPaymentTotal() + this.creditNoteDeduction;
+    this.change = Math.max(0, Math.round((paid - payable) * 100) / 100);
   }
 
-  toggleMultiplePayment(method: string): void {
-    const payment = this.multiplePayments.find(p => p.method === method);
+  togglePaymentMode(method: string): void {
+    const payment = this.paymentModes.find(p => p.method === method);
     if (payment) {
+      if (!payment.enabled && this.isPaymentAllocationComplete()) {
+        return;
+      }
       payment.enabled = !payment.enabled;
       if (!payment.enabled) {
         payment.amount = 0;
       } else {
-        // When enabling a new payment method, check if others need adjustment
-        const enabledCount = this.multiplePayments.filter(p => p.enabled).length;
-        const currentTotal = this.calculateMultiplePaymentTotal();
-        const remaining = this.getPayableTotal() - currentTotal;
-        
-        if (enabledCount === 1) {
-          // First enabled method - set to full amount
-          payment.amount = this.getPayableTotal();
-        } else if (enabledCount === 2 && remaining > 0) {
-          // Second enabled method - set remaining to this, adjust first one
-          payment.amount = 0; // Will be auto-filled when user enters amount
-        } else {
-          payment.amount = 0;
-        }
+        const remaining = Math.max(0, this.getPayableAfterCreditNotes() - this.calculateSelectedPaymentTotal());
+        payment.amount = Math.round(remaining * 100) / 100;
       }
     }
+    this.calculateChange();
   }
 
-  calculateMultiplePaymentTotal(): number {
-    return this.multiplePayments
+  calculateSelectedPaymentTotal(): number {
+    return this.paymentModes
       .filter(p => p.enabled)
       .reduce((sum, p) => sum + (p.amount || 0), 0);
-  }
-
-  getMaxAmountForPayment(method: string): number {
-    const payment = this.multiplePayments.find(p => p.method === method);
-    if (!payment || !payment.enabled) return 0;
-
-    // Calculate total of other enabled payments
-    const otherPaymentsTotal = this.multiplePayments
-      .filter(p => p.enabled && p.method !== method)
-      .reduce((sum, p) => sum + (p.amount || 0), 0);
-
-    // Max amount = order total - other payments
-    return Math.max(0, this.getPayableTotal() - otherPaymentsTotal);
   }
 
   roundPaymentAmount(payment: any): void {
@@ -2444,78 +2586,63 @@ export class PosComponent implements OnInit {
     } else {
       payment.amount = 0;
     }
+    const maxAllowed = this.getMaxAllowedForMode(payment?.method);
+    if (payment.amount > maxAllowed) {
+      payment.amount = maxAllowed;
+    }
+    this.calculateChange();
   }
 
-  onMultiplePaymentAmountChange(changedMethod: string): void {
-    const changedPayment = this.multiplePayments.find(p => p.method === changedMethod);
-    if (!changedPayment || !changedPayment.enabled) return;
-
-    // Round the entered amount to 2 decimal places
-    if (changedPayment.amount !== null && changedPayment.amount !== undefined) {
-      changedPayment.amount = Math.round(changedPayment.amount * 100) / 100;
+  onPaymentAmountChange(payment: any, nextValue?: number | string): void {
+    if (!payment?.enabled) return;
+    const parsed = Number(nextValue ?? payment.amount ?? 0);
+    payment.amount = Math.max(0, Number.isFinite(parsed) ? parsed : 0);
+    const maxAllowed = this.getMaxAllowedForMode(payment?.method);
+    if (payment.amount > maxAllowed) {
+      payment.amount = maxAllowed;
     }
-
-    const enabledPayments = this.multiplePayments.filter(p => p.enabled && p.method !== changedMethod);
-    
-    if (enabledPayments.length === 0) {
-      // No other enabled methods
-      return;
-    }
-
-    const changedAmount = changedPayment.amount || 0;
-
-    // Simple logic: If other payment has full order total, reduce it by entered amount
-    // Otherwise, set it to remaining amount
-    if (enabledPayments.length === 1) {
-      const otherPayment = enabledPayments[0];
-      // Check if other payment has the full order total (or close to it)
-      if (otherPayment.amount >= this.getPayableTotal() - 0.01) {
-        // Reduce by the entered amount
-        otherPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
-      } else {
-        // Set to remaining amount
-        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
-        otherPayment.amount = Math.round(remaining * 100) / 100;
-      }
-    } else {
-      // Multiple other enabled methods - apply to first one
-      const firstPayment = enabledPayments[0];
-      if (firstPayment.amount >= this.getPayableTotal() - 0.01) {
-        // Reduce by the entered amount
-        firstPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
-      } else {
-        // Set to remaining amount
-        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
-        firstPayment.amount = Math.round(remaining * 100) / 100;
-      }
-      // Clear other methods
-      for (let i = 1; i < enabledPayments.length; i++) {
-        enabledPayments[i].amount = 0;
-      }
-    }
+    payment.amount = Math.round(payment.amount * 100) / 100;
+    this.calculateChange();
   }
 
-  getRemainingMultiplePayment(): number {
-    const paid = this.calculateMultiplePaymentTotal();
+  private getPayableAfterCreditNotes(): number {
+    return Math.max(0, this.getPayableTotal() - this.creditNoteDeduction);
+  }
+
+  isPaymentAllocationComplete(): boolean {
+    return this.calculateSelectedPaymentTotal() >= (this.getPayableAfterCreditNotes() - 0.01);
+  }
+
+  shouldShowPaymentMode(payment: { enabled: boolean }): boolean {
+    if (payment?.enabled) return true;
+    return !this.isPaymentAllocationComplete();
+  }
+
+  isPaymentModeLocked(payment: { enabled: boolean }): boolean {
+    return !payment?.enabled && this.isPaymentAllocationComplete();
+  }
+
+  getMaxAllowedForMode(method: string): number {
+    const othersTotal = this.paymentModes
+      .filter((p) => p.enabled && p.method !== method)
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    return Math.max(0, Math.round((this.getPayableAfterCreditNotes() - othersTotal) * 100) / 100);
+  }
+
+  getRemainingPaymentAmount(): number {
+    const paid = this.calculateSelectedPaymentTotal();
     const totalPaid = paid + this.creditNoteDeduction;
     return Math.max(0, this.getPayableTotal() - totalPaid);
   }
 
-  getMultiplePaymentChange(): number {
-    const paid = this.calculateMultiplePaymentTotal();
+  getPaymentChange(): number {
+    const paid = this.calculateSelectedPaymentTotal();
     const totalPaid = paid + this.creditNoteDeduction;
     return Math.max(0, totalPaid - this.getPayableTotal());
   }
   
   getTotalPaidWithCreditNotes(): number {
-    if (this.paymentMethod === 'multiple') {
-      return this.calculateMultiplePaymentTotal() + this.creditNoteDeduction;
-    } else if (this.paymentMethod === 'cash') {
-      return (this.cashAmount || 0) + this.creditNoteDeduction;
-    } else {
-      // card, upi, wallet - assume full payment
-      return this.getPayableTotal();
-    }
+    return this.calculateSelectedPaymentTotal() + this.creditNoteDeduction;
   }
   
   getRemainingBalance(): number {
@@ -2523,19 +2650,27 @@ export class PosComponent implements OnInit {
     return Math.max(0, this.getPayableTotal() - totalPaid);
   }
 
-  isMultiplePaymentValid(): boolean {
-    const totalPaid = this.calculateMultiplePaymentTotal();
-    const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled && p.amount > 0);
-    // Allow partial payments - just need at least one payment method with amount > 0
+  isPaymentSelectionValid(): boolean {
+    const atLeastOneEnabled = this.paymentModes.some(p => p.enabled && p.amount > 0);
     return atLeastOneEnabled;
   }
 
-  getMultiplePaymentMethodString(): string {
-    const enabledPayments = this.multiplePayments
+  getSelectedPaymentMethodString(): string {
+    const enabledPayments = this.paymentModes
       .filter(p => p.enabled && p.amount > 0)
-      .map(p => `${p.method.charAt(0).toUpperCase() + p.method.slice(1)}: ₹${p.amount.toFixed(2)}`)
+      .map(p => `${this.getPaymentLabel(p.method)}: ₹${p.amount.toFixed(2)}`)
       .join(', ');
-    return `Multiple (${enabledPayments})`;
+    return enabledPayments || 'Unpaid';
+  }
+
+  getPaymentLabel(method: string): string {
+    const labels: Record<string, string> = {
+      cash: 'Cash',
+      card: 'Card',
+      upi: 'UPI',
+      bankTransfer: 'Bank Transfer'
+    };
+    return labels[method] || method;
   }
 
   async processPayment(): Promise<void> {
@@ -2547,23 +2682,10 @@ export class PosComponent implements OnInit {
     // Calculate total paid amount
     let totalPaid = 0;
     
-    if (this.paymentMethod === 'multiple') {
-      totalPaid = this.calculateMultiplePaymentTotal();
-      // At least one payment method should be enabled with amount > 0
-      const hasValidPayment = this.multiplePayments.some(p => p.enabled && p.amount > 0);
-      if (!hasValidPayment) {
-        this.toast.show('Please enter at least one payment amount', 'error');
-        return;
-      }
-    } else if (this.paymentMethod === 'cash') {
-      totalPaid = this.cashAmount || 0;
-      if (totalPaid <= 0) {
-        this.toast.show('Please enter cash amount', 'error');
-        return;
-      }
-    } else {
-      // card, upi, wallet - assume full payment
-      totalPaid = this.getPayableTotal();
+    totalPaid = this.calculateSelectedPaymentTotal();
+    if (totalPaid <= 0) {
+      this.toast.show('Please select at least one payment mode and amount', 'error');
+      return;
     }
     
     // Add credit note deductions to total paid
@@ -2612,9 +2734,7 @@ export class PosComponent implements OnInit {
       
       const orderData: any = {
         channel: 'POS',
-        paymentMethod: this.paymentMethod === 'multiple' 
-          ? this.getMultiplePaymentMethodString() 
-          : this.paymentMethod,
+        paymentMethod: this.getSelectedPaymentMethodString(),
         pricingMode: this.pricingMode,
         location: this.selectedLocation, // 🎯 Store location info
         status: 'Delivered', // POS orders always have "Delivered" status (capitalized to match status dropdown)
@@ -2654,6 +2774,9 @@ export class PosComponent implements OnInit {
         // Store null when no discountType/value instead of undefined (Firestore does not allow undefined)
         discountType: this.discountType ?? null,
         discountValue: this.discountValue ?? null,
+        couponCode: this.appliedCoupon?.code || null,
+        couponId: this.appliedCoupon?.id || null,
+        couponDiscount: this.appliedCoupon?.discountAmount || 0,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -2699,32 +2822,23 @@ export class PosComponent implements OnInit {
         }
       }
       
-      // Add payment method payments
-      if (this.paymentMethod === 'multiple') {
-        // Add all enabled payment methods
-        for (const payment of this.multiplePayments) {
-          if (payment.enabled && payment.amount > 0) {
-            orderData.payments.push({
-              amount: Math.round(payment.amount * 100) / 100,
-              mode: payment.method,
-              createdAt: Timestamp.now()
-            });
-          }
+      // Add selected payment mode payments
+      for (const payment of this.paymentModes) {
+        if (payment.enabled && payment.amount > 0) {
+          const paymentAmount = Math.round(payment.amount * 100) / 100;
+          orderData.payments.push({
+            amount: paymentAmount,
+            mode: payment.method,
+            createdAt: Timestamp.now()
+          });
         }
-      } else if (this.paymentMethod === 'cash' && totalPaid > this.creditNoteDeduction) {
-        // Cash payment (excluding credit note amount already added)
-        const cashAmount = totalPaid - this.creditNoteDeduction;
+      }
+
+      if (!orderData.payments.some((p: any) => p.mode !== 'credit-note') && totalPaid > this.creditNoteDeduction) {
+        const fallbackAmount = totalPaid - this.creditNoteDeduction;
         orderData.payments.push({
-          amount: Math.round(cashAmount * 100) / 100,
+          amount: Math.round(fallbackAmount * 100) / 100,
           mode: 'cash',
-          createdAt: Timestamp.now()
-        });
-      } else if (this.paymentMethod && totalPaid > this.creditNoteDeduction) {
-        // card, upi, wallet payment (excluding credit note amount already added)
-        const paymentAmount = totalPaid - this.creditNoteDeduction;
-        orderData.payments.push({
-          amount: Math.round(paymentAmount * 100) / 100,
-          mode: this.paymentMethod,
           createdAt: Timestamp.now()
         });
       }
@@ -2962,9 +3076,7 @@ export class PosComponent implements OnInit {
           tax: this.totals.tax,
           discount: this.totals.discount || this.discountValue || 0,
           total: orderTotal,
-            paymentMethod: this.paymentMethod === 'multiple' 
-              ? this.getMultiplePaymentMethodString() 
-              : this.paymentMethod,
+          paymentMethod: this.getSelectedPaymentMethodString(),
           storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
           storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
           storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
@@ -3009,6 +3121,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetPosShippingFields();
       this.calculateTotals();
       this.showPaymentModal = false;
@@ -3092,6 +3205,9 @@ export class PosComponent implements OnInit {
         // Store null when discount is "None" so Firestore accepts the value
         discountType: this.discountType ?? null,
         discountValue: this.discountValue ?? null,
+        couponCode: this.appliedCoupon?.code || null,
+        couponId: this.appliedCoupon?.id || null,
+        couponDiscount: this.appliedCoupon?.discountAmount || 0,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -3190,6 +3306,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetPosShippingFields();
       this.calculateTotals();
     } catch (e: any) {
@@ -3200,26 +3317,11 @@ export class PosComponent implements OnInit {
     }
   }
 
-  multiplePay(): void {
+  payNow(): void {
     if (this.isPublishRestrictedForCurrentUser) {
       this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
       return;
     }
-    this.paymentMethod = 'multiple';
-    // Reset multiple payments
-    this.multiplePayments.forEach(p => {
-      p.enabled = false;
-      p.amount = 0;
-    });
-    this.openPaymentModal();
-  }
-
-  cashPay(): void {
-    if (this.isPublishRestrictedForCurrentUser) {
-      this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
-      return;
-    }
-    this.paymentMethod = 'cash';
     this.openPaymentModal();
   }
 
