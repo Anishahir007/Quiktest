@@ -364,6 +364,44 @@
             </small>
           }
         </div>
+        <div class="discount-section mb-2">
+          <label class="form-label small mb-1">Coupon Code</label>
+          <div class="d-flex gap-2 align-items-center">
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              [(ngModel)]="couponCodeInput"
+              [disabled]="applyingCoupon || !!appliedCoupon"
+              placeholder="Enter coupon code"
+            />
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm"
+              (click)="applyCouponCode()"
+              [disabled]="applyingCoupon || !!appliedCoupon || !couponCodeInput.trim()"
+            >
+              {{ applyingCoupon ? 'Applying...' : 'Apply' }}
+            </button>
+            @if (appliedCoupon) {
+              <button
+                type="button"
+                class="btn btn-outline-danger btn-sm"
+                (click)="clearAppliedCoupon(); calculateTotals()"
+              >
+                Remove
+              </button>
+            }
+          </div>
+          @if (couponError) {
+            <small class="text-danger d-block mt-1">{{ couponError }}</small>
+          }
+          @if (appliedCoupon) {
+            <small class="text-success d-block mt-1">
+              Coupon {{ appliedCoupon.code }} applied
+              ({{ appliedCoupon.discountType === 'percentage' ? (appliedCoupon.discountValue + '%') : ('₹' + (appliedCoupon.discountValue | number:'1.2-2')) }})
+            </small>
+          }
+        </div>
         @if (totals.discount > 0) {
           <div class="summary-row text-success">
             <span>Discount:</span>

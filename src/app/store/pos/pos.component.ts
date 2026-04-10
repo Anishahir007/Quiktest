@@ -167,6 +167,18 @@ export class PosComponent implements OnInit {
   discountType: 'percentage' | 'fixed' | null = null;
   discountValue: number = 0;
   customerAutoDiscountPct: number | null = null;
+  couponCodeInput = '';
+  applyingCoupon = false;
+  couponError = '';
+  appliedCoupon: {
+    id: string;
+    code: string;
+    discountType: 'percentage' | 'fixed';
+    discountValue: number;
+    minValue: number;
+    maxValue?: number | null;
+    discountAmount: number;
+  } | null = null;
 
   // Store Locations
   locations: any[] = [];
@@ -742,6 +754,7 @@ export class PosComponent implements OnInit {
       this.billOnCredit = false;
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetCreditNote(true);
       this.calculateTotals();
     }
@@ -794,6 +807,7 @@ export class PosComponent implements OnInit {
     // Billing is optional and only considered when user explicitly saves billing popup.
     this.billingAddressSaved = false;
     this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
+    this.clearAppliedCoupon();
     this.resetCreditNote(true);
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
@@ -2182,22 +2196,136 @@ export class PosComponent implements OnInit {
     // Total before discount
     const totalBeforeDiscount = Math.round((subtotal + totalTax + this.totals.shipping) * 100) / 100;
 
-    // Discount (percentage of total before discount, or fixed amount)
-    let discountAmount = 0;
+    // Discount (profile/manual + coupon)
+    let profileDiscountAmount = 0;
     if (this.discountType && this.discountValue != null && this.discountValue > 0) {
       if (this.discountType === 'percentage') {
-        discountAmount = Math.round((totalBeforeDiscount * Math.min(100, this.discountValue) / 100) * 100) / 100;
+        profileDiscountAmount = Math.round((totalBeforeDiscount * Math.min(100, this.discountValue) / 100) * 100) / 100;
       } else {
-        discountAmount = Math.round(Math.min(totalBeforeDiscount, this.discountValue) * 100) / 100;
+        profileDiscountAmount = Math.round(Math.min(totalBeforeDiscount, this.discountValue) * 100) / 100;
       }
     }
-    this.totals.discount = discountAmount;
-    this.totals.total = Math.round((totalBeforeDiscount - discountAmount) * 100) / 100;
+    let couponDiscountAmount = 0;
+    if (this.appliedCoupon) {
+      const baseAfterProfile = Math.max(0, totalBeforeDiscount - profileDiscountAmount);
+      couponDiscountAmount = this.calculateCouponDiscountAmount(this.appliedCoupon, baseAfterProfile);
+      this.appliedCoupon.discountAmount = couponDiscountAmount;
+    }
+    const totalDiscount = Math.min(totalBeforeDiscount, profileDiscountAmount + couponDiscountAmount);
+    this.totals.discount = Math.round(totalDiscount * 100) / 100;
+    this.totals.total = Math.round((totalBeforeDiscount - this.totals.discount) * 100) / 100;
 
     this.recalculateCreditNoteAdjustment();
     if (this.showPaymentModal) {
       this.calculateChange();
     }
+  }
+
+  private getCurrentTotalBeforeDiscount(): number {
+    return Math.round((Number(this.totals.subtotal || 0) + Number(this.totals.tax || 0) + Number(this.totals.shipping || 0)) * 100) / 100;
+  }
+
+  private calculateCouponDiscountAmount(
+    coupon: { discountType: 'percentage' | 'fixed'; discountValue: number; maxValue?: number | null },
+    baseAmount: number
+  ): number {
+    let amount = 0;
+    if (coupon.discountType === 'percentage') {
+      amount = Math.round((baseAmount * Math.min(100, Number(coupon.discountValue || 0)) / 100) * 100) / 100;
+    } else {
+      amount = Math.round(Math.min(baseAmount, Number(coupon.discountValue || 0)) * 100) / 100;
+    }
+    if (coupon.maxValue && Number(coupon.maxValue) > 0) {
+      amount = Math.min(amount, Number(coupon.maxValue));
+    }
+    return Math.max(0, Math.round(amount * 100) / 100);
+  }
+
+  async applyCouponCode(): Promise<void> {
+    const code = String(this.couponCodeInput || '').trim().toUpperCase();
+    this.couponError = '';
+    if (!code) {
+      this.couponError = 'Enter coupon code';
+      return;
+    }
+    if (!this.storeId) {
+      this.couponError = 'Store not found';
+      return;
+    }
+    if (this.orderItems.length === 0) {
+      this.couponError = 'Add items before applying coupon';
+      return;
+    }
+
+    this.applyingCoupon = true;
+    try {
+      const couponsRef = collection(this.firestore, `stores/${this.storeId}/coupons`);
+      const q = query(couponsRef, where('code', '==', code), limit(1));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        this.couponError = 'Invalid coupon code';
+        return;
+      }
+
+      const couponDoc = snap.docs[0];
+      const coupon: any = couponDoc.data();
+      const now = new Date();
+      const validFrom = coupon?.validFrom?.toDate?.() || (coupon?.validFrom ? new Date(coupon.validFrom) : null);
+      const validTo = coupon?.validTo?.toDate?.() || (coupon?.validTo ? new Date(coupon.validTo) : null);
+
+      if (!coupon?.active) {
+        this.couponError = 'Coupon is inactive';
+        return;
+      }
+      if (validFrom && now < validFrom) {
+        this.couponError = 'Coupon is not active yet';
+        return;
+      }
+      if (validTo && now > validTo) {
+        this.couponError = 'Coupon has expired';
+        return;
+      }
+      if (coupon?.usageLimit && Number(coupon.usedCount || 0) >= Number(coupon.usageLimit)) {
+        this.couponError = 'Coupon usage limit reached';
+        return;
+      }
+      if (Array.isArray(coupon?.assignedUsers) && coupon.assignedUsers.length > 0) {
+        if (!this.selectedCustomer?.id || !coupon.assignedUsers.includes(this.selectedCustomer.id)) {
+          this.couponError = 'Coupon not applicable for selected customer';
+          return;
+        }
+      }
+
+      const totalBeforeDiscount = this.getCurrentTotalBeforeDiscount();
+      const minValue = Number(coupon.minValue || 0);
+      if (totalBeforeDiscount < minValue) {
+        this.couponError = `Coupon requires minimum order ₹${minValue.toFixed(2)}`;
+        return;
+      }
+
+      this.appliedCoupon = {
+        id: couponDoc.id,
+        code: String(coupon.code || code),
+        discountType: coupon.discountType === 'fixed' ? 'fixed' : 'percentage',
+        discountValue: Number(coupon.discountValue || 0),
+        minValue,
+        maxValue: coupon.maxValue ?? null,
+        discountAmount: 0
+      };
+      this.calculateTotals();
+      this.toast.show(`Coupon ${this.appliedCoupon.code} applied`, 'success');
+    } catch (error) {
+      console.error('Coupon apply failed', error);
+      this.couponError = 'Failed to apply coupon';
+    } finally {
+      this.applyingCoupon = false;
+    }
+  }
+
+  clearAppliedCoupon(): void {
+    this.appliedCoupon = null;
+    this.couponCodeInput = '';
+    this.couponError = '';
   }
 
   /** User edited shipping in POS — lock to manual until "Auto" is used */
@@ -2646,6 +2774,9 @@ export class PosComponent implements OnInit {
         // Store null when no discountType/value instead of undefined (Firestore does not allow undefined)
         discountType: this.discountType ?? null,
         discountValue: this.discountValue ?? null,
+        couponCode: this.appliedCoupon?.code || null,
+        couponId: this.appliedCoupon?.id || null,
+        couponDiscount: this.appliedCoupon?.discountAmount || 0,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -2990,6 +3121,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetPosShippingFields();
       this.calculateTotals();
       this.showPaymentModal = false;
@@ -3073,6 +3205,9 @@ export class PosComponent implements OnInit {
         // Store null when discount is "None" so Firestore accepts the value
         discountType: this.discountType ?? null,
         discountValue: this.discountValue ?? null,
+        couponCode: this.appliedCoupon?.code || null,
+        couponId: this.appliedCoupon?.id || null,
+        couponDiscount: this.appliedCoupon?.discountAmount || 0,
         shipping: this.totals.shipping,
         tax: {
           cgst: this.totals.cgst || 0,
@@ -3171,6 +3306,7 @@ export class PosComponent implements OnInit {
       this.removeCreditNote();
       this.discountType = null;
       this.discountValue = 0;
+      this.clearAppliedCoupon();
       this.resetPosShippingFields();
       this.calculateTotals();
     } catch (e: any) {
