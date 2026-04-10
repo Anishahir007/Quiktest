@@ -807,6 +807,10 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.isAdminRole || this.isSalesManagerRole;
   }
 
+  get canManageLeadDiscount(): boolean {
+    return !!this.currentUserId;
+  }
+
   private normalizeRoleKey(role: string | null | undefined): string {
     return String(role || '')
       .toLowerCase()
@@ -832,7 +836,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async requestDiscountSave(): Promise<void> {
-    if (!this.customerId) return;
+    if (!this.customerId || !this.canManageLeadDiscount) return;
     const percent = Number(this.discountForm.percent);
     if (Number.isNaN(percent) || percent <= 0 || percent > 100) {
       this.toast.show('Enter a valid discount % between 0 and 100', 'error');
@@ -841,13 +845,13 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
       const now = Timestamp.now();
-      if (this.isSalesManagerRole) {
+      if (!this.isAdminRole) {
         const payload = {
           discount: {
             requestedPercent: percent,
             note: String(this.discountForm.note || '').trim() || '',
             status: 'pending',
-            requestedByRole: this.currentUserRole || 'sales-manager',
+            requestedByRole: this.currentUserRole || 'user',
             requestedByUserId: this.currentUserId || '',
             requestedAt: now,
             approvedPercent: this.discountMeta?.approvedPercent ?? null
@@ -855,7 +859,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
         };
         await updateDoc(ref, payload);
         this.toast.show('Discount request saved as pending', 'success');
-      } else if (this.isAdminRole) {
+      } else {
         const payload = {
           discountPercent: percent,
           discount: {

@@ -168,14 +168,7 @@ export class ManufactureAgentComponent implements OnInit {
   }
 
   get canCreateAgentRequest(): boolean {
-    const r = this.currentUserRoleResolved;
-    return (
-      r === 'account manager' ||
-      r === 'accounts manager' ||
-      r === 'account executive' ||
-      r === 'accounts executive' ||
-      r === 'accounts'
-    );
+    return !!this.currentUserId;
   }
 
   get canCreateAgentDirectly(): boolean {

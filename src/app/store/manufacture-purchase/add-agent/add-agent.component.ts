@@ -209,16 +209,9 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     return r === 'admin' || r === 'store admin' || r === 'store owner';
   }
 
-  /** Manufacturer agent creation request is allowed for account manager / executive roles. */
+  /** Any logged-in store user can submit agent creation request for admin approval. */
   get canCreateAgentRequest(): boolean {
-    const r = this.currentUserRoleResolved;
-    return (
-      r === 'account manager' ||
-      r === 'accounts manager' ||
-      r === 'account executive' ||
-      r === 'accounts executive' ||
-      r === 'accounts'
-    );
+    return !!this.currentUserId;
   }
 
   /** Bulk upload should be visible only to Admin / Account roles */

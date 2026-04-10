@@ -397,7 +397,7 @@
 
       <div class="shopify-card text-end">
         @if (!agentId && !canCreateAgentDirectly) {
-          <small class="text-muted d-block mb-2">New agent will be created only after admin approval.</small>
+          <small class="text-muted d-block mb-2">Any user can submit agent; it will be created only after admin approval.</small>
         }
         <button type="submit" class="btn btn-primary w-100" [disabled]="loading">
           {{

@@ -92,7 +92,7 @@
         </span>
       </div>
 
-      @if (canManageDiscount) {
+      @if (canManageLeadDiscount) {
         <div class="discount-form-grid">
           <div>
             <label class="form-label">Discount %</label>
@@ -106,7 +106,7 @@
         <div class="d-flex gap-2 justify-content-end mt-2">
           <button class="btn tiny primary" (click)="requestDiscountSave()">
             <i class="bi bi-save me-1"></i>
-            {{ isSalesManagerRole ? 'Save as Pending' : 'Save Discount' }}
+            {{ isAdminRole ? 'Save Discount' : 'Save as Pending' }}
           </button>
           @if (isAdminRole && discountStatusLabel === 'Pending Approval') {
             <button class="btn tiny success" (click)="approvePendingDiscount()">
@@ -115,7 +115,7 @@
           }
         </div>
       } @else {
-        <p class="muted small mb-0">Only Sales Manager can request discount and Admin can approve it.</p>
+        <p class="muted small mb-0">Any logged-in user can request discount and only Admin can approve it.</p>
       }
     </section>
 

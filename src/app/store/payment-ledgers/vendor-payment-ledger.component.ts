@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
@@ -21,6 +21,7 @@ export interface VendorLedgerLine {
   total: number;
   paid: number;
   pending: number;
+  paymentCount: number;
   receiveStatus: string;
 }
 
@@ -71,8 +72,19 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
   /** Total we still owe all vendors */
   totalPayableToVendors = 0;
   vendorsWithPending = 0;
+  selectedVendorKey = '';
+  selectedPurchaseId = '';
+  recordingPayment = false;
+  paymentForm = {
+    amount: 0,
+    paymentDate: new Date().toISOString().slice(0, 10),
+    mode: 'bank',
+    reference: '',
+    notes: ''
+  };
 
   private sub?: Subscription;
+  private purchaseById = new Map<string, any>();
 
   constructor(
     private route: ActivatedRoute,
@@ -100,7 +112,13 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
     const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
     this.sub = collectionData(ref, { idField: 'id' }).subscribe({
       next: (purchases: any[]) => {
+        this.purchaseById.clear();
+        for (const p of purchases || []) this.purchaseById.set(String(p?.id || ''), p);
         this.rows = this.buildRows(purchases);
+        if (this.selectedVendorKey && !this.rows.find((r) => r.key === this.selectedVendorKey)) {
+          this.selectedVendorKey = '';
+          this.selectedPurchaseId = '';
+        }
         this.applyFilter();
         this.loading = false;
       },
@@ -154,6 +172,7 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
         total,
         paid,
         pending,
+        paymentCount: Array.isArray(raw?.payments) ? raw.payments.length : 0,
         receiveStatus: this.receiveStatus(raw)
       };
 
@@ -183,6 +202,16 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
 
   onFilterChange(): void {
     this.applyFilter();
+  }
+
+  onVendorChange(): void {
+    const row = this.selectedVendorRow;
+    if (!row) {
+      this.selectedPurchaseId = '';
+      return;
+    }
+    const firstPending = row.lines.find((x) => x.pending > 0.01);
+    this.selectedPurchaseId = firstPending?.purchaseId || row.lines[0]?.purchaseId || '';
   }
 
   clearFilters(): void {
@@ -245,5 +274,58 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
 
   formatMoney(n: number): string {
     return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  get selectedVendorRow(): VendorLedgerRow | null {
+    const key = String(this.selectedVendorKey || '').trim();
+    if (!key) return null;
+    return this.rows.find((r) => r.key === key) || null;
+  }
+
+  get selectedPurchasePending(): number {
+    const row = this.selectedVendorRow;
+    if (!row || !this.selectedPurchaseId) return 0;
+    return Number(row.lines.find((x) => x.purchaseId === this.selectedPurchaseId)?.pending || 0);
+  }
+
+  async recordVendorPayment(): Promise<void> {
+    const purchaseId = String(this.selectedPurchaseId || '').trim();
+    if (!purchaseId) return;
+    const amount = Number(this.paymentForm.amount || 0);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const pending = this.selectedPurchasePending;
+    if (pending <= 0.01 || amount - pending > 0.01) return;
+    const purchase = this.purchaseById.get(purchaseId);
+    if (!purchase) return;
+
+    const existingPayments = Array.isArray(purchase?.payments) ? [...purchase.payments] : [];
+    const newEntry = {
+      amount: money(amount),
+      mode: String(this.paymentForm.mode || 'bank'),
+      note: String(this.paymentForm.notes || '').trim(),
+      reference: String(this.paymentForm.reference || '').trim(),
+      paidAt: new Date(String(this.paymentForm.paymentDate || '')),
+      createdAt: new Date(),
+      source: 'vendor-ledger'
+    };
+    const nextPayments = [...existingPayments, newEntry];
+    const nextPaid = money(nextPayments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0));
+
+    this.recordingPayment = true;
+    try {
+      await updateDoc(doc(this.firestore, `stores/${this.storeId}/purchases/${purchaseId}`), {
+        payments: nextPayments,
+        paidAmount: nextPaid,
+        updatedAt: new Date()
+      } as any);
+      this.paymentForm = {
+        ...this.paymentForm,
+        amount: 0,
+        reference: '',
+        notes: ''
+      };
+    } finally {
+      this.recordingPayment = false;
+    }
   }
 }

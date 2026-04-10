@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
 import { Subscription } from 'rxjs';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
@@ -18,9 +18,11 @@ import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
 export interface CustomerLedgerLine {
   orderId: string;
   createdAt: Date | null;
+  discount: number;
   payable: number;
   paid: number;
   balance: number;
+  paymentCount: number;
   status: string;
 }
 
@@ -31,6 +33,7 @@ export interface CustomerLedgerRow {
   phone: string;
   lines: CustomerLedgerLine[];
   orderCount: number;
+  totalDiscount: number;
   totalPayable: number;
   totalPaid: number;
   /** Positive = customer owes (receivable); negative = advance / overpayment */
@@ -51,6 +54,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
   filteredRows: Array<
     CustomerLedgerRow & {
       orderCountDisplay: string;
+      totalDiscountDisplay: string;
       totalPayableDisplay: string;
       totalPaidDisplay: string;
       netBalanceDisplay: string;
@@ -66,6 +70,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     { label: 'Phone', field: 'phone' },
     { label: 'Customer ID', field: 'customerId' },
     { label: 'Orders', field: 'orderCountDisplay' },
+    { label: 'Discount', field: 'totalDiscountDisplay' },
     { label: 'Invoice / payable', field: 'totalPayableDisplay' },
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Net balance', field: 'netBalanceDisplay' },
@@ -75,8 +80,19 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
   totalReceivable = 0;
   totalAdvance = 0;
   partiesWithDue = 0;
+  selectedCustomerKey = '';
+  selectedOrderId = '';
+  recordingPayment = false;
+  buyerPaymentForm = {
+    amount: 0,
+    paymentDate: new Date().toISOString().slice(0, 10),
+    mode: 'cash',
+    reference: '',
+    notes: ''
+  };
 
   private sub?: Subscription;
+  private orderById = new Map<string, any>();
 
   constructor(
     private route: ActivatedRoute,
@@ -104,7 +120,15 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     const ref = collection(this.firestore, `stores/${this.storeId}/orders`);
     this.sub = collectionData(ref, { idField: 'id' }).subscribe({
       next: (orders: any[]) => {
+        this.orderById.clear();
+        for (const o of orders || []) {
+          this.orderById.set(String(o?.id || ''), o);
+        }
         this.rows = this.buildRows(orders);
+        if (this.selectedCustomerKey && !this.rows.find((r) => r.key === this.selectedCustomerKey)) {
+          this.selectedCustomerKey = '';
+          this.selectedOrderId = '';
+        }
         this.applyFilter();
         this.loading = false;
       },
@@ -120,6 +144,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     for (const raw of orders) {
       if (isAbandonedOrder(raw) || isDraftLikeOrder(raw)) continue;
       const payable = orderPayableAmount(raw);
+      const discount = money(Number(raw?.discount ?? raw?.discounts ?? 0));
       const paid = orderPaidAmount(raw);
       const balance = orderBalanceAmount(raw);
       if (payable <= 0 && paid <= 0) continue;
@@ -135,9 +160,11 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
       const line: CustomerLedgerLine = {
         orderId: raw.id,
         createdAt: this.toDate(raw.createdAt),
+        discount,
         payable,
         paid,
         balance,
+        paymentCount: Array.isArray(raw?.payments) ? raw.payments.length : 0,
         status: String(raw.status || '—')
       };
 
@@ -145,6 +172,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
       if (existing) {
         existing.lines.push(line);
         existing.orderCount = existing.lines.length;
+        existing.totalDiscount = money(existing.totalDiscount + discount);
         existing.totalPayable = money(existing.totalPayable + payable);
         existing.totalPaid = money(existing.totalPaid + paid);
         existing.netBalance = money(existing.netBalance + balance);
@@ -156,6 +184,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
           phone,
           lines: [line],
           orderCount: 1,
+          totalDiscount: discount,
           totalPayable: payable,
           totalPaid: paid,
           netBalance: balance
@@ -179,6 +208,16 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     this.applyFilter();
   }
 
+  onCustomerChange(): void {
+    const row = this.selectedCustomerRow;
+    if (!row) {
+      this.selectedOrderId = '';
+      return;
+    }
+    const firstDue = row.lines.find((x) => x.balance > 0.01);
+    this.selectedOrderId = firstDue?.orderId || row.lines[0]?.orderId || '';
+  }
+
   clearFilters(): void {
     this.dateFrom = '';
     this.dateTo = '';
@@ -200,6 +239,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     this.filteredRows = list.map((r) => ({
       ...r,
       orderCountDisplay: String(r.orderCount || 0),
+      totalDiscountDisplay: this.formatMoney(r.totalDiscount),
       totalPayableDisplay: this.formatMoney(r.totalPayable),
       totalPaidDisplay: this.formatMoney(r.totalPaid),
       netBalanceDisplay: this.formatMoney(r.netBalance),
@@ -216,12 +256,14 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     const lines = r.lines.filter((ln) => isDateInYmdRange(ln.createdAt, this.dateFrom, this.dateTo));
     if (lines.length === 0) return null;
     const totalPayable = money(lines.reduce((s, l) => s + l.payable, 0));
+    const totalDiscount = money(lines.reduce((s, l) => s + l.discount, 0));
     const totalPaid = money(lines.reduce((s, l) => s + l.paid, 0));
     const netBalance = money(lines.reduce((s, l) => s + l.balance, 0));
     return {
       ...r,
       lines,
       orderCount: lines.length,
+      totalDiscount,
       totalPayable,
       totalPaid,
       netBalance
@@ -253,6 +295,61 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     if (net > 0.01) return 'Due';
     if (net < -0.01) return 'Advance';
     return 'Settled';
+  }
+
+  get selectedCustomerRow(): CustomerLedgerRow | null {
+    const key = String(this.selectedCustomerKey || '').trim();
+    if (!key) return null;
+    return this.rows.find((r) => r.key === key) || null;
+  }
+
+  get selectedOrderPending(): number {
+    const row = this.selectedCustomerRow;
+    if (!row || !this.selectedOrderId) return 0;
+    const ln = row.lines.find((x) => x.orderId === this.selectedOrderId);
+    return Number(ln?.balance || 0);
+  }
+
+  async recordBuyerPayment(): Promise<void> {
+    const row = this.selectedCustomerRow;
+    const orderId = String(this.selectedOrderId || '').trim();
+    if (!row) return;
+    if (!orderId) return;
+    const amount = Number(this.buyerPaymentForm.amount || 0);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const pending = this.selectedOrderPending;
+    if (pending <= 0.01 || amount - pending > 0.01) return;
+    const raw = this.orderById.get(orderId);
+    if (!raw) return;
+
+    const payments = Array.isArray(raw?.payments) ? [...raw.payments] : [];
+    const entry = {
+      amount: money(amount),
+      mode: String(this.buyerPaymentForm.mode || 'cash'),
+      reference: String(this.buyerPaymentForm.reference || '').trim(),
+      note: String(this.buyerPaymentForm.notes || '').trim(),
+      paidAt: new Date(String(this.buyerPaymentForm.paymentDate || '')),
+      createdAt: new Date(),
+      source: 'customer-ledger'
+    };
+    const nextPayments = [...payments, entry];
+    const nextPaid = money(nextPayments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0));
+    this.recordingPayment = true;
+    try {
+      await updateDoc(doc(this.firestore, `stores/${this.storeId}/orders/${orderId}`), {
+        payments: nextPayments,
+        paidAmount: nextPaid,
+        updatedAt: new Date()
+      } as any);
+      this.buyerPaymentForm = {
+        ...this.buyerPaymentForm,
+        amount: 0,
+        reference: '',
+        notes: ''
+      };
+    } finally {
+      this.recordingPayment = false;
+    }
   }
 
 }

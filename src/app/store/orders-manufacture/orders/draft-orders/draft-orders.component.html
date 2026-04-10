@@ -48,21 +48,30 @@
                 @if (canManageDraftOrders) {
                   <button
                     type="button"
-                    class="draft-btn resume"
-                    (click)="resumeInPos(d.id)"
-                    title="Resume in POS"
+                    class="draft-btn edit"
+                    (click)="editInPos(d.id)"
+                    title="Edit in POS"
                   >
-                    Resume in POS
+                    Edit
                   </button>
+                  @if (canResumeInPos) {
+                    <button
+                      type="button"
+                      class="draft-btn resume"
+                      (click)="resumeInPos(d.id)"
+                      title="Resume in POS"
+                    >
+                      Resume in POS
+                    </button>
+                  }
                 }
                 <button
                   type="button"
                   class="draft-btn invoice"
                   (click)="downloadDraftInvoice(d.id)"
-                  [disabled]="downloadingId === d.id"
                   title="Download Invoice"
                 >
-                  {{ downloadingId === d.id ? '…' : 'Download Invoice' }}
+                  {{ downloadingId === d.id ? 'Downloading...' : 'Download Invoice' }}
                 </button>
                 @if (canManageDraftOrders) {
                   <button
@@ -81,8 +90,5 @@
         </tbody>
       </table>
     </div>
-    @if (!canManageDraftOrders) {
-      <p class="text-muted small mt-2 mb-0">Only Admin / Account Manager / Account Executive can Resume in POS and Delete drafts.</p>
-    }
   }
 </div>

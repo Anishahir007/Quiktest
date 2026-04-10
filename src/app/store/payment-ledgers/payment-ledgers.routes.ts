@@ -7,6 +7,7 @@ import { AccountsReceivableComponent } from './accounts-receivable.component';
 import { AccountsPayableComponent } from './accounts-payable.component';
 import { ProfitLossComponent } from './profit-loss.component';
 import { CompletePaymentsComponent } from './complete-payments.component';
+import { AgentPaymentLedgerComponent } from './agent-payment-ledger.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
@@ -78,6 +79,16 @@ export const paymentLedgersRoutes: Routes = [
       moduleKey: 'accounts.vendorLedger',
       title: 'Vendor payment ledger',
       breadcrumb: [{ label: 'Vendor payment ledger', link: '' }]
+    }
+  },
+  {
+    path: 'agent-payments',
+    component: AgentPaymentLedgerComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.vendorLedger',
+      title: 'Agent payment ledger',
+      breadcrumb: [{ label: 'Agent payment ledger', link: '' }]
     }
   },
   {

@@ -1,0 +1,77 @@
+<section class="ledger-page container-fluid py-3">
+  <div class="ledger-inner">
+    <header class="ledger-hero">
+      <div>
+        <div class="ledger-hero__eyebrow">Accounts</div>
+        <h1 class="ledger-hero__title">Agent commission ledger</h1>
+        <p class="ledger-hero__sub">
+          Complete agent commission history with earned, paid and pending balances. Record commission payouts directly.
+        </p>
+      </div>
+    </header>
+
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Loading agents…
+      </div>
+    } @else {
+      <app-dynamic-table
+        [data]="rows"
+        [columns]="tableColumns"
+        [pageSize]="25"
+        [hasActions]="false"
+        [showAddButton]="false"
+        [rowIdField]="'id'">
+      </app-dynamic-table>
+
+      <div class="card mt-3">
+        <div class="card-body">
+          <h6 class="mb-2">Record Agent Payment</h6>
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label">Agent</label>
+              <select class="form-select form-select-sm" [(ngModel)]="selectedAgentId">
+                <option value="">Select agent</option>
+                @for (r of rows; track r.id) {
+                  <option [value]="r.id">{{ r.name }} (Pending: {{ r.pendingDisplay }})</option>
+                }
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Amount</label>
+              <input type="number" min="0.01" step="0.01" class="form-control form-control-sm" [(ngModel)]="form.amount" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Date</label>
+              <input type="date" class="form-control form-control-sm" [(ngModel)]="form.paymentDate" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Mode</label>
+              <select class="form-select form-select-sm" [(ngModel)]="form.mode">
+                <option value="bank">Bank</option>
+                <option value="upi">UPI</option>
+                <option value="cash">Cash</option>
+                <option value="cheque">Cheque</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Reference</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="form.reference" />
+            </div>
+            <div class="col-md-9">
+              <label class="form-label">Note</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="form.notes" />
+            </div>
+            <div class="col-md-3 text-md-end">
+              <button class="btn btn-sm btn-success" [disabled]="recording" (click)="recordAgentPayment()">
+                {{ recording ? 'Saving...' : 'Record Payment' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</section>

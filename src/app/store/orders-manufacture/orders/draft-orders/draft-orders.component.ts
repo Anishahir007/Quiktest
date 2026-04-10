@@ -12,6 +12,7 @@ import {
   deleteDoc,
 } from '@angular/fire/firestore';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { PoSalesInvoiceService } from '../../../pos-manufacture/services/po-sales-invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 import { getGstRate } from '../../../../utils/gst-slab.util';
@@ -43,6 +44,7 @@ export class DraftOrdersComponent implements OnInit {
     private router: Router,
     private firestore: Firestore,
     private invoiceService: InvoiceService,
+    private poSalesInvoiceService: PoSalesInvoiceService,
     private authService: AuthService
   ) {}
 
@@ -55,6 +57,25 @@ export class DraftOrdersComponent implements OnInit {
     this.storeId = slug;
     await this.loadCurrentUserRoleContext();
     this.loadDrafts();
+  }
+
+  /** All store users can resume/delete draft orders from this page. */
+  get canManageDraftOrders(): boolean {
+    return true;
+  }
+
+  /** Resume in POS remains accounts roles only. */
+  get canResumeInPos(): boolean {
+    const r = this.currentUserRoleResolved;
+    return (
+      r === 'admin' ||
+      r === 'store admin' ||
+      r === 'account manager' ||
+      r === 'accounts manager' ||
+      r === 'account executive' ||
+      r === 'accounts executive' ||
+      r === 'accounts'
+    );
   }
 
   private async loadCurrentUserRoleContext(): Promise<void> {
@@ -74,20 +95,6 @@ export class DraftOrdersComponent implements OnInit {
     } catch {
       this.currentUserRoleResolved = '';
     }
-  }
-
-  /** Only these roles can resume/delete draft orders. */
-  get canManageDraftOrders(): boolean {
-    const r = this.currentUserRoleResolved;
-    return (
-      r === 'admin' ||
-      r === 'store admin' ||
-      r === 'account manager' ||
-      r === 'accounts manager' ||
-      r === 'account executive' ||
-      r === 'accounts executive' ||
-      r === 'accounts'
-    );
   }
 
   async loadDrafts(): Promise<void> {
@@ -131,8 +138,13 @@ export class DraftOrdersComponent implements OnInit {
   }
 
   resumeInPos(draftId: string): void {
-    if (!this.canManageDraftOrders) return;
+    if (!this.canResumeInPos) return;
     this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId } });
+  }
+
+  editInPos(draftId: string): void {
+    if (!this.canManageDraftOrders) return;
+    this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId, mode: 'edit' } });
   }
 
   /**
@@ -296,6 +308,7 @@ export class DraftOrdersComponent implements OnInit {
 
   async downloadDraftInvoice(draftId: string): Promise<void> {
     if (!this.storeId) return;
+    if (this.downloadingId === draftId) return;
     this.downloadingId = draftId;
     try {
       const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${draftId}`);
@@ -376,7 +389,7 @@ export class DraftOrdersComponent implements OnInit {
         pricingMode: (data.pricingMode || 'inclusive') as 'inclusive' | 'exclusive',
       };
 
-      await this.invoiceService.downloadInvoice(invoiceData, format, this.storeId, 'manufacturer');
+      await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
     } catch (e) {
       console.error(e);
     } finally {

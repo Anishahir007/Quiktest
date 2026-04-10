@@ -20,6 +20,7 @@ import {
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
+import { PoSalesInvoiceService } from './services/po-sales-invoice.service';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 import { CreditManagementService } from '../credit-management/credit-management.service';
@@ -110,6 +111,8 @@ export class PosComponent implements OnInit {
   loading = false;
   currentUserId: string | null = null;
   currentUserRoleResolved = '';
+  loadedDraftId: string | null = null;
+  loadedDraftOrderNumber: string | null = null;
 
   // Barcode Scanner
   showBarcodeScanner = false;
@@ -310,6 +313,7 @@ export class PosComponent implements OnInit {
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
+    private poSalesInvoiceService: PoSalesInvoiceService,
     private functions: Functions,
     private creditService: CreditManagementService
   ) {}
@@ -421,6 +425,8 @@ export class PosComponent implements OnInit {
         return;
       }
       const data = draftSnap.data() as any;
+      this.loadedDraftId = draftId;
+      this.loadedDraftOrderNumber = String(data?.orderNumber || '').trim() || null;
       const items = Array.isArray(data.items) ? data.items : [];
       const orderItems: OrderItem[] = [];
       for (const row of items) {
@@ -3190,7 +3196,11 @@ export class PosComponent implements OnInit {
 
           invoiceData.customer.gstin = customerData.gstin || '';
 
-          await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
+          if (invoiceData.invoiceTitle === 'POS SALES INVOICE') {
+            await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
+          } else {
+            await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
+          }
           await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
         } catch (invoiceError) {
           console.error('Invoice download error:', invoiceError);
@@ -3250,6 +3260,7 @@ export class PosComponent implements OnInit {
     }
     this.loading = true;
     try {
+      const wasEditingDraft = !!this.loadedDraftId;
       this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before saving
       const orderTotal = Math.round(this.totals.total * 100) / 100;
       const draftData: any = {
@@ -3259,6 +3270,7 @@ export class PosComponent implements OnInit {
         pricingMode: this.pricingMode,
         location: this.selectedLocation || null,
         createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
         firstName: this.selectedCustomer?.firstName ?? '',
         lastName: this.selectedCustomer?.lastName ?? '',
         email: this.selectedCustomer?.email ?? '',
@@ -3313,14 +3325,25 @@ export class PosComponent implements OnInit {
         salesPersonName: this.selectedSalesPerson?.name || '',
         agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
         agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
-        orderNumber: this.generateOrderNumber()
+        orderNumber: this.loadedDraftOrderNumber || this.generateOrderNumber()
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {
         draftData.billingAddress = { ...this.billingAddress };
       }
-      const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-      const docRef = await addDoc(draftRef, draftData);
-      const savedDraftId = docRef.id;
+      let savedDraftId = '';
+      if (this.loadedDraftId) {
+        const existingRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.loadedDraftId}`);
+        const updatePayload = { ...draftData };
+        delete updatePayload.createdAt;
+        await setDoc(existingRef, updatePayload, { merge: true });
+        savedDraftId = this.loadedDraftId;
+      } else {
+        const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+        const docRef = await addDoc(draftRef, draftData);
+        savedDraftId = docRef.id;
+        this.loadedDraftId = savedDraftId;
+        this.loadedDraftOrderNumber = String(draftData.orderNumber || '').trim() || null;
+      }
 
       // Download invoice immediately (same as after payment)
       try {
@@ -3381,12 +3404,12 @@ export class PosComponent implements OnInit {
           pricingMode: this.pricingMode
         };
 
-        await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
+        await this.poSalesInvoiceService.downloadPoSalesInvoice(invoiceData);
       } catch (invoiceError) {
         console.error('Draft invoice download error:', invoiceError);
       }
 
-      this.toast.show('Order saved as draft. Invoice downloaded.', 'success');
+      this.toast.show(wasEditingDraft ? 'Draft updated successfully. Invoice downloaded.' : 'Order saved as draft. Invoice downloaded.', 'success');
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';

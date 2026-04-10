@@ -188,7 +188,7 @@
             @if (canCreateAgentDirectly) {
               Admin upload adds agents directly.
             } @else {
-              Account role upload sends requests for admin approval.
+              Upload sends requests for admin approval.
             }
           </small>
         </div>
@@ -214,7 +214,7 @@
     [rowIdField]="'id'">
   </app-dynamic-table>
   @if (!canOpenAddAgentForm && !canApproveAgentRequests) {
-    <p class="text-muted small mt-2 mb-0">Only Admin can add directly. Account Manager / Account Executive can submit requests for admin approval.</p>
+    <p class="text-muted small mt-2 mb-0">Only Admin can approve requests. Other users can submit request for approval.</p>
   }
 }
 
