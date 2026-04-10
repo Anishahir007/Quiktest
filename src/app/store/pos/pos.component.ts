@@ -1081,6 +1081,9 @@ export class PosComponent implements OnInit {
           orderNumber: data['orderNumber'] || doc.id,
           items: Array.isArray(data['items']) ? data['items'] : [],
           total: data['total'] ?? 0,
+          discount: Number(data['discount'] ?? 0),
+          discountType: data['discountType'] ?? null,
+          discountValue: data['discountValue'] ?? null,
           createdAt: createdAt?.toDate?.() ?? createdAt ?? null
         };
       }

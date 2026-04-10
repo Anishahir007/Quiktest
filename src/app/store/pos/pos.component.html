@@ -524,6 +524,20 @@
                 <span>Total:</span>
                 <span>₹{{ customerLastOrder.total | number:'1.2-2' }}</span>
               </div>
+              @if (storeType === 'retailer' && (customerLastOrder.discount ?? 0) > 0) {
+                <div class="last-purchase-total text-success">
+                  <span>
+                    Last Discount
+                    @if (customerLastOrder.discountType === 'percentage' && customerLastOrder.discountValue) {
+                      ({{ customerLastOrder.discountValue }}%)
+                    } @else if (customerLastOrder.discountType === 'fixed' && customerLastOrder.discountValue) {
+                      (₹{{ customerLastOrder.discountValue | number:'1.2-2' }})
+                    }
+                    :
+                  </span>
+                  <span>- ₹{{ customerLastOrder.discount | number:'1.2-2' }}</span>
+                </div>
+              }
             </div>
           } @else {
             <div class="last-purchase-empty">No previous purchase</div>
