@@ -141,11 +141,20 @@
             </select>
           </div>
           <div class="col-md-3">
+            <label class="form-label">Bank Account</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentForm.bankAccountId" name="paymentBankAccountId">
+              <option value="">Select bank account</option>
+              @for (b of bankAccounts; track b.id) {
+                <option [value]="b.id">{{ bankOptionLabel(b.id) }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2">
             <label class="form-label">Reference</label>
             <input type="text" class="form-control form-control-sm"
                    [(ngModel)]="paymentForm.reference" name="paymentReference" />
           </div>
-          <div class="col-md-8">
+          <div class="col-md-7">
             <label class="form-label">Note</label>
             <input type="text" class="form-control form-control-sm"
                    [(ngModel)]="paymentForm.notes" name="paymentNotes" />
@@ -165,6 +174,7 @@
             <tr>
               <th>Invoice #</th>
               <th>Date</th>
+              <th>Bank</th>
               <th class="text-end">Total</th>
               <th class="text-end">Paid</th>
               <th class="text-end">Pending</th>
@@ -173,13 +183,14 @@
           <tbody>
             @if (!paymentRows.length) {
               <tr>
-                <td colspan="5" class="text-center text-muted py-3">No purchase/payment records found for this vendor.</td>
+                <td colspan="6" class="text-center text-muted py-3">No purchase/payment records found for this vendor.</td>
               </tr>
             } @else {
               @for (row of paymentRows; track row.purchaseId) {
                 <tr>
                   <td>{{ row.invoiceNo || row.purchaseId }}</td>
                   <td>{{ row.invoiceDate ? (row.invoiceDate | date:'dd MMM yyyy') : '—' }}</td>
+                  <td>{{ latestPaymentBankLabel(row.purchaseId) }}</td>
                   <td class="text-end">{{ formatMoney(row.total) }}</td>
                   <td class="text-end">{{ formatMoney(row.paid) }}</td>
                   <td class="text-end" [class.text-danger]="row.pending > 0">{{ formatMoney(row.pending) }}</td>

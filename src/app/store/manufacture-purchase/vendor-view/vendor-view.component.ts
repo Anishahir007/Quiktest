@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, getDoc, getDocs, query, orderBy, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { Subscription } from 'rxjs';
 import {
@@ -38,12 +38,14 @@ export class ManufactureVendorViewComponent implements OnInit {
   totalPayable = 0;
   totalPaid = 0;
   totalPending = 0;
+  bankAccounts: Array<{ id: string; accountName: string; bankName: string; accountNumber: string; ifscCode: string }> = [];
   recordingPayment = false;
   paymentForm = {
     purchaseId: '',
     amount: 0,
     paymentDate: new Date().toISOString().slice(0, 10),
     mode: 'bank',
+    bankAccountId: '',
     reference: '',
     notes: ''
   };
@@ -66,6 +68,7 @@ export class ManufactureVendorViewComponent implements OnInit {
     this.storeId = slug;
     this.vendorId = id;
     await this.loadVendor();
+    await this.loadBankAccounts();
     this.loadVendorPayments();
   }
 
@@ -158,6 +161,62 @@ export class ManufactureVendorViewComponent implements OnInit {
     });
   }
 
+  private async loadBankAccounts(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/bankMasters`);
+      const snap = await getDocs(query(ref, orderBy('accountName')));
+      this.bankAccounts = snap.docs.map((d) => {
+        const data: any = d.data() || {};
+        return {
+          id: d.id,
+          accountName: String(data?.accountName || ''),
+          bankName: String(data?.bankName || ''),
+          accountNumber: String(data?.accountNumber || ''),
+          ifscCode: String(data?.ifscCode || '')
+        };
+      });
+      if (!this.paymentForm.bankAccountId && this.bankAccounts.length > 0) {
+        this.paymentForm.bankAccountId = this.bankAccounts[0].id;
+      }
+    } catch (e) {
+      console.error(e);
+      this.bankAccounts = [];
+    }
+  }
+
+  private maskAccountNumber(value: string): string {
+    const v = String(value || '').trim();
+    if (!v) return '—';
+    if (v.length <= 4) return v;
+    return `${'*'.repeat(Math.max(0, v.length - 4))}${v.slice(-4)}`;
+  }
+
+  bankLabelById(bankId: string): string {
+    const id = String(bankId || '').trim();
+    if (!id) return '—';
+    const b = this.bankAccounts.find((x) => x.id === id);
+    if (!b) return '—';
+    return `${b.accountName} - ${b.bankName} (${this.maskAccountNumber(b.accountNumber)})`;
+  }
+
+  bankOptionLabel(bankId: string): string {
+    return this.bankLabelById(bankId);
+  }
+
+  private requiresBankForMode(mode: string): boolean {
+    const m = String(mode || '').toLowerCase().trim();
+    return m === 'bank' || m === 'upi' || m === 'cheque';
+  }
+
+  latestPaymentBankLabel(purchaseId: string): string {
+    const p = this.purchaseById.get(String(purchaseId || '').trim());
+    const payments = Array.isArray(p?.payments) ? p.payments : [];
+    if (!payments.length) return '—';
+    const last = payments[payments.length - 1];
+    const bankId = String(last?.bankAccountId || '').trim();
+    return this.bankLabelById(bankId);
+  }
+
   formatMoney(value: number): string {
     return `₹${money(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
@@ -193,6 +252,18 @@ export class ManufactureVendorViewComponent implements OnInit {
       this.toast.show('Select payment date', 'error');
       return;
     }
+    const paymentMode = String(this.paymentForm.mode || 'other').toLowerCase().trim();
+    const bankAccountId = String(this.paymentForm.bankAccountId || '').trim();
+    const bankRequired = this.requiresBankForMode(paymentMode);
+    const bank = bankAccountId ? this.bankAccounts.find((b) => b.id === bankAccountId) : undefined;
+    if (bankRequired && !bankAccountId) {
+      this.toast.show('Bank/UPI/Cheque payment ke liye bank account select karo', 'error');
+      return;
+    }
+    if (bankRequired && !bank) {
+      this.toast.show('Selected bank account not found', 'error');
+      return;
+    }
 
     const purchase = this.purchaseById.get(purchaseId);
     if (!purchase) {
@@ -202,9 +273,14 @@ export class ManufactureVendorViewComponent implements OnInit {
     const existingPayments = Array.isArray(purchase?.payments) ? [...purchase.payments] : [];
     const newEntry = {
       amount: money(amount),
-      mode: String(this.paymentForm.mode || 'bank'),
+      mode: paymentMode || 'other',
       note: String(this.paymentForm.notes || '').trim(),
       reference: String(this.paymentForm.reference || '').trim(),
+      bankAccountId: bank?.id || '',
+      bankAccountName: bank?.accountName || '',
+      bankName: bank?.bankName || '',
+      bankAccountMasked: bank ? this.maskAccountNumber(bank.accountNumber) : '',
+      bankIfsc: bank?.ifscCode || '',
       paidAt: new Date(date),
       createdAt: new Date(),
       source: 'vendor-view'

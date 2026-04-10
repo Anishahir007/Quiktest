@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Firestore, arrayUnion, doc, getDoc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 
 type AgentCommissionPayment = {
@@ -11,6 +11,11 @@ type AgentCommissionPayment = {
   mode: 'cash' | 'bank' | 'upi' | 'cheque' | 'other';
   reference?: string;
   notes?: string;
+  bankAccountId?: string;
+  bankAccountName?: string;
+  bankName?: string;
+  bankAccountMasked?: string;
+  bankIfsc?: string;
   createdAt?: any;
 };
 
@@ -27,11 +32,13 @@ export class ManufactureAgentViewComponent implements OnInit {
   loading = false;
   paymentSaving = false;
   agent: any = null;
+  bankAccounts: Array<{ id: string; accountName: string; bankName: string; accountNumber: string; ifscCode: string }> = [];
 
   newCommissionPayment: AgentCommissionPayment = {
     amount: 0,
     paymentDate: new Date().toISOString().slice(0, 10),
     mode: 'bank',
+    bankAccountId: '',
     reference: '',
     notes: ''
   };
@@ -51,7 +58,51 @@ export class ManufactureAgentViewComponent implements OnInit {
     }
     this.storeId = slug;
     this.agentId = id;
+    await this.loadBankAccounts();
     await this.loadAgent();
+  }
+
+  private async loadBankAccounts(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/bankMasters`);
+      const snap = await getDocs(query(ref, orderBy('accountName')));
+      this.bankAccounts = snap.docs.map((d) => {
+        const data: any = d.data() || {};
+        return {
+          id: d.id,
+          accountName: String(data?.accountName || ''),
+          bankName: String(data?.bankName || ''),
+          accountNumber: String(data?.accountNumber || ''),
+          ifscCode: String(data?.ifscCode || '')
+        };
+      });
+      if (!this.newCommissionPayment.bankAccountId && this.bankAccounts.length > 0) {
+        this.newCommissionPayment.bankAccountId = this.bankAccounts[0].id;
+      }
+    } catch (e) {
+      console.error(e);
+      this.bankAccounts = [];
+    }
+  }
+
+  private maskAccountNumber(value: string): string {
+    const v = String(value || '').trim();
+    if (!v) return '—';
+    if (v.length <= 4) return v;
+    return `${'*'.repeat(Math.max(0, v.length - 4))}${v.slice(-4)}`;
+  }
+
+  bankLabelById(bankId: string): string {
+    const id = String(bankId || '').trim();
+    if (!id) return '—';
+    const b = this.bankAccounts.find((x) => x.id === id);
+    if (!b) return '—';
+    return `${b.accountName} - ${b.bankName} (${this.maskAccountNumber(b.accountNumber)})`;
+  }
+
+  private requiresBankForMode(mode: string): boolean {
+    const m = String(mode || '').toLowerCase().trim();
+    return m === 'bank' || m === 'upi' || m === 'cheque';
   }
 
   async loadAgent(): Promise<void> {
@@ -110,12 +161,29 @@ export class ManufactureAgentViewComponent implements OnInit {
       this.toast.show('Select payment date', 'error');
       return;
     }
+    const paymentMode = String(this.newCommissionPayment.mode || 'other').toLowerCase().trim();
+    const bankAccountId = String(this.newCommissionPayment.bankAccountId || '').trim();
+    const bankRequired = this.requiresBankForMode(paymentMode);
+    const bank = bankAccountId ? this.bankAccounts.find((b) => b.id === bankAccountId) : undefined;
+    if (bankRequired && !bankAccountId) {
+      this.toast.show('Bank/UPI/Cheque payment ke liye bank account select karo', 'error');
+      return;
+    }
+    if (bankRequired && !bank) {
+      this.toast.show('Selected bank account not found', 'error');
+      return;
+    }
     const entry: AgentCommissionPayment = {
       amount,
       paymentDate,
-      mode: this.newCommissionPayment.mode || 'other',
+      mode: (paymentMode as AgentCommissionPayment['mode']) || 'other',
       reference: String(this.newCommissionPayment.reference || '').trim(),
       notes: String(this.newCommissionPayment.notes || '').trim(),
+      bankAccountId: bank?.id || '',
+      bankAccountName: bank?.accountName || '',
+      bankName: bank?.bankName || '',
+      bankAccountMasked: bank ? this.maskAccountNumber(bank.accountNumber) : '',
+      bankIfsc: bank?.ifscCode || '',
       createdAt: new Date()
     };
 
@@ -134,6 +202,7 @@ export class ManufactureAgentViewComponent implements OnInit {
         amount: 0,
         paymentDate: new Date().toISOString().slice(0, 10),
         mode: 'bank',
+        bankAccountId: this.newCommissionPayment.bankAccountId,
         reference: '',
         notes: ''
       };

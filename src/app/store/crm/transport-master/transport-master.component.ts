@@ -15,6 +15,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { v4 as uuidv4 } from 'uuid';
 import { ToastService } from '../../../services/toast.service';
+import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 
 export type TransportMode =
   | 'Road'
@@ -30,7 +31,7 @@ export type TransportMode =
 @Component({
   selector: 'app-transport-master',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, DynamicTableComponent],
   templateUrl: './transport-master.component.html',
   styleUrl: './transport-master.component.css'
 })
@@ -42,7 +43,20 @@ export class TransportMasterComponent implements OnInit {
   modeFilter: '' | TransportMode = '';
 
   rows: TransportMasterRow[] = [];
-  filtered: TransportMasterRow[] = [];
+  filtered: Array<TransportMasterRow & { activeLabel: string }> = [];
+  tableColumns = [
+    { label: 'Name', field: 'name' },
+    { label: 'Phone', field: 'phone' },
+    { label: 'GST No.', field: 'gstNumber' },
+    { label: 'Mode', field: 'mode' },
+    { label: 'City', field: 'city' },
+    { label: 'State', field: 'state' },
+    { label: 'Active', field: 'activeLabel' }
+  ];
+  tableActions = [
+    { label: 'Edit', click: (row: TransportMasterRow) => this.openEdit(row), class: 'text-primary' },
+    { label: 'Delete', click: (row: TransportMasterRow) => this.remove(row), class: 'text-danger' }
+  ];
 
   showModal = false;
   editingId: string | null = null;
@@ -131,7 +145,7 @@ export class TransportMasterComponent implements OnInit {
 
   applyFilter(): void {
     const q = this.searchTerm.trim().toLowerCase();
-    this.filtered = this.rows.filter((r) => {
+    const list = this.rows.filter((r) => {
       if (this.modeFilter && r.mode !== this.modeFilter) {
         return false;
       }
@@ -141,6 +155,10 @@ export class TransportMasterComponent implements OnInit {
         .toLowerCase();
       return blob.includes(q);
     });
+    this.filtered = list.map((r) => ({
+      ...r,
+      activeLabel: r.active ? 'Yes' : 'No'
+    }));
   }
 
   openAdd(): void {

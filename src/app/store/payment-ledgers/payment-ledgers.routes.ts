@@ -6,6 +6,7 @@ import { TotalPaymentsComponent } from './total-payments.component';
 import { AccountsReceivableComponent } from './accounts-receivable.component';
 import { AccountsPayableComponent } from './accounts-payable.component';
 import { ProfitLossComponent } from './profit-loss.component';
+import { CompletePaymentsComponent } from './complete-payments.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
@@ -77,6 +78,16 @@ export const paymentLedgersRoutes: Routes = [
       moduleKey: 'accounts.vendorLedger',
       title: 'Vendor payment ledger',
       breadcrumb: [{ label: 'Vendor payment ledger', link: '' }]
+    }
+  },
+  {
+    path: 'complete-payments',
+    component: CompletePaymentsComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.completePayments',
+      title: 'Complete payments',
+      breadcrumb: [{ label: 'Complete payments', link: '' }]
     }
   }
 ];

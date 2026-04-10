@@ -10,16 +10,6 @@
       </div>
     </div>
     <div class="tm-actions">
-      <div class="search-box">
-        <i class="bi bi-search"></i>
-        <input
-          type="text"
-          class="form-control form-control-sm"
-          placeholder="Search name, phone, GST, city..."
-          [(ngModel)]="searchTerm"
-          (ngModelChange)="applyFilter()"
-        />
-      </div>
       <select
         class="form-select form-select-sm tm-mode-filter"
         [(ngModel)]="modeFilter"
@@ -48,45 +38,15 @@
       </div>
     </div>
   } @else {
-    <div class="table-responsive card border-0 shadow-sm">
-      <table class="table table-hover table-sm align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Name</th>
-            <th>Phone</th>
-            <th>GST No.</th>
-            <th>Mode</th>
-            <th>City</th>
-            <th>State</th>
-            <th class="text-center">Active</th>
-            <th class="text-end">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of filtered; track row.id) {
-            <tr [class.table-secondary]="!row.active">
-              <td class="fw-medium">{{ row.name }}</td>
-              <td>{{ row.phone || '—' }}</td>
-              <td class="text-nowrap">{{ row.gstNumber || '—' }}</td>
-              <td><span class="badge bg-light text-dark border">{{ row.mode }}</span></td>
-              <td>{{ row.city || '—' }}</td>
-              <td>{{ row.state || '—' }}</td>
-              <td class="text-center">
-                @if (row.active) {
-                  <span class="badge bg-success">Yes</span>
-                } @else {
-                  <span class="badge bg-secondary">No</span>
-                }
-              </td>
-              <td class="text-end text-nowrap">
-                <button type="button" class="btn btn-outline-primary btn-sm py-0" (click)="openEdit(row)">Edit</button>
-                <button type="button" class="btn btn-outline-danger btn-sm py-0 ms-1" (click)="remove(row)">Delete</button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+    <app-dynamic-table
+      [data]="filtered"
+      [columns]="tableColumns"
+      [pageSize]="10"
+      [hasActions]="true"
+      [customActions]="tableActions"
+      [showAddButton]="false"
+      [rowIdField]="'id'">
+    </app-dynamic-table>
     <p class="small text-muted mt-2 mb-0">{{ filtered.length }} record(s)</p>
   }
 </div>

@@ -88,11 +88,21 @@
           </select>
         </div>
         <div class="col-md-3">
+          <label class="form-label">Bank Account</label>
+          <select class="form-select form-select-sm"
+                  [(ngModel)]="newCommissionPayment.bankAccountId" name="newCommissionBankAccountId">
+            <option value="">Select bank account</option>
+            @for (b of bankAccounts; track b.id) {
+              <option [value]="b.id">{{ bankLabelById(b.id) }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-md-2">
           <label class="form-label">Reference</label>
           <input type="text" class="form-control form-control-sm"
                  [(ngModel)]="newCommissionPayment.reference" name="newCommissionRef" />
         </div>
-        <div class="col-md-3">
+        <div class="col-md-7">
           <label class="form-label">Note</label>
           <input type="text" class="form-control form-control-sm"
                  [(ngModel)]="newCommissionPayment.notes" name="newCommissionNote" />
@@ -112,6 +122,7 @@
               <th>Date</th>
               <th>Amount</th>
               <th>Mode</th>
+              <th>Bank</th>
               <th>Reference</th>
               <th>Note</th>
             </tr>
@@ -119,7 +130,7 @@
           <tbody>
             @if (!commissionPaymentRows.length) {
               <tr>
-                <td colspan="5" class="text-center text-muted py-3">No commission payment records yet.</td>
+                <td colspan="6" class="text-center text-muted py-3">No commission payment records yet.</td>
               </tr>
             } @else {
               @for (p of commissionPaymentRows; track $index) {
@@ -127,6 +138,7 @@
                   <td>{{ p.paymentDate || '—' }}</td>
                   <td>{{ formatMoney(p.amount || 0) }}</td>
                   <td>{{ p.mode || '—' }}</td>
+                  <td>{{ bankLabelById(p.bankAccountId || '') }}</td>
                   <td>{{ p.reference || '—' }}</td>
                   <td>{{ p.notes || '—' }}</td>
                 </tr>

@@ -33,6 +33,7 @@ export const LEGACY_ACCOUNTS_MODULE_KEYS: readonly string[] = [
   'accounts.vendorLedger',
   'accounts.orderTaxInvoices',
   'accounts.totalPayments',
+  'accounts.completePayments',
   'accounts.receivable',
   'accounts.payable',
   'accounts.profitLoss'
@@ -70,6 +71,7 @@ export const ACCOUNTS_WORKSPACE_EXPAND_KEYS: readonly string[] = [
   'accounts.customerLedger',
   'accounts.orderTaxInvoices',
   'accounts.totalPayments',
+  'accounts.completePayments',
   'accounts.vendorLedger',
   'manufacture-purchase.vendors',
   'manufacture-purchase.agents',
@@ -161,6 +163,7 @@ export function expandLegacyRoleModules(mods: string[] | undefined): Set<string>
   if (s.has('gst-report')) s.add('accounts.orderTaxInvoices');
   if (s.has('accounts.customerLedger')) s.add('accounts.totalPayments');
   if (s.has('accounts.orderTaxInvoices')) s.add('accounts.totalPayments');
+  if (s.has('accounts.totalPayments')) s.add('accounts.completePayments');
   if (s.has('accounts.customerLedger')) s.add('accounts.receivable');
   if (s.has('accounts.orderTaxInvoices')) s.add('accounts.receivable');
   if (s.has('accounts.vendorLedger')) s.add('accounts.payable');
@@ -224,6 +227,8 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'purchase.returns', label: 'Purchase Returns', group: 'Purchases', minPlan: 'starter' },
   { key: 'purchase.vendors', label: 'Vendors (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
   { key: 'purchase.agents', label: 'Agents (retail/wholesale)', group: 'Purchases', minPlan: 'starter', retailerWholesalerOnly: true },
+
+  { key: 'accounts.completePayments', label: 'Complete Payments', group: 'Accounts', minPlan: 'starter' },
 
   { key: 'manufacture-purchase.vendors', label: 'Manufacture Vendors', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-purchase.agents', label: 'Manufacture Agents', group: 'Manufacture', manufacturerOnly: true },
