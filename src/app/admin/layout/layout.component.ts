@@ -106,6 +106,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (this.crmNotifSub) {
       this.crmNotifSub.unsubscribe();
     }
+    this.crmNotifSvc.destroy();
   }
 
   toggleNotifications(): void {

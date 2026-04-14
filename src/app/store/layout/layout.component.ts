@@ -136,7 +136,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
   private notificationsSub: (() => void) | null = null;
   
   /** ===== Theme subscription ===== */
-  private themeSub: (() => void) | null = null; 
+  private themeSub: (() => void) | null = null;
+  /** ===== Store name realtime subscription ===== */
+  private storeNameSub: (() => void) | null = null;
+  /** ===== Header customisation subscription ===== */
+  private headerCustomSub: (() => void) | null = null;
+  /** ===== Auth state subscription ===== */
+  private authSub: (() => void) | null = null;
 
 
   /** ===== Search state ===== */
@@ -493,7 +499,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const storeDocRef = doc(this.firestore, 'stores', slug);
-    onSnapshot(storeDocRef, (docSnap) => {
+    if (this.storeNameSub) this.storeNameSub();
+    this.storeNameSub = onSnapshot(storeDocRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data() as any;
         this.storeName = data['name'] || 'quiklog';
@@ -523,7 +530,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   /** Load current user's role and location (for branch admin display) */
   loadCurrentUserRole() {
-    onAuthStateChanged(this.auth, async (user) => {
+    if (this.authSub) this.authSub();
+    this.authSub = onAuthStateChanged(this.auth, async (user) => {
       if (!user) {
         this.userRole = null;
         this.userSlug = null;
@@ -694,8 +702,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   private loadHeaderCustomisation(storeId: string) {
     try {
+      if (this.headerCustomSub) this.headerCustomSub();
       const customRef = doc(this.firestore, `stores/${storeId}/settings/customisation`);
-      onSnapshot(customRef, (snap) => {
+      this.headerCustomSub = onSnapshot(customRef, (snap) => {
         if (!snap.exists()) {
           this.headerBackgroundColor = '#0c0c0c';
           return;
@@ -1088,7 +1097,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.notificationsSub) this.notificationsSub(); // Clean up notification listener
-    if (this.themeSub) this.themeSub(); // Clean up theme listener
+    if (this.notificationsSub) this.notificationsSub();
+    if (this.themeSub) this.themeSub();
+    if (this.storeNameSub) this.storeNameSub();
+    if (this.headerCustomSub) this.headerCustomSub();
+    if (this.authSub) this.authSub();
   }
 }

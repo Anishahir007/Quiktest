@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, collectionData, doc, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp, deleteField } from '@angular/fire/firestore';
+import { Firestore, collection, collectionData, doc, docData, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp, deleteField } from '@angular/fire/firestore';
 import { Observable, map, combineLatest } from 'rxjs';
 import { AuthService } from './auth.service';
 
@@ -136,14 +136,14 @@ export class CrmService {
   // Get lead by ID
   getLeadById(id: string): Observable<Lead | null> {
     const leadRef = doc(this.firestore, this.leadsCollection, id);
-    return collectionData(collection(this.firestore, this.leadsCollection), { idField: 'id' }).pipe(
-      map((leads: any[]) => {
-        const lead = leads.find(l => l.id === id);
-        return lead ? {
+    return docData(leadRef, { idField: 'id' }).pipe(
+      map((lead: any) => {
+        if (!lead) return null;
+        return {
           ...lead,
           createdAt: lead.createdAt?.toDate?.() || lead.createdAt,
           updatedAt: lead.updatedAt?.toDate?.() || lead.updatedAt
-        } : null;
+        } as Lead;
       })
     );
   }

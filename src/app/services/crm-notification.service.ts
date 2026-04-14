@@ -24,20 +24,28 @@ export interface CrmNotification {
 export class CrmNotificationService {
   private notificationsSubject = new BehaviorSubject<CrmNotification[]>([]);
   public notifications$ = this.notificationsSubject.asObservable();
-  
+
   private unreadCountSubject = new BehaviorSubject<number>(0);
   public unreadCount$ = this.unreadCountSubject.asObservable();
+
+  private listenerUnsub: (() => void) | null = null;
 
   constructor(
     private firestore: Firestore,
     private authService: AuthService
-  ) {
-    // Load notifications - will be called when user is authenticated
-  }
+  ) {}
 
   // Public method to initialize notifications (called from layout component)
   initialize(): void {
     this.loadNotifications();
+  }
+
+  // Call this on logout or service teardown
+  destroy(): void {
+    if (this.listenerUnsub) {
+      this.listenerUnsub();
+      this.listenerUnsub = null;
+    }
   }
 
   async loadNotifications(): Promise<void> {
@@ -45,25 +53,26 @@ export class CrmNotificationService {
       const userId = await this.authService.getCurrentUserId();
       if (!userId) return;
 
+      // Fetch role once before listener — avoids async calls inside every snapshot
+      const userRole = await this.authService.getCurrentUserRole();
+
       const notificationsRef = collection(this.firestore, 'crm-notifications');
-      
-      // Query for all unread notifications (we'll filter by user role and date in the callback)
       const notifQuery = query(
         notificationsRef,
         where('isRead', '==', false),
         orderBy('createdAt', 'desc')
       );
 
-      // Get user role for filtering
-      const userRole = await this.authService.getCurrentUserRole();
+      // Unsubscribe existing listener before creating a new one
+      if (this.listenerUnsub) {
+        this.listenerUnsub();
+        this.listenerUnsub = null;
+      }
 
-      // Real-time listener
-      onSnapshot(notifQuery, async (snapshot) => {
-        const currentUserRole = await this.authService.getCurrentUserRole();
-        const currentUserId = await this.authService.getCurrentUserId();
+      this.listenerUnsub = onSnapshot(notifQuery, (snapshot) => {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        
+
         const notifications: CrmNotification[] = [];
         snapshot.forEach(doc => {
           const data = doc.data();
@@ -72,30 +81,31 @@ export class CrmNotificationService {
             ...data,
             createdAt: data['createdAt']?.toDate?.() || data['createdAt']
           } as CrmNotification;
-          
+
           // Filter: non-admin users only see their notifications or unassigned ones
-          if (currentUserRole !== 'admin' && notif.userId && notif.userId !== currentUserId) {
-            return; // Skip this notification
+          if (userRole !== 'admin' && notif.userId && notif.userId !== userId) {
+            return;
           }
-          
+
           // Filter by scheduled date - only show notifications for today or past dates
           const notifDate = new Date(notif.date);
           notifDate.setHours(0, 0, 0, 0);
-          
+
           if (notifDate <= today) {
             notifications.push(notif);
           }
         });
-        
-        // Sort by scheduled date (most recent first), then by time
+
         notifications.sort((a, b) => {
           const dateCompare = new Date(b.date).getTime() - new Date(a.date).getTime();
           if (dateCompare !== 0) return dateCompare;
           return (b.time || '').localeCompare(a.time || '');
         });
-        
+
         this.notificationsSubject.next(notifications);
         this.unreadCountSubject.next(notifications.length);
+      }, (error) => {
+        console.error('Error in notifications listener:', error);
       });
     } catch (error) {
       console.error('Error loading notifications:', error);
@@ -377,8 +387,7 @@ export class CrmNotificationService {
       
       if (deletePromises.length > 0) {
         await Promise.all(deletePromises);
-        // Reload notifications after cleanup
-        this.loadNotifications();
+        // Real-time listener handles updates automatically — no need to reload
       }
     } catch (error) {
       console.error('Error cleaning up old notifications:', error);

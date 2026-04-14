@@ -1,10 +1,13 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, collectionData, query, orderBy, doc, getDoc } from '@angular/fire/firestore';
+import { Component, OnInit } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import {
+  Firestore, collection, query, orderBy, doc, getDoc, getDocs,
+  limit, startAfter, where, getCountFromServer,
+  QueryDocumentSnapshot, DocumentData, QueryConstraint, Timestamp
+} from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
-import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 
 @Component({
@@ -14,10 +17,14 @@ import { AuthService } from '../../services/auth.service';
   templateUrl: './orders.component.html',
   styleUrls: ['./orders.component.css']
 })
-export class OrdersComponent implements OnInit, OnDestroy {
+export class OrdersComponent implements OnInit {
   storeId = '';
   orders: any[] = [];
-  itemsPerPage = 10;
+  pageSize = 10;
+  currentPageIndex = 0;
+  totalOrders = 0;
+  isLoading = false;
+
   orderSummary = {
     total: { count: 0, delta: 0 },
     pending: { count: 0, delta: 0 },
@@ -27,27 +34,21 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   rowRouteBase = '';
   addOrderRoute = '';
-
-  private sub?: Subscription;
   userRole: string | null = null;
   storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
-  
-  // ❌ REMOVED: Tax rate constants
 
-  /** ==================== Table Columns ==================== **/
-  tableColumns: Array<{ label: string; field: string }> = [
-    { label: 'Order ID', field: 'id' },
-    { label: 'Date', field: 'createdAt' },
-    { label: 'Customer', field: 'customerName' },
-    { label: 'Channel', field: 'channel' },
-    { label: 'Payment Method', field: 'paymentMethod' },
-    { label: 'Subtotal (₹)', field: 'subtotal' }, // Displays NET Subtotal (Tax Exclusive)
-    { label: 'Discount (₹)', field: 'discount' },
-    { label: 'Tax (₹)', field: 'taxTotal' },
-    { label: 'Total (₹)', field: 'total' }, // Displays Grand Total (Tax Inclusive)
-    { label: 'Status', field: 'status' },
-    { label: 'Items', field: 'itemCount' }
-  ];
+  /** Cursor for each page */
+  private pageCursors: QueryDocumentSnapshot<DocumentData>[] = [];
+
+  /** Active filter state */
+  private activeStatusFilter = '';
+  private activePaymentFilter = '';
+  private activeChannelFilter = '';
+  private activeFromDate = '';
+  private activeToDate = '';
+  private activeSearchText = '';
+
+  tableColumns: Array<{ label: string; field: string }> = [];
 
   orderFilters: {
     field: string;
@@ -55,44 +56,40 @@ export class OrdersComponent implements OnInit, OnDestroy {
     type: 'select' | 'text' | 'dateRange' | 'multiselect';
     options?: string[];
   }[] = [];
-  // Requested default view: keep these selected; others (agent/channel/payment/discount/tax) off by default.
+
   defaultOrderVisibleColumns: string[] = ['id', 'createdAt', 'customerName', 'subtotal', 'total', 'status', 'itemCount'];
 
-  // Custom actions for orders table
-  orderActions: Array<{ 
-    label: string; 
-    icon?: string; 
-    route?: (row: any) => string; 
-    click?: (row: any) => void; 
-    class?: string; 
+  orderActions: Array<{
+    label: string;
+    icon?: string;
+    route?: (row: any) => string;
+    click?: (row: any) => void;
+    class?: string;
     visible?: (row: any) => boolean;
   }> = [];
 
   constructor(
     private route: ActivatedRoute,
-    private router: Router,
     private firestore: Firestore,
     private authSvc: AuthService
   ) {}
 
   async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
-    if (!slug) {
-      alert('Invalid store ID');
-      return;
-    }
+    if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
 
     this.rowRouteBase = `stores/${this.storeId}/orders/view`;
     this.addOrderRoute = `/stores/${this.storeId}/orders/add`;
 
-    // Setup custom actions for orders table
     this.setupOrderActions();
-
     await this.loadUserRole();
     await this.loadStoreType();
     this.configureTableColumns();
-    this.loadOrders();
+    this.generateOrderFilters();
+
+    this.loadTotalCount();
+    this.loadPage(0);
   }
 
   get isManufacturerStore(): boolean {
@@ -101,8 +98,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
 
   private async loadStoreType(): Promise<void> {
     try {
-      const storeRef = doc(this.firestore, `stores/${this.storeId}`);
-      const storeSnap = await getDoc(storeRef);
+      const storeSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}`));
       if (!storeSnap.exists()) return;
       const data: any = storeSnap.data();
       const type = String(data?.type || data?.storeType || data?.businessType || '').toLowerCase();
@@ -129,7 +125,6 @@ export class OrdersComponent implements OnInit, OnDestroy {
       { label: 'Items', field: 'itemCount' }
     ];
     if (this.isManufacturerStore) {
-      // Keep agent close to customer context in list.
       baseColumns.splice(3, 0, { label: 'Agent', field: 'agentName' });
     }
     this.tableColumns = baseColumns;
@@ -143,7 +138,6 @@ export class OrdersComponent implements OnInit, OnDestroy {
         route: (row: any) => `/stores/${this.storeId}/orders/return/${row.id}`,
         class: 'text-warning',
         visible: (row: any) => {
-          // Show return button only for Delivered or Fulfilled orders
           const status = row.status || '';
           return status === 'Delivered' || status === 'Fulfilled' || status === 'Processed';
         }
@@ -151,41 +145,104 @@ export class OrdersComponent implements OnInit, OnDestroy {
     ];
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
   private async loadUserRole() {
     this.userRole = await this.authSvc.getCurrentUserRole();
   }
-  
-  /** ==================== Helper Functions ==================== **/
-  // Utility function to round to 2 decimal places (used by money())
-  private round(value: number): number {
-    return Math.round(value * 100) / 100;
-  }
-  // Utility function for money formatting consistency
-  private money(n: any) { 
-    return this.round(Number(n || 0)); 
+
+  private round(value: number): number { return Math.round(value * 100) / 100; }
+  private money(n: any) { return this.round(Number(n || 0)); }
+
+  // ─── Count ────────────────────────────────────────────────────────────────
+  private async loadTotalCount(): Promise<void> {
+    try {
+      const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const snap = await getCountFromServer(query(ordersRef));
+      this.totalOrders = snap.data().count;
+      this.orderSummary.total.count = this.totalOrders;
+    } catch (e) {
+      console.error('Failed to get order count', e);
+    }
   }
 
+  // ─── Cursor-based pagination ───────────────────────────────────────────────
+  async loadPage(pageIndex: number): Promise<void> {
+    this.isLoading = true;
+    try {
+      const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
 
-  /** ==================== Load & Normalize Orders ==================== **/
-  loadOrders(): void {
-    const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    // Sort by createdAt in descending order to show newest first
-    const orderQuery = query(orderRef, orderBy('createdAt', 'desc'));
-    
-    this.sub = collectionData(orderQuery, { idField: 'id' }).subscribe((orders: any[]) => {
-      this.orders = orders.map(order => this.normalizeOrder(order));
-      this.generateOrderFilters();
+      if (this.activeStatusFilter) constraints.push(where('status', '==', this.activeStatusFilter));
+      if (this.activePaymentFilter) constraints.push(where('paymentMethod', '==', this.activePaymentFilter));
+      if (this.activeChannelFilter) constraints.push(where('channel', '==', this.activeChannelFilter));
+
+      if (this.activeFromDate) {
+        constraints.push(where('createdAt', '>=', Timestamp.fromDate(new Date(this.activeFromDate))));
+      }
+      if (this.activeToDate) {
+        const toEnd = new Date(this.activeToDate);
+        toEnd.setHours(23, 59, 59, 999);
+        constraints.push(where('createdAt', '<=', Timestamp.fromDate(toEnd)));
+      }
+
+      if (pageIndex > 0 && this.pageCursors[pageIndex - 1]) {
+        constraints.push(startAfter(this.pageCursors[pageIndex - 1]));
+      }
+
+      constraints.push(limit(this.pageSize));
+
+      const snap = await getDocs(query(ordersRef, ...constraints));
+
+      if (snap.docs.length > 0) {
+        this.pageCursors[pageIndex] = snap.docs[snap.docs.length - 1];
+      }
+
+      let orders = snap.docs.map(d => this.normalizeOrder({ id: d.id, ...d.data() }));
+
+      if (this.activeSearchText) {
+        const s = this.activeSearchText.toLowerCase();
+        orders = orders.filter(o =>
+          String(o.customerName || '').toLowerCase().includes(s) ||
+          String(o.id || '').toLowerCase().includes(s)
+        );
+      }
+
+      this.orders = orders;
+      this.currentPageIndex = pageIndex;
       this.computeOrderSummary();
-    });
+    } catch (e: any) {
+      console.error('Failed to load orders', e);
+      if (e?.code === 'failed-precondition' && pageIndex === 0) {
+        console.warn('Index missing — loading without filters');
+        this.activeStatusFilter = '';
+        this.activePaymentFilter = '';
+        this.activeChannelFilter = '';
+        await this.loadPage(0);
+      }
+    } finally {
+      this.isLoading = false;
+    }
   }
 
-  /** ==================== Normalization Logic (Simplified) ==================== **/
+  onPageChange(event: { pageIndex: number; pageSize: number }): void {
+    this.loadPage(event.pageIndex);
+  }
+
+  onQueryChange(event: { searchText: string; columnFilters: any; fromDate: string; toDate: string }): void {
+    this.activeSearchText = event.searchText || '';
+    this.activeFromDate = event.fromDate || '';
+    this.activeToDate = event.toDate || '';
+    this.activeStatusFilter = event.columnFilters?.['status'] || '';
+    this.activePaymentFilter = event.columnFilters?.['paymentMethod'] || '';
+    this.activeChannelFilter = event.columnFilters?.['channel'] || '';
+
+    this.pageCursors = [];
+    this.currentPageIndex = 0;
+    this.loadTotalCount();
+    this.loadPage(0);
+  }
+
+  // ─── Normalization ────────────────────────────────────────────────────────
   normalizeOrder(order: any): any {
-    // If manual order has nested customer object
     if (order.customer && !order.firstName) {
       const c = order.customer;
       Object.assign(order, {
@@ -201,22 +258,16 @@ export class OrdersComponent implements OnInit, OnDestroy {
     }
 
     const fullName = `${order.firstName || ''} ${order.lastName || ''}`.trim();
-
-    // 1. Directly use saved values, ensuring they are formatted
-    const netSubtotal = this.money(order.subtotal); // Saved Net Subtotal (Tax Exclusive)
+    const netSubtotal = this.money(order.subtotal);
     const discount = this.money(order.discount || 0);
-    const taxTotal = this.money(order.tax?.total || 0); // Saved Tax Total
-    const total = this.money(order.total); // Saved Grand Total (Tax Inclusive)
-    
+    const taxTotal = this.money(order.tax?.total || 0);
+    const total = this.money(order.total);
     const itemCount = this.getItemCount(order);
 
-    // Date normalization
     const createdAt: Date | null =
       order.createdAt?.toDate?.()
         ? order.createdAt.toDate()
-        : order.createdAt instanceof Date
-        ? order.createdAt
-        : null;
+        : order.createdAt instanceof Date ? order.createdAt : null;
 
     return {
       ...order,
@@ -225,7 +276,6 @@ export class OrdersComponent implements OnInit, OnDestroy {
       agentName: String(order.agentName || order.assignedToName || order.assignedTo || '').trim() || '—',
       channel: order.channel || 'Manual',
       paymentMethod: order.paymentMethod || 'Unknown',
-      // Display saved values
       subtotal: netSubtotal,
       discount,
       taxTotal,
@@ -235,55 +285,34 @@ export class OrdersComponent implements OnInit, OnDestroy {
     };
   }
 
-  /** ==================== Calculation Helpers (Simplified) ==================== **/
-  // ❌ REMOVED: calculateGrossSubtotal
-  // ❌ REMOVED: calculateTaxComponents
-
   getItemCount(order: any): number {
-    return (
-      order.items?.reduce((sum: number, item: any) => sum + (item.quantity || 1), 0) || 0
-    );
+    return order.items?.reduce((sum: number, item: any) => sum + (item.quantity || 1), 0) || 0;
   }
 
-  /** ==================== Filters ==================== **/
+  // ─── Filters (predefined) ─────────────────────────────────────────────────
   generateOrderFilters() {
-    const getUnique = (field: string) =>
-      [...new Set(this.orders.map(o => o[field]).filter(Boolean))];
-
     const filters: {
       field: string;
       label: string;
       type: 'select' | 'text' | 'dateRange' | 'multiselect';
       options?: string[];
     }[] = [
-      { field: 'status', label: 'Order Status', type: 'select', options: getUnique('status') },
-      { field: 'paymentMethod', label: 'Payment Method', type: 'select', options: getUnique('paymentMethod') },
-      { field: 'channel', label: 'Channel', type: 'select', options: getUnique('channel') },
-      { field: 'city', label: 'City', type: 'select', options: getUnique('city') },
-      { field: 'state', label: 'State', type: 'select', options: getUnique('state') },
+      { field: 'status', label: 'Order Status', type: 'select', options: ['Pending', 'Processing', 'Confirmed', 'Shipped', 'Delivered', 'Fulfilled', 'Cancelled', 'Returned', 'Draft'] },
+      { field: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['Cash', 'Card', 'UPI', 'Bank Transfer', 'Credit', 'Online', 'Unknown'] },
+      { field: 'channel', label: 'Channel', type: 'select', options: ['Manual', 'Online', 'WhatsApp', 'Abandoned'] },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];
-    if (this.isManufacturerStore) {
-      const agents = getUnique('agentName').filter((v) => String(v).trim() && String(v).trim() !== '—');
-      filters.splice(3, 0, { field: 'agentName', label: 'Agent', type: 'select', options: agents });
-    }
     this.orderFilters = filters;
   }
 
+  // ─── Summary ──────────────────────────────────────────────────────────────
   private computeOrderSummary() {
     const weekAgo = this.daysAgo(7);
-    let totalDelta = 0;
-    let pending = 0;
-    let pendingDelta = 0;
-    let returned = 0;
-    let returnedDelta = 0;
-    let abandoned = 0;
-    let abandonedDelta = 0;
+    let totalDelta = 0, pending = 0, pendingDelta = 0;
+    let returned = 0, returnedDelta = 0, abandoned = 0, abandonedDelta = 0;
 
     for (const order of this.orders) {
-      const createdAt = order.createdAt instanceof Date
-        ? order.createdAt
-        : order.createdAt?.toDate?.() || null;
+      const createdAt = order.createdAt instanceof Date ? order.createdAt : order.createdAt?.toDate?.() || null;
       const isRecent = !!createdAt && createdAt >= weekAgo;
       const status = (order.status || '').toLowerCase();
 
@@ -297,14 +326,13 @@ export class OrdersComponent implements OnInit, OnDestroy {
         if (returnedFlag) returnedDelta++;
         if (abandonedFlag) abandonedDelta++;
       }
-
       if (pendingFlag) pending++;
       if (returnedFlag) returned++;
       if (abandonedFlag) abandoned++;
     }
 
     this.orderSummary = {
-      total: { count: this.orders.length, delta: totalDelta },
+      total: { count: this.totalOrders, delta: totalDelta },
       pending: { count: pending, delta: pendingDelta },
       returned: { count: returned, delta: returnedDelta },
       abandoned: { count: abandoned, delta: abandonedDelta }
@@ -320,8 +348,7 @@ export class OrdersComponent implements OnInit, OnDestroy {
     if (status.includes('return')) return true;
     const returnStatus = (order.returnStatus || '').toLowerCase();
     if (returnStatus && returnStatus !== 'none') return true;
-    const returnTotal = Number(order.returnTotal || 0);
-    return returnTotal > 0;
+    return Number(order.returnTotal || 0) > 0;
   }
 
   private isAbandonedOrder(order: any): boolean {

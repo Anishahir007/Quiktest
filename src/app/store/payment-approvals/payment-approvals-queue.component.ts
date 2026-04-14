@@ -49,7 +49,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   canApprove = false;
   currentUserId = '';
   currentUserRole = '';
-  readonly queuePageSize = 20;
+  readonly queuePageSize = 10;
 
   constructor(
     private route: ActivatedRoute,
