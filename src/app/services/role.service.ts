@@ -2,15 +2,16 @@ import { Injectable, inject } from '@angular/core';
 import {
   Firestore,
   collection,
-  collectionData,
   getDocs,
   doc,
   getDoc,
   deleteDoc,
   setDoc,
   serverTimestamp,
+  query,
+  limit,
 } from '@angular/fire/firestore';
-import { Observable } from 'rxjs';
+import { Observable, from } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { PlanService } from './plan.service';
 import { getModulesForStore, groupModulesForForm, type RoleModuleDef } from './role-modules.config';
@@ -44,10 +45,11 @@ export class RoleService {
       .trim();
   }
 
-  /** List all roles for a store (realtime) */
+  /** List all roles for a store (one-time read) */
   getRoles$(storeSlug: string): Observable<RoleWithId[]> {
     const ref = collection(this.firestore, this.rolesPath(storeSlug));
-    return collectionData(ref, { idField: 'id' }).pipe(
+    return from(getDocs(query(ref, limit(100)))).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as RoleWithId[]),
       map((rows: any[]) => (rows || []).map((r) => ({ ...r, id: r.id } as RoleWithId)))
     );
   }

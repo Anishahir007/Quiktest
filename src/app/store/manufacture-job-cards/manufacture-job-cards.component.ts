@@ -6,11 +6,11 @@ import {
   Firestore,
   addDoc,
   collection,
-  collectionData,
   doc,
   getDocs,
   orderBy,
   query,
+  limit,
   updateDoc,
   where
 } from '@angular/fire/firestore';
@@ -184,20 +184,18 @@ export class ManufactureJobCardsComponent implements OnInit {
     return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
   }
 
-  private loadJobCards(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards`);
-    const q = query(ref, orderBy('createdAt', 'desc'));
-    collectionData(q, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.jobCards = (rows || []).map((d) => this.mapJobCard(d));
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load job cards', 'error');
-        this.loading = false;
-      }
-    });
+  private async loadJobCards(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards`);
+      const q = query(ref, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      this.jobCards = snap.docs.map(d => this.mapJobCard({ id: d.id, ...d.data() as any }));
+      this.loading = false;
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load job cards', 'error');
+      this.loading = false;
+    }
   }
 
   private mapJobCard(d: any): JobCardDoc {
@@ -235,66 +233,74 @@ export class ManufactureJobCardsComponent implements OnInit {
     };
   }
 
-  private loadSalesOrders(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.salesOrders = (rows || []).map((d) => ({
-          id: String(d['id']),
-          soNumber: String(d['soNumber'] ?? ''),
-          buyerName: String(d['buyerName'] ?? d['buyerEntity'] ?? ''),
-          orderQty: Number(d['orderQty'] || 0),
-          styles: (d['styles'] || []).map((s: any) => ({
+  private async loadSalesOrders(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
+      const snap = await getDocs(query(ref, limit(500)));
+      this.salesOrders = snap.docs.map(d => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          soNumber: String(data['soNumber'] ?? ''),
+          buyerName: String(data['buyerName'] ?? data['buyerEntity'] ?? ''),
+          orderQty: Number(data['orderQty'] || 0),
+          styles: (data['styles'] || []).map((s: any) => ({
             sampleId: String(s['sampleId'] ?? ''),
             styleNo: String(s['styleNo'] ?? ''),
             sampleName: String(s['sampleName'] ?? ''),
             totalQty: Number(s['totalQty'] || 0)
           }))
-        }));
-      }
-    });
+        };
+      });
+    } catch (e) {
+      console.error(e);
+    }
   }
 
-  private loadMaterials(): void {
-    // Manufacturer flow: prefer manufacture inventory items as material source.
-    const invRef = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
-    collectionData(invRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        const fromInventory = (rows || [])
-          .map((d: any) => ({
-            id: String(d['id']),
-            materialName: String(d['itemName'] ?? d['materialName'] ?? d['name'] ?? '').trim(),
-            unit: String(d['unit'] ?? ''),
-            stock: d['available'] != null ? Number(d['available']) : (d['stock'] != null ? Number(d['stock']) : undefined)
-          }))
-          .filter((m) => !!m.materialName);
+  private async loadMaterials(): Promise<void> {
+    try {
+      // Manufacturer flow: prefer manufacture inventory items as material source.
+      const invRef = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
+      const invSnap = await getDocs(query(invRef, limit(200)));
+      const fromInventory = invSnap.docs
+        .map(d => {
+          const data = d.data() as any;
+          return {
+            id: d.id,
+            materialName: String(data['itemName'] ?? data['materialName'] ?? data['name'] ?? '').trim(),
+            unit: String(data['unit'] ?? ''),
+            stock: data['available'] != null ? Number(data['available']) : (data['stock'] != null ? Number(data['stock']) : undefined)
+          };
+        })
+        .filter((m) => !!m.materialName);
 
-        if (fromInventory.length > 0) {
-          this.materials = fromInventory;
-          return;
-        }
-
-        // Fallback for old stores that still use `materials` collection.
-        const matRef = collection(this.firestore, `stores/${this.storeId}/materials`);
-        collectionData(matRef, { idField: 'id' }).subscribe({
-          next: (legacyRows: any[]) => {
-            this.materials = (legacyRows || []).map((d: any) => ({
-              id: String(d['id']),
-              materialName: String(d['materialName'] ?? d['name'] ?? '').trim(),
-              unit: String(d['unit'] ?? ''),
-              stock: d['stock'] != null ? Number(d['stock']) : undefined
-            }));
-          }
-        });
+      if (fromInventory.length > 0) {
+        this.materials = fromInventory;
+        return;
       }
-    });
+
+      // Fallback for old stores that still use `materials` collection.
+      const matRef = collection(this.firestore, `stores/${this.storeId}/materials`);
+      const matSnap = await getDocs(query(matRef, limit(200)));
+      this.materials = matSnap.docs.map(d => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          materialName: String(data['materialName'] ?? data['name'] ?? '').trim(),
+          unit: String(data['unit'] ?? ''),
+          stock: data['stock'] != null ? Number(data['stock']) : undefined
+        };
+      });
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   private async loadAgentsAndKarigars(): Promise<void> {
     try {
       const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
       const karigarsRef = collection(this.firestore, `stores/${this.storeId}/karigars`);
-      const [aSnap, kSnap] = await Promise.all([getDocs(agentsRef), getDocs(karigarsRef)]);
+      const [aSnap, kSnap] = await Promise.all([getDocs(query(agentsRef, limit(100))), getDocs(query(karigarsRef, limit(100)))]);
       this.agents = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       this.karigars = kSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
     } catch (e) {
@@ -305,7 +311,7 @@ export class ManufactureJobCardsComponent implements OnInit {
   private async generateSlipNumber(): Promise<void> {
     try {
       const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards`);
-      const q = query(ref, orderBy('slipNumber', 'desc'));
+      const q = query(ref, orderBy('slipNumber', 'desc'), limit(1));
       const snap = await getDocs(q);
       let nextNum = 9001;
       if (!snap.empty) {

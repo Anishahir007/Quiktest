@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ViewEncapsulation, ChangeDetectorRef } fr
 import { CommonModule, DatePipe, CurrencyPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, getDocs, addDoc, Timestamp, onSnapshot, Unsubscribe } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, addDoc, Timestamp, onSnapshot, Unsubscribe, query, limit } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 
@@ -142,7 +142,7 @@ export class KarigarKhataComponent implements OnInit, OnDestroy {
     try {
       this.loading = true;
       const karigarsRef = collection(this.firestore, `stores/${this.storeId}/karigars`);
-      const snap = await getDocs(karigarsRef);
+      const snap = await getDocs(query(karigarsRef, limit(200)));
       
       this.karigars = snap.docs.map(docSnap => ({
         id: docSnap.id,

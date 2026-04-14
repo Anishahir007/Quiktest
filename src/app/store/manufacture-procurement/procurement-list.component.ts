@@ -5,7 +5,6 @@ import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
   doc,
   addDoc,
   updateDoc,
@@ -145,94 +144,95 @@ export class ProcurementListComponent implements OnInit {
     this.loadGrns();
   }
 
-  loadPos(): void {
+  async loadPos(): Promise<void> {
     this.loading = true;
-    const ref = collection(this.firestore, `stores/${this.storeId}/purchaseOrders`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        const mapped = rows.map((d) => ({
-          id: d['id'],
-          poNumber: String(d['poNumber'] ?? d['id']),
-          requirementSheetId: String(d['requirementSheetId'] ?? ''),
-          salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
-          styleNo: String(d['styleNo'] ?? ''),
-          styleName: String(d['styleName'] ?? ''),
-          vendorName: String(d['vendorName'] ?? ''),
-          lineItems: (d['lineItems'] || []).map((l: any) => ({
-            material: String(l['material'] ?? ''),
-            color: String(l['color'] ?? ''),
-            category: String(l['category'] ?? ''),
-            unit: String(l['unit'] ?? ''),
-            finalOrderQty: Number(l['finalOrderQty'] ?? 0) || 0,
-            receivedQty: Number(l['receivedQty'] ?? 0) || 0,
-            unitPrice: Number(l['unitPrice'] ?? 0) || 0,
-            extTotal: Number(l['extTotal'] ?? 0) || 0,
-            agreedW: Number(l['agreedW'] ?? 0) || 0,
-            agreedL: Number(l['agreedL'] ?? 0) || 0,
-          })),
-          totalAmount: Number(d['totalAmount'] ?? 0) || 0,
-          status: String(d['status'] ?? 'TRANSMITTED'),
-          createdAt: d['createdAt'],
-        }));
-        this.pos = mapped.sort((a, b) => {
-          const ta = a.createdAt?.toDate?.()?.getTime?.() ?? 0;
-          const tb = b.createdAt?.toDate?.()?.getTime?.() ?? 0;
-          return tb - ta;
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load purchase orders', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/purchaseOrders`);
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      const mapped = rows.map((d) => ({
+        id: d['id'],
+        poNumber: String(d['poNumber'] ?? d['id']),
+        requirementSheetId: String(d['requirementSheetId'] ?? ''),
+        salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
+        styleNo: String(d['styleNo'] ?? ''),
+        styleName: String(d['styleName'] ?? ''),
+        vendorName: String(d['vendorName'] ?? ''),
+        lineItems: (d['lineItems'] || []).map((l: any) => ({
+          material: String(l['material'] ?? ''),
+          color: String(l['color'] ?? ''),
+          category: String(l['category'] ?? ''),
+          unit: String(l['unit'] ?? ''),
+          finalOrderQty: Number(l['finalOrderQty'] ?? 0) || 0,
+          receivedQty: Number(l['receivedQty'] ?? 0) || 0,
+          unitPrice: Number(l['unitPrice'] ?? 0) || 0,
+          extTotal: Number(l['extTotal'] ?? 0) || 0,
+          agreedW: Number(l['agreedW'] ?? 0) || 0,
+          agreedL: Number(l['agreedL'] ?? 0) || 0,
+        })),
+        totalAmount: Number(d['totalAmount'] ?? 0) || 0,
+        status: String(d['status'] ?? 'TRANSMITTED'),
+        createdAt: d['createdAt'],
+      }));
+      this.pos = mapped.sort((a, b) => {
+        const ta = a.createdAt?.toDate?.()?.getTime?.() ?? 0;
+        const tb = b.createdAt?.toDate?.()?.getTime?.() ?? 0;
+        return tb - ta;
+      });
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load purchase orders', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
-  loadGrns(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/goodsReceiptNotes`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        const map: Record<string, GrnRecord[]> = {};
-        for (const d of rows) {
-          const poId = String(d['poId'] ?? '');
-          if (!map[poId]) map[poId] = [];
-          map[poId].push({
-            id: d['id'],
-            poId,
-            poNumber: String(d['poNumber'] ?? ''),
-            styleNo: String(d['styleNo'] ?? ''),
-            challanNumber: String(d['challanNumber'] ?? ''),
-            invoiceNumber: String(d['invoiceNumber'] ?? ''),
-            gatePass: String(d['gatePass'] ?? ''),
-            vehicleReg: String(d['vehicleReg'] ?? ''),
-            receiptDate: String(d['receiptDate'] ?? ''),
-            storageLocation: String(d['storageLocation'] ?? ''),
-            items: (d['items'] || []).map((i: any) => ({
-              material: String(i['material'] ?? ''),
-              description: String(i['description'] ?? ''),
-              remaining: Number(i['remaining'] ?? 0) || 0,
-              acceptQty: Number(i['acceptQty'] ?? 0) || 0,
-              rejectQty: Number(i['rejectQty'] ?? 0) || 0,
-              lots: (i['lots'] || []).map((lot: any) => ({
-                lotNumber: String(lot['lotNumber'] ?? ''),
-                rolls: Number(lot['rolls'] ?? 0) || 0,
-                rollDetails: (lot['rollDetails'] || []).map((rd: any, idx: number) => ({
-                  index: Number(rd['index'] ?? idx + 1),
-                  color: String(rd['color'] ?? ''),
-                  agreedLen: (rd['agreedLen'] ?? rd.agreedLen) !== undefined ? Number(rd['agreedLen'] ?? rd.agreedLen) : '',
-                  recvLen: (rd['recvLen'] ?? rd.recvLen) !== undefined ? Number(rd['recvLen'] ?? rd.recvLen) : '',
-                  agreedWid: (rd['agreedWid'] ?? rd.agreedWid) !== undefined ? Number(rd['agreedWid'] ?? rd.agreedWid) : '',
-                  recvWid: (rd['recvWid'] ?? rd.recvWid) !== undefined ? Number(rd['recvWid'] ?? rd.recvWid) : '',
-                })),
+  async loadGrns(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/goodsReceiptNotes`);
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      const map: Record<string, GrnRecord[]> = {};
+      for (const d of rows) {
+        const poId = String(d['poId'] ?? '');
+        if (!map[poId]) map[poId] = [];
+        map[poId].push({
+          id: d['id'],
+          poId,
+          poNumber: String(d['poNumber'] ?? ''),
+          styleNo: String(d['styleNo'] ?? ''),
+          challanNumber: String(d['challanNumber'] ?? ''),
+          invoiceNumber: String(d['invoiceNumber'] ?? ''),
+          gatePass: String(d['gatePass'] ?? ''),
+          vehicleReg: String(d['vehicleReg'] ?? ''),
+          receiptDate: String(d['receiptDate'] ?? ''),
+          storageLocation: String(d['storageLocation'] ?? ''),
+          items: (d['items'] || []).map((i: any) => ({
+            material: String(i['material'] ?? ''),
+            description: String(i['description'] ?? ''),
+            remaining: Number(i['remaining'] ?? 0) || 0,
+            acceptQty: Number(i['acceptQty'] ?? 0) || 0,
+            rejectQty: Number(i['rejectQty'] ?? 0) || 0,
+            lots: (i['lots'] || []).map((lot: any) => ({
+              lotNumber: String(lot['lotNumber'] ?? ''),
+              rolls: Number(lot['rolls'] ?? 0) || 0,
+              rollDetails: (lot['rollDetails'] || []).map((rd: any, idx: number) => ({
+                index: Number(rd['index'] ?? idx + 1),
+                color: String(rd['color'] ?? ''),
+                agreedLen: (rd['agreedLen'] ?? rd.agreedLen) !== undefined ? Number(rd['agreedLen'] ?? rd.agreedLen) : '',
+                recvLen: (rd['recvLen'] ?? rd.recvLen) !== undefined ? Number(rd['recvLen'] ?? rd.recvLen) : '',
+                agreedWid: (rd['agreedWid'] ?? rd.agreedWid) !== undefined ? Number(rd['agreedWid'] ?? rd.agreedWid) : '',
+                recvWid: (rd['recvWid'] ?? rd.recvWid) !== undefined ? Number(rd['recvWid'] ?? rd.recvWid) : '',
               })),
             })),
-            createdAt: d['createdAt'],
-          });
-        }
-        this.grnsByPoId = map;
-      },
-    });
+          })),
+          createdAt: d['createdAt'],
+        });
+      }
+      this.grnsByPoId = map;
+    } catch (e) {
+      console.error(e);
+    }
   }
 
   getGrnsForPo(poId: string): GrnRecord[] {

@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Firestore, collection, getDocs } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, query, orderBy, limit } from '@angular/fire/firestore';
 import { BaseChartDirective } from 'ng2-charts';
 import type { ChartData, ChartOptions } from 'chart.js';
 import 'chart.js/auto';
@@ -61,7 +61,7 @@ export class DashboardComponent implements OnInit {
   /** Load all stores */
   async loadStores() {
     this.loading.set(true);
-    const storesSnap = await getDocs(collection(this.firestore, 'stores'));
+    const storesSnap = await getDocs(query(collection(this.firestore, 'stores'), limit(200)));
     const stores = storesSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
     this.stores.set(stores);
     this.loading.set(false);
@@ -105,7 +105,7 @@ export class DashboardComponent implements OnInit {
     const storeRevenues: any[] = [];
 
     for (const s of stores) {
-      const ordersSnap = await getDocs(collection(this.firestore, 'stores', s.id, 'orders'));
+      const ordersSnap = await getDocs(query(collection(this.firestore, 'stores', s.id, 'orders'), orderBy('createdAt', 'desc'), limit(500)));
       const orders = ordersSnap.docs.map(o => o.data() as any);
       const revenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
       totalOrders += orders.length;
@@ -136,8 +136,8 @@ export class DashboardComponent implements OnInit {
   /** Load analytics for a specific store */
   async loadStoreAnalytics(storeId: string) {
     this.loading.set(true);
-    const ordersSnap = await getDocs(collection(this.firestore, 'stores', storeId, 'orders'));
-    const productsSnap = await getDocs(collection(this.firestore, 'stores', storeId, 'products'));
+    const ordersSnap = await getDocs(query(collection(this.firestore, 'stores', storeId, 'orders'), orderBy('createdAt', 'desc'), limit(1000)));
+    const productsSnap = await getDocs(query(collection(this.firestore, 'stores', storeId, 'products'), limit(500)));
 
     const orders = ordersSnap.docs.map(d => d.data() as any);
     const products = productsSnap.docs.map(d => d.data() as any);
@@ -212,7 +212,7 @@ export class DashboardComponent implements OnInit {
   async loadRecentActivity(stores: any[]) {
     const allOrders: any[] = [];
     for (const s of stores) {
-      const ordersSnap = await getDocs(collection(this.firestore, 'stores', s.id, 'orders'));
+      const ordersSnap = await getDocs(query(collection(this.firestore, 'stores', s.id, 'orders'), orderBy('createdAt', 'desc'), limit(10)));
       const orders = ordersSnap.docs.map(d => ({ store: s.name, ...(d.data() as any) }));
       allOrders.push(...orders);
     }

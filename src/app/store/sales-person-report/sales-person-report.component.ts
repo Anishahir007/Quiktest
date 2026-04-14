@@ -1,9 +1,8 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 
 export interface OrderBySalesPerson {
   orderId: string;
@@ -31,7 +30,7 @@ export interface SalesPersonRow {
   templateUrl: './sales-person-report.component.html',
   styleUrls: ['./sales-person-report.component.css']
 })
-export class SalesPersonReportComponent implements OnInit, OnDestroy {
+export class SalesPersonReportComponent implements OnInit {
   storeId = '';
   loading = false;
   startDate = '';
@@ -40,8 +39,6 @@ export class SalesPersonReportComponent implements OnInit, OnDestroy {
   grandTotalOrders = 0;
   grandTotalAmount = 0;
   expandedRowKey: string | null = null;
-  private ordersSub?: Subscription;
-  private payoutsSub?: Subscription;
   private cachedOrders: any[] = [];
   private cachedPayouts: any[] = [];
 
@@ -64,11 +61,6 @@ export class SalesPersonReportComponent implements OnInit, OnDestroy {
     this.bindLiveData();
   }
 
-  ngOnDestroy(): void {
-    this.ordersSub?.unsubscribe();
-    this.payoutsSub?.unsubscribe();
-  }
-
   private toYmd(d: Date): string {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -76,34 +68,19 @@ export class SalesPersonReportComponent implements OnInit, OnDestroy {
     return `${y}-${m}-${day}`;
   }
 
-  private bindLiveData(): void {
+  private async bindLiveData(): Promise<void> {
     if (!this.storeId) return;
-    this.ordersSub?.unsubscribe();
-    this.payoutsSub?.unsubscribe();
     const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
     const payoutRef = collection(this.firestore, `stores/${this.storeId}/salesPersonCommissionPayments`);
-    this.ordersSub = collectionData(ordersRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.cachedOrders = rows || [];
-        this.loadReport();
-      },
-      error: (err) => {
-        console.error('Sales person orders stream error', err);
-        this.cachedOrders = [];
-        this.loadReport();
-      }
-    });
-    this.payoutsSub = collectionData(payoutRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.cachedPayouts = rows || [];
-        this.loadReport();
-      },
-      error: (err) => {
-        console.error('Sales person payouts stream error', err);
-        this.cachedPayouts = [];
-        this.loadReport();
-      }
-    });
+    try {
+      const snap = await getDocs(ordersRef);
+      this.cachedOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch(e) { console.error(e); this.cachedOrders = []; }
+    try {
+      const snap = await getDocs(payoutRef);
+      this.cachedPayouts = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch(e) { console.error(e); this.cachedPayouts = []; }
+    this.loadReport();
   }
 
   loadReport(): void {

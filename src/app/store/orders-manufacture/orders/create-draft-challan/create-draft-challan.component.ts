@@ -29,6 +29,8 @@ type ChallanLine = {
   scannedQty: number;
   /** Per-size counts for this challan; drives packing slip columns. */
   sizeBreakupRunning: Record<string, number>;
+  /** For set items: quantity contribution of each size for one scanned set. */
+  setSizeQtyPerSet: Record<string, number>;
 };
 
 @Component({
@@ -52,6 +54,8 @@ export class CreateDraftChallanComponent implements OnInit {
   createdChallan: any = null;
   /** CRM customer (`stores/.../customers/{id}`) — transport + GST same as POS / view-order. */
   private challanCustomer: any | null = null;
+  /** Cache for peekNextChallanNo — cleared after every successful createChallan. */
+  private cachedChallanNo: string | null = null;
 
   constructor(
     private route: ActivatedRoute,
@@ -94,14 +98,8 @@ export class CreateDraftChallanComponent implements OnInit {
         );
         const orderedQty = Math.max(0, Number(it?.quantity || 0));
         const already = Math.max(0, Number(dispatchedMap.get(key) || 0));
-        const selectedSizes = (Array.isArray(it?.selectedSizes) ? it.selectedSizes : [])
-          .map((s: any) =>
-            String(s || '')
-              .trim()
-              .replace(/\s+/g, ' ')
-              .toUpperCase()
-          )
-          .filter(Boolean);
+        const setCfg = this.extractSetSizeConfig(it);
+        const selectedSizes = setCfg.selectedSizes;
         return {
         productId: String(it?.productId || it?.id || ''),
         name: String(it?.name || 'Item'),
@@ -114,6 +112,7 @@ export class CreateDraftChallanComponent implements OnInit {
         alreadyDispatchedQty: Math.min(orderedQty, already),
         scannedQty: 0,
         sizeBreakupRunning: {},
+        setSizeQtyPerSet: setCfg.setSizeQtyPerSet,
       };});
       this.challanNoPreview = await this.peekNextChallanNo();
     } catch (e) {
@@ -156,6 +155,35 @@ export class CreateDraftChallanComponent implements OnInit {
       if (first && !/^set\b/i.test(first)) return first;
     }
     return '';
+  }
+
+  private extractSetSizeConfig(it: any): { selectedSizes: string[]; setSizeQtyPerSet: Record<string, number> } {
+    const map: Record<string, number> = {};
+    const add = (size: any, qty: any) => {
+      const k = this.normSizeKey(String(size || ''));
+      const q = Math.max(0, Number(qty ?? 0));
+      if (!k || q <= 0) return;
+      map[k] = q;
+    };
+
+    for (const s of Array.isArray(it?.selectedSizes) ? it.selectedSizes : []) {
+      add(s, 1);
+    }
+    for (const s of Array.isArray(it?.selectedSetSizes) ? it.selectedSetSizes : []) {
+      add(s, 1);
+    }
+
+    const sq = it?.sizeQuantities;
+    if (Array.isArray(sq)) {
+      for (const row of sq) {
+        add(row?.size ?? row?.label ?? row?.name, row?.qty ?? row?.quantity ?? row?.count);
+      }
+    } else if (sq && typeof sq === 'object') {
+      for (const k of Object.keys(sq)) add(k, (sq as any)[k]);
+    }
+
+    const selectedSizes = Object.keys(map);
+    return { selectedSizes, setSizeQtyPerSet: map };
   }
 
   private normalize(v: string): string {
@@ -233,8 +261,21 @@ export class CreateDraftChallanComponent implements OnInit {
     }
     const line = this.lines[idx];
     const cap = this.remainingQty(line);
+    const parsedSizeFromScan = this.sizeKeyFromScan(line, raw);
+    // For set products without an explicit size token in scan,
+    // one scan means one full set -> increment every selected size once.
+    if (line.isSet && !parsedSizeFromScan && line.selectedSizes.length > 1) {
+      line.scannedQty += 1;
+      for (const s of line.selectedSizes) {
+        const k = this.normSizeKey(s);
+        const perSetQty = Math.max(1, Number(line.setSizeQtyPerSet?.[k] || 1));
+        line.sizeBreakupRunning[k] = (line.sizeBreakupRunning[k] || 0) + perSetQty;
+      }
+      this.scanMessage = `Scanned set: ${line.name} (${line.scannedQty} / ${cap} sets for this line)`;
+      return;
+    }
     let sizeKey =
-      this.sizeKeyFromScan(line, raw) ||
+      parsedSizeFromScan ||
       (line.isSet ? this.inferSizeKeyFromLineLabel(line) : null) ||
       (line.isSet && line.selectedSizes.length === 1 ? line.selectedSizes[0] : null) ||
       (!line.isSet ? this.defaultSizeKeyForLine(line) : null) ||
@@ -318,11 +359,13 @@ export class CreateDraftChallanComponent implements OnInit {
   }
 
   private async peekNextChallanNo(): Promise<string> {
+    if (this.cachedChallanNo) return this.cachedChallanNo;
     const ref = doc(this.firestore, `stores/${this.storeId}/counters/salesChallan`);
     const snap = await getDoc(ref);
     const last = snap.exists() ? Number((snap.data() as any)?.last || 0) : 0;
     const next = (Number.isFinite(last) ? last : 0) + 1;
-    return `GT/${String(next).padStart(2, '0')}`;
+    this.cachedChallanNo = `GT/${String(next).padStart(2, '0')}`;
+    return this.cachedChallanNo;
   }
 
   private async allocateChallanNo(): Promise<string> {
@@ -376,6 +419,7 @@ export class CreateDraftChallanComponent implements OnInit {
           color: l.color,
           size: l.size,
           isSet: l.isSet,
+          setCount: l.scannedQty,
           selectedSetSizes: l.selectedSizes,
           sizeBreakup: { ...l.sizeBreakupRunning },
           orderedQty: l.orderedQty,
@@ -404,7 +448,7 @@ export class CreateDraftChallanComponent implements OnInit {
       } as any);
 
       this.createdChallan = { id: challanRef.id, ...payload };
-      this.challanNoPreview = await this.peekNextChallanNo();
+      this.cachedChallanNo = null; // invalidate so load() fetches the updated counter
       this.scanMessage = `Challan created: ${challanNumber}`;
       await this.load();
     } catch (e) {

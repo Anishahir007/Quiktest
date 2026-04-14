@@ -1,7 +1,7 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { Firestore, collection, collectionData, doc, deleteDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, deleteDoc, query, limit } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 
 interface User {
@@ -37,26 +37,24 @@ export class UserListComponent implements OnInit {
     this.loadUsers();
   }
 
-  loadUsers(): void {
+  async loadUsers(): Promise<void> {
     this.loading.set(true);
-    const usersRef = collection(this.firestore, 'Users');
-    
-    collectionData(usersRef, { idField: 'id' }).subscribe({
-      next: (users: any[]) => {
-        // Filter only CRM-related roles
-        const crmUsers = users.filter(u => 
-          u.userRole === 'sales-manager' || u.userRole === 'sales-associate'
-        );
-        this.users.set(crmUsers);
-        this.applyFilters();
-        this.loading.set(false);
-      },
-      error: (error) => {
-        console.error('Error loading users:', error);
-        this.toastService.show('Failed to load users', 'error');
-        this.loading.set(false);
-      }
-    });
+    try {
+      const usersRef = collection(this.firestore, 'Users');
+      const snap = await getDocs(query(usersRef, limit(500)));
+      const users = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Filter only CRM-related roles
+      const crmUsers = users.filter(u =>
+        u.userRole === 'sales-manager' || u.userRole === 'sales-associate'
+      );
+      this.users.set(crmUsers);
+      this.applyFilters();
+      this.loading.set(false);
+    } catch (error) {
+      console.error('Error loading users:', error);
+      this.toastService.show('Failed to load users', 'error');
+      this.loading.set(false);
+    }
   }
 
   applyFilters(): void {

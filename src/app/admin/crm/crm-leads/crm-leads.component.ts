@@ -6,7 +6,7 @@ import { CrmService, Lead } from '../../../services/crm.service';
 import { ToastService } from '../../../services/toast.service';
 import { AuthService } from '../../../services/auth.service';
 import { CrmNotificationService } from '../../../services/crm-notification.service';
-import { Firestore, collection, getDocs, writeBatch, doc, Timestamp, addDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, writeBatch, doc, Timestamp, addDoc, query, limit } from '@angular/fire/firestore';
 
 @Component({
   selector: 'app-crm-leads',
@@ -345,7 +345,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   async loadSalesAssociates(): Promise<void> {
     try {
       const usersRef = collection(this.firestore, 'Users');
-      const usersSnapshot = await getDocs(usersRef);
+      const usersSnapshot = await getDocs(query(usersRef, limit(500)));
       const associates: Array<{ id: string; name: string; email: string }> = [];
       const allUsersList: Array<{ id: string; name: string; email: string; role: string }> = [];
       

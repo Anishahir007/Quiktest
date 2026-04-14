@@ -234,6 +234,13 @@ export class ChallanInvoiceService {
     return out;
   }
 
+  private lineTotalPcs(line: any, allCols: string[]): number {
+    const sizes = this.extractSizeBreakup(line, allCols);
+    const sizeSum = allCols.reduce((s, c) => s + Number(sizes[c] || 0), 0);
+    if (sizeSum > 0) return sizeSum;
+    return Math.max(0, Number(line?.dispatchQty || 0));
+  }
+
   buildPackingSlipHtml(challan: any, ctx: PackingSlipPrintContext): string {
     const lines = Array.isArray(challan?.lines) ? challan.lines : [];
     const rowsPerPage = 14;
@@ -241,7 +248,8 @@ export class ChallanInvoiceService {
     for (let i = 0; i < lines.length; i += rowsPerPage) chunks.push(lines.slice(i, i + rowsPerPage));
     if (chunks.length === 0) chunks.push([]);
 
-    const totalPcs = lines.reduce((s: number, l: any) => s + Number(l?.dispatchQty || 0), 0);
+    const allSizeCols = this.resolveSizeColumns(lines);
+    const totalPcs = lines.reduce((s: number, l: any) => s + this.lineTotalPcs(l, allSizeCols), 0);
     const totalSets = lines.reduce((s: number, l: any) => s + Number(l?.setCount || 1), 0);
     const company = this.esc(ctx.companyName || 'MOHILYA COUTURE PRIVATE LIMITED');
     const addr = this.esc(ctx.companyAddress || '');
@@ -266,13 +274,13 @@ export class ChallanInvoiceService {
     );
     const shipHasteFallback = String(shipTo.name || billTo.name || ctx.customerName || '').trim();
 
-    const allSizeCols = this.resolveSizeColumns(lines);
     const pages = chunks
       .map((chunk, pageIdx) => {
         const bodyRows = chunk
           .map((l: any, i: number) => {
             const sr = pageIdx * rowsPerPage + i + 1;
             const sizes = this.extractSizeBreakup(l, allSizeCols);
+            const linePcs = allSizeCols.reduce((s, k) => s + Number(sizes[k] || 0), 0) || Number(l?.dispatchQty || 0);
             const sizeCells = allSizeCols.map((s) => `<td>${sizes[s] || ''}</td>`).join('');
             return `<tr>
               <td>${sr}</td>
@@ -281,7 +289,7 @@ export class ChallanInvoiceService {
               <td>${this.esc(l?.sku || '-')}</td>
               ${sizeCells}
               <td class="num">${Number(l?.setCount || 1)}</td>
-              <td class="num">${Number(l?.dispatchQty || 0)}</td>
+              <td class="num">${linePcs}</td>
             </tr>`;
           })
           .join('');

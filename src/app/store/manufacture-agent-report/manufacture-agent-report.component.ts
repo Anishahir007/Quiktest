@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
 
 type LeaderboardRow = {
   agentName: string;
@@ -53,44 +53,34 @@ export class ManufactureAgentReportComponent implements OnInit {
     this.loadData();
   }
 
-  private loadData(): void {
+  private async loadData(): Promise<void> {
     this.loading = true;
     const pRef = collection(this.firestore, `stores/${this.storeId}/purchases`);
     const sRef = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
     const oRef = collection(this.firestore, `stores/${this.storeId}/orders`);
 
-    collectionData(pRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.purchases = rows || [];
-        this.recompute();
-      },
-      error: () => {
-        this.purchases = [];
-        this.recompute();
-      }
-    });
+    try {
+      const pSnap = await getDocs(query(pRef, limit(500)));
+      this.purchases = pSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch {
+      this.purchases = [];
+    }
 
-    collectionData(sRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.salesOrders = rows || [];
-        this.recompute();
-      },
-      error: () => {
-        this.salesOrders = [];
-        this.recompute();
-      }
-    });
+    try {
+      const sSnap = await getDocs(query(sRef, limit(500)));
+      this.salesOrders = sSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch {
+      this.salesOrders = [];
+    }
 
-    collectionData(oRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.orders = rows || [];
-        this.recompute();
-      },
-      error: () => {
-        this.orders = [];
-        this.recompute();
-      }
-    });
+    try {
+      const oSnap = await getDocs(query(oRef, limit(500)));
+      this.orders = oSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch {
+      this.orders = [];
+    }
+
+    this.recompute();
   }
 
   onFiltersChange(): void {

@@ -6,6 +6,7 @@ import {
   collection,
   query,
   orderBy,
+  limit,
   getDocs,
   doc,
   getDoc,
@@ -104,7 +105,7 @@ export class DraftOrdersComponent implements OnInit {
     this.loading = true;
     try {
       const ref = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-      const q = query(ref, orderBy('createdAt', 'desc'));
+      const q = query(ref, orderBy('createdAt', 'desc'), limit(100));
       const snap = await getDocs(q);
       this.drafts = snap.docs.map((d) => {
         const data = d.data() as any;

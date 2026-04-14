@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { Router, ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Firestore, collection, collectionData, orderBy, query } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, orderBy, query } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 import { PurchaseReturnService } from '../services/purchase-return.service';
@@ -96,23 +96,21 @@ export class PurchaseReturnsComponent implements OnInit {
     this.loadReturns();
   }
 
-  private loadReturns() {
+  private async loadReturns(): Promise<void> {
     this.loading = true;
-    const returnsRef = collection(this.firestore, `stores/${this.storeId}/purchase-returns`);
-    const q = query(returnsRef, orderBy('returnDate', 'desc'));
-
-    collectionData(q, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.returns = rows.map(r => this.mapRow(r));
-        this.computeSummary();
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Error loading returns:', err);
-        this.toast.show('Failed to load purchase returns', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const returnsRef = collection(this.firestore, `stores/${this.storeId}/purchase-returns`);
+      const q = query(returnsRef, orderBy('returnDate', 'desc'));
+      const snap = await getDocs(q);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.returns = rows.map(r => this.mapRow(r));
+      this.computeSummary();
+    } catch (err) {
+      console.error('Error loading returns:', err);
+      this.toast.show('Failed to load purchase returns', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private mapRow(r: any) {

@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 import { ToastService } from '../../../services/toast.service';
@@ -46,25 +46,24 @@ export class ManufactureBankMasterComponent implements OnInit {
     this.loadBankAccounts();
   }
 
-  private loadBankAccounts(): void {
+  private async loadBankAccounts(): Promise<void> {
     this.loading = true;
-    const ref = collection(this.firestore, `stores/${this.storeId}/bankMasters`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.bankAccounts = (rows || []).map((r) => ({
-          ...r,
-          accountNumberMasked: this.maskAccountNumber(String(r?.accountNumber || '')),
-          openingBalanceDisplay: this.formatMoney(Number(r?.openingBalance || 0)),
-          status: String(r?.status || 'active')
-        }));
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load bank accounts', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/bankMasters`);
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.bankAccounts = (rows || []).map((r) => ({
+        ...r,
+        accountNumberMasked: this.maskAccountNumber(String(r?.accountNumber || '')),
+        openingBalanceDisplay: this.formatMoney(Number(r?.openingBalance || 0)),
+        status: String(r?.status || 'active')
+      }));
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load bank accounts', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private maskAccountNumber(value: string): string {

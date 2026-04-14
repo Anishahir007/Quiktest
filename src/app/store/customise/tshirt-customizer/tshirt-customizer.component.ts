@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
-import { Firestore, doc, setDoc, getDoc, collection, addDoc, Timestamp, getDocs, query, where } from '@angular/fire/firestore';
+import { Firestore, doc, setDoc, getDoc, collection, addDoc, Timestamp, getDocs, query, where, limit } from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
@@ -654,7 +654,7 @@ export class TshirtCustomizerComponent implements OnInit, AfterViewInit, OnDestr
     if (!this.slug) return;
     try {
       const customersRef = collection(this.firestore, `stores/${this.slug}/customers`);
-      const snap = await getDocs(customersRef);
+      const snap = await getDocs(query(customersRef, limit(500)));
       this.customers = snap.docs.map(d => {
         const data = d.data() as any;
         const fullName = `${data.firstName || ''} ${data.lastName || ''}`.trim() || data.name || 'Customer';

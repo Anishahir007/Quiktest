@@ -17,6 +17,7 @@ import {
   addDoc,
   query,
   where,
+  limit,
   Timestamp,
   getDocs,
   updateDoc,
@@ -234,7 +235,7 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
     
     try {
       const usersRef = collection(this.firestore, 'Users');
-      const usersSnapshot = await getDocs(usersRef);
+      const usersSnapshot = await getDocs(query(usersRef, limit(500)));
       const associates: Array<{ id: string; name: string; email: string }> = [];
       const allUsersList: Array<{ id: string; name: string; email: string; role: string }> = [];
       
@@ -331,17 +332,17 @@ export class CrmLeadViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
       // Load notes
       const notesRef = collection(this.firestore, `leads/${this.leadId}/notes`);
-      const notesSnap = await getDocs(notesRef);
+      const notesSnap = await getDocs(query(notesRef, limit(100)));
       this.notes.set(notesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
 
       // Load reminders
       const remindersRef = collection(this.firestore, `leads/${this.leadId}/reminders`);
-      const remindersSnap = await getDocs(remindersRef);
+      const remindersSnap = await getDocs(query(remindersRef, limit(50)));
       this.reminders.set(remindersSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
 
       // Load meetings history
       const meetingsRef = collection(this.firestore, `leads/${this.leadId}/meetings`);
-      const meetingsSnap = await getDocs(meetingsRef);
+      const meetingsSnap = await getDocs(query(meetingsRef, limit(50)));
       const meetingsList = meetingsSnap.docs.map(doc => {
         const data = doc.data();
         return {

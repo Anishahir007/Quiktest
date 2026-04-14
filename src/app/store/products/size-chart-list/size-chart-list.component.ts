@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collectionData, collection } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -52,23 +52,22 @@ export class SizeChartListComponent implements OnInit {
     this.loadSizeCharts();
   }
 
-  loadSizeCharts(): void {
+  async loadSizeCharts(): Promise<void> {
     this.loading = true;
-    const sizeChartRef = collection(this.firestore, `stores/${this.storeId}/sizeCharts`);
-    collectionData(sizeChartRef, { idField: 'id' }).subscribe({
-      next: (data) => {
-        // Format sizes for display
-        this.sizeCharts = data.map(chart => ({
-          ...chart,
-          sizes: Array.isArray(chart['sizes']) ? chart['sizes'].join(', ') : ''
-        }));
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load size charts', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const sizeChartRef = collection(this.firestore, `stores/${this.storeId}/sizeCharts`);
+      const snap = await getDocs(sizeChartRef);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Format sizes for display
+      this.sizeCharts = data.map(chart => ({
+        ...chart,
+        sizes: Array.isArray(chart['sizes']) ? chart['sizes'].join(', ') : ''
+      }));
+      this.loading = false;
+    } catch {
+      this.toast.show('Failed to load size charts', 'error');
+      this.loading = false;
+    }
   }
 }
 

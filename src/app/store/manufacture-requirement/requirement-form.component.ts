@@ -13,7 +13,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   addDoc,
   doc,
   getDoc,
@@ -148,38 +148,36 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     );
   }
 
-  loadSalesOrders(): void {
+  async loadSalesOrders(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.salesOrders = rows.map((d) => ({
-          id: d['id'],
-          soNumber: String(d['soNumber'] ?? ''),
-          buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
-        }));
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      this.salesOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any })).map((d) => ({
+        id: d['id'],
+        soNumber: String(d['soNumber'] ?? ''),
+        buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
+      }));
+    } catch(e) { console.error(e); }
   }
 
-  private loadInventory(): void {
+  private async loadInventory(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.inventoryItems = rows.map((d) => ({
-          id: d['id'],
-          category: (String(d['category'] ?? 'FABRIC').toUpperCase() as any) || 'FABRIC',
-          itemName: String(d['itemName'] ?? ''),
-          color: String(d['color'] ?? ''),
-          available: Number(d['available'] ?? 0) || 0,
-          unit: String(d['unit'] ?? 'METERS'),
-        }));
-        if (this.components.length) this.syncRowsWithInventoryHints();
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load inventory for requirement sheet', 'error');
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.inventoryItems = rows.map((d) => ({
+        id: d['id'],
+        category: (String(d['category'] ?? 'FABRIC').toUpperCase() as any) || 'FABRIC',
+        itemName: String(d['itemName'] ?? ''),
+        color: String(d['color'] ?? ''),
+        available: Number(d['available'] ?? 0) || 0,
+        unit: String(d['unit'] ?? 'METERS'),
+      }));
+      if (this.components.length) this.syncRowsWithInventoryHints();
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load inventory for requirement sheet', 'error');
+    }
   }
 
   async onSalesOrderChange(): Promise<void> {

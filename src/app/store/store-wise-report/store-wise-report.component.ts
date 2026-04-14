@@ -106,7 +106,7 @@ export class StoreWiseReportComponent implements OnInit {
       const storeData = storeSnap.exists() ? storeSnap.data() : {};
       const profileData = profileSnap.exists() ? profileSnap.data() : {};
       mainName = (profileData as any)?.brandName || (storeData as any)?.name || mainName;
-      const snap = await getDocs(collection(this.firestore, `stores/${this.storeId}/locations`));
+      const snap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/locations`), limit(50)));
       const sub = snap.docs.map(d => {
         const data = d.data();
         return { id: d.id, name: (data['name'] || '').trim() || d.id };
@@ -301,7 +301,7 @@ export class StoreWiseReportComponent implements OnInit {
     soldByProductSize: Map<string, number>
   ): Promise<{ totalBalance: number; details: StockDetailRow[] }> {
     try {
-      const productsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/products`));
+      const productsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/products`), limit(500)));
       const details: StockDetailRow[] = [];
       let total = 0;
       productsSnap.docs.forEach((d) => {

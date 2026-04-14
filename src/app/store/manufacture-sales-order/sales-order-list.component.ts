@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { SalesOrderCreateComponent } from './sales-order-create.component';
 
@@ -78,38 +78,37 @@ export class SalesOrderListComponent implements OnInit {
     this.loadOrders();
   }
 
-  loadOrders(): void {
+  async loadOrders(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.orders = rows.map((d) => {
-          const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
-          return {
-            id: d['id'],
-            soNumber: String(d['soNumber'] ?? ''),
-            orderDate: String(d['orderDate'] ?? ''),
-            buyerName: String(d['buyerName'] ?? d['buyerEntity'] ?? ''),
-            merchant: String(d['merchant'] ?? d['responsibleMerchant'] ?? ''),
-            orderQty: Number(d['orderQty']) || 0,
-            timeline: String(d['timeline'] ?? ''),
-            status: (d['status'] as any) || 'OPEN',
-            shipmentMode: String(d['shipmentMode'] ?? ''),
-            incoterms: String(d['incoterms'] ?? ''),
-            orderCategory: String(d['orderCategory'] ?? ''),
-            currency: String(d['currency'] ?? ''),
-            priorityStrategy: String(d['priorityStrategy'] ?? ''),
-            createdAt: created ? new Date(created) : undefined,
-          };
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load sales orders', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      this.orders = snap.docs.map((d) => {
+        const data = d.data() as any;
+        const created = data['createdAt']?.toDate?.() ?? data['createdAt'] ?? null;
+        return {
+          id: d.id,
+          soNumber: String(data['soNumber'] ?? ''),
+          orderDate: String(data['orderDate'] ?? ''),
+          buyerName: String(data['buyerName'] ?? data['buyerEntity'] ?? ''),
+          merchant: String(data['merchant'] ?? data['responsibleMerchant'] ?? ''),
+          orderQty: Number(data['orderQty']) || 0,
+          timeline: String(data['timeline'] ?? ''),
+          status: (data['status'] as any) || 'OPEN',
+          shipmentMode: String(data['shipmentMode'] ?? ''),
+          incoterms: String(data['incoterms'] ?? ''),
+          orderCategory: String(data['orderCategory'] ?? ''),
+          currency: String(data['currency'] ?? ''),
+          priorityStrategy: String(data['priorityStrategy'] ?? ''),
+          createdAt: created ? new Date(created) : undefined,
+        };
+      });
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load sales orders', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   get filteredOrders(): SalesOrderRecord[] {

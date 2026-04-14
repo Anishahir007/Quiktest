@@ -143,7 +143,7 @@ export class CreateJobSlipComponent implements OnInit {
   async loadKarigars(): Promise<void> {
     try {
       const karigarsRef = collection(this.firestore, `stores/${this.storeId}/karigars`);
-      const snap = await getDocs(karigarsRef);
+      const snap = await getDocs(query(karigarsRef, limit(100)));
       this.karigars = snap.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
@@ -156,7 +156,7 @@ export class CreateJobSlipComponent implements OnInit {
   async loadAgents(): Promise<void> {
     try {
       const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
-      const snap = await getDocs(agentsRef);
+      const snap = await getDocs(query(agentsRef, limit(100)));
       this.agents = snap.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
@@ -169,7 +169,7 @@ export class CreateJobSlipComponent implements OnInit {
   async loadGarments(): Promise<void> {
     try {
       const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
-      const snap = await getDocs(productsRef);
+      const snap = await getDocs(query(productsRef, limit(500)));
       this.garments = snap.docs.map(doc => ({
         id: doc.id,
         name: doc.data()['name'] || doc.id,
@@ -183,7 +183,7 @@ export class CreateJobSlipComponent implements OnInit {
   async loadMaterials(): Promise<void> {
     try {
       const materialsRef = collection(this.firestore, `stores/${this.storeId}/materials`);
-      const snap = await getDocs(materialsRef);
+      const snap = await getDocs(query(materialsRef, limit(200)));
       this.materials = snap.docs.map(doc => ({
         id: doc.id,
         ...doc.data()

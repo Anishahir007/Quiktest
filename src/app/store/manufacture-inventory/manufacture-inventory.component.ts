@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   addDoc,
   doc,
   updateDoc,
@@ -79,36 +79,35 @@ export class ManufactureInventoryComponent implements OnInit {
     this.loadInventory();
   }
 
-  loadInventory(): void {
+  async loadInventory(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.items = rows.map((d) => {
-          const available = Number(d['available']) || 0;
-          const status: 'IN_STOCK' | 'REFILL_NEEDED' = available > 0 ? 'IN_STOCK' : 'REFILL_NEEDED';
-          return {
-            id: d['id'],
-            category: (String(d['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
-            itemType: String(d['itemType'] ?? ''),
-            itemName: String(d['itemName'] ?? ''),
-            color: String(d['color'] ?? ''),
-            available,
-            unit: String(d['unit'] ?? 'METERS'),
-            reserved: Number(d['reserved']) || 0,
-            location: String(d['location'] ?? ''),
-            status,
-            supplier: String(d['supplier'] ?? ''),
-          };
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load inventory', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      this.items = snap.docs.map(d => {
+        const data = d.data() as any;
+        const available = Number(data['available']) || 0;
+        const status: 'IN_STOCK' | 'REFILL_NEEDED' = available > 0 ? 'IN_STOCK' : 'REFILL_NEEDED';
+        return {
+          id: d.id,
+          category: (String(data['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
+          itemType: String(data['itemType'] ?? ''),
+          itemName: String(data['itemName'] ?? ''),
+          color: String(data['color'] ?? ''),
+          available,
+          unit: String(data['unit'] ?? 'METERS'),
+          reserved: Number(data['reserved']) || 0,
+          location: String(data['location'] ?? ''),
+          status,
+          supplier: String(data['supplier'] ?? ''),
+        };
+      });
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load inventory', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   get filteredItems(): ManufactureInventoryItem[] {

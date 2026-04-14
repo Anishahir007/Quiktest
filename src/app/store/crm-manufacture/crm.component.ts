@@ -435,7 +435,7 @@ export class CrmComponent implements OnInit, OnDestroy {
     try {
       const db = getFirestore();
       const ref = collection(db, 'stores', this.storeId, 'users');
-      const snap = await getDocs(ref);
+      const snap = await getDocs(query(ref, limit(100)));
       this.assignableStoreUsers = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() as any) }))
         .filter((u) => u.active !== false)

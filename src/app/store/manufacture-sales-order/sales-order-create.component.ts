@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   addDoc,
   doc,
   getDoc,
@@ -234,40 +234,40 @@ export class SalesOrderCreateComponent implements OnInit, OnChanges {
     }
   }
 
-  loadApprovedSamples(): void {
+  async loadApprovedSamples(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSamples`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.approvedSamples = rows
-          .filter((d) => (d['designApproval'] || '') === 'Approved')
-          .map((d) => {
-            const mapSize = (list: any[]): SizeQtyRow[] =>
-              (list || []).map((r: any) => ({
-                sizeLabel: String(r.sizeLabel ?? ''),
-                quantity: Number(r.quantity) || 0,
-              }));
-            const sizeBreakdown = mapSize(d['sizeBreakdown'] || []);
-            const mats = computeMaterialCostPerPieceFromSampleRows(
-              d['fabrics'],
-              d['trims'],
-              d['accessories']
-            );
-            return {
-              id: d['id'],
-              styleNo: String(d['styleNo'] ?? ''),
-              sampleName: String(d['sampleName'] ?? ''),
-              image: String(d['image'] ?? ''),
-              buyer: String(d['buyer'] ?? ''),
-              colours: String(d['colours'] ?? ''),
-              sizeBreakdown,
-              fabricCostPerPiece: mats.fabricCostPerPiece,
-              trimCostPerPiece: mats.trimCostPerPiece,
-              accessoriesCostPerPiece: mats.accessoriesCostPerPiece,
-              materialCostPerPiece: mats.materialCostPerPiece,
-            };
-          });
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.approvedSamples = rows
+        .filter((d) => (d['designApproval'] || '') === 'Approved')
+        .map((d) => {
+          const mapSize = (list: any[]): SizeQtyRow[] =>
+            (list || []).map((r: any) => ({
+              sizeLabel: String(r.sizeLabel ?? ''),
+              quantity: Number(r.quantity) || 0,
+            }));
+          const sizeBreakdown = mapSize(d['sizeBreakdown'] || []);
+          const mats = computeMaterialCostPerPieceFromSampleRows(
+            d['fabrics'],
+            d['trims'],
+            d['accessories']
+          );
+          return {
+            id: d['id'],
+            styleNo: String(d['styleNo'] ?? ''),
+            sampleName: String(d['sampleName'] ?? ''),
+            image: String(d['image'] ?? ''),
+            buyer: String(d['buyer'] ?? ''),
+            colours: String(d['colours'] ?? ''),
+            sizeBreakdown,
+            fabricCostPerPiece: mats.fabricCostPerPiece,
+            trimCostPerPiece: mats.trimCostPerPiece,
+            accessoriesCostPerPiece: mats.accessoriesCostPerPiece,
+            materialCostPerPiece: mats.materialCostPerPiece,
+          };
+        });
+    } catch(e) { console.error(e); }
   }
 
   setStep(step: number): void {

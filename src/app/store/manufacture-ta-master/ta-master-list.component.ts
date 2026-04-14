@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   doc,
   getDoc,
   deleteDoc,
@@ -65,38 +65,37 @@ export class TaMasterListComponent implements OnInit {
     this.loadSheets();
   }
 
-  loadSheets(): void {
+  async loadSheets(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/taSheets`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.sheets = rows.map((d) => {
-          const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
-          const linked = d['linkedStyles'] || [];
-          const styleNames = Array.isArray(linked)
-            ? linked.map((s: any) => s.styleNo || s.sampleName || '').filter(Boolean)
-            : [];
-          return {
-            id: d['id'],
-            taNumber: String(d['taNumber'] ?? ''),
-            salesOrderId: String(d['salesOrderId'] ?? ''),
-            salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
-            linkedStyles: styleNames.join(', ') || '—',
-            buyerEntity: String(d['buyerEntity'] ?? ''),
-            deadline: String(d['overallOrderDeadline'] ?? d['deadline'] ?? ''),
-            creationDate: String(d['creationDate'] ?? ''),
-            masterDispatchDate: d['masterDispatchDate'] ? String(d['masterDispatchDate']) : undefined,
-            createdAt: created ? new Date(created) : undefined,
-          };
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load T&A sheets', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.sheets = rows.map((d) => {
+        const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
+        const linked = d['linkedStyles'] || [];
+        const styleNames = Array.isArray(linked)
+          ? linked.map((s: any) => s.styleNo || s.sampleName || '').filter(Boolean)
+          : [];
+        return {
+          id: d['id'],
+          taNumber: String(d['taNumber'] ?? ''),
+          salesOrderId: String(d['salesOrderId'] ?? ''),
+          salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
+          linkedStyles: styleNames.join(', ') || '—',
+          buyerEntity: String(d['buyerEntity'] ?? ''),
+          deadline: String(d['overallOrderDeadline'] ?? d['deadline'] ?? ''),
+          creationDate: String(d['creationDate'] ?? ''),
+          masterDispatchDate: d['masterDispatchDate'] ? String(d['masterDispatchDate']) : undefined,
+          createdAt: created ? new Date(created) : undefined,
+        };
+      });
+      this.loading = false;
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load T&A sheets', 'error');
+      this.loading = false;
+    }
   }
 
   get filteredSheets(): TaSheetRecord[] {

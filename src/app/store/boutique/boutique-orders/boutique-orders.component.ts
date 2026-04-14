@@ -1,15 +1,14 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   query,
   orderBy,
 } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
 import { BoutiqueInvoiceService, BoutiqueInvoiceData } from '../services';
 import { BOUTIQUE_ORDER_STATUSES } from '../boutique.constants';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
@@ -21,11 +20,10 @@ import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.compone
   templateUrl: './boutique-orders.component.html',
   styleUrls: ['./boutique-orders.component.css'],
 })
-export class BoutiqueOrdersComponent implements OnInit, OnDestroy {
+export class BoutiqueOrdersComponent implements OnInit {
   storeId = '';
   orders: any[] = [];
   itemsPerPage = 10;
-  private sub?: Subscription;
 
   tableColumns = [
     { label: 'Order No', field: 'orderNumber' },
@@ -69,17 +67,17 @@ export class BoutiqueOrdersComponent implements OnInit, OnDestroy {
     this.loadOrders();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  loadOrders(): void {
-    const colRef = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`);
-    const q = query(colRef, orderBy('createdAt', 'desc'));
-    this.sub = collectionData(q, { idField: 'id' }).subscribe((raw: any[]) => {
+  async loadOrders(): Promise<void> {
+    try {
+      const colRef = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`);
+      const q = query(colRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(q);
+      const raw = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       this.orders = raw.map((o) => this.normalizeOrder(o));
       this.buildFilters();
-    });
+    } catch (err) {
+      console.error('loadOrders error', err);
+    }
   }
 
   normalizeOrder(o: any): any {

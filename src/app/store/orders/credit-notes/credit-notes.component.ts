@@ -1,15 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   orderBy,
   query
 } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 
 interface CreditNoteRow {
@@ -47,7 +46,7 @@ interface CreditNoteStats {
   templateUrl: './credit-notes.component.html',
   styleUrls: ['./credit-notes.component.css']
 })
-export class CreditNotesComponent implements OnInit, OnDestroy {
+export class CreditNotesComponent implements OnInit {
   storeId = '';
   creditNotes: CreditNoteRow[] = [];
   addOrderRoute = '';
@@ -98,14 +97,12 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
   rowRouteBase = '';
   rowIdField = 'orderId';
 
-  private sub?: Subscription;
-
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore
   ) {}
 
-  ngOnInit(): void {
+  async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
     if (!slug) {
       alert('Invalid store ID');
@@ -114,26 +111,20 @@ export class CreditNotesComponent implements OnInit, OnDestroy {
     this.storeId = slug;
     this.rowRouteBase = `stores/${this.storeId}/orders/view`;
     this.addOrderRoute = `/stores/${this.storeId}/orders/add`;
-    this.loadCreditNotes();
+    await this.loadCreditNotes();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private loadCreditNotes(): void {
-    const notesRef = collection(this.firestore, `stores/${this.storeId}/creditNotes`);
-    const notesQuery = query(notesRef, orderBy('createdAt', 'desc'));
-
-    this.sub = collectionData(notesQuery, { idField: 'id' }).subscribe({
-      next: (notes) => {
-        this.creditNotes = notes.map((note: any) => this.normalizeNote(note));
-        this.computeStats();
-      },
-      error: (err) => {
-        console.error('Failed to load credit notes', err);
-      }
-    });
+  private async loadCreditNotes(): Promise<void> {
+    try {
+      const notesRef = collection(this.firestore, `stores/${this.storeId}/creditNotes`);
+      const notesQuery = query(notesRef, orderBy('createdAt', 'desc'));
+      const snap = await getDocs(notesQuery);
+      const notes = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.creditNotes = notes.map((note: any) => this.normalizeNote(note));
+      this.computeStats();
+    } catch (err) {
+      console.error('Failed to load credit notes', err);
+    }
   }
 
   private normalizeNote(note: any): CreditNoteRow {

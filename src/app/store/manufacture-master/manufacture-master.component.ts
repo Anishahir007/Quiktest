@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, addDoc, collection, collectionData, query, orderBy, doc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, addDoc, collection, getDocs, query, orderBy, doc, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 
 type MasterType = 'product' | 'fabric' | 'vendor';
@@ -167,89 +167,88 @@ export class ManufactureMasterComponent implements OnInit {
     this.resetForm();
   }
 
-  private bindCollections(): void {
+  private async bindCollections(): Promise<void> {
     const productsRef = query(collection(this.firestore, `stores/${this.storeId}/manufactureMasterProducts`), orderBy('createdAt', 'desc'));
     const fabricsRef = query(collection(this.firestore, `stores/${this.storeId}/manufactureMasterFabrics`), orderBy('createdAt', 'desc'));
     const vendorsRef = query(collection(this.firestore, `stores/${this.storeId}/manufactureMasterVendors`), orderBy('createdAt', 'desc'));
     const purchaseVendorsRef = collection(this.firestore, `stores/${this.storeId}/vendors`);
 
-    collectionData(productsRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.products = (rows || []).map((d) => ({
-          id: String(d.id),
-          productCode: String(d.productCode ?? ''),
-          productName: String(d.productName ?? ''),
-          category: String(d.category ?? ''),
-          uom: String(d.uom ?? 'PCS'),
-          productType: (d.productType as 'Single' | 'Combo') || 'Single',
-          components: Array.isArray(d.components) ? d.components : [],
-          status: (d.status as any) || 'ACTIVE',
-          createdAt: d.createdAt
-        }));
-        this.loading = false;
-      }
+    const productsSnap = await getDocs(productsRef);
+    this.products = productsSnap.docs.map((d) => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        productCode: String(data.productCode ?? ''),
+        productName: String(data.productName ?? ''),
+        category: String(data.category ?? ''),
+        uom: String(data.uom ?? 'PCS'),
+        productType: (data.productType as 'Single' | 'Combo') || 'Single',
+        components: Array.isArray(data.components) ? data.components : [],
+        status: (data.status as any) || 'ACTIVE',
+        createdAt: data.createdAt
+      };
+    });
+    this.loading = false;
+
+    const fabricsSnap = await getDocs(fabricsRef);
+    this.fabrics = fabricsSnap.docs.map((d) => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        fabricCode: String(data.fabricCode ?? ''),
+        fabricName: String(data.fabricName ?? ''),
+        color: String(data.color ?? ''),
+        fabricType: (String(data.fabricType ?? 'Woven') as 'Woven' | 'Knit' | 'Other'),
+        composition: String(data.composition ?? ''),
+        gsm: Number(data.gsm || 0),
+        width: Number(data.width || 0),
+        shrinkagePct: data.shrinkagePct != null ? Number(data.shrinkagePct) : undefined,
+        rate: data.rate != null ? Number(data.rate) : undefined,
+        hsnCode: data.hsnCode ? String(data.hsnCode) : undefined,
+        uom: String(data.uom ?? 'METER'),
+        defaultWastagePct: Number(data.defaultWastagePct || 0),
+        extraOrderAllowancePct: Number(data.extraOrderAllowancePct || 0),
+        preferredVendorId: data.preferredVendorId ? String(data.preferredVendorId) : undefined,
+        minOrderQty: data.minOrderQty != null ? Number(data.minOrderQty) : undefined,
+        leadTimeDays: data.leadTimeDays != null ? Number(data.leadTimeDays) : undefined,
+        status: (data.status as any) || 'ACTIVE',
+        createdAt: data.createdAt
+      };
     });
 
-    collectionData(fabricsRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.fabrics = (rows || []).map((d) => ({
-          id: String(d.id),
-          fabricCode: String(d.fabricCode ?? ''),
-          fabricName: String(d.fabricName ?? ''),
-          color: String(d.color ?? ''),
-          fabricType: (String(d.fabricType ?? 'Woven') as 'Woven' | 'Knit' | 'Other'),
-          composition: String(d.composition ?? ''),
-          gsm: Number(d.gsm || 0),
-          width: Number(d.width || 0),
-          shrinkagePct: d.shrinkagePct != null ? Number(d.shrinkagePct) : undefined,
-          rate: d.rate != null ? Number(d.rate) : undefined,
-          hsnCode: d.hsnCode ? String(d.hsnCode) : undefined,
-          uom: String(d.uom ?? 'METER'),
-          defaultWastagePct: Number(d.defaultWastagePct || 0),
-          extraOrderAllowancePct: Number(d.extraOrderAllowancePct || 0),
-          preferredVendorId: d.preferredVendorId ? String(d.preferredVendorId) : undefined,
-          minOrderQty: d.minOrderQty != null ? Number(d.minOrderQty) : undefined,
-          leadTimeDays: d.leadTimeDays != null ? Number(d.leadTimeDays) : undefined,
-          status: (d.status as any) || 'ACTIVE',
-          createdAt: d.createdAt
-        }));
-      }
+    const vendorsSnap = await getDocs(vendorsRef);
+    this.vendors = vendorsSnap.docs.map((d) => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        sourceVendorId: data.sourceVendorId ? String(data.sourceVendorId) : undefined,
+        vendorCode: String(data.vendorCode ?? ''),
+        vendorName: String(data.vendorName ?? ''),
+        vendorType: String(data.vendorType ?? ''),
+        gstin: String(data.gstin ?? ''),
+        phone: String(data.phone ?? ''),
+        email: String(data.email ?? ''),
+        address: String(data.address ?? ''),
+        status: (data.status as any) || 'ACTIVE',
+        createdAt: data.createdAt
+      };
     });
 
-    collectionData(vendorsRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.vendors = (rows || []).map((d) => ({
-          id: String(d.id),
-          sourceVendorId: d.sourceVendorId ? String(d.sourceVendorId) : undefined,
-          vendorCode: String(d.vendorCode ?? ''),
-          vendorName: String(d.vendorName ?? ''),
-          vendorType: String(d.vendorType ?? ''),
-          gstin: String(d.gstin ?? ''),
-          phone: String(d.phone ?? ''),
-          email: String(d.email ?? ''),
-          address: String(d.address ?? ''),
-          status: (d.status as any) || 'ACTIVE',
-          createdAt: d.createdAt
-        }));
-      }
+    const purchaseVendorsSnap = await getDocs(purchaseVendorsRef);
+    this.purchaseVendors = purchaseVendorsSnap.docs.map((d) => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        vendorUniqueId: data.vendorUniqueId ? String(data.vendorUniqueId) : undefined,
+        vendorCode: data.vendorCode ? String(data.vendorCode) : undefined,
+        name: String(data.name ?? ''),
+        gstin: data.gstin ? String(data.gstin) : '',
+        phone: data.phone ? String(data.phone) : '',
+        email: data.email ? String(data.email) : '',
+        address: data.address ? String(data.address) : '',
+        status: data.status ? String(data.status) : ''
+      };
     });
-
-    collectionData(purchaseVendorsRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.purchaseVendors = (rows || []).map((d) => ({
-          id: String(d.id),
-          vendorUniqueId: d.vendorUniqueId ? String(d.vendorUniqueId) : undefined,
-          vendorCode: d.vendorCode ? String(d.vendorCode) : undefined,
-          name: String(d.name ?? ''),
-          gstin: d.gstin ? String(d.gstin) : '',
-          phone: d.phone ? String(d.phone) : '',
-          email: d.email ? String(d.email) : '',
-          address: d.address ? String(d.address) : '',
-          status: d.status ? String(d.status) : ''
-        }));
-      }
-    });
-
   }
 
   setActiveType(type: MasterType): void {

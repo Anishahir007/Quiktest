@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -80,28 +80,27 @@ export class VendorComponent implements OnInit {
     this.loadVendors();
   }
 
-  loadVendors(): void {
+  async loadVendors(): Promise<void> {
     this.loading = true;
-    const vendorRef = collection(this.firestore, `stores/${this.storeId}/vendors`);
-    collectionData(vendorRef, { idField: 'id' }).subscribe({
-      next: (data: any[]) => {
-        // Pre-shape a 'contact' field for the table (phone first, else email)
-        this.vendors = (data || []).map(v => ({
-          ...v,
-          vendorCode: v.vendorCode || '',
-          contact: v.phone ? v.phone : (v.email || ''),
-          createdAtDate: this.toDate(v.createdAt),
-          totalPurchaseValue: Number(v.totalPurchaseValue || v.lifetimeSpend || 0),
-          active: v.active ?? !v.disabled
-        }));
-        this.computeSummary();
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load vendors', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const vendorRef = collection(this.firestore, `stores/${this.storeId}/vendors`);
+      const snap = await getDocs(vendorRef);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Pre-shape a 'contact' field for the table (phone first, else email)
+      this.vendors = (data || []).map(v => ({
+        ...v,
+        vendorCode: v.vendorCode || '',
+        contact: v.phone ? v.phone : (v.email || ''),
+        createdAtDate: this.toDate(v.createdAt),
+        totalPurchaseValue: Number(v.totalPurchaseValue || v.lifetimeSpend || 0),
+        active: v.active ?? !v.disabled
+      }));
+      this.computeSummary();
+    } catch {
+      this.toast.show('Failed to load vendors', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private computeSummary() {

@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   doc,
   updateDoc,
   deleteDoc,
@@ -114,78 +114,76 @@ export class RequirementListComponent implements OnInit {
     this.loadInventory();
   }
 
-  loadSheets(): void {
+  async loadSheets(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/requirementSheets`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.sheets = rows.map((d) => {
-          const rawComponents = d['components'] || [];
-          const categories = Array.isArray(rawComponents)
-            ? Array.from(
-                new Set(
-                  rawComponents
-                    .map((c: any) => String(c['category'] ?? '').toUpperCase())
-                    .filter(Boolean)
-                )
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.sheets = rows.map((d) => {
+        const rawComponents = d['components'] || [];
+        const categories = Array.isArray(rawComponents)
+          ? Array.from(
+              new Set(
+                rawComponents
+                  .map((c: any) => String(c['category'] ?? '').toUpperCase())
+                  .filter(Boolean)
               )
-            : [];
-          const components: RequirementComponentDisplay[] = Array.isArray(rawComponents)
-            ? rawComponents.map((c: any, idx: number) => ({
-                id: idx + 1,
-                category: (String(c['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
-                material: String(c['description'] ?? ''),
-                color: String(c['color'] ?? ''),
-                required: Number(c['netRequirement'] ?? 0) || 0,
-                unit: String(c['unit'] ?? 'METERS'),
-                agreedW: Number(c['agreedW'] ?? 0) || 0,
-                agreedL: Number(c['agreedL'] ?? 0) || 0,
-                drop: !!c['drop'],
-                vendor: String(c['targetVendor'] ?? ''),
-              }))
-            : [];
-          return {
-            id: d['id'],
-            salesOrderId: String(d['salesOrderId'] ?? ''),
-            salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
-            styleId: String(d['styleId'] ?? ''),
-            styleNo: String(d['styleNo'] ?? ''),
-            styleName: String(d['styleName'] ?? ''),
-            targetQty: Number(d['targetQty']) || 0,
-            buyerEntity: String(d['buyerEntity'] ?? ''),
-            status: (d['status'] as RequirementStatus) || 'DRAFT',
-            poStatus: d['poStatus'] === 'PO_GENERATED' ? 'PO_GENERATED' : 'PENDING',
-            materialCategories: categories,
-            components,
-          };
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load requirement sheets', 'error');
-        this.loading = false;
-      },
-    });
+            )
+          : [];
+        const components: RequirementComponentDisplay[] = Array.isArray(rawComponents)
+          ? rawComponents.map((c: any, idx: number) => ({
+              id: idx + 1,
+              category: (String(c['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
+              material: String(c['description'] ?? ''),
+              color: String(c['color'] ?? ''),
+              required: Number(c['netRequirement'] ?? 0) || 0,
+              unit: String(c['unit'] ?? 'METERS'),
+              agreedW: Number(c['agreedW'] ?? 0) || 0,
+              agreedL: Number(c['agreedL'] ?? 0) || 0,
+              drop: !!c['drop'],
+              vendor: String(c['targetVendor'] ?? ''),
+            }))
+          : [];
+        return {
+          id: d['id'],
+          salesOrderId: String(d['salesOrderId'] ?? ''),
+          salesOrderNumber: String(d['salesOrderNumber'] ?? ''),
+          styleId: String(d['styleId'] ?? ''),
+          styleNo: String(d['styleNo'] ?? ''),
+          styleName: String(d['styleName'] ?? ''),
+          targetQty: Number(d['targetQty']) || 0,
+          buyerEntity: String(d['buyerEntity'] ?? ''),
+          status: (d['status'] as RequirementStatus) || 'DRAFT',
+          poStatus: d['poStatus'] === 'PO_GENERATED' ? 'PO_GENERATED' : 'PENDING',
+          materialCategories: categories,
+          components,
+        };
+      });
+      this.loading = false;
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load requirement sheets', 'error');
+      this.loading = false;
+    }
   }
 
-  private loadInventory(): void {
+  private async loadInventory(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.inventoryItems = rows.map((d) => ({
-          id: d['id'],
-          category: (String(d['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
-          itemName: String(d['itemName'] ?? ''),
-          available: Number(d['available'] ?? 0) || 0,
-          unit: String(d['unit'] ?? 'METERS'),
-        }));
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load inventory for requirements', 'error');
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.inventoryItems = rows.map((d) => ({
+        id: d['id'],
+        category: (String(d['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
+        itemName: String(d['itemName'] ?? ''),
+        available: Number(d['available'] ?? 0) || 0,
+        unit: String(d['unit'] ?? 'METERS'),
+      }));
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load inventory for requirements', 'error');
+    }
   }
 
   get filteredSheets(): RequirementSheetRecord[] {

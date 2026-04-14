@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Firestore, collection, getDocs } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
 import { CreditManagementService, CreditAccount } from './credit-management.service';
 
 const WARNING_THRESHOLD = 85; // above 85% = warning zone
@@ -82,7 +82,7 @@ export class CreditManagementListComponent implements OnInit {
     if (!this.storeId) return;
     try {
       const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
-      const snap = await getDocs(agentsRef);
+      const snap = await getDocs(query(agentsRef, limit(100)));
       this.agents = snap.docs
         .map((d) => {
           const data = d.data() as any;

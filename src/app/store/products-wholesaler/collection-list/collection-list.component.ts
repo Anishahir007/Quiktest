@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, getDocs, doc, getDoc, collection as fsCollection } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, collection as fsCollection } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -88,44 +88,38 @@ export class CollectionListComponent implements OnInit {
       const allProducts = productSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
       const collectionRef = collection(this.firestore, `stores/${this.storeId}/collections`);
-      collectionData(collectionRef, { idField: 'id' }).subscribe({
-        next: (collections: any[]) => {
-          this.collections = collections.map(col => {
-            const conditions = col.conditions || [];
-            const matchType = col.matchType || 'any';
-            const matchedProducts = this.filterProductsByConditions(allProducts, conditions, matchType);
-            const productCount = matchedProducts.length;
-            const estimatedValue = matchedProducts.reduce((sum, prod) => {
-              const price = Number(prod.price ?? prod.sellingPrice ?? 0);
-              return sum + (isNaN(price) ? 0 : price);
-            }, 0);
+      const snap = await getDocs(collectionRef);
+      const collections: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.collections = collections.map(col => {
+        const conditions = col.conditions || [];
+        const matchType = col.matchType || 'any';
+        const matchedProducts = this.filterProductsByConditions(allProducts, conditions, matchType);
+        const productCount = matchedProducts.length;
+        const estimatedValue = matchedProducts.reduce((sum, prod) => {
+          const price = Number(prod.price ?? prod.sellingPrice ?? 0);
+          return sum + (isNaN(price) ? 0 : price);
+        }, 0);
 
-            const isLocked = !!col.locked;
-            const isExcluded = !!col.excluded;
-            const isFeatured = this.isFeaturedCollection(col);
+        const isLocked = !!col.locked;
+        const isExcluded = !!col.excluded;
+        const isFeatured = this.isFeaturedCollection(col);
 
-            return {
-              ...col,
-              productCount,
-              estimatedValue,
-              lockedStatus: isLocked ? 'Locked' : 'Unlocked',
-              visibilityStatus: isExcluded ? 'Hidden' : 'Visible',
-              locked: isLocked,
-              excluded: isExcluded,
-              isFeatured,
-              lockReason: col.lockReason || ''
-            };
-          });
-
-          this.computeCollectionSummary();
-
-          this.loading = false;
-        },
-        error: () => {
-          this.toast.show('Failed to load collections', 'error');
-          this.loading = false;
-        }
+        return {
+          ...col,
+          productCount,
+          estimatedValue,
+          lockedStatus: isLocked ? 'Locked' : 'Unlocked',
+          visibilityStatus: isExcluded ? 'Hidden' : 'Visible',
+          locked: isLocked,
+          excluded: isExcluded,
+          isFeatured,
+          lockReason: col.lockReason || ''
+        };
       });
+
+      this.computeCollectionSummary();
+
+      this.loading = false;
     } catch (err) {
       this.toast.show('Error fetching products', 'error');
       this.loading = false;

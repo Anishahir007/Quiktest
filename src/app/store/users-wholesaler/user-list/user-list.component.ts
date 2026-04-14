@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { PlanService } from '../../../services/plan.service';
 import { CommonModule } from '@angular/common';
@@ -66,16 +66,17 @@ export class UserListComponent implements OnInit {
     this.loadUsers();
   }
 
-  private loadUsers() {
-    const ref = collection(this.firestore, `stores/${this.storeId}/users`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: async (rows: any[]) => {
-        this.users = rows.map((raw: UserDoc) => this.mapRow(raw));
-        this.computeSummary();
-        await this.checkPlanLimit(rows.length);
-      },
-      error: () => this.toast.show('Failed to load users', 'error')
-    });
+  private async loadUsers() {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/users`);
+      const snap = await getDocs(ref);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.users = rows.map((raw: UserDoc) => this.mapRow(raw));
+      this.computeSummary();
+      await this.checkPlanLimit(rows.length);
+    } catch {
+      this.toast.show('Failed to load users', 'error');
+    }
   }
 
   private async checkPlanLimit(currentUserCount: number) {

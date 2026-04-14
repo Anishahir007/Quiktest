@@ -1,5 +1,5 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
-import { Firestore, collection, getDocs, doc, getDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, Timestamp, query, orderBy, limit } from '@angular/fire/firestore';
 import { CommonModule, DatePipe, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
@@ -294,10 +294,10 @@ topProducts: TopProduct[] = [];
     const safeDocs = <T>(snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) as T }));
 
     const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap] = await Promise.all([
-      getDocs(collection(this.firestore, `stores/${this.storeId}/orders`)),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`)).catch(() => ({ docs: [] })),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/products`)),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/customers`)),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/orders`), orderBy('createdAt', 'desc'), limit(1000))),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`), orderBy('createdAt', 'desc'), limit(500))).catch(() => ({ docs: [] })),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/products`), limit(500))),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/customers`), limit(1000))),
     ]);
 
     const regularOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
@@ -308,7 +308,7 @@ topProducts: TopProduct[] = [];
     this.totalProducts = this.allProducts.length;
 
     try {
-      const sessionsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/analytics/sessions`));
+      const sessionsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/analytics/sessions`), limit(500)));
       this.allSessions = safeDocs<{ createdAt?: any }>(sessionsSnap).map((s: { createdAt: any; }) => ({
         ...s,
         createdAt: this.normalizeTimestamp(s.createdAt)
@@ -317,13 +317,13 @@ topProducts: TopProduct[] = [];
 
     // Load job slips for manufacturer dashboard
     try {
-      const jobSlipsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/jobslips`));
+      const jobSlipsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/jobslips`), orderBy('createdAt', 'desc'), limit(500)));
       this.allJobSlips = safeDocs<any>(jobSlipsSnap).map(this.normalizeJobSlip);
     } catch { this.allJobSlips = []; }
 
     // Load karigars for manufacturer dashboard
     try {
-      const karigarsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/karigars`));
+      const karigarsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/karigars`), limit(200)));
       this.karigars = safeDocs<any>(karigarsSnap);
     } catch { this.karigars = []; }
 

@@ -1,6 +1,6 @@
-import { Component, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, setDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, setDoc } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { ToastService } from '../../services/toast.service';
 import { CommonModule } from '@angular/common';
@@ -10,7 +10,6 @@ import { PurchaseInvoiceService, PurchaseInvoiceData } from './services/purchase
 import { migratePurchaseGstin } from '../../utils/migrate-purchase-gstin';
 import { BarcodeLabelPrintService } from '../settings/barcode-labels/barcode-label-print.service';
 import { BarcodeLabelPdfItem } from '../settings/barcode-labels/barcode-label.types';
-import { Subscription } from 'rxjs';
 import { resolvePurchaseInvoiceStore } from '../utils/resolve-purchase-invoice-store';
 
 type PurchaseDoc = {
@@ -45,10 +44,9 @@ type PurchaseDoc = {
   styleUrls: ['./purchase.component.css'],
   encapsulation: ViewEncapsulation.None
 })
-export class PurchaseComponent implements OnInit, OnDestroy {
+export class PurchaseComponent implements OnInit {
   storeId = '';
   purchases: any[] = [];
-  private purchasesSub?: Subscription;
   private reminderSessionKeys = new Set<string>();
   loading = true;
   migrating = false;
@@ -141,25 +139,20 @@ export class PurchaseComponent implements OnInit, OnDestroy {
     this.loadPurchases();
   }
 
-  ngOnDestroy(): void {
-    this.purchasesSub?.unsubscribe();
-  }
-
-  private loadPurchases() {
+  private async loadPurchases() {
     this.loading = true;
-    const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    this.purchasesSub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.purchases = rows.map((raw: PurchaseDoc) => this.mapRow(raw));
-        this.showDeliveryReminders(this.purchases);
-        this.computeSummary();
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load purchases', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.purchases = rows.map((raw: PurchaseDoc) => this.mapRow(raw));
+      this.showDeliveryReminders(this.purchases);
+      this.computeSummary();
+      this.loading = false;
+    } catch {
+      this.toast.show('Failed to load purchases', 'error');
+      this.loading = false;
+    }
   }
 
   private mapRow(p: PurchaseDoc) {

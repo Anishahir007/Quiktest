@@ -2,9 +2,8 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, getDocs, query, orderBy, updateDoc } from '@angular/fire/firestore';
+import { Firestore, collection, doc, getDoc, getDocs, query, orderBy, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
-import { Subscription } from 'rxjs';
 import {
   isPurchaseCancelled,
   money,
@@ -50,7 +49,6 @@ export class ManufactureVendorViewComponent implements OnInit {
     notes: ''
   };
   private purchaseById = new Map<string, any>();
-  private purchasesSub?: Subscription;
 
   constructor(
     private route: ActivatedRoute,
@@ -69,11 +67,7 @@ export class ManufactureVendorViewComponent implements OnInit {
     this.vendorId = id;
     await this.loadVendor();
     await this.loadBankAccounts();
-    this.loadVendorPayments();
-  }
-
-  ngOnDestroy(): void {
-    this.purchasesSub?.unsubscribe();
+    await this.loadVendorPayments();
   }
 
   private async loadVendor(): Promise<void> {
@@ -113,52 +107,51 @@ export class ManufactureVendorViewComponent implements OnInit {
     return isNaN(d.getTime()) ? null : d;
   }
 
-  private loadVendorPayments(): void {
-    this.purchasesSub?.unsubscribe();
+  private async loadVendorPayments(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    this.purchasesSub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        const targetId = String(this.vendorId || '').trim();
-        const targetName = String(this.vendor?.name || '').trim().toLowerCase();
-        const filtered = (rows || []).filter((p: any) => {
-          if (isPurchaseCancelled(p)) return false;
-          const pid = String(p?.vendorId || '').trim();
-          if (targetId && pid && pid === targetId) return true;
-          if (!targetName) return false;
-          return String(p?.vendorName || '').trim().toLowerCase() === targetName;
-        });
+    try {
+      const snap = await getDocs(ref);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      const targetId = String(this.vendorId || '').trim();
+      const targetName = String(this.vendor?.name || '').trim().toLowerCase();
+      const filtered = (rows || []).filter((p: any) => {
+        if (isPurchaseCancelled(p)) return false;
+        const pid = String(p?.vendorId || '').trim();
+        if (targetId && pid && pid === targetId) return true;
+        if (!targetName) return false;
+        return String(p?.vendorName || '').trim().toLowerCase() === targetName;
+      });
 
-        const mapped: VendorPaymentRow[] = filtered
-          .map((p: any) => ({
-            purchaseId: String(p?.id || ''),
-            invoiceNo: String(p?.invoiceNo || p?.id || ''),
-            invoiceDate: this.toDate(p?.invoiceDate) || this.toDate(p?.createdAt),
-            total: purchaseGrandTotal(p),
-            paid: purchasePaidAmount(p),
-            pending: purchaseBalancePending(p)
-          }))
-          .sort((a, b) => (b.invoiceDate?.getTime?.() || 0) - (a.invoiceDate?.getTime?.() || 0));
+      const mapped: VendorPaymentRow[] = filtered
+        .map((p: any) => ({
+          purchaseId: String(p?.id || ''),
+          invoiceNo: String(p?.invoiceNo || p?.id || ''),
+          invoiceDate: this.toDate(p?.invoiceDate) || this.toDate(p?.createdAt),
+          total: purchaseGrandTotal(p),
+          paid: purchasePaidAmount(p),
+          pending: purchaseBalancePending(p)
+        }))
+        .sort((a, b) => (b.invoiceDate?.getTime?.() || 0) - (a.invoiceDate?.getTime?.() || 0));
 
-        this.purchaseById.clear();
-        for (const p of filtered) {
-          this.purchaseById.set(String(p?.id || ''), p);
-        }
-        this.paymentRows = mapped;
-        if (this.paymentRows.length > 0 && !this.paymentForm.purchaseId) {
-          const firstPending = this.paymentRows.find((r) => r.pending > 0.01);
-          this.paymentForm.purchaseId = firstPending?.purchaseId || this.paymentRows[0].purchaseId;
-        }
-        this.totalPayable = money(mapped.reduce((s, r) => s + r.total, 0));
-        this.totalPaid = money(mapped.reduce((s, r) => s + r.paid, 0));
-        this.totalPending = money(mapped.reduce((s, r) => s + r.pending, 0));
-      },
-      error: () => {
-        this.paymentRows = [];
-        this.totalPayable = 0;
-        this.totalPaid = 0;
-        this.totalPending = 0;
+      this.purchaseById.clear();
+      for (const p of filtered) {
+        this.purchaseById.set(String(p?.id || ''), p);
       }
-    });
+      this.paymentRows = mapped;
+      if (this.paymentRows.length > 0 && !this.paymentForm.purchaseId) {
+        const firstPending = this.paymentRows.find((r) => r.pending > 0.01);
+        this.paymentForm.purchaseId = firstPending?.purchaseId || this.paymentRows[0].purchaseId;
+      }
+      this.totalPayable = money(mapped.reduce((s, r) => s + r.total, 0));
+      this.totalPaid = money(mapped.reduce((s, r) => s + r.paid, 0));
+      this.totalPending = money(mapped.reduce((s, r) => s + r.pending, 0));
+    } catch (e) {
+      console.error(e);
+      this.paymentRows = [];
+      this.totalPayable = 0;
+      this.totalPaid = 0;
+      this.totalPending = 0;
+    }
   }
 
   private async loadBankAccounts(): Promise<void> {

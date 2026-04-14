@@ -1,5 +1,5 @@
 import { Component, OnInit, ViewEncapsulation, signal } from '@angular/core';
-import { Firestore, collection, getDocs, doc, getDoc, query, orderBy, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, query, orderBy, where, limit, getCountFromServer, Timestamp } from '@angular/fire/firestore';
 import { CommonModule, DatePipe, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import type { ChartData, ChartOptions } from 'chart.js';
@@ -430,12 +430,24 @@ topProducts: TopProduct[] = [];
   private async bootstrap() {
     const safeDocs = <T>(snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) as T }));
 
-    const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap, purchasesSnap] = await Promise.all([
-      getDocs(collection(this.firestore, `stores/${this.storeId}/orders`)),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`)).catch(() => ({ docs: [] })),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/products`)),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/customers`)),
-      getDocs(collection(this.firestore, `stores/${this.storeId}/purchases`)).catch(() => ({ docs: [] })),
+    // Limit reads: load last 365 days only (covers all range presets incl. 365d)
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+    const cutoffTs = Timestamp.fromDate(cutoff);
+
+    const ordersRef   = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const boutiqRef   = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`);
+    const productsRef = collection(this.firestore, `stores/${this.storeId}/products`);
+    const customersRef= collection(this.firestore, `stores/${this.storeId}/customers`);
+    const purchasesRef= collection(this.firestore, `stores/${this.storeId}/purchases`);
+
+    const [ordersSnap, boutiqueOrdersSnap, productsSnap, customersSnap, purchasesSnap, productsCount] = await Promise.all([
+      getDocs(query(ordersRef,    where('createdAt', '>=', cutoffTs), orderBy('createdAt', 'desc'))),
+      getDocs(query(boutiqRef,    where('createdAt', '>=', cutoffTs), orderBy('createdAt', 'desc'))).catch(() => ({ docs: [] })),
+      getDocs(query(productsRef,  limit(500))),
+      getDocs(query(customersRef, orderBy('lastOrderDate', 'desc'), limit(500))),
+      getDocs(query(purchasesRef, where('createdAt', '>=', cutoffTs), orderBy('createdAt', 'desc'))).catch(() => ({ docs: [] })),
+      getCountFromServer(query(productsRef)).catch(() => null),
     ]);
 
     const regularOrders = safeDocs<OrderDoc>(ordersSnap).map(this.normalizeOrder);
@@ -444,10 +456,10 @@ topProducts: TopProduct[] = [];
     this.allProducts = safeDocs<ProductDoc>(productsSnap);
     this.allCustomers = safeDocs<CustomerDoc>(customersSnap).map(this.normalizeCustomer);
     this.allPurchases = safeDocs<any>(purchasesSnap);
-    this.totalProducts = this.allProducts.length;
+    this.totalProducts = productsCount ? productsCount.data().count : this.allProducts.length;
 
     try {
-      const sessionsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/analytics/sessions`));
+      const sessionsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/analytics/sessions`), limit(1000)));
       this.allSessions = safeDocs<{ createdAt?: any }>(sessionsSnap).map((s: { createdAt: any; }) => ({
         ...s,
         createdAt: this.normalizeTimestamp(s.createdAt)
@@ -464,12 +476,12 @@ topProducts: TopProduct[] = [];
     try {
       this.jobSlipsLoading = true;
       const jobSlipsRef = collection(this.firestore, `stores/${this.storeId}/jobslips`);
-      const q = query(jobSlipsRef, orderBy('jobSlipDate', 'desc'));
+      const q = query(jobSlipsRef, orderBy('jobSlipDate', 'desc'), limit(500));
       const snap = await getDocs(q);
       this.allJobSlips = snap.docs.map(d => this.normalizeJobSlip({ id: d.id, ...d.data() as any }));
 
       try {
-        const karigarsSnap = await getDocs(collection(this.firestore, `stores/${this.storeId}/karigars`));
+        const karigarsSnap = await getDocs(query(collection(this.firestore, `stores/${this.storeId}/karigars`), limit(200)));
         this.karigars = karigarsSnap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       } catch { this.karigars = []; }
 

@@ -1,6 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { Firestore, collectionData, collection } from '@angular/fire/firestore';
-import { Observable } from 'rxjs';
+import { Firestore, getDocs, collection, query, limit } from '@angular/fire/firestore';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -44,9 +43,11 @@ export class StoreListComponent implements OnInit {
 
   constructor(private firestore: Firestore) {}
 
-  ngOnInit(): void {
-    const storeRef = collection(this.firestore, 'stores');
-    collectionData(storeRef, { idField: 'id' }).subscribe((stores) => {
+  async ngOnInit(): Promise<void> {
+    try {
+      const storeRef = collection(this.firestore, 'stores');
+      const snap = await getDocs(query(storeRef, limit(200)));
+      const stores = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       this.storeData = stores.map((store: any) => {
         return {
           ...store,
@@ -57,7 +58,9 @@ export class StoreListComponent implements OnInit {
           }) || '-'
         };
       });
-    });
+    } catch (err) {
+      console.error('Error loading stores', err);
+    }
   }
 
 

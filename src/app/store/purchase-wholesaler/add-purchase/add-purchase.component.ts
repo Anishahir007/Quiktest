@@ -3,7 +3,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
   doc,
   getDoc,
   getDocs,
@@ -233,11 +232,10 @@ export class AddPurchaseComponent implements OnInit {
     }
   }
 
-  loadVendors() {
+  async loadVendors() {
     const ref = collection(this.firestore, `stores/${this.storeId}/vendors`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      this.vendors = rows as Vendor[];
-    });
+    const snap = await getDocs(ref);
+    this.vendors = snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Vendor[];
   }
 
   async onVendorChange() {
@@ -256,22 +254,21 @@ export class AddPurchaseComponent implements OnInit {
     }
   }
 
-  loadAgents() {
+  async loadAgents() {
     const ref = collection(this.firestore, `stores/${this.storeId}/agents`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      this.agents = rows as Agent[];
-    });
+    const snap = await getDocs(ref);
+    this.agents = snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Agent[];
   }
 
-  loadProducts() {
+  async loadProducts() {
     const ref = collection(this.firestore, `stores/${this.storeId}/products`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      this.products = (rows || []).map((r) => this.hydrateProduct(r)).filter((p) => {
-        const hasSku = !!String(p.sku || '').trim();
-        const hasArticle = !!String(p.article || '').trim();
-        const hasColors = Array.isArray(p.colorVariants) && p.colorVariants.length > 0;
-        return hasSku || hasArticle || hasColors;
-      });
+    const snap = await getDocs(ref);
+    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    this.products = (rows || []).map((r) => this.hydrateProduct(r)).filter((p) => {
+      const hasSku = !!String(p.sku || '').trim();
+      const hasArticle = !!String(p.article || '').trim();
+      const hasColors = Array.isArray(p.colorVariants) && p.colorVariants.length > 0;
+      return hasSku || hasArticle || hasColors;
     });
   }
 

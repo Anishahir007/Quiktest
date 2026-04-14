@@ -235,8 +235,12 @@ export class ViewStoreComponent implements OnInit {
       if (type === 'activity') {
         const q = query(colPath, orderBy('timestamp', 'desc'), limit(100));
         snap = await getDocs(q);
+      } else if (type === 'orders') {
+        snap = await getDocs(query(colPath, orderBy('createdAt', 'desc'), limit(500)));
+      } else if (type === 'products') {
+        snap = await getDocs(query(colPath, limit(500)));
       } else {
-        snap = await getDocs(colPath);
+        snap = await getDocs(query(colPath, limit(100)));
       }
 
       switch (type) {

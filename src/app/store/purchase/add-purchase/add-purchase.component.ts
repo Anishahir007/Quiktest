@@ -3,7 +3,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
   doc,
   getDoc,
   getDocs,
@@ -210,11 +209,10 @@ export class AddPurchaseComponent implements OnInit {
     }
   }
 
-  loadVendors() {
+  async loadVendors(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/vendors`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      this.vendors = rows as Vendor[];
-    });
+    const snap = await getDocs(ref);
+    this.vendors = snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Vendor[];
   }
 
   async onVendorChange() {
@@ -233,19 +231,18 @@ export class AddPurchaseComponent implements OnInit {
     }
   }
 
-  loadAgents() {
+  async loadAgents(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/agents`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      this.agents = rows as Agent[];
-    });
+    const snap = await getDocs(ref);
+    this.agents = snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Agent[];
   }
 
-  loadProducts() {
+  async loadProducts(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/products`);
-    collectionData(ref, { idField: 'id' }).subscribe((rows: any[]) => {
-      // Filter products where SKU is missing (p.sku is mandatory)
-      this.products = (rows || []).map(r => this.hydrateProduct(r)).filter(p => p.sku); 
-    });
+    const snap = await getDocs(ref);
+    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    // Filter products where SKU is missing (p.sku is mandatory)
+    this.products = (rows || []).map(r => this.hydrateProduct(r)).filter(p => p.sku);
   }
 
   async loadExistingPurchase(id: string) {

@@ -2,18 +2,16 @@ import { Component, OnInit, ViewEncapsulation, OnDestroy, NgZone } from '@angula
 import {
   Firestore,
   collection,
-  collectionData,
   doc,
   getDoc,
   getDocs,
   addDoc,
-  Timestamp, 
+  Timestamp,
 } from '@angular/fire/firestore';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../../../utils/gst-slab.util';
 
 // --- Types copied from CheckoutComponent for full sync ---
@@ -66,7 +64,6 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
 
   private focusHandler?: () => void;
   private prevCustomerCount = 0;
-  private subs: Subscription[] = [];
   
   // Settings
   shippingSettings: ShippingSettings | null = null;
@@ -147,7 +144,6 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.subs.forEach(s => s.unsubscribe());
     if (this.focusHandler) window.removeEventListener('focus', this.focusHandler);
   }
   
@@ -193,20 +189,18 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   }
 
   /* ---------- Product list & dropdown ---------- */
-  loadProducts(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/products`);
-    const s = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (data: any[]) => {
-        // stable ordering & ensure fields exist
-        this.products = (data || []).map(p => ({ price: 0, photos: [], sizes: [], categoryId: p.category || null, ...p }))
-          .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-      },
-      error: err => {
-        console.error('loadProducts error', err);
-        this.products = [];
-      }
-    });
-    this.subs.push(s);
+  async loadProducts(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/products`);
+      const snap = await getDocs(ref);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // stable ordering & ensure fields exist
+      this.products = (data || []).map(p => ({ price: 0, photos: [], sizes: [], categoryId: p.category || null, ...p }))
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    } catch (err) {
+      console.error('loadProducts error', err);
+      this.products = [];
+    }
   }
 
   openDropdown() { this.dropdownOpen = true; }
@@ -244,22 +238,20 @@ export class UpsertOrderComponent implements OnInit, OnDestroy {
   }
 
   /* ---------- Customers ---------- */
-  loadCustomers(force = false): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/customers`);
-    const s = collectionData(ref, { idField: 'id' }).subscribe({
-      next: data => {
-        this.customers = (data || []).sort((a: any, b: any) => (a.firstName || '').localeCompare(b.firstName || ''));
-        if (force && this.customers.length > 0) {
-          this.selectedCustomer = this.customers[this.customers.length - 1];
-        }
-        this.prevCustomerCount = this.customers?.length || 0; // Update count after loading
-      },
-      error: err => {
-        console.error('loadCustomers error', err);
-        this.customers = [];
+  async loadCustomers(force = false): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/customers`);
+      const snap = await getDocs(ref);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.customers = (data || []).sort((a: any, b: any) => (a.firstName || '').localeCompare(b.firstName || ''));
+      if (force && this.customers.length > 0) {
+        this.selectedCustomer = this.customers[this.customers.length - 1];
       }
-    });
-    this.subs.push(s);
+      this.prevCustomerCount = this.customers?.length || 0; // Update count after loading
+    } catch (err) {
+      console.error('loadCustomers error', err);
+      this.customers = [];
+    }
   }
 
   rememberCustomerCount() {

@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, updateDoc, deleteDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, updateDoc, deleteDoc } from '@angular/fire/firestore';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -66,20 +66,19 @@ export class CouponListComponent implements OnInit {
     this.loadCoupons();
   }
 
-  private loadCoupons() {
+  private async loadCoupons() {
     this.loading = true;
-    const ref = collection(this.firestore, `stores/${this.storeId}/coupons`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.coupons = rows.map((raw: CouponDoc) => this.mapRow(raw));
-        this.loading = false;
-      },
-      error: (err) => {
-        console.error('Failed to load coupons', err);
-        this.toast.show('Failed to load coupons', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/coupons`);
+      const snap = await getDocs(ref);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.coupons = rows.map((raw: CouponDoc) => this.mapRow(raw));
+    } catch (err) {
+      console.error('Failed to load coupons', err);
+      this.toast.show('Failed to load coupons', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private mapRow(c: CouponDoc) {

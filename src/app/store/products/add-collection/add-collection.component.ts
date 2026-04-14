@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Firestore, doc, getDoc, setDoc, updateDoc, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, setDoc, updateDoc, collection, getDocs } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { v4 as uuidv4 } from 'uuid';
 import { ToastService } from '../../../services/toast.service';
@@ -113,15 +113,13 @@ export class AddCollectionComponent implements OnInit {
     this.loading = false;
   }
 
-  loadProducts() {
+  async loadProducts(): Promise<void> {
     const productRef = collection(this.firestore, `stores/${this.storeId}/products`);
-    // Note: Using collectionData to get real-time updates.
-    const sub = collectionData(productRef, { idField: 'id' }).subscribe((products: any[]) => {
-      this.allProducts = products;
+    try {
+      const snap = await getDocs(productRef);
+      this.allProducts = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       this.updateMatchedProducts();
-    });
-    // In a production app, you'd want to unsubscribe in ngOnDestroy.
-    // (A complete implementation would add this.subs.push(sub) and manage it in ngOnDestroy.)
+    } catch(e) { console.error(e); }
   }
 
   addCondition() {

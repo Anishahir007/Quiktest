@@ -1,6 +1,6 @@
 import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, doc, getDoc, setDoc, updateDoc, writeBatch } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc, setDoc, updateDoc, writeBatch, query, limit } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -193,93 +193,71 @@ export class ManufactureAgentComponent implements OnInit {
     return this.canCreateAgentDirectly || this.canCreateAgentRequest;
   }
 
-  loadAgents(): void {
+  async loadAgents(): Promise<void> {
     this.loading = true;
-    const agentRef = collection(this.firestore, `stores/${this.storeId}/agents`);
-    collectionData(agentRef, { idField: 'id' }).subscribe({
-      next: (data: any[]) => {
-        // Pre-shape data for the table
-        this.agents = (data || []).map(a => ({
-          ...a,
-          contact: a.phone ? a.phone : (a.email || ''),
-          purchaserDisplay: this.formatContactLine(a.purchaserName, a.purchaserPhone),
-          accountsDisplay: this.formatContactLine(a.accountsName, a.accountsPhone),
-          referencesDisplay: this.formatReferencesSummary(a.referenceEntries),
-          createdAtDate: this.toDate(a.createdAt),
-          totalSales: Number(a.totalSales || 0),
-          totalCommissionEarned: Number(a.totalCommissionEarned || 0),
-          totalCommissionPaid: Number(a.totalCommissionPaid || 0),
-          active: a.status === 'active',
-          commissionTypeDisplay: this.getCommissionTypeDisplay(a.commissionType),
-          commissionRateDisplay: this.getCommissionRateDisplay(a),
-          totalSalesDisplay: this.currency(a.totalSales || 0),
-          totalCommissionDisplay: this.currency(a.totalCommissionEarned || 0)
-        }));
-        this.applyFilters();
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load agents', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const agentRef = collection(this.firestore, `stores/${this.storeId}/agents`);
+      const snap = await getDocs(agentRef);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Pre-shape data for the table
+      this.agents = (data || []).map(a => ({
+        ...a,
+        contact: a.phone ? a.phone : (a.email || ''),
+        purchaserDisplay: this.formatContactLine(a.purchaserName, a.purchaserPhone),
+        accountsDisplay: this.formatContactLine(a.accountsName, a.accountsPhone),
+        referencesDisplay: this.formatReferencesSummary(a.referenceEntries),
+        createdAtDate: this.toDate(a.createdAt),
+        totalSales: Number(a.totalSales || 0),
+        totalCommissionEarned: Number(a.totalCommissionEarned || 0),
+        totalCommissionPaid: Number(a.totalCommissionPaid || 0),
+        active: a.status === 'active',
+        commissionTypeDisplay: this.getCommissionTypeDisplay(a.commissionType),
+        commissionRateDisplay: this.getCommissionRateDisplay(a),
+        totalSalesDisplay: this.currency(a.totalSales || 0),
+        totalCommissionDisplay: this.currency(a.totalCommissionEarned || 0)
+      }));
+      this.applyFilters();
+    } catch {
+      this.toast.show('Failed to load agents', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
-  loadAgentKpiSources(): void {
-    const purchaseRef = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    collectionData(purchaseRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.rawPurchases = rows || [];
-        this.computeSummary();
-      },
-      error: () => {
-        this.rawPurchases = [];
-        this.computeSummary();
-      }
-    });
+  async loadAgentKpiSources(): Promise<void> {
+    const [purchasesSnap, salesOrdersSnap, ordersSnap] = await Promise.allSettled([
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/purchases`), limit(500))),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/salesOrders`), limit(500))),
+      getDocs(query(collection(this.firestore, `stores/${this.storeId}/orders`), limit(500)))
+    ]);
 
-    const salesOrderRef = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-    collectionData(salesOrderRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.rawSalesOrders = rows || [];
-        this.computeSummary();
-      },
-      error: () => {
-        this.rawSalesOrders = [];
-        this.computeSummary();
-      }
-    });
+    this.rawPurchases = purchasesSnap.status === 'fulfilled'
+      ? purchasesSnap.value.docs.map(d => ({ id: d.id, ...d.data() as any }))
+      : [];
+    this.rawSalesOrders = salesOrdersSnap.status === 'fulfilled'
+      ? salesOrdersSnap.value.docs.map(d => ({ id: d.id, ...d.data() as any }))
+      : [];
+    this.rawOrders = ordersSnap.status === 'fulfilled'
+      ? ordersSnap.value.docs.map(d => ({ id: d.id, ...d.data() as any }))
+      : [];
 
-    const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    collectionData(orderRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.rawOrders = rows || [];
-        this.computeSummary();
-      },
-      error: () => {
-        this.rawOrders = [];
-        this.computeSummary();
-      }
-    });
+    this.computeSummary();
   }
 
-  loadPendingAgentRequests(): void {
+  async loadPendingAgentRequests(): Promise<void> {
     const reqRef = collection(this.firestore, `stores/${this.storeId}/agentApprovalRequests`);
-    collectionData(reqRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.pendingAgentRequests = (rows || [])
-          .filter((r) => String(r?.requestStatus || '').toLowerCase() === 'pending')
-          .map((r) => ({
-            ...r,
-            requestedAtDate: this.toDate(r?.requestedAt),
-            requestedAtLabel: this.toDate(r?.requestedAt)?.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) || '—'
-          }))
-          .sort((a, b) => (b.requestedAtDate?.getTime?.() || 0) - (a.requestedAtDate?.getTime?.() || 0));
-      },
-      error: () => {
-        this.pendingAgentRequests = [];
-      }
-    });
+    try {
+      const snap = await getDocs(reqRef);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.pendingAgentRequests = (rows || [])
+        .filter((r) => String(r?.requestStatus || '').toLowerCase() === 'pending')
+        .map((r) => ({
+          ...r,
+          requestedAtDate: this.toDate(r?.requestedAt),
+          requestedAtLabel: this.toDate(r?.requestedAt)?.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) || '—'
+        }))
+        .sort((a, b) => (b.requestedAtDate?.getTime?.() || 0) - (a.requestedAtDate?.getTime?.() || 0));
+    } catch(e) { console.error(e); this.pendingAgentRequests = []; }
   }
 
   async approveAgentRequest(request: any): Promise<void> {

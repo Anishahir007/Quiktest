@@ -1,7 +1,7 @@
 import { Component, OnInit, ViewEncapsulation, AfterViewInit, OnDestroy, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { ToastService } from '../../services/toast.service';
@@ -119,19 +119,19 @@ export class ExpensesComponent implements OnInit, AfterViewInit, OnDestroy {
     this.gsapContext?.revert();
   }
 
-  private loadExpenses() {
+  private async loadExpenses() {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/expenses`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.expenses = (rows || []).map((raw: ExpenseDoc) => this.mapRow(raw));
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load expenses', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const snap = await getDocs(query(ref, limit(500)));
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.expenses = (rows || []).map((raw: ExpenseDoc) => this.mapRow(raw));
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load expenses', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private mapRow(e: ExpenseDoc) {

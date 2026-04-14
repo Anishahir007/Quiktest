@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collectionData, collection, getDocs, doc, getDoc } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, doc, getDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -57,20 +57,18 @@ export class CategoryListComponent implements OnInit {
     this.loadCategories();
   }
 
-  loadCategories(): void {
+  async loadCategories(): Promise<void> {
     this.loading = true;
-    const categoryRef = collection(this.firestore, `stores/${this.storeId}/category`);
-    collectionData(categoryRef, { idField: 'id' }).subscribe({
-      next: (data) => {
-        this.categories = data;
-        this.computeCategorySummary();
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load categories', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const categoryRef = collection(this.firestore, `stores/${this.storeId}/category`);
+      const snap = await getDocs(categoryRef);
+      this.categories = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.computeCategorySummary();
+      this.loading = false;
+    } catch {
+      this.toast.show('Failed to load categories', 'error');
+      this.loading = false;
+    }
   }
 
   private async computeCategorySummary() {

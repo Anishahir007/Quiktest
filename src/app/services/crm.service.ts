@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, collectionData, doc, docData, setDoc, deleteDoc, updateDoc, query, where, orderBy, getDocs, getDoc, Timestamp, deleteField } from '@angular/fire/firestore';
-import { Observable, map, combineLatest } from 'rxjs';
+import { Firestore, collection, doc, docData, setDoc, deleteDoc, updateDoc, query, where, orderBy, limit, getDocs, getDoc, Timestamp, deleteField } from '@angular/fire/firestore';
+import { Observable, from, map, combineLatest } from 'rxjs';
 import { AuthService } from './auth.service';
 
 export interface Meeting {
@@ -111,8 +111,9 @@ export class CrmService {
 
     // If sales-associate, only show assigned leads
     if (userRole === 'sales-associate' && userId) {
-      const q = query(leadsRef, where('assignedTo', '==', userId));
-      return collectionData(q, { idField: 'id' }).pipe(
+      const q = query(leadsRef, where('assignedTo', '==', userId), limit(500));
+      return from(getDocs(q)).pipe(
+        map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Lead[]),
         map((leads: any[]) => leads.map(lead => ({
           ...lead,
           createdAt: lead.createdAt?.toDate?.() || lead.createdAt,
@@ -121,9 +122,10 @@ export class CrmService {
         })))
       );
     }
-    
+
     // Admin and sales-manager see all leads
-    return collectionData(leadsRef, { idField: 'id' }).pipe(
+    return from(getDocs(query(leadsRef, limit(1000)))).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Lead[]),
       map((leads: any[]) => leads.map(lead => ({
         ...lead,
         createdAt: lead.createdAt?.toDate?.() || lead.createdAt,
@@ -606,14 +608,15 @@ export class CrmService {
   }
 
   // Get meetings for a lead
-  async getLeadMeetings(leadId: string): Promise<Observable<Meeting[]>> {
+  getLeadMeetings(leadId: string): Observable<Meeting[]> {
     const meetingsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/meetings`);
-    return collectionData(meetingsRef, { idField: 'id' }).pipe(
+    return from(getDocs(meetingsRef)).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any }))),
       map((meetings: any[]) => meetings.map(meeting => ({
         ...meeting,
         createdAt: meeting.createdAt?.toDate?.() || meeting.createdAt,
         completedAt: meeting.completedAt?.toDate?.() || meeting.completedAt
-      })))
+      })) as Meeting[])
     );
   }
 
@@ -697,13 +700,14 @@ export class CrmService {
   }
 
   // Get follow-ups for a lead
-  async getLeadFollowUps(leadId: string): Promise<Observable<FollowUp[]>> {
+  getLeadFollowUps(leadId: string): Observable<FollowUp[]> {
     const followUpsRef = collection(this.firestore, `${this.leadsCollection}/${leadId}/followUps`);
-    return collectionData(followUpsRef, { idField: 'id' }).pipe(
+    return from(getDocs(followUpsRef)).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any }))),
       map((followUps: any[]) => followUps.map(followUp => ({
         ...followUp,
         createdAt: followUp.createdAt?.toDate?.() || followUp.createdAt
-      })))
+      })) as FollowUp[])
     );
   }
 

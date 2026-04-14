@@ -1,4 +1,4 @@
-import { Component, OnDestroy, ViewEncapsulation } from '@angular/core';
+import { Component, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -6,11 +6,10 @@ import {
   Firestore,
   doc,
   getDoc,
+  getDocs,
   setDoc,
-  collection,
-  collectionData
+  collection
 } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
 import { ToastService } from '../../../services/toast.service';
 
 type StateCode = string;
@@ -23,13 +22,12 @@ type StateCode = string;
   styleUrl: './taxation.component.css',
   encapsulation: ViewEncapsulation.None
 })
-export class TaxationComponent implements OnDestroy {
+export class TaxationComponent {
   storeId = '';
   loading = false;
 
   /** Categories fetched from `stores/{storeId}/category` */
   categories: string[] = [];
-  private categoriesSub?: Subscription;
 
   /** ========= UI shape (arrays) kept for the template ========= */
   taxSettingsUI = {
@@ -65,12 +63,8 @@ export class TaxationComponent implements OnDestroy {
     this.storeId = slug;
 
     await this.loadSettings();
-    this.loadCategories(); // now listens to collection in real-time
+    await this.loadCategories();
     this.exposeGlobal();   // make compute functions & settings available globally
-  }
-
-  ngOnDestroy(): void {
-    this.categoriesSub?.unsubscribe();
   }
 
   /** ========== Firestore I/O ========== */
@@ -237,23 +231,22 @@ export class TaxationComponent implements OnDestroy {
   }
 
   /** ========== Category loader (from stores/{storeId}/category) ========== */
-  loadCategories() {
-    // live subscription to categories collection
+  async loadCategories() {
     const colRef = collection(this.firestore, `stores/${this.storeId}/category`);
-    this.categoriesSub = collectionData(colRef, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        // Expecting docs like { name: string, ... }
-        const names = rows
-          .map(r => (r?.name ?? '').toString().trim())
-          .filter(Boolean);
-        // unique + sorted
-        this.categories = Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
-      },
-      error: () => {
-        this.toast.show('Failed to load categories', 'error');
-        this.categories = [];
-      }
-    });
+    try {
+      const snap = await getDocs(colRef);
+      const rows: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Expecting docs like { name: string, ... }
+      const names = rows
+        .map(r => (r?.name ?? '').toString().trim())
+        .filter(Boolean);
+      // unique + sorted
+      this.categories = Array.from(new Set(names)).sort((a, b) => a.localeCompare(b));
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to load categories', 'error');
+      this.categories = [];
+    }
   }
 
   /** ========== List UI helpers ========== */

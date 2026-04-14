@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Observable, map } from 'rxjs';
+import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
+import { Observable, from } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 @Injectable({
   providedIn: 'root'
@@ -12,8 +13,9 @@ export class UserService {
 
   getUsers(): Observable<any[]> {
     const usersRef = collection(this.firestore, 'Users');
-    return collectionData(usersRef, { idField: 'id' }).pipe(
-      map(users => users.filter(u => 
+    return from(getDocs(query(usersRef, limit(500)))).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any }))),
+      map(users => users.filter(u =>
         (u as any).userRole === 'sales-manager' || (u as any).userRole === 'sales-associate'
       ))
     );

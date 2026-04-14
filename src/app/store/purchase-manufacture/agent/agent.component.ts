@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -86,33 +86,32 @@ export class AgentComponent implements OnInit {
     this.loadAgents();
   }
 
-  loadAgents(): void {
+  async loadAgents(): Promise<void> {
     this.loading = true;
-    const agentRef = collection(this.firestore, `stores/${this.storeId}/agents`);
-    collectionData(agentRef, { idField: 'id' }).subscribe({
-      next: (data: any[]) => {
-        // Pre-shape data for the table
-        this.agents = (data || []).map(a => ({
-          ...a,
-          contact: a.phone ? a.phone : (a.email || ''),
-          createdAtDate: this.toDate(a.createdAt),
-          totalSales: Number(a.totalSales || 0),
-          totalCommissionEarned: Number(a.totalCommissionEarned || 0),
-          totalCommissionPaid: Number(a.totalCommissionPaid || 0),
-          active: a.status === 'active',
-          commissionTypeDisplay: this.getCommissionTypeDisplay(a.commissionType),
-          commissionRateDisplay: this.getCommissionRateDisplay(a),
-          totalSalesDisplay: this.currency(a.totalSales || 0),
-          totalCommissionDisplay: this.currency(a.totalCommissionEarned || 0)
-        }));
-        this.computeSummary();
-        this.loading = false;
-      },
-      error: () => {
-        this.toast.show('Failed to load agents', 'error');
-        this.loading = false;
-      }
-    });
+    try {
+      const agentRef = collection(this.firestore, `stores/${this.storeId}/agents`);
+      const snap = await getDocs(agentRef);
+      const data: any[] = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      // Pre-shape data for the table
+      this.agents = (data || []).map(a => ({
+        ...a,
+        contact: a.phone ? a.phone : (a.email || ''),
+        createdAtDate: this.toDate(a.createdAt),
+        totalSales: Number(a.totalSales || 0),
+        totalCommissionEarned: Number(a.totalCommissionEarned || 0),
+        totalCommissionPaid: Number(a.totalCommissionPaid || 0),
+        active: a.status === 'active',
+        commissionTypeDisplay: this.getCommissionTypeDisplay(a.commissionType),
+        commissionRateDisplay: this.getCommissionRateDisplay(a),
+        totalSalesDisplay: this.currency(a.totalSales || 0),
+        totalCommissionDisplay: this.currency(a.totalCommissionEarned || 0)
+      }));
+      this.computeSummary();
+    } catch {
+      this.toast.show('Failed to load agents', 'error');
+    } finally {
+      this.loading = false;
+    }
   }
 
   private getCommissionTypeDisplay(type: string): string {

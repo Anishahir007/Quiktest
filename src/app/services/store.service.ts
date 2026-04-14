@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
-import { Firestore, collectionData, collection } from '@angular/fire/firestore';
-import { Observable } from 'rxjs';
+import { Firestore, getDocs, collection } from '@angular/fire/firestore';
+import { Observable, from } from 'rxjs';
+import { map } from 'rxjs/operators';
 
 export interface Store {
   id: string;
@@ -17,6 +18,8 @@ export class StoreService {
 
   getStores(): Observable<Store[]> {
     const storeRef = collection(this.firestore, 'stores');
-    return collectionData(storeRef, { idField: 'id' }) as Observable<Store[]>;
+    return from(getDocs(storeRef)).pipe(
+      map(snap => snap.docs.map(d => ({ id: d.id, ...d.data() as any })) as Store[])
+    );
   }
 }

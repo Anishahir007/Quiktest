@@ -10,6 +10,8 @@ import {
   Timestamp,
   doc,
   getDoc,
+  query,
+  limit,
 } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { ToastService } from '../../../services/toast.service';
@@ -172,7 +174,7 @@ export class BoutiquePosComponent implements OnInit {
   async loadCustomers(): Promise<void> {
     try {
       const ref = collection(this.firestore, `stores/${this.storeId}/customers`);
-      const snap = await getDocs(ref);
+      const snap = await getDocs(query(ref, limit(500)));
       this.customers = snap.docs.map((d) => ({
         id: d.id,
         ...d.data(),

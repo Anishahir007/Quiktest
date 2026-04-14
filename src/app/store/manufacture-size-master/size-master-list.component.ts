@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, addDoc, Timestamp } from '@angular/fire/firestore';
+import { Firestore, collection, getDocs, addDoc, Timestamp } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 
 interface SizeMasterRow {
@@ -56,35 +56,34 @@ export class SizeMasterListComponent implements OnInit {
     this.loadCharts();
   }
 
-  loadCharts(): void {
+  async loadCharts(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSizeCharts`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (data: any[]) => {
-        this.charts = data.map((d) => {
-          const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
-          const rows: SizeMasterRow[] = Array.isArray(d['rows'])
-            ? d['rows'].map((r: any) => ({
-                label: String(r.label || '').trim(),
-                measurement: String(r.measurement || '').trim(),
-              }))
-            : [];
-          return {
-            id: d['id'],
-            brandName: String(d['brandName'] || '').trim(),
-            category: String(d['category'] || '').trim(),
-            rows,
-            createdAt: created ? new Date(created) : undefined,
-          };
-        });
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error('Size master load error', e);
-        this.toast.show('Failed to load size master', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.charts = data.map((d) => {
+        const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
+        const rows: SizeMasterRow[] = Array.isArray(d['rows'])
+          ? d['rows'].map((r: any) => ({
+              label: String(r.label || '').trim(),
+              measurement: String(r.measurement || '').trim(),
+            }))
+          : [];
+        return {
+          id: d['id'],
+          brandName: String(d['brandName'] || '').trim(),
+          category: String(d['category'] || '').trim(),
+          rows,
+          createdAt: created ? new Date(created) : undefined,
+        };
+      });
+      this.loading = false;
+    } catch(e) {
+      console.error('Size master load error', e);
+      this.toast.show('Failed to load size master', 'error');
+      this.loading = false;
+    }
   }
 
   openCreate(): void {

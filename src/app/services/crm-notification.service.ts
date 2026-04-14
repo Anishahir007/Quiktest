@@ -157,7 +157,7 @@ export class CrmNotificationService {
 
       // Check leads
       const leadsRef = collection(this.firestore, 'leads');
-      const leadsSnapshot = await getDocs(leadsRef);
+      const leadsSnapshot = await getDocs(query(leadsRef, limit(200)));
 
       for (const leadDoc of leadsSnapshot.docs) {
         const leadData = leadDoc.data();
@@ -165,7 +165,7 @@ export class CrmNotificationService {
 
         // Check reminders
         const remindersRef = collection(this.firestore, `leads/${leadId}/reminders`);
-        const remindersSnapshot = await getDocs(remindersRef);
+        const remindersSnapshot = await getDocs(query(remindersRef, limit(50)));
 
         for (const reminderDoc of remindersSnapshot.docs) {
           const reminderData = reminderDoc.data();
@@ -209,7 +209,7 @@ export class CrmNotificationService {
 
         // Check follow-ups
         const followUpsRef = collection(this.firestore, `leads/${leadId}/followUps`);
-        const followUpsSnapshot = await getDocs(followUpsRef);
+        const followUpsSnapshot = await getDocs(query(followUpsRef, limit(50)));
 
         for (const followUpDoc of followUpsSnapshot.docs) {
           const followUpData = followUpDoc.data();
@@ -245,7 +245,7 @@ export class CrmNotificationService {
 
         // Check meetings
         const meetingsRef = collection(this.firestore, `leads/${leadId}/meetings`);
-        const meetingsSnapshot = await getDocs(meetingsRef);
+        const meetingsSnapshot = await getDocs(query(meetingsRef, limit(50)));
 
         for (const meetingDoc of meetingsSnapshot.docs) {
           const meetingData = meetingDoc.data();

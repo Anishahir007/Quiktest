@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   addDoc,
   doc,
   setDoc,
@@ -183,30 +183,29 @@ export class SamplingListComponent implements OnInit {
     this.loadSamples();
   }
 
-  private loadFabricMasters(): void {
+  private async loadFabricMasters(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureMasterFabrics`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.fabricMasters = (rows || []).map((d) => ({
-          id: String(d.id),
-          fabricCode: String(d.fabricCode ?? ''),
-          fabricName: String(d.fabricName ?? ''),
-          color: String(d.color ?? ''),
-          fabricType: (String(d.fabricType ?? 'Woven') as any) || 'Woven',
-          composition: String(d.composition ?? ''),
-          gsm: Number(d.gsm || 0),
-          width: Number(d.width || 0),
-          uom: String(d.uom ?? 'METER'),
-          status: (String(d.status ?? 'ACTIVE') as any) || 'ACTIVE',
-        }));
-        // If modal is open, sync dropdown selection from stored fabric names.
-        this.syncFabricMasterIds();
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load fabric master', 'error');
-      }
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.fabricMasters = (rows || []).map((d) => ({
+        id: String(d.id),
+        fabricCode: String(d.fabricCode ?? ''),
+        fabricName: String(d.fabricName ?? ''),
+        color: String(d.color ?? ''),
+        fabricType: (String(d.fabricType ?? 'Woven') as any) || 'Woven',
+        composition: String(d.composition ?? ''),
+        gsm: Number(d.gsm || 0),
+        width: Number(d.width || 0),
+        uom: String(d.uom ?? 'METER'),
+        status: (String(d.status ?? 'ACTIVE') as any) || 'ACTIVE',
+      }));
+      // If modal is open, sync dropdown selection from stored fabric names.
+      this.syncFabricMasterIds();
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load fabric master', 'error');
+    }
   }
 
   private syncFabricMasterIds(): void {
@@ -249,28 +248,27 @@ export class SamplingListComponent implements OnInit {
     return hasStyle || hasName;
   }
 
-  loadSamples(): void {
+  async loadSamples(): Promise<void> {
     this.loading = true;
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSamples`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        const mapped = rows.map((d) => this.mapDocToSample(d));
-        this.samples = mapped.filter((s) => this.isRealSample(s));
-        if (!this.selectedSample && this.samples.length) this.selectedSample = this.samples[0];
-        else if (this.selectedSample) {
-          const match = this.samples.find((s) => s.id === this.selectedSample!.id);
-          if (match) this.selectedSample = match;
-        } else {
-          this.selectedSample = null;
-        }
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error(e);
-        this.toast.show('Failed to load samples', 'error');
-        this.loading = false;
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      const mapped = rows.map((d) => this.mapDocToSample(d));
+      this.samples = mapped.filter((s) => this.isRealSample(s));
+      if (!this.selectedSample && this.samples.length) this.selectedSample = this.samples[0];
+      else if (this.selectedSample) {
+        const match = this.samples.find((s) => s.id === this.selectedSample!.id);
+        if (match) this.selectedSample = match;
+      } else {
+        this.selectedSample = null;
+      }
+      this.loading = false;
+    } catch(e) {
+      console.error(e);
+      this.toast.show('Failed to load samples', 'error');
+      this.loading = false;
+    }
   }
 
   private mapDocToSample(d: any): SampleRecord {
@@ -326,21 +324,21 @@ export class SamplingListComponent implements OnInit {
     return sample;
   }
 
-  loadSizeCharts(): void {
+  async loadSizeCharts(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSizeCharts`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.sizeCharts = rows.map((d: any) => ({
-          id: d['id'],
-          brandName: String(d['brandName'] ?? ''),
-          category: String(d['category'] ?? ''),
-          rows: (d['rows'] || []).map((r: any) => ({
-            label: String(r.label ?? '').trim(),
-            measurement: String(r.measurement ?? '').trim(),
-          })),
-        }));
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+      this.sizeCharts = rows.map((d: any) => ({
+        id: d['id'],
+        brandName: String(d['brandName'] ?? ''),
+        category: String(d['category'] ?? ''),
+        rows: (d['rows'] || []).map((r: any) => ({
+          label: String(r.label ?? '').trim(),
+          measurement: String(r.measurement ?? '').trim(),
+        })),
+      }));
+    } catch(e) { console.error(e); }
   }
 
   selectSample(sample: SampleRecord): void {

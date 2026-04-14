@@ -13,7 +13,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   collection,
-  collectionData,
+  getDocs,
   addDoc,
   doc,
   getDoc,
@@ -138,17 +138,16 @@ export class TaMasterFormComponent implements OnInit, OnChanges {
     return `TA-${y}-${r}`;
   }
 
-  loadSalesOrders(): void {
+  async loadSalesOrders(): Promise<void> {
     const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-    collectionData(ref, { idField: 'id' }).subscribe({
-      next: (rows: any[]) => {
-        this.salesOrders = rows.map((d) => ({
-          id: d['id'],
-          soNumber: String(d['soNumber'] ?? ''),
-          buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
-        }));
-      },
-    });
+    try {
+      const snap = await getDocs(ref);
+      this.salesOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any })).map((d) => ({
+        id: d['id'],
+        soNumber: String(d['soNumber'] ?? ''),
+        buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
+      }));
+    } catch(e) { console.error(e); }
   }
 
   onSalesOrderSelect(): void {
