@@ -41,6 +41,11 @@ export const routes: Routes = [
     path: 'not-found',
     component: NotFoundComponent
   },
+  {
+    path: 'theme-preview/torani',
+    loadComponent: () =>
+      import('./theme-preview/torani-preview.component').then((m) => m.ToraniPreviewComponent)
+  },
 
 
   { path: '**', component: NotFoundComponent }

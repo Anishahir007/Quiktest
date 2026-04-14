@@ -1,0 +1,189 @@
+<main class="torani-preview">
+  <header class="torani-header">
+    <div class="header-top">
+      <div class="header-spacer" aria-hidden="true"></div>
+      <div class="logo-pill">Torani</div>
+      <div class="header-icons" aria-label="Header actions">
+        <a href="javascript:void(0)" aria-label="Search">⌕</a>
+        <a href="javascript:void(0)" aria-label="Account">◌</a>
+        <a href="javascript:void(0)" aria-label="Wishlist">♡</a>
+        <a href="javascript:void(0)" aria-label="Cart">🛒</a>
+      </div>
+    </div>
+    <nav class="header-nav">
+      <a href="javascript:void(0)" class="active">New Arrivals</a>
+      <a href="javascript:void(0)">Celebrity Closet</a>
+      <a href="javascript:void(0)">Collections</a>
+      <a href="javascript:void(0)">Women</a>
+      <a href="javascript:void(0)">Men</a>
+      <a href="javascript:void(0)">Kids Wear</a>
+      <a href="javascript:void(0)">Accessories</a>
+      <a href="javascript:void(0)">Client Diaries</a>
+      <a href="javascript:void(0)">Clearance Sale</a>
+    </nav>
+  </header>
+
+  <section class="hero-slider" aria-label="Theme showcase slider">
+    <div
+      class="slides-track"
+      [style.transform]="'translateX(-' + activeSlideIndex * 100 + '%)'"
+    >
+      <article
+        class="slide"
+        *ngFor="let slide of slides"
+        [ngClass]="slide.themeClass"
+      >
+        <div class="slide-content">
+          <h1>{{ slide.title }}</h1>
+          <p>{{ slide.subtitle }}</p>
+        </div>
+      </article>
+    </div>
+
+    <button type="button" class="nav-btn prev" (click)="previousSlide()" aria-label="Previous slide">
+      ‹
+    </button>
+    <button type="button" class="nav-btn next" (click)="nextSlide()" aria-label="Next slide">
+      ›
+    </button>
+
+    <div class="slider-dots" aria-label="Select slide">
+      <button
+        type="button"
+        *ngFor="let slide of slides; let i = index"
+        (click)="goToSlide(i)"
+        [class.active]="activeSlideIndex === i"
+        [attr.aria-label]="'Go to slide ' + (i + 1)"
+      ></button>
+    </div>
+  </section>
+
+  <section class="bestsellers">
+    <h2>Bestsellers</h2>
+    <div class="bestseller-grid">
+      <article class="bestseller-card" *ngFor="let item of bestsellers">
+        <div class="bestseller-image">Lookbook Image</div>
+        <h3>{{ item.name }}</h3>
+        <p>{{ item.price }}</p>
+      </article>
+    </div>
+    <button type="button" class="view-all-btn">View All</button>
+  </section>
+
+  <section class="category-strip">
+    <article class="category-tile" *ngFor="let category of categories" [ngClass]="category.tone">
+      <div class="category-overlay"></div>
+      <h3>{{ category.title }}</h3>
+    </article>
+  </section>
+
+  <section class="spotlight-story">
+    <div class="story-overlay">
+      <h2>{{ spotlightStory.title }}</h2>
+      <p>{{ spotlightStory.description }}</p>
+      <button type="button">Play Video</button>
+    </div>
+  </section>
+
+  <section class="artist-feature">
+    <div class="artist-copy">
+      <h2>{{ artistSpotlight.title }}</h2>
+      <p>{{ artistSpotlight.description }}</p>
+      <button type="button">Shop The Look</button>
+    </div>
+    <div class="artist-collage" aria-hidden="true">
+      <div class="collage-card card-back-left"></div>
+      <div class="collage-card card-back-right"></div>
+      <div class="collage-card card-front"></div>
+      <div class="collage-card card-bottom"></div>
+    </div>
+  </section>
+
+  <section class="shop-by-category">
+    <h2>Shop by Category</h2>
+    <div class="shop-grid">
+      <article class="shop-card" *ngFor="let item of shopByCategory" [ngClass]="item.tone">
+        <div class="shop-overlay"></div>
+        <div class="shop-content">
+          <h3>{{ item.title }}</h3>
+          <button type="button">View Products</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="mens-category-strip">
+    <article class="mens-tile" *ngFor="let item of mensCategoryStrip" [ngClass]="item.tone">
+      <div class="mens-overlay"></div>
+      <h3>{{ item.title }}</h3>
+    </article>
+  </section>
+
+  <section class="curate-look">
+    <h2>{{ curateLook.title }}</h2>
+    <div class="curate-layout">
+      <article class="curate-main">
+        <div class="curate-main-image"></div>
+      </article>
+
+      <aside class="curate-side">
+        <div class="curate-side-image"></div>
+        <div class="curate-meta">
+          <h3>{{ curateLook.sideName }}</h3>
+          <p class="price">{{ curateLook.sidePrice }}</p>
+          <div class="meta-line"></div>
+          <div class="meta-line short"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="best-on-budget">
+    <h2>Best On Budget</h2>
+    <div class="budget-grid">
+      <article class="budget-card" *ngFor="let item of bestOnBudget" [ngClass]="item.tone">
+        <div class="budget-overlay"></div>
+        <h3>{{ item.title }}</h3>
+      </article>
+    </div>
+  </section>
+
+  <section class="wedding-edit">
+    <h2>Introducing The Wedding Edit</h2>
+    <div class="wedding-grid">
+      <article class="wedding-card" *ngFor="let item of weddingEdit" [ngClass]="item.tone">
+        <div class="wedding-overlay"></div>
+        <div class="wedding-content">
+          <h3>{{ item.title }}</h3>
+          <p>Shop Now</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="video-section">
+    <div class="video-canvas" [class.playing]="isVideoPlaying">
+      <button
+        type="button"
+        class="video-toggle"
+        [class.pause]="isVideoPlaying"
+        [class.play]="!isVideoPlaying"
+        (click)="toggleVideoPlayback()"
+        [attr.aria-label]="isVideoPlaying ? 'Pause video' : 'Play video'"
+      ></button>
+    </div>
+  </section>
+
+  <section class="addons-section">
+    <h2>Torani Add-ons</h2>
+    <div class="addons-grid">
+      <article class="addon-card" *ngFor="let item of addOns" [ngClass]="item.tone">
+        <div class="addon-overlay"></div>
+        <div class="addon-content">
+          <h3>{{ item.title }}</h3>
+          <button type="button">View Products</button>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
