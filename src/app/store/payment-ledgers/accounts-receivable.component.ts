@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription, combineLatest } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -47,7 +47,7 @@ export interface ArCustomerRow {
   templateUrl: './accounts-receivable.component.html',
   styleUrls: ['./accounts-receivable.component.scss']
 })
-export class AccountsReceivableComponent implements OnInit, OnDestroy {
+export class AccountsReceivableComponent implements OnInit {
   storeId = '';
   loading = true;
   rows: ArCustomerRow[] = [];
@@ -82,7 +82,7 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
   sumPayable = 0;
   sumPaid = 0;
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -109,26 +109,20 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-    this.sub = combineLatest([
-      collectionData(ordersRef, { idField: 'id' }),
-      collectionData(draftsRef, { idField: 'id' })
-    ]).subscribe({
-      next: ([orders, drafts]) => {
-        this.rows = this.buildRows(orders || [], drafts || []);
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const [orders, drafts] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
+      ]);
+      this.rows = this.buildRows(orders || [], drafts || []);
+      this.applyFilter();
+    } catch (e) {
+      console.error('accounts-receivable load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private toDate(v: any): Date | null {

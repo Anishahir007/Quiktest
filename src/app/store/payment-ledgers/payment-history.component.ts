@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { combineLatest, Subscription } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
@@ -48,7 +48,7 @@ export interface PaymentHistoryDayGroup {
   templateUrl: './payment-history.component.html',
   styleUrls: ['./payment-history.component.scss']
 })
-export class PaymentHistoryComponent implements OnInit, OnDestroy {
+export class PaymentHistoryComponent implements OnInit {
   storeId = '';
   loading = true;
   /** Free text: customer name, phone, order / draft id, reference #, SO #, mode */
@@ -62,7 +62,9 @@ export class PaymentHistoryComponent implements OnInit, OnDestroy {
   filteredCount = 0;
   filteredTotal = 0;
 
-  private sub?: Subscription;
+  /** Paginate by calendar day sections (10 days per page). */
+  historyDayPage = 1;
+  readonly historyDayPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -80,39 +82,48 @@ export class PaymentHistoryComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-    const orders$ = collectionData(ordersRef, { idField: 'id' });
-    const drafts$ = collectionData(draftsRef, { idField: 'id' });
-
-    this.sub = combineLatest([orders$, drafts$]).subscribe({
-      next: ([orders, drafts]) => {
-        const rows: PaymentHistoryRow[] = [];
-        for (const o of orders || []) {
-          if (isAbandonedOrder(o) || isDraftLikeOrder(o)) continue;
-          rows.push(...this.historyRowsFromDoc(o, 'order'));
-        }
-        for (const d of drafts || []) {
-          if (!isPoSalesDraftForLedger(d)) continue;
-          rows.push(...this.historyRowsFromDoc(d, 'draft_po'));
-        }
-        rows.sort((a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0));
-        this.allRows = rows;
-        this.applyFilters();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const [orders, drafts] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
+      ]);
+      const rows: PaymentHistoryRow[] = [];
+      for (const o of orders || []) {
+        if (isAbandonedOrder(o) || isDraftLikeOrder(o)) continue;
+        rows.push(...this.historyRowsFromDoc(o, 'order'));
       }
-    });
+      for (const d of drafts || []) {
+        if (!isPoSalesDraftForLedger(d)) continue;
+        rows.push(...this.historyRowsFromDoc(d, 'draft_po'));
+      }
+      rows.sort((a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0));
+      this.allRows = rows;
+      this.applyFilters();
+    } catch (e) {
+      console.error('payment-history load', e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  get visibleDayGroups(): PaymentHistoryDayGroup[] {
+    const start = (this.historyDayPage - 1) * this.historyDayPageSize;
+    return this.dayGroups.slice(start, start + this.historyDayPageSize);
+  }
+
+  get totalHistoryDayPages(): number {
+    return Math.max(1, Math.ceil(this.dayGroups.length / this.historyDayPageSize));
+  }
+
+  changeHistoryDayPage(delta: number): void {
+    const next = this.historyDayPage + delta;
+    if (next < 1 || next > this.totalHistoryDayPages) return;
+    this.historyDayPage = next;
   }
 
   private historyRowsFromDoc(docData: any, source: 'order' | 'draft_po'): PaymentHistoryRow[] {
@@ -235,6 +246,7 @@ export class PaymentHistoryComponent implements OnInit, OnDestroy {
   }
 
   private applyFilters(): void {
+    this.historyDayPage = 1;
     let list = [...this.allRows];
     const q = this.searchQuery.trim().toLowerCase();
     if (q) {

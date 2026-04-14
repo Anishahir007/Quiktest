@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
-import { Subscription, combineLatest } from 'rxjs';
+import { Firestore, doc, updateDoc } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -53,7 +53,7 @@ export interface CustomerLedgerRow {
   templateUrl: './customer-payment-ledger.component.html',
   styleUrls: ['./customer-payment-ledger.component.scss', './ledger-page.styles.scss']
 })
-export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
+export class CustomerPaymentLedgerComponent implements OnInit {
   storeId = '';
   loading = true;
   rows: CustomerLedgerRow[] = [];
@@ -97,7 +97,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     notes: ''
   };
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
   private docById = new Map<string, { type: 'order' | 'draft'; data: any }>();
 
   constructor(
@@ -115,40 +115,34 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-    this.sub = combineLatest([
-      collectionData(ordersRef, { idField: 'id' }),
-      collectionData(draftsRef, { idField: 'id' })
-    ]).subscribe({
-      next: ([orders, drafts]) => {
-        this.docById.clear();
-        for (const o of orders || []) {
-          this.docById.set(String(o?.id || ''), { type: 'order', data: o });
-        }
-        for (const d of drafts || []) {
-          this.docById.set(String(d?.id || ''), { type: 'draft', data: d });
-        }
-        this.rows = this.buildRows(orders || [], drafts || []);
-        if (this.selectedCustomerKey && !this.rows.find((r) => r.key === this.selectedCustomerKey)) {
-          this.selectedCustomerKey = '';
-          this.selectedOrderId = '';
-        }
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const [orders, drafts] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
+      ]);
+      this.docById.clear();
+      for (const o of orders || []) {
+        this.docById.set(String(o?.id || ''), { type: 'order', data: o });
       }
-    });
+      for (const d of drafts || []) {
+        this.docById.set(String(d?.id || ''), { type: 'draft', data: d });
+      }
+      this.rows = this.buildRows(orders || [], drafts || []);
+      if (this.selectedCustomerKey && !this.rows.find((r) => r.key === this.selectedCustomerKey)) {
+        this.selectedCustomerKey = '';
+        this.selectedOrderId = '';
+      }
+      this.applyFilter();
+    } catch (e) {
+      console.error('customer-payment-ledger load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private buildRows(orders: any[], drafts: any[]): CustomerLedgerRow[] {
@@ -384,6 +378,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
         balance: nextBalance,
         updatedAt: new Date()
       } as any);
+      await this.load();
       this.buyerPaymentForm = {
         ...this.buyerPaymentForm,
         amount: 0,

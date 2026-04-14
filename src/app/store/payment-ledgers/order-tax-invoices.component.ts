@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -40,7 +40,7 @@ export interface OrderTaxInvoiceRow {
   templateUrl: './order-tax-invoices.component.html',
   styleUrls: ['./order-tax-invoices.component.scss']
 })
-export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
+export class OrderTaxInvoicesComponent implements OnInit {
   storeId = '';
   loading = true;
   /** All tax invoice rows from every order */
@@ -84,7 +84,7 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
   totalPaidAcrossOrders = 0;
   totalPayableAcrossOrders = 0;
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -98,7 +98,7 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
   /** Walk ancestors so slug resolves regardless of lazy-route nesting (accounts/tax-invoices vs orders). */
@@ -112,22 +112,17 @@ export class OrderTaxInvoicesComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/orders`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (orders: any[]) => {
-        this.rows = this.buildRows(orders);
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const orders = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders');
+      this.rows = this.buildRows(orders);
+      this.applyFilter();
+    } catch (e) {
+      console.error('order-tax-invoices load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private customerName(o: any): string {

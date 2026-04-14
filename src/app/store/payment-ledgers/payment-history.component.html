@@ -94,7 +94,30 @@
         </div>
       </div>
     } @else {
-      @for (g of dayGroups; track g.ymd) {
+      @if (totalHistoryDayPages > 1) {
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            [disabled]="historyDayPage <= 1"
+            (click)="changeHistoryDayPage(-1)"
+          >
+            Previous
+          </button>
+          <span class="text-muted small">
+            Page {{ historyDayPage }} of {{ totalHistoryDayPages }} · {{ dayGroups.length }} day(s) total
+          </span>
+          <button
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+            [disabled]="historyDayPage >= totalHistoryDayPages"
+            (click)="changeHistoryDayPage(1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+      @for (g of visibleDayGroups; track g.ymd) {
         <section class="ph-day card border-0 shadow-sm mb-3">
           <div class="ph-day__head">
             <h2 class="ph-day__title">{{ g.heading }}</h2>

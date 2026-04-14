@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription, combineLatest } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -43,7 +43,7 @@ export interface PlExpenseLine {
   templateUrl: './profit-loss.component.html',
   styleUrls: ['./profit-loss.component.scss']
 })
-export class ProfitLossComponent implements OnInit, OnDestroy {
+export class ProfitLossComponent implements OnInit {
   storeId = '';
   loading = true;
   dateFrom = '';
@@ -88,7 +88,7 @@ export class ProfitLossComponent implements OnInit, OnDestroy {
     { label: 'Expense ID', field: 'expenseId' }
   ];
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
   private lastOrders: any[] = [];
   private lastPurchases: any[] = [];
   private lastExpenses: any[] = [];
@@ -106,7 +106,7 @@ export class ProfitLossComponent implements OnInit, OnDestroy {
     }
     this.storeId = slug;
     this.applyDefaultMonthRange();
-    this.load();
+    void this.load();
   }
 
   private resolveStoreSlug(route: ActivatedRoute): string | null {
@@ -128,31 +128,23 @@ export class ProfitLossComponent implements OnInit, OnDestroy {
     this.dateTo = `${y}-${pad(m + 1)}-${pad(now.getDate())}`;
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const purchasesRef = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    const expensesRef = collection(this.firestore, `stores/${this.storeId}/expenses`);
-
-    this.sub = combineLatest([
-      collectionData(ordersRef, { idField: 'id' }),
-      collectionData(purchasesRef, { idField: 'id' }),
-      collectionData(expensesRef, { idField: 'id' })
-    ]).subscribe({
-      next: ([orders, purchases, expenses]) => {
-        this.lastOrders = (orders as any[]) || [];
-        this.lastPurchases = (purchases as any[]) || [];
-        this.lastExpenses = (expenses as any[]) || [];
-        this.recomputeFromCache();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const [orders, purchases, expenses] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'purchases'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'expenses'),
+      ]);
+      this.lastOrders = orders || [];
+      this.lastPurchases = purchases || [];
+      this.lastExpenses = expenses || [];
+      this.recomputeFromCache();
+    } catch (e) {
+      console.error('profit-loss load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   onFilterChange(): void {

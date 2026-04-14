@@ -127,7 +127,7 @@
               <app-dynamic-table
                 [data]="orderRows"
                 [columns]="orderTableColumns"
-                [pageSize]="10"
+                [pageSize]="ledgerPageSize"
                 [hasActions]="false"
                 [showAddButton]="false"
                 [rowIdField]="'orderId'">
@@ -142,7 +142,7 @@
               <app-dynamic-table
                 [data]="purchaseRows"
                 [columns]="purchaseTableColumns"
-                [pageSize]="10"
+                [pageSize]="ledgerPageSize"
                 [hasActions]="false"
                 [showAddButton]="false"
                 [rowIdField]="'purchaseId'">
@@ -157,7 +157,7 @@
               <app-dynamic-table
                 [data]="expenseRows"
                 [columns]="expenseTableColumns"
-                [pageSize]="10"
+                [pageSize]="ledgerPageSize"
                 [hasActions]="false"
                 [showAddButton]="false"
                 [rowIdField]="'expenseId'">

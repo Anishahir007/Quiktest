@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, arrayUnion, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore, arrayUnion, doc, updateDoc } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { money } from './ledger-helpers';
 
@@ -28,7 +28,7 @@ type AgentRow = {
   templateUrl: './agent-payment-ledger.component.html',
   styleUrls: ['./agent-payment-ledger.component.scss', './ledger-page.styles.scss']
 })
-export class AgentPaymentLedgerComponent implements OnInit, OnDestroy {
+export class AgentPaymentLedgerComponent implements OnInit {
   storeId = '';
   loading = true;
   rows: AgentRow[] = [];
@@ -52,7 +52,7 @@ export class AgentPaymentLedgerComponent implements OnInit, OnDestroy {
     notes: ''
   };
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
   private agentById = new Map<string, any>();
 
   constructor(
@@ -70,43 +70,39 @@ export class AgentPaymentLedgerComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    this.sub = collectionData(collection(this.firestore, `stores/${this.storeId}/agents`), { idField: 'id' }).subscribe({
-      next: (agents: any[]) => {
-        this.agentById.clear();
-        for (const a of agents || []) this.agentById.set(String(a?.id || ''), a);
-        this.rows = (agents || []).map((a: any) => {
-          const earned = money(Number(a?.totalCommissionEarned || 0));
-          const paid = money(Number(a?.totalCommissionPaid || 0));
-          const pending = money(Math.max(0, earned - paid));
-          const paymentCount = Array.isArray(a?.commissionPayments) ? a.commissionPayments.length : 0;
-          return {
-            id: String(a?.id || ''),
-            name: String(a?.name || '—'),
-            phone: String(a?.phone || ''),
-            earned,
-            paid,
-            pending,
-            paymentCount,
-            status: String(a?.status || 'active'),
-            earnedDisplay: this.formatMoney(earned),
-            paidDisplay: this.formatMoney(paid),
-            pendingDisplay: this.formatMoney(pending)
-          };
-        }).sort((x, y) => y.pending - x.pending);
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const agents = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'agents');
+      this.agentById.clear();
+      for (const a of agents || []) this.agentById.set(String(a?.id || ''), a);
+      this.rows = (agents || []).map((a: any) => {
+        const earned = money(Number(a?.totalCommissionEarned || 0));
+        const paid = money(Number(a?.totalCommissionPaid || 0));
+        const pending = money(Math.max(0, earned - paid));
+        const paymentCount = Array.isArray(a?.commissionPayments) ? a.commissionPayments.length : 0;
+        return {
+          id: String(a?.id || ''),
+          name: String(a?.name || '—'),
+          phone: String(a?.phone || ''),
+          earned,
+          paid,
+          pending,
+          paymentCount,
+          status: String(a?.status || 'active'),
+          earnedDisplay: this.formatMoney(earned),
+          paidDisplay: this.formatMoney(paid),
+          pendingDisplay: this.formatMoney(pending)
+        };
+      }).sort((x, y) => y.pending - x.pending);
+    } catch (e) {
+      console.error('agent-payment-ledger load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   get selectedPending(): number {
@@ -141,6 +137,7 @@ export class AgentPaymentLedgerComponent implements OnInit, OnDestroy {
         totalCommissionPaid: nextPaid,
         updatedAt: new Date()
       } as any);
+      await this.load();
       this.form = {
         ...this.form,
         amount: 0,

@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -33,7 +33,7 @@ export interface TotalPaymentsCustomerRow {
   templateUrl: './total-payments.component.html',
   styleUrls: ['./total-payments.component.scss']
 })
-export class TotalPaymentsComponent implements OnInit, OnDestroy {
+export class TotalPaymentsComponent implements OnInit {
   storeId = '';
   loading = true;
   dateFrom = '';
@@ -67,7 +67,7 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
     { label: 'Orders', field: 'orderLineCount' }
   ];
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -81,7 +81,7 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
   private resolveStoreSlug(route: ActivatedRoute): string | null {
@@ -94,22 +94,16 @@ export class TotalPaymentsComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/orders`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (orders: any[]) => {
-        this.allOrders = orders;
-        this.rebuild();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      this.allOrders = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders');
+      this.rebuild();
+    } catch (e) {
+      console.error('total-payments load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private toDate(v: any): Date | null {

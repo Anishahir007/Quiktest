@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isPurchaseCancelled,
@@ -42,7 +42,7 @@ export interface ApVendorRow {
   templateUrl: './accounts-payable.component.html',
   styleUrls: ['./accounts-payable.component.scss']
 })
-export class AccountsPayableComponent implements OnInit, OnDestroy {
+export class AccountsPayableComponent implements OnInit {
   storeId = '';
   loading = true;
   rows: ApVendorRow[] = [];
@@ -70,8 +70,7 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
   vendorsWithBalance = 0;
   sumBilled = 0;
   sumPaid = 0;
-
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -85,7 +84,7 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
   private resolveStoreSlug(route: ActivatedRoute): string | null {
@@ -98,22 +97,17 @@ export class AccountsPayableComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (purchases: any[]) => {
-        this.rows = this.buildRows(purchases);
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const purchases = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'purchases');
+      this.rows = this.buildRows(purchases);
+      this.applyFilter();
+    } catch (e) {
+      console.error('accounts-payable load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private toDate(v: any): Date | null {

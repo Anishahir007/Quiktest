@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -11,12 +11,11 @@ import {
   query,
   orderBy,
   limit,
-  collectionData,
+  getDocs,
   runTransaction
 } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { AuthService } from '../../services/auth.service';
-import { Subscription, combineLatest } from 'rxjs';
 import { isPaymentApprovalsViewerRole } from './payment-approvals-role.guard';
 
 export type PaymentApprovalFilter = 'all' | 'pending' | 'approved' | 'rejected';
@@ -41,16 +40,16 @@ export interface PaymentRequestRow {
   styleUrls: ['./payment-approvals-queue.component.scss'],
   imports: [CommonModule, FormsModule, RouterModule]
 })
-export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
+export class PaymentApprovalsQueueComponent implements OnInit {
   storeId = '';
   loading = true;
   processingRowKey: string | null = null;
   filter: PaymentApprovalFilter = 'pending';
   rows: PaymentRequestRow[] = [];
-  private sub?: Subscription;
   canApprove = false;
   currentUserId = '';
   currentUserRole = '';
+  readonly queuePageSize = 20;
 
   constructor(
     private route: ActivatedRoute,
@@ -72,13 +71,9 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
     void this.bootstrap();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
   private async bootstrap(): Promise<void> {
     await this.resolveUser();
-    this.loadOrders();
+    await this.loadOrders();
   }
 
   private normalizeRole(r: string): string {
@@ -136,26 +131,23 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
     return this.money(Math.max(0, orderTotal - creditNote));
   }
 
-  loadOrders(): void {
+  async loadOrders(): Promise<void> {
+    this.loading = true;
     const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const orderQuery = query(orderRef, orderBy('createdAt', 'desc'), limit(500));
+    const orderQuery = query(orderRef, orderBy('createdAt', 'desc'), limit(this.queuePageSize));
     const draftCol = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-    const draftQuery = query(draftCol, orderBy('updatedAt', 'desc'), limit(500));
-    this.sub?.unsubscribe();
-    this.sub = combineLatest([
-      collectionData(orderQuery, { idField: 'id' }),
-      collectionData(draftQuery, { idField: 'id' })
-    ]).subscribe({
-      next: ([orders, drafts]) => {
-        this.rebuildRows(orders as any[], drafts as any[]);
-        this.loading = false;
-      },
-      error: (e) => {
-        console.error('[PaymentApprovals] queue load failed', e);
-        this.rows = [];
-        this.loading = false;
-      }
-    });
+    const draftQuery = query(draftCol, orderBy('updatedAt', 'desc'), limit(this.queuePageSize));
+    try {
+      const [ordersSnap, draftsSnap] = await Promise.all([getDocs(orderQuery), getDocs(draftQuery)]);
+      const orders = ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const drafts = draftsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      this.rebuildRows(orders, drafts);
+    } catch (e) {
+      console.error('[PaymentApprovals] queue load failed', e);
+      this.rows = [];
+    } finally {
+      this.loading = false;
+    }
   }
 
   private rebuildRows(orders: any[], drafts: any[]): void {
@@ -341,6 +333,7 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
       }
 
       await updateDoc(orderRef, updates);
+      await this.loadOrders();
       alert('Payment approved and posted to the order.');
     } catch (e) {
       console.error(e);
@@ -502,6 +495,7 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
         t.update(draftRef, updates);
       });
 
+      await this.loadOrders();
       alert('Payment approved and posted to the draft.');
     } catch (e) {
       console.error(e);
@@ -553,6 +547,7 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
         }
       ];
       await updateDoc(orderRef, { pendingPayments, timeline });
+      await this.loadOrders();
       alert('Payment request rejected.');
     } catch (e) {
       console.error(e);
@@ -598,6 +593,7 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
         }
       ];
       await updateDoc(draftRef, { pendingPayments, timeline });
+      await this.loadOrders();
       alert('Payment request rejected.');
     } catch (e) {
       console.error(e);

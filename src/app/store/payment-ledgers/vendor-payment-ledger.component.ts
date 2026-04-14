@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Firestore, doc, updateDoc } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isPurchaseCancelled,
@@ -44,7 +44,7 @@ export interface VendorLedgerRow {
   templateUrl: './vendor-payment-ledger.component.html',
   styleUrls: ['./vendor-payment-ledger.component.scss', './ledger-page.styles.scss']
 })
-export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
+export class VendorPaymentLedgerComponent implements OnInit {
   storeId = '';
   loading = true;
   rows: VendorLedgerRow[] = [];
@@ -83,7 +83,7 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
     notes: ''
   };
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
   private purchaseById = new Map<string, any>();
 
   constructor(
@@ -101,31 +101,26 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (purchases: any[]) => {
-        this.purchaseById.clear();
-        for (const p of purchases || []) this.purchaseById.set(String(p?.id || ''), p);
-        this.rows = this.buildRows(purchases);
-        if (this.selectedVendorKey && !this.rows.find((r) => r.key === this.selectedVendorKey)) {
-          this.selectedVendorKey = '';
-          this.selectedPurchaseId = '';
-        }
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const purchases = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'purchases');
+      this.purchaseById.clear();
+      for (const p of purchases || []) this.purchaseById.set(String(p?.id || ''), p);
+      this.rows = this.buildRows(purchases);
+      if (this.selectedVendorKey && !this.rows.find((r) => r.key === this.selectedVendorKey)) {
+        this.selectedVendorKey = '';
+        this.selectedPurchaseId = '';
       }
-    });
+      this.applyFilter();
+    } catch (e) {
+      console.error('vendor-payment-ledger load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private toDate(v: any): Date | null {
@@ -318,6 +313,7 @@ export class VendorPaymentLedgerComponent implements OnInit, OnDestroy {
         paidAmount: nextPaid,
         updatedAt: new Date()
       } as any);
+      await this.load();
       this.paymentForm = {
         ...this.paymentForm,
         amount: 0,

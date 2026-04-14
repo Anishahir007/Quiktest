@@ -1,9 +1,9 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { combineLatest, Subscription } from 'rxjs';
+import { Firestore } from '@angular/fire/firestore';
+import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
@@ -55,7 +55,7 @@ type BankSummaryRow = {
   templateUrl: './complete-payments.component.html',
   styleUrls: ['./complete-payments.component.scss']
 })
-export class CompletePaymentsComponent implements OnInit, OnDestroy {
+export class CompletePaymentsComponent implements OnInit {
   storeId = '';
   loading = true;
   dateFrom = '';
@@ -91,7 +91,7 @@ export class CompletePaymentsComponent implements OnInit, OnDestroy {
     { label: 'Payments', field: 'txCount' }
   ];
 
-  private sub?: Subscription;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
 
   constructor(
     private route: ActivatedRoute,
@@ -108,36 +108,29 @@ export class CompletePaymentsComponent implements OnInit, OnDestroy {
       return;
     }
     this.storeId = slug;
-    this.load();
+    void this.load();
   }
 
-  ngOnDestroy(): void {
-    this.sub?.unsubscribe();
-  }
-
-  private load(): void {
-    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-    const purchasesRef = collection(this.firestore, `stores/${this.storeId}/purchases`);
-    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
-    const orders$ = collectionData(ordersRef, { idField: 'id' });
-    const purchases$ = collectionData(purchasesRef, { idField: 'id' });
-    const drafts$ = collectionData(draftsRef, { idField: 'id' });
-
-    this.sub = combineLatest([orders$, purchases$, drafts$]).subscribe({
-      next: ([orders, purchases, drafts]) => {
-        const fromOrders = this.extractOrderPayments(orders || []);
-        const fromPurchases = this.extractPurchasePayments(purchases || []);
-        const fromDraftPo = this.extractDraftPoPayments(drafts || []);
-        this.allTxns = [...fromOrders, ...fromPurchases, ...fromDraftPo].sort(
-          (a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0)
-        );
-        this.applyFilter();
-        this.loading = false;
-      },
-      error: () => {
-        this.loading = false;
-      }
-    });
+  private async load(): Promise<void> {
+    this.loading = true;
+    try {
+      const [orders, purchases, drafts] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'orders'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'purchases'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
+      ]);
+      const fromOrders = this.extractOrderPayments(orders || []);
+      const fromPurchases = this.extractPurchasePayments(purchases || []);
+      const fromDraftPo = this.extractDraftPoPayments(drafts || []);
+      this.allTxns = [...fromOrders, ...fromPurchases, ...fromDraftPo].sort(
+        (a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0)
+      );
+      this.applyFilter();
+    } catch (e) {
+      console.error('complete-payments load', e);
+    } finally {
+      this.loading = false;
+    }
   }
 
   private extractOrderPayments(orders: any[]): PaymentTxnRow[] {
