@@ -4,14 +4,14 @@
       <div class="page-eyebrow">Accounts</div>
       <h1 class="page-title">Accounts receivable</h1>
       <p class="page-sub text-muted small mb-0 mt-1">
-        Money <strong>due from customers</strong> from open orders. Positive net balance = receivable; negative = customer advance. Totals follow filters below.
+        Money <strong>due from customers</strong> from open orders and manufacturer draft POs (after approved payments). Positive net balance = receivable; negative = customer advance. Totals follow filters below.
       </p>
     </header>
 
     @if (loading) {
       <div class="text-muted py-5">
         <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-        Loading…
+        Loading orders and draft POs…
       </div>
     } @else {
       <div class="order-summary-grid">

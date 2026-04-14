@@ -5,7 +5,7 @@
         <div class="ledger-hero__eyebrow">Accounts</div>
         <h1 class="ledger-hero__title">Customer payment ledger</h1>
         <p class="ledger-hero__sub">
-          Outstanding and advance balances by customer, rolled from all orders.
+          Outstanding and advance balances by customer, rolled from all orders and manufacturer draft POs (approved payments).
           Positive <strong>net balance</strong> means amount due from the customer; negative means
           advance / overpayment. Expand a row to see each order.
         </p>
@@ -15,7 +15,7 @@
     @if (loading) {
       <div class="text-muted py-5">
         <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-        Loading orders…
+        Loading orders and draft POs…
       </div>
     } @else {
       <div class="ledger-stats">
@@ -97,8 +97,8 @@
               <label class="form-label">Order</label>
               <select class="form-select form-select-sm" [(ngModel)]="selectedOrderId">
                 <option value="">Select order</option>
-                @for (ln of (selectedCustomerRow?.lines || []); track ln.orderId) {
-                  <option [value]="ln.orderId">{{ ln.orderId }} (Bal: {{ formatMoney(ln.balance) }})</option>
+                @for (ln of (selectedCustomerRow?.lines || []); track ln.orderId + ln.docType) {
+                  <option [value]="ln.orderId">{{ ln.lineLabel }} (Bal: {{ formatMoney(ln.balance) }})</option>
                 }
               </select>
             </div>
@@ -150,9 +150,9 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (ln of selectedCustomerRow.lines; track ln.orderId) {
+                  @for (ln of selectedCustomerRow.lines; track ln.orderId + ln.docType) {
                     <tr>
-                      <td>{{ ln.orderId }}</td>
+                      <td>{{ ln.lineLabel }}</td>
                       <td>{{ ln.createdAt ? (ln.createdAt | date:'dd MMM yyyy') : '—' }}</td>
                       <td>{{ formatMoney(ln.discount) }}</td>
                       <td>{{ formatMoney(ln.payable) }}</td>

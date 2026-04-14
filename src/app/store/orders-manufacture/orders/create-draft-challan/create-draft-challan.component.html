@@ -1,0 +1,106 @@
+<div class="ch-page">
+  <div class="ch-head">
+    <div>
+      <h2>Create Sales Challan</h2>
+      <p class="muted">Scan only order items. Other items are blocked.</p>
+    </div>
+    <div class="ch-actions">
+      <a [routerLink]="['/stores', storeId, 'orders', 'view-draft', draftId]" class="btn btn-light btn-sm">Back</a>
+      <span class="badge bg-light text-dark border">Next Challan: {{ challanNoPreview }}</span>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="card p-3">Loading...</div>
+  } @else if (!draft) {
+    <div class="card p-3">Draft not found.</div>
+  } @else {
+    <div class="card p-3 mb-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Order #</label>
+          <div class="fw-semibold">{{ draft.orderNumber || draft.id }}</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">SO #</label>
+          <div class="fw-semibold">{{ draft.salesOrderNumber || '—' }}</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Parcels</label>
+          <input type="number" min="1" step="1" [(ngModel)]="parcelCount" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-3 text-md-end">
+          <div class="small text-muted">Dispatched / Ordered</div>
+          <div class="fw-semibold">{{ dispatchedTotal + scannedTotal }} / {{ orderedTotal }}</div>
+          <div class="small text-muted">Remaining: {{ remainingTotal - scannedTotal }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3 mb-3">
+      <h6 class="mb-2">Scan Verification</h6>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+          <label class="form-label">Scan SKU / Barcode</label>
+          <input
+            type="text"
+            class="form-control"
+            [(ngModel)]="scanInput"
+            (keydown.enter)="onScanEnter()"
+            placeholder="Scan and press Enter"
+          />
+        </div>
+        <div class="col-md-4 text-md-end">
+          <button type="button" class="btn btn-primary" (click)="onScanEnter()">Add Scan</button>
+        </div>
+      </div>
+      @if (scanMessage) {
+        <div class="small mt-2 text-muted">{{ scanMessage }}</div>
+      }
+    </div>
+
+    <div class="card p-3 mb-3">
+      <h6 class="mb-2">Order Items (dispatch verification)</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>SKU</th>
+              <th>Color</th>
+              <th>Size</th>
+              <th class="text-end">Ordered</th>
+              <th class="text-end">Already Dispatched</th>
+              <th class="text-end">Scanned</th>
+              <th class="text-end">Remaining</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of lines; track $index) {
+              <tr>
+                <td>{{ l.name }}</td>
+                <td>{{ l.sku || '—' }}</td>
+                <td>{{ l.color || '—' }}</td>
+                <td>{{ lineSizeDisplay(l) }}</td>
+                <td class="text-end">{{ l.orderedQty }}</td>
+                <td class="text-end">{{ l.alreadyDispatchedQty }}</td>
+                <td class="text-end fw-semibold">{{ l.scannedQty }}</td>
+                <td class="text-end">{{ scannableRemaining(l) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-success" [disabled]="creating" (click)="createChallan()">
+        {{ creating ? 'Creating...' : 'Create Challan' }}
+      </button>
+      <button type="button" class="btn btn-outline-secondary" [disabled]="!createdChallan" (click)="downloadSlip()">
+        Download Slip
+      </button>
+    </div>
+  }
+</div>
+

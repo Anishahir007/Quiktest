@@ -1,0 +1,6 @@
+.ch-page { padding: 1rem; }
+.ch-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1rem; }
+.ch-head h2 { margin:0; font-size:1.3rem; }
+.muted { color:#64748b; margin:0; }
+.ch-actions { display:flex; gap:.5rem; align-items:center; }
+

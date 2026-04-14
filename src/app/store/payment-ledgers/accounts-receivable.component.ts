@@ -3,11 +3,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Subscription, combineLatest } from 'rxjs';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
+  isPoSalesDraftForLedger,
+  draftHasLedgerAmounts,
   money,
   orderBalanceAmount,
   orderPaidAmount,
@@ -17,6 +19,8 @@ import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
 
 export interface ArOrderLine {
   orderId: string;
+  docType: 'order' | 'draft';
+  lineLabel: string;
   createdAt: Date | null;
   payable: number;
   paid: number;
@@ -110,10 +114,14 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
   }
 
   private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/orders`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (orders: any[]) => {
-        this.rows = this.buildRows(orders);
+    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+    this.sub = combineLatest([
+      collectionData(ordersRef, { idField: 'id' }),
+      collectionData(draftsRef, { idField: 'id' })
+    ]).subscribe({
+      next: ([orders, drafts]) => {
+        this.rows = this.buildRows(orders || [], drafts || []);
         this.applyFilter();
         this.loading = false;
       },
@@ -147,15 +155,14 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
     return null;
   }
 
-  private buildRows(orders: any[]): ArCustomerRow[] {
+  private buildRows(orders: any[], drafts: any[]): ArCustomerRow[] {
     const map = new Map<string, ArCustomerRow>();
 
-    for (const raw of orders) {
-      if (isAbandonedOrder(raw) || isDraftLikeOrder(raw)) continue;
+    const pushLine = (raw: any, docType: 'order' | 'draft') => {
       const payable = orderPayableAmount(raw);
       const paid = orderPaidAmount(raw);
       const balance = orderBalanceAmount(raw);
-      if (payable <= 0 && paid <= 0) continue;
+      if (payable <= 0 && paid <= 0) return;
 
       const name =
         `${raw.firstName || ''} ${raw.lastName || ''}`.trim() ||
@@ -165,13 +172,24 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
       const cid = String(raw.customerId || '').trim();
       const key = cid || (phone ? `ph:${phone}` : `nm:${name.toLowerCase()}`);
 
+      const so = raw.salesOrderNumber;
+      const refNo = String(raw.orderNumber || '').trim();
+      const lineLabel =
+        docType === 'draft'
+          ? so != null && Number(so) > 0
+            ? `Draft SO #${so}${refNo ? ` · ${refNo}` : ''}`
+            : `Draft PO${refNo ? ` · ${refNo}` : ''} · ${raw.id}`
+          : String(refNo || raw.id);
+
       const line: ArOrderLine = {
         orderId: raw.id,
+        docType,
+        lineLabel,
         createdAt: this.toDate(raw.createdAt),
         payable,
         paid,
         balance,
-        status: String(raw.status || '—')
+        status: docType === 'draft' ? 'Draft PO' : String(raw.status || '—')
       };
 
       const existing = map.get(key);
@@ -194,6 +212,16 @@ export class AccountsReceivableComponent implements OnInit, OnDestroy {
           netBalance: balance
         });
       }
+    };
+
+    for (const raw of orders) {
+      if (isAbandonedOrder(raw) || isDraftLikeOrder(raw)) continue;
+      pushLine(raw, 'order');
+    }
+    for (const raw of drafts) {
+      if (isAbandonedOrder(raw)) continue;
+      if (!isPoSalesDraftForLedger(raw) || !draftHasLedgerAmounts(raw)) continue;
+      pushLine(raw, 'draft');
     }
 
     return [...map.values()].sort(

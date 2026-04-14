@@ -3,11 +3,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData, doc, updateDoc } from '@angular/fire/firestore';
-import { Subscription } from 'rxjs';
+import { Subscription, combineLatest } from 'rxjs';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isDraftLikeOrder,
+  isPoSalesDraftForLedger,
+  draftHasLedgerAmounts,
   money,
   orderBalanceAmount,
   orderPaidAmount,
@@ -17,6 +19,10 @@ import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
 
 export interface CustomerLedgerLine {
   orderId: string;
+  /** `draft` = `draftOrders/{orderId}` (manufacturer PO); `order` = main orders */
+  docType: 'order' | 'draft';
+  /** Short label for UI (e.g. Draft SO #3) */
+  lineLabel: string;
   createdAt: Date | null;
   discount: number;
   payable: number;
@@ -92,7 +98,7 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
   };
 
   private sub?: Subscription;
-  private orderById = new Map<string, any>();
+  private docById = new Map<string, { type: 'order' | 'draft'; data: any }>();
 
   constructor(
     private route: ActivatedRoute,
@@ -117,14 +123,21 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
   }
 
   private load(): void {
-    const ref = collection(this.firestore, `stores/${this.storeId}/orders`);
-    this.sub = collectionData(ref, { idField: 'id' }).subscribe({
-      next: (orders: any[]) => {
-        this.orderById.clear();
+    const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+    this.sub = combineLatest([
+      collectionData(ordersRef, { idField: 'id' }),
+      collectionData(draftsRef, { idField: 'id' })
+    ]).subscribe({
+      next: ([orders, drafts]) => {
+        this.docById.clear();
         for (const o of orders || []) {
-          this.orderById.set(String(o?.id || ''), o);
+          this.docById.set(String(o?.id || ''), { type: 'order', data: o });
         }
-        this.rows = this.buildRows(orders);
+        for (const d of drafts || []) {
+          this.docById.set(String(d?.id || ''), { type: 'draft', data: d });
+        }
+        this.rows = this.buildRows(orders || [], drafts || []);
         if (this.selectedCustomerKey && !this.rows.find((r) => r.key === this.selectedCustomerKey)) {
           this.selectedCustomerKey = '';
           this.selectedOrderId = '';
@@ -138,16 +151,15 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     });
   }
 
-  private buildRows(orders: any[]): CustomerLedgerRow[] {
+  private buildRows(orders: any[], drafts: any[]): CustomerLedgerRow[] {
     const map = new Map<string, CustomerLedgerRow>();
 
-    for (const raw of orders) {
-      if (isAbandonedOrder(raw) || isDraftLikeOrder(raw)) continue;
+    const pushLine = (raw: any, docType: 'order' | 'draft') => {
       const payable = orderPayableAmount(raw);
       const discount = money(Number(raw?.discount ?? raw?.discounts ?? 0));
       const paid = orderPaidAmount(raw);
       const balance = orderBalanceAmount(raw);
-      if (payable <= 0 && paid <= 0) continue;
+      if (payable <= 0 && paid <= 0) return;
 
       const name =
         `${raw.firstName || ''} ${raw.lastName || ''}`.trim() ||
@@ -157,15 +169,26 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
       const cid = String(raw.customerId || '').trim();
       const key = cid || (phone ? `ph:${phone}` : `nm:${name.toLowerCase()}`);
 
+      const so = raw.salesOrderNumber;
+      const refNo = String(raw.orderNumber || '').trim();
+      const lineLabel =
+        docType === 'draft'
+          ? so != null && Number(so) > 0
+            ? `Draft SO #${so}${refNo ? ` · ${refNo}` : ''}`
+            : `Draft PO${refNo ? ` · ${refNo}` : ''} · ${raw.id}`
+          : String(refNo || raw.id);
+
       const line: CustomerLedgerLine = {
         orderId: raw.id,
+        docType,
+        lineLabel,
         createdAt: this.toDate(raw.createdAt),
         discount,
         payable,
         paid,
         balance,
         paymentCount: Array.isArray(raw?.payments) ? raw.payments.length : 0,
-        status: String(raw.status || '—')
+        status: docType === 'draft' ? `Draft PO` : String(raw.status || '—')
       };
 
       const existing = map.get(key);
@@ -190,6 +213,17 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
           netBalance: balance
         });
       }
+    };
+
+    for (const raw of orders) {
+      if (isAbandonedOrder(raw) || isDraftLikeOrder(raw)) continue;
+      pushLine(raw, 'order');
+    }
+
+    for (const raw of drafts) {
+      if (isAbandonedOrder(raw)) continue;
+      if (!isPoSalesDraftForLedger(raw) || !draftHasLedgerAmounts(raw)) continue;
+      pushLine(raw, 'draft');
     }
 
     return [...map.values()].sort(
@@ -319,8 +353,10 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     if (!Number.isFinite(amount) || amount <= 0) return;
     const pending = this.selectedOrderPending;
     if (pending <= 0.01 || amount - pending > 0.01) return;
-    const raw = this.orderById.get(orderId);
-    if (!raw) return;
+    const ln = row.lines.find((x) => x.orderId === orderId);
+    const wrapped = this.docById.get(orderId);
+    const raw = wrapped?.data;
+    if (!raw || !ln) return;
 
     const payments = Array.isArray(raw?.payments) ? [...raw.payments] : [];
     const entry = {
@@ -334,11 +370,18 @@ export class CustomerPaymentLedgerComponent implements OnInit, OnDestroy {
     };
     const nextPayments = [...payments, entry];
     const nextPaid = money(nextPayments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0));
+    const payable = orderPayableAmount(raw);
+    const nextBalance = money(payable - nextPaid);
     this.recordingPayment = true;
     try {
-      await updateDoc(doc(this.firestore, `stores/${this.storeId}/orders/${orderId}`), {
+      const path =
+        ln.docType === 'draft'
+          ? `stores/${this.storeId}/draftOrders/${orderId}`
+          : `stores/${this.storeId}/orders/${orderId}`;
+      await updateDoc(doc(this.firestore, path), {
         payments: nextPayments,
         paidAmount: nextPaid,
+        balance: nextBalance,
         updatedAt: new Date()
       } as any);
       this.buyerPaymentForm = {

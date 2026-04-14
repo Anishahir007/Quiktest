@@ -1,0 +1,171 @@
+<div class="dv-page">
+  <div class="dv-topbar">
+    <div>
+      <h2>Draft Order View</h2>
+      <p class="muted">Draft order details and full payment trail.</p>
+    </div>
+    <div class="dv-actions">
+      <a [routerLink]="['/stores', storeId, 'orders', 'draft-orders']" class="btn btn-light btn-sm">Back</a>
+      <button type="button" class="btn btn-primary btn-sm" (click)="openCreateChallan()">Create Sales Challan</button>
+      <button type="button" class="btn btn-warning btn-sm" (click)="openEdit()">Edit in POS</button>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="dv-card">Loading draft...</div>
+  } @else if (!draft) {
+    <div class="dv-card">Draft not found.</div>
+  } @else {
+    <div class="dv-grid">
+      <div class="dv-card">
+        <h4>Overview</h4>
+        <div class="kv"><span>SO #</span><strong>{{ draft.salesOrderNumber || '—' }}</strong></div>
+        <div class="kv"><span>Order #</span><strong>{{ draft.orderNumber || draft.id }}</strong></div>
+        <div class="kv"><span>Customer</span><strong>{{ (draft.firstName || '') + ' ' + (draft.lastName || '') }}</strong></div>
+        <div class="kv"><span>Date</span><strong>{{ formatDate(draft.createdAt) }}</strong></div>
+        <div class="kv"><span>Total</span><strong>{{ fmt(draft.total) }}</strong></div>
+        <div class="kv"><span>Paid</span><strong>{{ fmt(draft.paidAmount) }}</strong></div>
+        <div class="kv"><span>Balance</span><strong>{{ fmt(draft.balance) }}</strong></div>
+      </div>
+
+      <div class="dv-card">
+        <h4>Items</h4>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr><th>Image</th><th>Item</th><th>Color</th><th>Size</th><th>Qty</th><th>Rate</th><th>Total</th></tr>
+            </thead>
+            <tbody>
+              @for (it of (draft.items || []); track $index) {
+                <tr>
+                  <td>
+                    @if (itemPhoto(it)) {
+                      <img [src]="itemPhoto(it)" alt="item" class="item-photo" />
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td>{{ it.name }}</td>
+                  <td>{{ itemColor(it) }}</td>
+                  <td>{{ itemSize(it) }}</td>
+                  <td>{{ it.quantity }}</td>
+                  <td>{{ fmt(it.unitPrice) }}</td>
+                  <td>{{ fmt(it.total) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="dv-card mt">
+      <h4>Record Payment</h4>
+      <div class="rp-grid">
+        <div>
+          <label>Amount</label>
+          <input type="number" min="0.01" step="0.01" [(ngModel)]="paymentForm.amount" class="form-control form-control-sm" />
+        </div>
+        <div>
+          <label>Mode</label>
+          <select [(ngModel)]="paymentForm.mode" class="form-select form-select-sm">
+            <option value="cash">Cash</option>
+            <option value="upi">UPI</option>
+            <option value="card">Card</option>
+            <option value="bank">Bank</option>
+            <option value="wallet">Wallet</option>
+            <option value="cheque">Cheque</option>
+          </select>
+        </div>
+        <div>
+          <label>Txn / UTR</label>
+          <input type="text" [(ngModel)]="paymentForm.transactionId" class="form-control form-control-sm" />
+        </div>
+        <div>
+          <label>Screenshot Proof *</label>
+          <input type="file" accept="image/*" (change)="onPaymentProofSelected($event)" class="form-control form-control-sm" />
+        </div>
+      </div>
+      <div class="rp-note">
+        <label>Note</label>
+        <input type="text" [(ngModel)]="paymentForm.note" class="form-control form-control-sm" />
+      </div>
+      <div class="rp-actions">
+        <button type="button" class="btn btn-success btn-sm" [disabled]="submittingPayment" (click)="recordPaymentRequest()">
+          {{ submittingPayment ? 'Submitting...' : 'Submit for Approval' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="dv-card mt">
+      <h4>Payment History</h4>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Amount</th>
+              <th>Mode</th>
+              <th>Status</th>
+              <th>Requested At</th>
+              <th>Processed At</th>
+              <th>By</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of combinedPaymentRows(); track p.id || $index) {
+              <tr>
+                <td>{{ fmt(p.amount) }}</td>
+                <td>{{ p.mode || '—' }}</td>
+                <td>
+                  <span class="pill" [class.ok]="rowStatus(p) === 'approved'">{{ rowStatus(p) }}</span>
+                </td>
+                <td>{{ formatDate(p.createdAt) }}</td>
+                <td>{{ formatDate(rowProcessedAt(p) || p.createdAt) }}</td>
+                <td>{{ p.requestedByRole || p.requestedByUserId || p.approvedByRole || p.approvedByUserId || p.source || '—' }}</td>
+              </tr>
+            }
+            @if (combinedPaymentRows().length === 0) {
+              <tr><td colspan="6" class="muted">No payments found.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="dv-card mt">
+      <h4>Sales Challan History</h4>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Challan #</th>
+              <th>Created At</th>
+              <th>Parcels</th>
+              <th>Dispatch Qty</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (c of challanHistory; track c.id) {
+              <tr>
+                <td>{{ c.challanNumber || '—' }}</td>
+                <td>{{ formatDate(c.createdAt) }}</td>
+                <td>{{ c.parcelCount || 0 }}</td>
+                <td>{{ c.totalScannedQty || 0 }}</td>
+                <td class="text-end">
+                  <button type="button" class="btn btn-outline-primary btn-sm" (click)="downloadChallanSlip(c.id)">
+                    Download
+                  </button>
+                </td>
+              </tr>
+            }
+            @if (challanHistory.length === 0) {
+              <tr><td colspan="5" class="muted">No sales challan created yet.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>
+

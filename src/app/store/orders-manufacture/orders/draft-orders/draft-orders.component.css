@@ -1,6 +1,15 @@
+:host {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .draft-orders-page {
-  padding: 1rem 0;
-  max-width: 1000px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 1rem;
 }
 
 .draft-breadcrumb {
@@ -64,14 +73,17 @@
 }
 
 .draft-table-wrap {
+  width: 100%;
   border: 1px solid #e2e8f0;
   border-radius: 0.5rem;
-  overflow: hidden;
+  overflow-x: auto;
   background: #fff;
 }
 
 .draft-table {
   width: 100%;
+  min-width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 0.875rem;
 }
@@ -105,14 +117,24 @@
 
 .draft-actions {
   display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.draft-table td.draft-actions {
+  white-space: nowrap;
+  text-align: right;
 }
 
 .draft-btn {
-  padding: 0.35rem 0.75rem;
+  flex-shrink: 0;
+  padding: 0.35rem 0.6rem;
   border-radius: 0.375rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
   border: none;
@@ -127,9 +149,16 @@
   background: #f59e0b;
   color: #fff;
 }
+.draft-btn.view {
+  background: #0f766e;
+  color: #fff;
+}
 
 .draft-btn.edit:hover {
   background: #d97706;
+}
+.draft-btn.view:hover {
+  background: #115e59;
 }
 
 .draft-btn.resume:hover {

@@ -17,18 +17,14 @@ import {
   orderBy,
   setDoc
 } from '@angular/fire/firestore';
+import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
-import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 import { CreditManagementService } from '../credit-management/credit-management.service';
 import type { CreditAccount } from '../credit-management/credit-management.service';
-import {
-  aggregateSizesFromColorVariants,
-  totalInventoryFromColorVariants,
-  variantStockKey
-} from '../products/product-color-variant.util';
+import { variantStockKey } from '../products/product-color-variant.util';
 import {
   CrmTransportMasterRow,
   fetchTransportMastersForStore
@@ -112,6 +108,8 @@ export class PosComponent implements OnInit {
   currentUserRoleResolved = '';
   loadedDraftId: string | null = null;
   loadedDraftOrderNumber: string | null = null;
+  /** Manufacturer PO: sequential sales order # from Firestore counter; set when loading a draft. */
+  loadedDraftSalesOrderNumber: number | null = null;
 
   // Barcode Scanner
   showBarcodeScanner = false;
@@ -231,6 +229,9 @@ export class PosComponent implements OnInit {
     { method: 'wallet', amount: 0, enabled: false }
   ];
 
+  /** Manufacturer PO: payment proof image required; uploaded before a pending payment is saved. */
+  paymentProofFile: File | null = null;
+
   // New Customer
   newCustomer: any = {
     firstName: '',
@@ -308,11 +309,11 @@ export class PosComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
+    private storage: Storage,
     private toast: ToastService,
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private functions: Functions,
     private creditService: CreditManagementService
   ) {}
 
@@ -327,6 +328,9 @@ export class PosComponent implements OnInit {
     // Load store info first to get store type
     await this.loadStoreInfo();
     await this.loadCurrentUserRoleContext();
+    if (this.isManufacturerStore) {
+      this.status = 'draft';
+    }
     this.ensureValidStatusForRole();
     this.userLocationId = await this.authService.getCurrentUserLocationId();
 
@@ -403,6 +407,9 @@ export class PosComponent implements OnInit {
   }
 
   get currentInvoiceTitleLabel(): string {
+    if (this.isManufacturerStore) {
+      return 'PO Sales Order';
+    }
     return this.status === 'draft' ? 'POS Sales Invoice' : 'Tax Invoice';
   }
 
@@ -425,6 +432,9 @@ export class PosComponent implements OnInit {
       const data = draftSnap.data() as any;
       this.loadedDraftId = draftId;
       this.loadedDraftOrderNumber = String(data?.orderNumber || '').trim() || null;
+      const soRaw = data?.salesOrderNumber;
+      this.loadedDraftSalesOrderNumber =
+        soRaw != null && !Number.isNaN(Number(soRaw)) && Number(soRaw) > 0 ? Number(soRaw) : null;
       const items = Array.isArray(data.items) ? data.items : [];
       const orderItems: OrderItem[] = [];
       for (const row of items) {
@@ -684,6 +694,29 @@ export class PosComponent implements OnInit {
     const timestamp = Date.now();
     const random = Math.floor(Math.random() * 1000);
     return `ORD-${timestamp}-${random}`;
+  }
+
+  /** Next PO Sales Order sequence (1, 2, 3…) per store — stored at `stores/{id}/counters/posSalesOrder`. */
+  private async allocateNextPoSalesOrderSequence(): Promise<number> {
+    if (!this.storeId) throw new Error('No store');
+    const ref = doc(this.firestore, `stores/${this.storeId}/counters/posSalesOrder`);
+    return runTransaction(this.firestore, async (transaction) => {
+      const snap = await transaction.get(ref);
+      const last = snap.exists() ? Number((snap.data() as any)?.last || 0) : 0;
+      const n = (Number.isFinite(last) ? last : 0) + 1;
+      transaction.set(ref, { last: n, updatedAt: Timestamp.now() }, { merge: true });
+      return n;
+    });
+  }
+
+  /** Reuse # from loaded draft, or allocate once and cache on the component. */
+  private async resolveOrAllocateSalesOrderNumberForDraft(): Promise<number> {
+    if (this.loadedDraftSalesOrderNumber != null && this.loadedDraftSalesOrderNumber > 0) {
+      return this.loadedDraftSalesOrderNumber;
+    }
+    const n = await this.allocateNextPoSalesOrderSequence();
+    this.loadedDraftSalesOrderNumber = n;
+    return n;
   }
 
   // ==================== Customers ====================
@@ -2548,9 +2581,58 @@ export class PosComponent implements OnInit {
       this.toast.show('Please add products to order', 'error');
       return;
     }
+    this.paymentProofFile = null;
     this.showPaymentModal = true;
     this.cashAmount = this.getPayableTotal();
     this.calculateChange();
+  }
+
+  onPaymentProofSelected(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    this.paymentProofFile = file && file.size > 0 ? file : null;
+  }
+
+  private async uploadDraftPaymentProof(draftId: string, pendingId: string, file: File): Promise<string> {
+    const safe = (file.name || 'proof').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `stores/${this.storeId}/draftOrders/${draftId}/paymentProofs/${pendingId}_${safe}`;
+    const storageRef = ref(this.storage, path);
+    await uploadBytes(storageRef, file);
+    return await getDownloadURL(storageRef);
+  }
+
+  /** Split of this submission for accounts approval (credit notes redeemed only after approve). */
+  private buildManufacturerPendingBreakdown(
+    totalPaid: number,
+    creditDed: number
+  ): { creditNotes: Array<{ id: string; amount: number; refPath?: string }>; moneyLines: Array<{ amount: number; mode: string }> } {
+    const creditNotes = this.appliedCreditNotes.map((note) => ({
+      id: note.id,
+      amount: Math.round((note.deductionAmount || 0) * 100) / 100,
+      refPath: note.refPath,
+    }));
+    const moneyLines: Array<{ amount: number; mode: string }> = [];
+    if (this.paymentMethod === 'multiple') {
+      for (const payment of this.multiplePayments) {
+        if (payment.enabled && payment.amount > 0) {
+          moneyLines.push({
+            amount: Math.round(payment.amount * 100) / 100,
+            mode: payment.method,
+          });
+        }
+      }
+    } else if (this.paymentMethod === 'cash' && totalPaid > creditDed) {
+      moneyLines.push({
+        amount: Math.round((totalPaid - creditDed) * 100) / 100,
+        mode: 'cash',
+      });
+    } else if (this.paymentMethod && totalPaid > creditDed) {
+      moneyLines.push({
+        amount: Math.round((totalPaid - creditDed) * 100) / 100,
+        mode: String(this.paymentMethod),
+      });
+    }
+    return { creditNotes, moneyLines };
   }
 
   calculateChange(): void {
@@ -2710,19 +2792,16 @@ export class PosComponent implements OnInit {
     return `Multiple (${enabledPayments})`;
   }
 
-  async processPayment(): Promise<void> {
-    if (this.isPublishRestrictedForCurrentUser) {
-      this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
-      return;
-    }
-    // Allow partial payments - no strict validation needed
-    // Calculate total paid amount
+  /**
+   * Manufacturer POS: payment intent + proof screenshot go to `pendingPayments`; `paidAmount` updates only after accounts approve.
+   * Credit notes are redeemed when the request is approved (not here).
+   */
+  private async processManufacturerPaymentToDraft(): Promise<void> {
     let totalPaid = 0;
-    
+
     if (this.paymentMethod === 'multiple') {
       totalPaid = this.calculateMultiplePaymentTotal();
-      // At least one payment method should be enabled with amount > 0
-      const hasValidPayment = this.multiplePayments.some(p => p.enabled && p.amount > 0);
+      const hasValidPayment = this.multiplePayments.some((p) => p.enabled && p.amount > 0);
       if (!hasValidPayment) {
         this.toast.show('Please enter at least one payment amount', 'error');
         return;
@@ -2734,24 +2813,25 @@ export class PosComponent implements OnInit {
         return;
       }
     } else {
-      // card, upi, wallet - assume full payment
       totalPaid = this.getPayableTotal();
     }
-    
-    // Add credit note deductions to total paid
+
     totalPaid += this.creditNoteDeduction;
-    
+
     const payableTotal = this.getPayableTotal();
-    const remainingBalance = Math.max(0, payableTotal - totalPaid);
-    const isFullPayment = remainingBalance <= 0.01; // Allow small rounding differences
+    const remainingAfterThis = Math.max(0, payableTotal - totalPaid);
 
     if (!this.selectedCustomer) {
       this.toast.show('Please select a customer', 'error');
       return;
     }
 
-    // Manufacturer POS: allow backorders (minus stock) but clearly warn + confirm.
-    const pendingStock = this.isManufacturerStore && this.hasOutOfStockItems();
+    if (!this.paymentProofFile) {
+      this.toast.show('Please upload a payment screenshot. It will be reviewed before the amount is marked paid.', 'error');
+      return;
+    }
+
+    const pendingStock = this.hasOutOfStockItems();
     if (pendingStock) {
       const items = this.getOutOfStockItems()
         .map((it) => {
@@ -2763,26 +2843,9 @@ export class PosComponent implements OnInit {
         .slice(0, 6);
       const more = this.getOutOfStockItems().length > 6 ? `\n…and ${this.getOutOfStockItems().length - 6} more` : '';
       const ok = confirm(
-        `This order will create minus stock (backorder).\n\n${items.join('\n')}${more}\n\nProceed?`
+        `This PO will record minus stock (backorder).\n\n${items.join('\n')}${more}\n\nProceed?`
       );
       if (!ok) return;
-    }
-
-    // Wholesaler only: block order if "Bill on credit" is checked and limit exceeded or account on hold/blocked
-    if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount) {
-      const acc = this.customerCreditAccount;
-      if (acc.status === 'on_hold' || acc.status === 'blocked') {
-        this.toast.show('Credit account is on hold or blocked. Order cannot be placed.', 'error');
-        return;
-      }
-      const newOutstanding = (acc.outstandingAmount || 0) + payableTotal;
-      if (newOutstanding > (acc.limitInr || 0)) {
-        this.toast.show(
-          `Order total (₹${payableTotal.toFixed(2)}) exceeds available credit. Limit: ₹${(acc.limitInr || 0).toFixed(2)}, Outstanding: ₹${(acc.outstandingAmount || 0).toFixed(2)}.`,
-          'error'
-        );
-        return;
-      }
     }
 
     this.loading = true;
@@ -2790,64 +2853,89 @@ export class PosComponent implements OnInit {
     const creditNoteDeduction = this.creditNoteDeduction;
 
     try {
-      this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before order and invoice
+      this.calculateTotals();
       const userId = await this.authService.getCurrentUserId();
       if (!userId) throw new Error('User not authenticated');
 
-    const orderTotal = Math.round(this.totals.total * 100) / 100;
-      
-      // Manufacturer POS: order stays Pending until dispatched from Orders; tax invoice + GST only after dispatch.
-      // Other stores: Delivered when in stock, else Pending (backorder).
-      const paymentStatus = isFullPayment ? 'complete' : 'partial';
-      const mfgPos = !!this.isManufacturerStore;
-      const orderStatus = mfgPos ? 'Pending' : pendingStock ? 'Pending' : 'Delivered';
+      const requestedByRole = String((await this.authService.getCurrentUserRole()) || '').trim();
 
-      const orderData: any = {
-        channel: 'POS',
-        paymentMethod: this.paymentMethod === 'multiple' 
-          ? this.getMultiplePaymentMethodString() 
-          : this.paymentMethod,
-        pricingMode: this.pricingMode,
-        location: this.selectedLocation, // 🎯 Store location info
-        status: orderStatus,
-        /** false = exclude from GST sales register until Dispatched/Delivered/returns (see gst-report getSalesRegister). */
-        gstReportEligible: !mfgPos,
-        paymentStatus: paymentStatus, // Payment status: "complete" or "partial"
+      const orderTotal = Math.round(this.totals.total * 100) / 100;
+      const salesOrderSeq = await this.resolveOrAllocateSalesOrderNumberForDraft();
+
+      const breakdown = this.buildManufacturerPendingBreakdown(totalPaid, creditNoteDeduction);
+
+      const paymentLabel =
+        this.paymentMethod === 'multiple'
+          ? this.getMultiplePaymentMethodString()
+          : this.paymentMethod === 'cash'
+            ? 'Cash'
+            : String(this.paymentMethod || '');
+
+      const draftRef = this.loadedDraftId
+        ? doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.loadedDraftId}`)
+        : doc(collection(this.firestore, `stores/${this.storeId}/draftOrders`));
+      const targetDraftId = draftRef.id;
+      const pendingId = `pp_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+
+      const screenshotUrl = await this.uploadDraftPaymentProof(targetDraftId, pendingId, this.paymentProofFile);
+
+      const roundMoney = (n: number) => Math.round(n * 100) / 100;
+
+      const newPending: Record<string, unknown> = {
+        id: pendingId,
+        amount: roundMoney(totalPaid),
+        mode: paymentLabel,
+        status: 'pending',
         createdAt: Timestamp.now(),
-        firstName: this.selectedCustomer.firstName || '',
-        lastName: this.selectedCustomer.lastName || '',
-        email: this.selectedCustomer.email || '',
-        phone: this.selectedCustomer.phone || '',
-        address: this.selectedCustomer.address || '',
-        apartment: this.selectedCustomer.apartment || '',
-        landmark: this.selectedCustomer.landmark || '',
-        city: this.selectedCustomer.city || '',
-        state: this.selectedCustomer.state || '',
-        pin: this.selectedCustomer.pin || '',
-        customerId: this.selectedCustomer.id,
-        items: this.orderItems.map(item => {
+        screenshotUrl,
+        requestedByUserId: userId,
+        requestedByRole: requestedByRole || '',
+        breakdown,
+        creditNoteIds: appliedCreditNotes.map((n) => n.id),
+      };
+
+      const baseDraft: any = {
+        channel: 'POS',
+        status: 'draft',
+        posKind: 'po_sales_order',
+        salesOrderNumber: salesOrderSeq,
+        pricingMode: this.pricingMode,
+        location: this.selectedLocation || null,
+        updatedAt: Timestamp.now(),
+        firstName: this.selectedCustomer?.firstName ?? '',
+        lastName: this.selectedCustomer?.lastName ?? '',
+        email: this.selectedCustomer?.email ?? '',
+        phone: this.selectedCustomer?.phone ?? '',
+        address: this.selectedCustomer?.address ?? '',
+        city: this.selectedCustomer?.city ?? '',
+        state: this.selectedCustomer?.state ?? '',
+        pin: this.selectedCustomer?.pin ?? '',
+        customerId: this.selectedCustomer?.id ?? null,
+        items: this.orderItems.map((item) => {
           const option = this.getSelectedOption(item);
-          const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
+          const pieceCount = option?.type === 'set' && option?.sizes?.length ? option.sizes.length : 1;
+          const photoUrl = item.photo || '';
           return {
-          id: item.productId,
-          productId: item.productId,
-          name: item.name,
-          quantity: item.qty,
-          unitPrice: item.price,
-          total: item.total,
-            quantityDispatched: 0,
+            id: item.productId,
+            productId: item.productId,
+            name: item.name,
+            sku: String(item.sku || item.originalProduct?.sku || '').trim(),
+            quantity: item.qty,
+            unitPrice: item.price,
+            total: item.total,
             selectedOptionId: option?.id || '',
             selectedSize: option?.label || '',
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
-            pieceCount: pieceCount, // 🎯 Added for correct GST slab logic (rate based on price per piece)
-            variantId: option?.variantId || '',
-          photos: [item.photo].filter(Boolean)
+            pieceCount: pieceCount,
+            color: String(option?.color || '').trim(),
+            variantId: String(option?.variantId || '').trim(),
+            photo: photoUrl,
+            photos: photoUrl ? [photoUrl] : [],
           };
         }),
         subtotal: this.totals.subtotal,
         discount: this.totals.discount || 0,
-        // Store null when no discountType/value instead of undefined (Firestore does not allow undefined)
         discountType: this.discountType ?? null,
         discountValue: this.discountValue ?? null,
         shipping: this.totals.shipping,
@@ -2855,358 +2943,163 @@ export class PosComponent implements OnInit {
           cgst: this.totals.cgst || 0,
           sgst: this.totals.sgst || 0,
           igst: this.totals.igst || 0,
-          total: this.totals.tax
+          total: this.totals.tax,
         },
         total: orderTotal,
         originalTotal: orderTotal,
-        paidAmount: Math.round(totalPaid * 100) / 100, // Total amount paid (including credit notes)
-        balance: Math.round(remainingBalance * 100) / 100, // Remaining balance
         invoiceFormat: this.invoiceFormat,
-        payments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
-        agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
-        agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
-        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null,
-        stockPending: pendingStock,
-        dispatches: [],
-        allowsPartialDispatch: !!(mfgPos && pendingStock),
-        lastDispatchAt: null
+        agentId: this.selectedAgent?.id || null,
+        agentName: this.selectedAgent?.name || '',
+        orderNumber: this.loadedDraftOrderNumber || this.generateOrderNumber(),
       };
-      if (this.isManufacturerStore && this.hasBillingAddressSaved) {
-        orderData.billingAddress = { ...this.billingAddress };
+
+      if (!this.loadedDraftId) {
+        baseDraft.createdAt = Timestamp.now();
       }
 
-      // Add credit note payments
-      if (appliedCreditNotes.length > 0) {
-        orderData.creditNoteAdjustment = {
-          creditNoteIds: appliedCreditNotes.map(note => note.id),
-          creditNoteAmount: creditNoteDeduction,
-          originalTotal: orderTotal,
-          appliedAt: Timestamp.now()
-        };
-
-        // Add payment entry for each credit note
-        for (const note of appliedCreditNotes) {
-          if (note.deductionAmount > 0) {
-            orderData.payments.push({
-              amount: Math.round(note.deductionAmount * 100) / 100,
-              mode: 'credit-note',
-              creditNoteId: note.id,
-              createdAt: Timestamp.now()
-            });
-          }
-        }
-      }
-      
-      // Add payment method payments
-      if (this.paymentMethod === 'multiple') {
-        // Add all enabled payment methods
-        for (const payment of this.multiplePayments) {
-          if (payment.enabled && payment.amount > 0) {
-            orderData.payments.push({
-              amount: Math.round(payment.amount * 100) / 100,
-              mode: payment.method,
-              createdAt: Timestamp.now()
-            });
-          }
-        }
-      } else if (this.paymentMethod === 'cash' && totalPaid > this.creditNoteDeduction) {
-        // Cash payment (excluding credit note amount already added)
-        const cashAmount = totalPaid - this.creditNoteDeduction;
-        orderData.payments.push({
-          amount: Math.round(cashAmount * 100) / 100,
-          mode: 'cash',
-          createdAt: Timestamp.now()
-        });
-      } else if (this.paymentMethod && totalPaid > this.creditNoteDeduction) {
-        // card, upi, wallet payment (excluding credit note amount already added)
-        const paymentAmount = totalPaid - this.creditNoteDeduction;
-        orderData.payments.push({
-          amount: Math.round(paymentAmount * 100) / 100,
-          mode: this.paymentMethod,
-          createdAt: Timestamp.now()
-        });
+      if (this.hasBillingAddressSaved) {
+        baseDraft.billingAddress = { ...this.billingAddress };
       }
 
-      // Generate order number
-      const orderNumber = this.generateOrderNumber();
-      orderData.orderNumber = orderNumber;
-
-      let savedOrderId = '';
-
-      // Create order in transaction
-      // IMPORTANT: Firestore transactions require ALL reads before ALL writes
-      const creditNoteRefs = appliedCreditNotes.map(note => 
+      const creditNoteRefs = appliedCreditNotes.map((note) =>
         doc(this.firestore, note.refPath || `stores/${this.storeId}/creditNotes/${note.id}`)
       );
-      const creditNoteSnaps: any[] = [];
-      const originalCreditOrderRefs: any[] = [];
-      const originalCreditOrderSnaps: any[] = [];
+
+      const savedDraftId = targetDraftId;
+      let postedPaidAmount = 0;
+      let postedBalance = orderTotal;
 
       await runTransaction(this.firestore, async (t) => {
-        // STEP 1: Read all products first (ALL READS FIRST)
-        const productRefs: any[] = [];
-        const productSnaps: any[] = [];
-        
-        for (const item of this.orderItems) {
-          const productRef = doc(this.firestore, `stores/${this.storeId}/products/${item.productId}`);
-          productRefs.push(productRef);
-          const productSnap = await t.get(productRef);
-          productSnaps.push({ ref: productRef, snap: productSnap, item: item });
-        }
-
-        // Read all credit notes
         for (let i = 0; i < creditNoteRefs.length; i++) {
           const creditNoteRef = creditNoteRefs[i];
           const creditNoteSnap = await t.get(creditNoteRef);
           if (!creditNoteSnap.exists()) {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} not found`);
           }
-          const creditNoteData = creditNoteSnap.data() as any;
+          const creditNoteData = creditNoteSnap.data() as Record<string, unknown>;
           if (creditNoteData['status'] && creditNoteData['status'] !== 'issued') {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} already used or void`);
           }
-          const noteCustomerId = creditNoteData['customerId'] || creditNoteData['customer']?.id || null;
-          if (noteCustomerId && noteCustomerId !== this.selectedCustomer.id) {
+          const noteCustomerId = (creditNoteData['customerId'] || (creditNoteData['customer'] as any)?.id) as string | null;
+          if (noteCustomerId && noteCustomerId !== this.selectedCustomer!.id) {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} belongs to another customer`);
           }
-          creditNoteSnaps.push(creditNoteSnap);
-          
-          if (creditNoteData['orderId']) {
-            const originalCreditOrderRef = doc(this.firestore, `stores/${this.storeId}/orders/${creditNoteData['orderId']}`);
-            originalCreditOrderRefs.push(originalCreditOrderRef);
-            const originalCreditOrderSnap = await t.get(originalCreditOrderRef);
-            originalCreditOrderSnaps.push(originalCreditOrderSnap);
-          } else {
-            originalCreditOrderRefs.push(null);
-            originalCreditOrderSnaps.push(null);
-          }
         }
 
-        // STEP 2: Now do all writes (ALL WRITES AFTER READS)
-        // Create order
-        const orderRef = doc(collection(this.firestore, `stores/${this.storeId}/orders`));
-        savedOrderId = orderRef.id;
-        t.set(orderRef, orderData);
+        const draftSnap = await t.get(draftRef);
+        const existed = draftSnap.exists() ? (draftSnap.data() as Record<string, unknown>) : null;
+        const prevPayments = Array.isArray(existed?.['payments']) ? [...(existed['payments'] as unknown[])] : [];
+        const prevPending = Array.isArray(existed?.['pendingPayments'])
+          ? [...(existed['pendingPayments'] as unknown[])]
+          : [];
 
-        // Update inventory for all products
-        for (const { ref: productRef, snap: productSnap, item } of productSnaps) {
-          if (productSnap.exists()) {
-            const product = productSnap.data();
-            const option = this.getSelectedOption(item);
-            if (!option) continue;
-            const locId = this.userLocationId || this.selectedLocation?.id || 'primary';
-            const isMain = locId === 'primary';
-            if (product?.['useColorVariants'] && Array.isArray(product['colorVariants'])) {
-              if (isMain) {
-                const colorVariants = (product['colorVariants'] as any[]).map((v: any) => ({
-                  ...v,
-                  sizes: (v.sizes || []).map((s: any) => ({ ...s }))
-                }));
-                if (option.variantId) {
-                  const v = colorVariants.find((x: any) => String(x.id) === String(option.variantId));
-                  const labels: string[] =
-                    option.type === 'set' && Array.isArray(option.sizes) && option.sizes.length
-                      ? option.sizes.map((x: string) => String(x))
-                      : option.sizes?.[0]
-                        ? [String(option.sizes[0])]
-                        : [];
-                  if (v && labels.length) {
-                    for (const label of labels) {
-                      const srow = v.sizes.find((s: any) => s.label === label);
-                      if (srow) {
-                        srow.inventory = (Number(srow.inventory) || 0) - item.qty;
-                      }
-                    }
-                  }
-                }
-                const newSizes = aggregateSizesFromColorVariants(colorVariants as any);
-                const totalInventory = totalInventoryFromColorVariants(colorVariants as any);
-                t.update(productRef, { colorVariants, sizes: newSizes, totalInventory });
-              } else {
-                const locationStock: Record<string, Record<string, number>> =
-                  (product?.['locationStock'] && typeof product?.['locationStock'] === 'object')
-                    ? { ...product['locationStock'] }
-                    : {};
-                const branch = { ...(locationStock[locId] || {}) };
-                for (const sizeLabel of option.sizes || []) {
-                  const key = option.variantId
-                    ? variantStockKey(String(option.variantId), String(sizeLabel))
-                    : String(sizeLabel);
-                  const current = Number(branch[key] || 0) || 0;
-                  branch[key] = current - item.qty;
-                }
-                locationStock[locId] = branch;
-                t.update(productRef, { locationStock });
-              }
-            } else {
-              const sizes = product?.['sizes'] || [];
-              if (isMain) {
-                const updatedSizes = sizes.map((s: any) => {
-                  if (option.sizes?.includes(s.label)) {
-                    return { ...s, inventory: (Number(s.inventory) || 0) - item.qty };
-                  }
-                  return s;
-                });
-                const totalInventory = updatedSizes.reduce((sum: number, s: any) => sum + (Number(s.inventory) || 0), 0);
-                t.update(productRef, { sizes: updatedSizes, totalInventory });
-              } else {
-                const locationStock: Record<string, Record<string, number>> =
-                  (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
-                const branch = { ...(locationStock[locId] || {}) };
-                for (const sizeLabel of option.sizes || []) {
-                  const current = Number(branch[sizeLabel] || 0) || 0;
-                  branch[sizeLabel] = current - item.qty;
-                }
-                locationStock[locId] = branch;
-                t.update(productRef, { locationStock });
-              }
-            }
-          }
+        const merged: Record<string, unknown> = { ...baseDraft };
+        merged['payments'] = prevPayments;
+        merged['pendingPayments'] = [...prevPending, newPending];
+
+        postedPaidAmount = roundMoney(
+          (prevPayments as { amount?: number }[]).reduce((s, p) => s + Number(p?.amount || 0), 0)
+        );
+        merged['paidAmount'] = postedPaidAmount;
+        postedBalance = roundMoney(orderTotal - postedPaidAmount);
+        merged['balance'] = postedBalance;
+        merged['paymentStatus'] = postedBalance <= 0.009 ? 'complete' : 'partial';
+
+        if (existed?.['createdAt']) {
+          merged['createdAt'] = existed['createdAt'];
         }
 
-        // Update all credit notes
-        const redemptionTimestamp = Timestamp.now();
-        for (let i = 0; i < creditNoteRefs.length; i++) {
-          const creditNoteRef = creditNoteRefs[i];
-          const note = appliedCreditNotes[i];
-          const noteDeduction = note.deductionAmount || 0;
-          
-          t.update(creditNoteRef, {
-            status: 'redeemed',
-            redeemedAt: redemptionTimestamp,
-            redeemedOrderId: savedOrderId,
-            redeemedOrderNumber: orderNumber,
-            redeemedAmount: noteDeduction,
-            redeemedBy: userId
-          });
-
-          if (originalCreditOrderRefs[i] && originalCreditOrderSnaps[i]?.exists()) {
-            const originalData = originalCreditOrderSnaps[i].data();
-            const updatedCreditNotes = (originalData.creditNotes || []).map((cn: any) => {
-              if (cn.id === note.id) {
-                return {
-                  ...cn,
-                  status: 'redeemed',
-                  redeemedAt: redemptionTimestamp,
-                  redeemedOrderId: savedOrderId,
-                  redeemedOrderNumber: orderNumber,
-                  redeemedAmount: noteDeduction,
-                  redeemedBy: userId
-                };
-              }
-              return cn;
-            });
-            t.update(originalCreditOrderRefs[i], { creditNotes: updatedCreditNotes });
-          }
+        if (existed?.['creditNoteAdjustment']) {
+          merged['creditNoteAdjustment'] = existed['creditNoteAdjustment'];
         }
+
+        t.set(draftRef, merged, { merge: true });
       });
 
-      // Wholesaler + Bill on credit: record credit sale so limit/utilization updates
-      if (this.storeType === 'wholesaler' && this.billOnCredit && this.customerCreditAccount && this.selectedCustomer) {
-        try {
-          await this.creditService.addTransaction(this.storeId, {
-            creditAccountId: this.customerCreditAccount.id,
-            customerId: this.selectedCustomer.id,
-            type: 'credit_sale',
-            reference: orderNumber,
-            amount: payableTotal,
-            orderId: savedOrderId,
-            status: 'pending',
-          });
-        } catch (creditErr) {
-          console.error('Credit transaction record failed', creditErr);
-          this.toast.show('Order saved but credit balance could not be updated.', 'error');
-        }
-      }
+      const customerData = this.getInvoiceCustomerData();
+      const sel = this.selectedCustomer;
+      (customerData as any).transporterName = sel?.transporterName || '';
+      (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
+      this.applyInvoiceAgentMeta(customerData, sel);
 
-      if (mfgPos) {
-        this.toast.show(
-          'Order saved as Pending. Tax invoice downloads after dispatch from Orders; GST includes this sale only then.',
-          'success'
-        );
-      } else {
-        this.toast.show('Order saved successfully!', 'success');
-      }
-
-      // Manufacturer POS: no PDF / email here — first tax invoice at dispatch (Orders → mark Dispatched).
-      if (!mfgPos) {
-        try {
-          const customerData = this.getInvoiceCustomerData();
-          const sel = this.selectedCustomer;
-          (customerData as any).transporterName = sel?.transporterName || '';
-          (customerData as any).transporterGstin = this.resolveTransporterGstinForInvoice(sel);
-          this.applyInvoiceAgentMeta(customerData, sel);
-
-          const invoiceData: InvoiceData = {
-            orderId: savedOrderId,
-            orderNumber: orderNumber,
-            invoiceTitle: this.status === 'draft' ? 'POS SALES INVOICE' : 'TAX INVOICE',
-            date: new Date(),
-            customer: customerData,
-            items: this.orderItems.map(item => {
-              const option = this.getSelectedOption(item);
-              const pieceCount = (option?.type === 'set' && option?.sizes?.length) ? option.sizes.length : 1;
-              const taxRate = getGstRate(item.price, pieceCount) * 100;
-              const lineSizes = this.invoiceLineSizeTokens(option);
-              return {
-                name: item.name,
-                sku: String(item.sku || item.originalProduct?.sku || '').trim(),
-                color: this.resolvePosInvoiceItemColor(item),
-                size: option?.label || '',
-                sizes: lineSizes,
-                selectedSetSizes: lineSizes,
-                hsn: '621142',
-                quantity: item.qty,
-                unitPrice: item.price,
-                total: item.total,
-                taxRate: taxRate,
-                pieceCount: pieceCount,
-                isSet: option?.type === 'set'
-              };
-            }),
-            subtotal: this.totals.subtotal,
-            shipping: this.totals.shipping,
-            tax: this.totals.tax,
-            discount: this.totals.discount || this.discountValue || 0,
-            total: orderTotal,
-            paymentMethod: this.paymentMethod === 'multiple'
-              ? this.getMultiplePaymentMethodString()
-              : this.paymentMethod,
-            storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
-            storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
-            storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
-            storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
-            storeLogo: this.storeCustomisation?.logo || '',
-            storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
-            storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
-            storeStateCode: this.storeProfile?.stateCode || '',
-            bankName: this.storeProfile?.bankName || '',
-            bankAccount: this.storeProfile?.bankAccount || '',
-            bankIfsc: this.storeProfile?.bankIfsc || '',
-            bankBranch: this.storeProfile?.bankBranch || '',
-            cgst: this.calculateCGST(),
-            sgst: this.calculateSGST(),
-            igst: this.calculateIGST(),
-            pricingMode: this.pricingMode
+      const invoiceData: InvoiceData = {
+        orderId: savedDraftId,
+        orderNumber: baseDraft.orderNumber,
+        salesOrderNumber: baseDraft.salesOrderNumber,
+        invoiceTitle: 'PO SALES ORDER',
+        date: new Date(),
+        customer: customerData,
+        items: this.orderItems.map((item) => {
+          const option = this.getSelectedOption(item);
+          const pieceCount = option?.type === 'set' && option?.sizes?.length ? option.sizes.length : 1;
+          const taxRate = getGstRate(item.price, pieceCount) * 100;
+          const lineSizes = this.invoiceLineSizeTokens(option);
+          return {
+            name: item.name,
+            sku: String(item.sku || item.originalProduct?.sku || '').trim(),
+            color: this.resolvePosInvoiceItemColor(item),
+            size: option?.label || '',
+            sizes: lineSizes,
+            selectedSetSizes: lineSizes,
+            hsn: '621142',
+            quantity: item.qty,
+            unitPrice: item.price,
+            total: item.total,
+            taxRate: taxRate,
+            pieceCount: pieceCount,
+            isSet: option?.type === 'set',
           };
+        }),
+        subtotal: this.totals.subtotal,
+        shipping: this.totals.shipping,
+        tax: this.totals.tax,
+        discount: this.totals.discount || this.discountValue || 0,
+        total: orderTotal,
+        paymentMethod: `Accounts approval pending · Requested ₹${roundMoney(totalPaid).toFixed(2)} (${paymentLabel}). Posted paid ₹${postedPaidAmount.toFixed(2)} · Balance ₹${postedBalance.toFixed(2)}${remainingAfterThis > 0.01 ? ' (cart covers this request; books update on approval)' : ''}`,
+        storeName: this.selectedLocation?.name || this.storeInfo?.name || this.storeProfile?.brandName || 'Store',
+        storeAddress: this.selectedLocation?.address || this.storeInfo?.address || this.storeProfile?.address || '',
+        storePhone: this.selectedLocation?.phone || this.storeInfo?.phone || this.storeInfo?.contactNo || this.storeProfile?.contactNo || '',
+        storeEmail: this.selectedLocation?.email || this.storeInfo?.email || this.storeProfile?.email || '',
+        storeLogo: this.storeCustomisation?.logo || '',
+        storeGstin: this.selectedLocation?.gstin || this.storeProfile?.gstNo || '',
+        storeState: this.selectedLocation?.state || this.storeProfile?.state || this.storeInfo?.state || '',
+        storeStateCode: this.storeProfile?.stateCode || '',
+        bankName: this.storeProfile?.bankName || '',
+        bankAccount: this.storeProfile?.bankAccount || '',
+        bankIfsc: this.storeProfile?.bankIfsc || '',
+        bankBranch: this.storeProfile?.bankBranch || '',
+        cgst: this.calculateCGST(),
+        sgst: this.calculateSGST(),
+        igst: this.calculateIGST(),
+        pricingMode: this.pricingMode,
+      };
 
-          invoiceData.customer.gstin = customerData.gstin || '';
+      invoiceData.customer.gstin = customerData.gstin || '';
 
-          await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
-          await this.sendOrderInvoiceEmail(invoiceData, savedOrderId, orderNumber);
-        } catch (invoiceError) {
-          console.error('Invoice download error:', invoiceError);
-          this.toast.show('Order saved but invoice download failed', 'error');
-        }
-      }
+      await this.invoiceService.downloadInvoice(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
 
-      // Reset
+      this.toast.show(
+        'Payment submitted for accounts approval with screenshot. Paid on the draft updates only after approval.',
+        'success'
+      );
+
+      this.paymentProofFile = null;
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
-      this.billingAddress = { firstName: '', lastName: '', phone: '', email: '', address: '', city: '', state: '', pin: '', gstin: '' };
+      this.billingAddress = {
+        firstName: '',
+        lastName: '',
+        phone: '',
+        email: '',
+        address: '',
+        city: '',
+        state: '',
+        pin: '',
+        gstin: '',
+      };
       this.billingAddressSaved = false;
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
@@ -3218,18 +3111,26 @@ export class PosComponent implements OnInit {
       this.resetPosShippingFields();
       this.calculateTotals();
       this.showPaymentModal = false;
+      this.loadedDraftId = null;
+      this.loadedDraftOrderNumber = null;
+      this.loadedDraftSalesOrderNumber = null;
     } catch (error: any) {
       console.error('Payment error:', error);
-      let errorMessage = 'Failed to process payment';
-      if (error.message) {
-        errorMessage = error.message;
-      } else if (error.code) {
-        errorMessage = `Error: ${error.code}`;
-      }
+      let errorMessage = 'Failed to save draft payment';
+      if (error.message) errorMessage = error.message;
+      else if (error.code) errorMessage = `Error: ${error.code}`;
       this.toast.show(errorMessage, 'error');
     } finally {
       this.loading = false;
     }
+  }
+
+  /**
+   * Manufacturer POS module: single payment path — draftOrders + PO PDF only (see `processManufacturerPaymentToDraft`).
+   * No duplicate “sales order” flow; retailer/wholesaler use `store/pos` and `store/pos-wholesaler`.
+   */
+  async processPayment(): Promise<void> {
+    await this.processManufacturerPaymentToDraft();
   }
 
   /** Save current cart as draft only: no payment window, no inventory deduction, no main orders/reports. Customer is mandatory. */
@@ -3257,10 +3158,16 @@ export class PosComponent implements OnInit {
       const wasEditingDraft = !!this.loadedDraftId;
       this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before saving
       const orderTotal = Math.round(this.totals.total * 100) / 100;
+      let mfgSalesOrderNumber: number | undefined;
+      if (this.isManufacturerStore) {
+        mfgSalesOrderNumber = await this.resolveOrAllocateSalesOrderNumberForDraft();
+      }
       const draftData: any = {
         channel: 'POS',
         status: 'draft',
         paymentStatus: 'draft',
+        ...(this.isManufacturerStore ? { posKind: 'po_sales_order' as const } : {}),
+        ...(mfgSalesOrderNumber != null ? { salesOrderNumber: mfgSalesOrderNumber } : {}),
         pricingMode: this.pricingMode,
         location: this.selectedLocation || null,
         createdAt: Timestamp.now(),
@@ -3350,7 +3257,10 @@ export class PosComponent implements OnInit {
         const invoiceData: InvoiceData = {
           orderId: savedDraftId,
           orderNumber: draftData.orderNumber,
-          invoiceTitle: 'POS SALES INVOICE',
+          ...(draftData.salesOrderNumber != null
+            ? { salesOrderNumber: Number(draftData.salesOrderNumber) }
+            : {}),
+          invoiceTitle: this.isManufacturerStore ? 'PO SALES ORDER' : 'POS SALES INVOICE',
           date: new Date(),
           customer: customerData,
           items: this.orderItems.map(item => {
@@ -3403,7 +3313,16 @@ export class PosComponent implements OnInit {
         console.error('Draft invoice download error:', invoiceError);
       }
 
-      this.toast.show(wasEditingDraft ? 'Draft updated successfully. Invoice downloaded.' : 'Order saved as draft. Invoice downloaded.', 'success');
+      this.toast.show(
+        wasEditingDraft
+          ? this.isManufacturerStore
+            ? 'Draft updated. PO Sales Order downloaded.'
+            : 'Draft updated successfully. Invoice downloaded.'
+          : this.isManufacturerStore
+            ? 'Saved to Draft Orders. PO Sales Order downloaded.'
+            : 'Order saved as draft. Invoice downloaded.',
+        'success'
+      );
       this.orderItems = [];
       this.selectedCustomer = null;
       this.customerSearch = '';
@@ -3424,7 +3343,7 @@ export class PosComponent implements OnInit {
   }
 
   multiplePay(): void {
-    if (this.isPublishRestrictedForCurrentUser) {
+    if (!this.isManufacturerStore && this.isPublishRestrictedForCurrentUser) {
       this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
       return;
     }
@@ -3438,7 +3357,7 @@ export class PosComponent implements OnInit {
   }
 
   cashPay(): void {
-    if (this.isPublishRestrictedForCurrentUser) {
+    if (!this.isManufacturerStore && this.isPublishRestrictedForCurrentUser) {
       this.toast.show('You can only create Draft Invoice. Publish is allowed for Admin / Account Manager / Account Executive.', 'error');
       return;
     }
@@ -3451,58 +3370,6 @@ export class PosComponent implements OnInit {
     const words = title.trim().split(/\s+/);
     if (words.length <= 2) return title;
     return words.slice(0, 2).join(' ') + '...';
-  }
-
-  // ================= Automatic Email Send After Order =================
-  private async sendOrderInvoiceEmail(invoiceData: InvoiceData, orderId: string, orderNumber: string) {
-    const customerEmail = invoiceData.customer.email || '';
-    if (!customerEmail) {
-      // No email configured, skip silently
-      return;
-    }
-
-    try {
-      // Generate invoice PDF as blob
-      const pdfBlob = await this.invoiceService.generateInvoiceBlob(invoiceData, this.invoiceFormat, this.storeId, this.storeType);
-
-      // Convert PDF blob to base64
-      const pdfBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const base64String = (reader.result as string).split(',')[1];
-          resolve(base64String);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(pdfBlob);
-      });
-
-      // Prepare email subject and body
-      const customerName = invoiceData.customer.name || 'Customer';
-      const invoiceType = invoiceData.invoiceTitle || (this.invoiceFormat === 'format1' ? 'Tax Invoice' : 'Invoice');
-      const storeName = invoiceData.storeName || 'Store';
-      
-      const emailSubject = `Invoice - Order #${orderNumber} - ${storeName}`;
-      const emailBody = `Hello ${customerName},\n\nPlease find attached your ${invoiceType} for Order #${orderNumber}.\n\nOrder Details:\n- Order Number: ${orderNumber}\n- Total Amount: ₹${invoiceData.total.toFixed(2)}\n- Payment Method: ${invoiceData.paymentMethod || 'Cash'}\n\nThank you for your business!\n\nBest regards,\n${storeName}`;
-
-      // Call Firebase Function to send email
-      const sendEmailFunction = httpsCallable(this.functions, 'sendInvoiceEmail');
-      const result = await sendEmailFunction({
-        storeId: this.storeId,
-        customerEmail: customerEmail,
-        subject: emailSubject,
-        body: emailBody,
-        pdfBase64: pdfBase64,
-        fileName: `Invoice-${orderNumber}.pdf`
-      });
-
-      if (result.data && (result.data as any).success) {
-        this.toast.show(`✅ Invoice sent to ${customerEmail}!`, 'success');
-      }
-    } catch (error: any) {
-      // Don't show error to user - email sending failure shouldn't block order save
-      console.error('Error sending order invoice email:', error);
-      // Silently fail - order is already saved
-    }
   }
 }
 

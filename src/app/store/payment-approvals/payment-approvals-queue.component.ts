@@ -11,19 +11,24 @@ import {
   query,
   orderBy,
   limit,
-  collectionData
+  collectionData,
+  runTransaction
 } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { AuthService } from '../../services/auth.service';
-import { Subscription } from 'rxjs';
+import { Subscription, combineLatest } from 'rxjs';
 import { isPaymentApprovalsViewerRole } from './payment-approvals-role.guard';
 
 export type PaymentApprovalFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
 export interface PaymentRequestRow {
   rowKey: string;
+  /** `orders` vs manufacturer `draftOrders` */
+  source: 'order' | 'draft';
   orderId: string;
   orderNumber: string;
+  /** Draft PO sales order # when source is draft */
+  salesOrderNumber?: number;
   customerName: string;
   orderTotal: number;
   request: any;
@@ -134,21 +139,26 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
   loadOrders(): void {
     const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
     const orderQuery = query(orderRef, orderBy('createdAt', 'desc'), limit(500));
+    const draftCol = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+    const draftQuery = query(draftCol, orderBy('updatedAt', 'desc'), limit(500));
     this.sub?.unsubscribe();
-    this.sub = collectionData(orderQuery, { idField: 'id' }).subscribe({
-      next: (orders: any[]) => {
-        this.rebuildRows(orders);
+    this.sub = combineLatest([
+      collectionData(orderQuery, { idField: 'id' }),
+      collectionData(draftQuery, { idField: 'id' })
+    ]).subscribe({
+      next: ([orders, drafts]) => {
+        this.rebuildRows(orders as any[], drafts as any[]);
         this.loading = false;
       },
       error: (e) => {
-        console.error('[PaymentApprovals] orders load failed', e);
+        console.error('[PaymentApprovals] queue load failed', e);
         this.rows = [];
         this.loading = false;
       }
     });
   }
 
-  private rebuildRows(orders: any[]): void {
+  private rebuildRows(orders: any[], drafts: any[]): void {
     const out: PaymentRequestRow[] = [];
     for (const order of orders) {
       const pp = order.pendingPayments;
@@ -161,11 +171,33 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
       for (const request of pp) {
         if (!request || !request.id) continue;
         out.push({
-          rowKey: `${order.id}-${request.id}`,
+          rowKey: `order-${order.id}-${request.id}`,
+          source: 'order',
           orderId: order.id,
           orderNumber: String(orderNumber),
           customerName,
           orderTotal: this.money(order.total),
+          request
+        });
+      }
+    }
+    for (const d of drafts) {
+      const pp = d.pendingPayments;
+      if (!Array.isArray(pp) || pp.length === 0) continue;
+      const customerName =
+        `${d.firstName || ''} ${d.lastName || ''}`.trim() || d.customerName || '—';
+      const orderNumber = d.orderNumber || d.id;
+      const so = d.salesOrderNumber;
+      for (const request of pp) {
+        if (!request || !request.id) continue;
+        out.push({
+          rowKey: `draft-${d.id}-${request.id}`,
+          source: 'draft',
+          orderId: d.id,
+          orderNumber: String(orderNumber),
+          salesOrderNumber: so != null && so !== '' ? Number(so) : undefined,
+          customerName,
+          orderTotal: this.money(d.total),
           request
         });
       }
@@ -197,7 +229,18 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
   }
 
   openOrder(row: PaymentRequestRow): void {
+    if (row.source === 'draft') {
+      this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId: row.orderId } });
+      return;
+    }
     this.router.navigate(['/stores', this.storeId, 'orders', 'view', row.orderId]);
+  }
+
+  orderLabel(row: PaymentRequestRow): string {
+    if (row.source === 'draft' && row.salesOrderNumber != null && row.salesOrderNumber > 0) {
+      return `SO #${row.salesOrderNumber}`;
+    }
+    return row.orderNumber;
   }
 
   /** Custom pill classes for redesigned UI */
@@ -229,6 +272,10 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
 
   async approve(row: PaymentRequestRow): Promise<void> {
     if (!this.canApprove || row.request?.status !== 'pending') return;
+    if (row.source === 'draft') {
+      await this.approveDraft(row);
+      return;
+    }
     this.processingRowKey = row.rowKey;
     try {
       const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${row.orderId}`);
@@ -303,9 +350,174 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
     }
   }
 
+  private async approveDraft(row: PaymentRequestRow): Promise<void> {
+    this.processingRowKey = row.rowKey;
+    try {
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${row.orderId}`);
+      const snap = await getDoc(draftRef);
+      if (!snap.exists()) {
+        alert('Draft order not found.');
+        return;
+      }
+      const pre: any = { id: row.orderId, ...snap.data() };
+      const request = (pre.pendingPayments || []).find((r: any) => r.id === row.request.id);
+      if (!request || request.status !== 'pending') {
+        alert('This request is no longer pending.');
+        return;
+      }
+      const amount = this.money(Number(request.amount || 0));
+      if (amount <= 0) return;
+
+      const breakdown = request.breakdown || { creditNotes: [], moneyLines: [] };
+      const creditLines: any[] = Array.isArray(breakdown.creditNotes) ? breakdown.creditNotes : [];
+      const moneyLines: any[] = Array.isArray(breakdown.moneyLines) ? breakdown.moneyLines : [];
+
+      await runTransaction(this.firestore, async (t) => {
+        const ds = await t.get(draftRef);
+        if (!ds.exists()) throw new Error('Draft missing');
+        const d: any = ds.data();
+        const req = (d.pendingPayments || []).find((r: any) => r.id === request.id);
+        if (!req || req.status !== 'pending') throw new Error('Stale request');
+
+        const redemptionTimestamp = Timestamp.now();
+        const uid = this.currentUserId || '';
+
+        for (const cn of creditLines) {
+          const refPath = cn.refPath || `stores/${this.storeId}/creditNotes/${cn.id}`;
+          const creditNoteRef = doc(this.firestore, refPath);
+          const cns = await t.get(creditNoteRef);
+          if (!cns.exists()) throw new Error(`Credit note ${cn.id} not found`);
+          const cdata = cns.data() as any;
+          if (cdata.status && cdata.status !== 'issued') throw new Error(`Credit note ${cn.id} invalid`);
+          const noteCustomerId = cdata.customerId || cdata.customer?.id || null;
+          if (noteCustomerId && noteCustomerId !== d.customerId) {
+            throw new Error(`Credit note ${cn.id} belongs to another customer`);
+          }
+
+          const noteDeduction = this.money(Number(cn.amount || 0));
+
+          t.update(creditNoteRef, {
+            status: 'redeemed',
+            redeemedAt: redemptionTimestamp,
+            redeemedOrderId: row.orderId,
+            redeemedOrderNumber: d.orderNumber,
+            redeemedAmount: noteDeduction,
+            redeemedBy: uid
+          });
+
+          if (cdata.orderId) {
+            const originalCreditOrderRef = doc(
+              this.firestore,
+              `stores/${this.storeId}/orders/${cdata.orderId}`
+            );
+            const originalCreditOrderSnap = await t.get(originalCreditOrderRef);
+            if (originalCreditOrderSnap.exists()) {
+              const originalData = originalCreditOrderSnap.data() as any;
+              const updatedCreditNotes = (originalData.creditNotes || []).map((x: any) =>
+                x.id === cn.id
+                  ? {
+                      ...x,
+                      status: 'redeemed',
+                      redeemedAt: redemptionTimestamp,
+                      redeemedOrderId: row.orderId,
+                      redeemedOrderNumber: d.orderNumber,
+                      redeemedAmount: noteDeduction,
+                      redeemedBy: uid
+                    }
+                  : x
+              );
+              t.update(originalCreditOrderRef, { creditNotes: updatedCreditNotes });
+            }
+          }
+        }
+
+        const newApprovedLines: any[] = [];
+        for (const cn of creditLines) {
+          newApprovedLines.push({
+            amount: this.money(Number(cn.amount || 0)),
+            mode: 'credit-note',
+            creditNoteId: cn.id,
+            createdAt: Timestamp.now(),
+            approvedFromPendingId: request.id
+          });
+        }
+        for (const ml of moneyLines) {
+          newApprovedLines.push({
+            amount: this.money(Number(ml.amount || 0)),
+            mode: ml.mode || '',
+            createdAt: Timestamp.now(),
+            approvedFromPendingId: request.id
+          });
+        }
+
+        const payments = [...(d.payments || []), ...newApprovedLines];
+        const pendingPayments = (d.pendingPayments || []).map((r: any) =>
+          r.id === request.id
+            ? {
+                ...r,
+                status: 'approved',
+                approvedAt: Timestamp.now(),
+                approvedByUserId: this.currentUserId || '',
+                approvedByRole: this.currentUserRole || ''
+              }
+            : r
+        );
+
+        const newPaidAmount = this.money(
+          payments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
+        );
+        const orderTotal = this.money(Number(d.total || 0));
+        const newBalance = this.money(Math.max(0, orderTotal - newPaidAmount));
+
+        const cnAmt = creditLines.reduce((s, c) => s + this.money(Number(c.amount || 0)), 0);
+        let creditNoteAdjustment = d.creditNoteAdjustment;
+        if (cnAmt > 0) {
+          const ids = creditLines.map((c: any) => c.id);
+          const prev = creditNoteAdjustment || { creditNoteIds: [], creditNoteAmount: 0 };
+          creditNoteAdjustment = {
+            creditNoteIds: [...new Set([...(prev.creditNoteIds || []), ...ids])],
+            creditNoteAmount: this.money((prev.creditNoteAmount || 0) + cnAmt),
+            originalTotal: orderTotal,
+            appliedAt: Timestamp.now()
+          };
+        }
+
+        const updates: any = {
+          payments,
+          pendingPayments,
+          paidAmount: newPaidAmount,
+          balance: newBalance,
+          paymentStatus: newBalance <= 0.01 ? 'complete' : 'partial',
+          timeline: [
+            ...(d.timeline || []),
+            {
+              type: 'payment-approval',
+              message: `Payment approved: ₹${amount}`,
+              createdAt: Timestamp.now()
+            }
+          ]
+        };
+        if (creditNoteAdjustment) updates.creditNoteAdjustment = creditNoteAdjustment;
+
+        t.update(draftRef, updates);
+      });
+
+      alert('Payment approved and posted to the draft.');
+    } catch (e) {
+      console.error(e);
+      alert('Failed to approve payment. Try again.');
+    } finally {
+      this.processingRowKey = null;
+    }
+  }
+
   async reject(row: PaymentRequestRow): Promise<void> {
     if (!this.canApprove || row.request?.status !== 'pending') return;
     if (!confirm('Reject this payment request?')) return;
+    if (row.source === 'draft') {
+      await this.rejectDraft(row);
+      return;
+    }
     this.processingRowKey = row.rowKey;
     try {
       const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${row.orderId}`);
@@ -341,6 +553,51 @@ export class PaymentApprovalsQueueComponent implements OnInit, OnDestroy {
         }
       ];
       await updateDoc(orderRef, { pendingPayments, timeline });
+      alert('Payment request rejected.');
+    } catch (e) {
+      console.error(e);
+      alert('Failed to reject. Try again.');
+    } finally {
+      this.processingRowKey = null;
+    }
+  }
+
+  private async rejectDraft(row: PaymentRequestRow): Promise<void> {
+    this.processingRowKey = row.rowKey;
+    try {
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${row.orderId}`);
+      const snap = await getDoc(draftRef);
+      if (!snap.exists()) {
+        alert('Draft order not found.');
+        return;
+      }
+      const order: any = snap.data();
+      const request = (order.pendingPayments || []).find((r: any) => r.id === row.request.id);
+      if (!request || request.status !== 'pending') {
+        alert('This request is no longer pending.');
+        return;
+      }
+
+      const pendingPayments = (order.pendingPayments || []).map((r: any) =>
+        r.id === row.request.id
+          ? {
+              ...r,
+              status: 'rejected',
+              rejectedAt: Timestamp.now(),
+              rejectedByUserId: this.currentUserId || '',
+              rejectedByRole: this.currentUserRole || ''
+            }
+          : r
+      );
+      const timeline = [
+        ...(order.timeline || []),
+        {
+          type: 'payment-rejection',
+          message: `Payment request rejected: ₹${this.money(Number(request.amount || 0))} via ${request.mode || ''}`,
+          createdAt: Timestamp.now()
+        }
+      ];
+      await updateDoc(draftRef, { pendingPayments, timeline });
       alert('Payment request rejected.');
     } catch (e) {
       console.error(e);

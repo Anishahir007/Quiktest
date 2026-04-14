@@ -1,0 +1,377 @@
+import { Component, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { Firestore, Timestamp, collection, doc, getDoc, getDocs, updateDoc } from '@angular/fire/firestore';
+import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
+import { AuthService } from '../../../../services/auth.service';
+import { ChallanInvoiceService } from '../../services/challan-invoice.service';
+
+@Component({
+  selector: 'app-view-draft-order',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterModule],
+  templateUrl: './view-draft-order.component.html',
+  styleUrls: ['./view-draft-order.component.css'],
+})
+export class ViewDraftOrderComponent implements OnInit {
+  storeId = '';
+  draftId = '';
+  loading = true;
+  draft: any = null;
+  challanHistory: any[] = [];
+  submittingPayment = false;
+  paymentProofFile: File | null = null;
+  paymentForm = {
+    amount: 0,
+    mode: 'upi',
+    transactionId: '',
+    note: '',
+  };
+  private challanCustomer: any | null = null;
+
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private firestore: Firestore,
+    private storage: Storage,
+    private authService: AuthService,
+    private challanInvoice: ChallanInvoiceService
+  ) {}
+
+  async ngOnInit(): Promise<void> {
+    const slug = this.route.parent?.parent?.snapshot?.paramMap?.get('slug') || '';
+    const id = this.route.snapshot.paramMap.get('id') || '';
+    if (!slug || !id) {
+      this.loading = false;
+      return;
+    }
+    this.storeId = slug;
+    this.draftId = id;
+    await this.loadDraft();
+  }
+
+  private async loadDraft(): Promise<void> {
+    this.loading = true;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
+      const snap = await getDoc(ref);
+      this.draft = snap.exists() ? { id: snap.id, ...(snap.data() as any) } : null;
+      await this.loadChallanCustomerForDraft();
+      await this.loadChallanHistory();
+    } catch (e) {
+      console.error(e);
+      this.draft = null;
+      this.challanCustomer = null;
+      this.challanHistory = [];
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async loadChallanCustomerForDraft(): Promise<void> {
+    this.challanCustomer = null;
+    if (!this.storeId || !this.draft?.customerId) return;
+    const cid = String(this.draft.customerId).trim();
+    if (!cid) return;
+    try {
+      const snap = await getDoc(doc(this.firestore, `stores/${this.storeId}/customers/${cid}`));
+      if (snap.exists()) this.challanCustomer = { id: snap.id, ...(snap.data() as any) };
+    } catch (e) {
+      console.error('loadChallanCustomerForDraft', e);
+    }
+  }
+
+  formatDate(v: any): string {
+    if (!v) return '—';
+    try {
+      const d = v?.toDate?.() ?? new Date(v);
+      return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    } catch {
+      return '—';
+    }
+  }
+
+  fmt(n: any): string {
+    const x = Math.round(Number(n || 0) * 100) / 100;
+    return `₹${x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  rowStatus(p: any): string {
+    return String(p?.status || 'approved').toLowerCase();
+  }
+
+  rowProcessedAt(p: any): any {
+    return p?.approvedAt || p?.rejectedAt || p?.processedAt || null;
+  }
+
+  itemPhoto(it: any): string {
+    return String(it?.photo || it?.image || (Array.isArray(it?.photos) ? it.photos[0] : '') || '').trim();
+  }
+
+  itemSize(it: any): string {
+    const selected = String(it?.selectedSize || '').trim();
+    if (selected) return selected;
+    const sizes = Array.isArray(it?.selectedSizes)
+      ? it.selectedSizes.map((s: any) => String(s || '').trim()).filter(Boolean)
+      : [];
+    return sizes.length ? sizes.join(', ') : '—';
+  }
+
+  itemColor(it: any): string {
+    const direct = String(it?.color || it?.colorName || it?.selectedColor || '').trim();
+    if (direct) return direct;
+    const label = String(it?.selectedSize || '').trim();
+    if (label.includes('·')) {
+      const first = label.split('·')[0]?.trim();
+      if (first && !/^set\b/i.test(first)) return first;
+    }
+    return '—';
+  }
+
+  onPaymentProofSelected(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const f = input.files?.[0];
+    this.paymentProofFile = f && f.size > 0 ? f : null;
+  }
+
+  async recordPaymentRequest(): Promise<void> {
+    if (!this.storeId || !this.draftId || !this.draft) return;
+    const amount = Math.round(Number(this.paymentForm.amount || 0) * 100) / 100;
+    if (amount <= 0) return;
+    const balance = Number(this.draft?.balance || 0);
+    if (balance > 0.01 && amount - balance > 0.01) {
+      alert('Amount cannot be greater than current balance.');
+      return;
+    }
+    if (!this.paymentProofFile) {
+      alert('Please upload payment screenshot/proof.');
+      return;
+    }
+
+    this.submittingPayment = true;
+    try {
+      const uid = String((await this.authService.getCurrentUserId()) || '');
+      const role = String((await this.authService.getCurrentUserRole()) || '');
+      const reqId = `pp_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      const proofUrl = await this.uploadPaymentProof(reqId, this.paymentProofFile);
+
+      const pending = Array.isArray(this.draft.pendingPayments) ? [...this.draft.pendingPayments] : [];
+      pending.push({
+        id: reqId,
+        amount,
+        mode: String(this.paymentForm.mode || 'upi'),
+        transactionId: String(this.paymentForm.transactionId || '').trim(),
+        note: String(this.paymentForm.note || '').trim(),
+        status: 'pending',
+        createdAt: Timestamp.now(),
+        screenshotUrl: proofUrl,
+        requestedByUserId: uid,
+        requestedByRole: role,
+      });
+
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
+      await updateDoc(draftRef, {
+        pendingPayments: pending,
+        updatedAt: Timestamp.now(),
+      } as any);
+
+      this.paymentForm = { amount: 0, mode: 'upi', transactionId: '', note: '' };
+      this.paymentProofFile = null;
+      await this.loadDraft();
+    } catch (e) {
+      console.error(e);
+      alert('Failed to submit payment request.');
+    } finally {
+      this.submittingPayment = false;
+    }
+  }
+
+  private async uploadPaymentProof(requestId: string, file: File): Promise<string> {
+    const safeName = (file.name || 'proof.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `stores/${this.storeId}/draftOrders/${this.draftId}/paymentProofs/${requestId}_${safeName}`;
+    const sref = ref(this.storage, path);
+    await uploadBytes(sref, file);
+    return await getDownloadURL(sref);
+  }
+
+  combinedPaymentRows(): any[] {
+    const pending = Array.isArray(this.draft?.pendingPayments) ? this.draft.pendingPayments : [];
+    const approved = Array.isArray(this.draft?.payments) ? this.draft.payments : [];
+    const rows = [
+      ...pending.map((p: any) => ({ ...p, _kind: 'pending' })),
+      ...approved.map((p: any) => ({ ...p, status: p?.status || 'approved', _kind: 'approved' })),
+    ];
+    rows.sort((a: any, b: any) => this.toMillis(b?.createdAt) - this.toMillis(a?.createdAt));
+    return rows;
+  }
+
+  private toMillis(v: any): number {
+    if (!v) return 0;
+    if (typeof v?.toDate === 'function') {
+      try {
+        return v.toDate().getTime();
+      } catch {
+        return 0;
+      }
+    }
+    if (typeof v?.seconds === 'number') return v.seconds * 1000;
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+
+  private async loadChallanHistory(): Promise<void> {
+    this.challanHistory = [];
+    if (!this.storeId || !this.draftId) return;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}/challans`);
+      const snap = await getDocs(ref);
+      const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+      list.sort((a, b) => this.toMillis(b?.createdAt) - this.toMillis(a?.createdAt));
+      this.challanHistory = list;
+    } catch (e) {
+      console.error('loadChallanHistory', e);
+      this.challanHistory = [];
+    }
+  }
+
+  async downloadChallanSlip(challanId: string): Promise<void> {
+    if (!this.storeId || !this.draftId || !challanId) return;
+    try {
+      const ref = doc(
+        this.firestore,
+        `stores/${this.storeId}/draftOrders/${this.draftId}/challans/${challanId}`
+      );
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return;
+      const c: any = { id: snap.id, ...snap.data() };
+      const html = this.challanInvoice.buildPackingSlipHtml(
+        c,
+        this.buildChallanPrintContext(c, this.formatDate(c?.createdAt))
+      );
+      this.challanInvoice.printPackingSlip(html);
+    } catch (e) {
+      console.error('downloadChallanSlip', e);
+    }
+  }
+
+  private buildChallanPrintContext(c: any, challanDateText: string) {
+    return this.challanInvoice.buildPackingSlipContextFromDraft({
+      draft: this.draft,
+      challan: c,
+      draftId: this.draftId,
+      challanDateText,
+      crmCustomer: this.challanCustomer,
+    });
+  }
+
+  private esc(v: any): string {
+    return String(v ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  private buildChallanPrintHtml(c: any): string {
+    const lines = Array.isArray(c?.lines) ? c.lines : [];
+    const chunks: any[][] = [];
+    const rowsPerPage = 14;
+    for (let i = 0; i < lines.length; i += rowsPerPage) {
+      chunks.push(lines.slice(i, i + rowsPerPage));
+    }
+    if (chunks.length === 0) chunks.push([]);
+    const totalPcs = lines.reduce((s: number, l: any) => s + Number(l?.dispatchQty || 0), 0);
+    const company = this.esc(String(this.draft?.storeName || this.draft?.store?.name || 'MOHILYA COUTURE PRIVATE LIMITED'));
+    const addr = this.esc(String(this.draft?.storeAddress || this.draft?.store?.address || ''));
+    const gst = this.esc(String(this.draft?.storeGstin || this.draft?.gstin || ''));
+    const contact = this.esc(String(this.draft?.storePhone || this.draft?.phone || ''));
+    const customer = this.esc(c?.customerName || `${this.draft?.firstName || ''} ${this.draft?.lastName || ''}`.trim());
+    const orderNo = this.esc(c?.orderNumber || this.draft?.orderNumber || this.draftId);
+    const challanNo = this.esc(c?.challanNumber || '');
+    const challanDate = this.esc(this.formatDate(c?.createdAt));
+
+    const pages = chunks
+      .map((chunk, pageIdx) => {
+        const bodyRows = chunk
+          .map((l: any, i: number) => {
+            const sr = pageIdx * rowsPerPage + i + 1;
+            return `<tr>
+              <td>${sr}</td>
+              <td>${this.esc(l?.name || '-')}</td>
+              <td>${this.esc(l?.color || '-')}</td>
+              <td>${this.esc(l?.sku || '-')}</td>
+              <td>${this.esc(l?.size || '-')}</td>
+              <td class="num">${Number(l?.dispatchQty || 0)}</td>
+            </tr>`;
+          })
+          .join('');
+        const totalRow =
+          pageIdx === chunks.length - 1
+            ? `<tr class="total-row"><td colspan="5">TOTAL PCS</td><td class="num">${totalPcs}</td></tr>`
+            : '';
+        return `<section class="page">
+          <div class="head">
+            <div>
+              <h1>${company}</h1>
+              <div class="sub">${addr}</div>
+            </div>
+            <div class="right">
+              <div><b>GSTIN:</b> ${gst || '-'}</div>
+              <div><b>Contact:</b> ${contact || '-'}</div>
+            </div>
+          </div>
+          <div class="title">PACKING SLIP</div>
+          <div class="meta">
+            <div><b>Name:</b> ${customer || '-'}</div>
+            <div><b>Packing Slip No:</b> ${challanNo}</div>
+            <div><b>Order No:</b> ${orderNo}</div>
+            <div><b>Date:</b> ${challanDate}</div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>SR.</th><th>DESCRIPTION OF GOODS</th><th>COLOR</th><th>SKU</th><th>SIZE</th><th>TOTAL PCS</th></tr>
+            </thead>
+            <tbody>${bodyRows}${totalRow}</tbody>
+          </table>
+          <div class="foot">
+            <span>Receiver's Signature</span>
+            <span>For, ${company}</span>
+          </div>
+        </section>`;
+      })
+      .join('');
+
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${challanNo || 'Sales Challan'}</title>
+      <style>
+        @page { size: A4; margin: 10mm; }
+        body { font-family: Arial, sans-serif; margin:0; }
+        .page { page-break-after: always; border:1px solid #444; padding:8px; margin:0 0 8px 0; }
+        .page:last-child { page-break-after: auto; }
+        .head { display:flex; justify-content:space-between; gap:16px; border-bottom:1px solid #444; padding-bottom:6px; }
+        h1 { margin:0; font-size:22px; letter-spacing:.4px; }
+        .sub { font-size:12px; margin-top:2px; white-space:pre-line; }
+        .right { font-size:12px; text-align:right; }
+        .title { text-align:center; font-weight:700; margin:6px 0; font-size:16px; border-bottom:1px solid #444; padding-bottom:4px; }
+        .meta { display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; font-size:12px; margin:6px 0 8px; }
+        table { width:100%; border-collapse: collapse; font-size:12px; }
+        th, td { border:1px solid #444; padding:4px 5px; }
+        th { background:#f3f4f6; text-align:center; }
+        .num { text-align:right; }
+        .total-row td { font-weight:700; background:#fafafa; }
+        .foot { margin-top:18px; display:flex; justify-content:space-between; font-size:12px; font-weight:600; }
+      </style></head><body>${pages}</body></html>`;
+  }
+
+  openEdit(): void {
+    this.router.navigate(['/stores', this.storeId, 'pos'], {
+      queryParams: { draftId: this.draftId, mode: 'edit' },
+    });
+  }
+
+  openCreateChallan(): void {
+    this.router.navigate(['/stores', this.storeId, 'orders', 'view-draft', this.draftId, 'create-challan']);
+  }
+}
+

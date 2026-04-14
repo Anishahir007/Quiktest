@@ -11,7 +11,7 @@ import {
   getDoc,
   deleteDoc,
 } from '@angular/fire/firestore';
-import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { InvoiceService, InvoiceData } from '../../../pos-manufacture/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 import { getGstRate } from '../../../../utils/gst-slab.util';
@@ -28,8 +28,12 @@ export class DraftOrdersComponent implements OnInit {
   drafts: Array<{
     id: string;
     orderNumber: string;
+    salesOrderNumber: number | null;
     customerName: string;
     total: number;
+    paidAmount: number;
+    balance: number;
+    paymentStatus: string;
     createdAt: any;
     itemCount: number;
   }> = [];
@@ -62,8 +66,8 @@ export class DraftOrdersComponent implements OnInit {
     return true;
   }
 
-  /** Resume in POS remains accounts roles only. */
-  get canResumeInPos(): boolean {
+  /** Delete draft remains accounts roles only. */
+  get canDeleteDraft(): boolean {
     const r = this.currentUserRoleResolved;
     return (
       r === 'admin' ||
@@ -74,11 +78,6 @@ export class DraftOrdersComponent implements OnInit {
       r === 'accounts executive' ||
       r === 'accounts'
     );
-  }
-
-  /** Delete draft remains accounts roles only. */
-  get canDeleteDraft(): boolean {
-    return this.canResumeInPos;
   }
 
   private async loadCurrentUserRoleContext(): Promise<void> {
@@ -113,11 +112,21 @@ export class DraftOrdersComponent implements OnInit {
         const last = (data.lastName || '').trim();
         const customerName = [first, last].filter(Boolean).join(' ') || (data.phone || '—') || 'Guest';
         const items = Array.isArray(data.items) ? data.items : [];
+        const total = Number(data.total) || 0;
+        const paid = Number(data.paidAmount);
+        const paidAmount = Number.isFinite(paid) ? paid : 0;
+        const bal = Number(data.balance);
+        const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
+        const so = Number(data.salesOrderNumber);
         return {
           id: d.id,
           orderNumber: data.orderNumber || d.id.slice(0, 8),
+          salesOrderNumber: Number.isFinite(so) && so > 0 ? so : null,
           customerName,
-          total: Number(data.total) || 0,
+          total,
+          paidAmount,
+          balance,
+          paymentStatus: String(data.paymentStatus || 'draft'),
           createdAt: data.createdAt,
           itemCount: items.length,
         };
@@ -140,14 +149,14 @@ export class DraftOrdersComponent implements OnInit {
     }
   }
 
-  resumeInPos(draftId: string): void {
-    if (!this.canResumeInPos) return;
-    this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId } });
-  }
-
   editInPos(draftId: string): void {
     if (!this.canManageDraftOrders) return;
     this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId, mode: 'edit' } });
+  }
+
+  openDraftView(draftId: string): void {
+    if (!this.storeId || !draftId) return;
+    this.router.navigate(['/stores', this.storeId, 'orders', 'view-draft', draftId]);
   }
 
   /**
@@ -361,10 +370,22 @@ export class DraftOrdersComponent implements OnInit {
       const location = data.location || null;
       const invoiceItems = this.mapDraftItemsToInvoicePayload(items, productMap, format);
 
+      const paid = Number(data.paidAmount) || 0;
+      const bal = Number(data.balance);
+      const totalNum = Number(data.total) || 0;
+      const balanceNum = Number.isFinite(bal) ? bal : Math.max(0, totalNum - paid);
+      const ps = String(data.paymentStatus || 'draft');
+      const paymentLabel =
+        ps === 'draft'
+          ? 'Draft (unpaid)'
+          : `Paid ₹${paid.toFixed(2)} · Balance ₹${balanceNum.toFixed(2)}`;
+
+      const soNum = Number(data.salesOrderNumber);
       const invoiceData: InvoiceData = {
         orderId: draftId,
         orderNumber,
-        invoiceTitle: 'POS SALES INVOICE',
+        ...(Number.isFinite(soNum) && soNum > 0 ? { salesOrderNumber: soNum } : {}),
+        invoiceTitle: 'PO SALES ORDER',
         date: createdAt,
         customer: this.buildDraftInvoiceCustomer(data, customerName),
         items: invoiceItems,
@@ -375,8 +396,8 @@ export class DraftOrdersComponent implements OnInit {
         cgst: Number(tax.cgst) || 0,
         sgst: Number(tax.sgst) || 0,
         igst: Number(tax.igst) || 0,
-        total: Number(data.total) || 0,
-        paymentMethod: 'Draft (Unpaid)',
+        total: totalNum,
+        paymentMethod: paymentLabel,
         storeName: location?.name || storeProfile?.brandName || storeCustomisation?.storeName || storeDoc?.name || 'Store',
         storeAddress: location?.address || storeProfile?.address || storeDoc?.address || '',
         storePhone: location?.phone || storeProfile?.contactNo || storeDoc?.contactNo || storeDoc?.phone || '',

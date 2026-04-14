@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, RouterModule } from '@angular/router';
 import {
   Firestore,
   collection,
@@ -39,7 +39,6 @@ export class DraftOrdersComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
-    private router: Router,
     private firestore: Firestore,
     private invoiceService: InvoiceService,
     private authService: AuthService
@@ -127,11 +126,6 @@ export class DraftOrdersComponent implements OnInit {
     } catch {
       return '—';
     }
-  }
-
-  resumeInPos(draftId: string): void {
-    if (!this.canManageDraftOrders) return;
-    this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId } });
   }
 
   async deleteDraft(draftId: string): Promise<void> {

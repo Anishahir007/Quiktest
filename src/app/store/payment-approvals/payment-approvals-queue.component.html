@@ -14,7 +14,7 @@
         </div>
         <h1 class="pa-hero__title">Payment approvals</h1>
         <p class="pa-hero__sub">
-          Review manufacturer payment entries — UPI, cash, bank — in one place. Tap an order to open full details.
+          Review payment entries from POS sales orders and draft POs — UPI, cash, bank — with screenshots. Tap a row to open the order or draft in POS.
         </p>
       </div>
       <div class="pa-hero__accent" aria-hidden="true">
@@ -145,10 +145,12 @@
             <table class="pa-table">
               <thead>
                 <tr>
+                  <th>Type</th>
                   <th>Order</th>
                   <th>Customer</th>
                   <th class="text-end">Order total</th>
                   <th class="text-end">Amount</th>
+                  <th>Proof</th>
                   <th>Mode</th>
                   <th>Txn ID</th>
                   <th>Status</th>
@@ -161,19 +163,39 @@
                 @for (row of filteredRows(); track row.rowKey; let idx = $index) {
                   <tr class="pa-row" [style.--pa-i]="idx">
                     <td>
+                      <span class="pa-chip" [class.pa-chip--draft]="row.source === 'draft'">
+                        {{ row.source === 'draft' ? 'Draft PO' : 'Order' }}
+                      </span>
+                    </td>
+                    <td>
                       <button
                         type="button"
                         class="pa-order-link"
                         (click)="openOrder(row)"
-                        [title]="'Open order ' + row.orderId"
+                        [title]="row.source === 'draft' ? ('Open draft ' + row.orderId) : ('Open order ' + row.orderId)"
                       >
-                        <span class="pa-order-link__num">{{ row.orderNumber }}</span>
+                        <span class="pa-order-link__num">{{ orderLabel(row) }}</span>
                         <span class="pa-order-link__id">{{ row.orderId }}</span>
                       </button>
                     </td>
                     <td><span class="pa-cell-name">{{ row.customerName }}</span></td>
                     <td class="text-end pa-mono">₹{{ row.orderTotal | number: '1.2-2' }}</td>
                     <td class="text-end"><span class="pa-amount">₹{{ row.request.amount | number: '1.2-2' }}</span></td>
+                    <td class="pa-proof-cell">
+                      @if (row.request.screenshotUrl) {
+                        <a
+                          [href]="row.request.screenshotUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="pa-proof-link"
+                          title="Open payment screenshot"
+                        >
+                          <img [src]="row.request.screenshotUrl" alt="" class="pa-proof-thumb" />
+                        </a>
+                      } @else {
+                        <span class="pa-muted">—</span>
+                      }
+                    </td>
                     <td><span class="pa-chip pa-chip--mode">{{ row.request.mode || '—' }}</span></td>
                     <td class="pa-mono pa-txn">{{ row.request.transactionId || '—' }}</td>
                     <td>

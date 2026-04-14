@@ -6,6 +6,8 @@ import { AbandonedOrdersComponent } from './orders/abandoned-orders/abandoned-or
 import { DraftOrdersComponent } from './orders/draft-orders/draft-orders.component';
 import { ReturnOrderComponent } from './orders/return-order/return-order.component';
 import { CreditNotesComponent } from './credit-notes/credit-notes.component';
+import { ViewDraftOrderComponent } from './orders/view-draft-order/view-draft-order.component';
+import { CreateDraftChallanComponent } from './orders/create-draft-challan/create-draft-challan.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 
@@ -96,6 +98,34 @@ export const orderRoutes: Routes = [
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
         { label: 'Draft Orders', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'view-draft/:id',
+    component: ViewDraftOrderComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'orders.draft',
+      title: 'Draft Order Details',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Draft Orders', link: '/orders/draft-orders' },
+        { label: 'View', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'view-draft/:id/create-challan',
+    component: CreateDraftChallanComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'orders.draft',
+      title: 'Create Sales Challan',
+      breadcrumb: [
+        { label: 'Orders', link: '/orders' },
+        { label: 'Draft Orders', link: '/orders/draft-orders' },
+        { label: 'Create Challan', link: '' }
       ]
     }
   }

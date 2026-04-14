@@ -10,7 +10,7 @@
   <div class="draft-header">
     <div>
       <h1 class="draft-title">Draft Orders</h1>
-      <p class="draft-subtitle">POS carts saved as draft. No payment or inventory change.</p>
+      <p class="draft-subtitle">PO Sales Orders from POS (unpaid or partial). Paid and balance are shown per row. Dispatch and tax invoice are done from Orders when you convert/process the draft.</p>
     </div>
   </div>
 
@@ -20,7 +20,7 @@
     </div>
   } @else if (drafts.length === 0) {
     <div class="draft-empty">
-      <p>No draft orders. Use <strong>Save &amp; Print</strong> in POS to save a draft.</p>
+      <p>No draft orders. Use <strong>Save &amp; Print</strong> or complete payment in POS — both save here as a PO draft.</p>
       <a [routerLink]="['/stores', storeId, 'pos']" class="draft-btn-pos">Open POS</a>
     </div>
   } @else {
@@ -28,10 +28,13 @@
       <table class="draft-table">
         <thead>
           <tr>
+            <th>SO #</th>
             <th>Order #</th>
             <th>Customer</th>
             <th>Items</th>
             <th>Total</th>
+            <th>Paid</th>
+            <th>Balance</th>
             <th>Date</th>
             <th>Actions</th>
           </tr>
@@ -39,13 +42,24 @@
         <tbody>
           @for (d of drafts; track d.id) {
             <tr>
+              <td class="draft-order-num">{{ d.salesOrderNumber != null ? d.salesOrderNumber : '—' }}</td>
               <td class="draft-order-num">{{ d.orderNumber }}</td>
               <td>{{ d.customerName }}</td>
               <td>{{ d.itemCount }}</td>
               <td class="draft-total">₹{{ d.total | number:'1.2-2' }}</td>
+              <td>₹{{ d.paidAmount | number:'1.2-2' }}</td>
+              <td>₹{{ d.balance | number:'1.2-2' }}</td>
               <td>{{ formatDate(d.createdAt) }}</td>
               <td class="draft-actions">
                 @if (canManageDraftOrders) {
+                  <button
+                    type="button"
+                    class="draft-btn view"
+                    (click)="openDraftView(d.id)"
+                    title="View Draft"
+                  >
+                    View
+                  </button>
                   <button
                     type="button"
                     class="draft-btn edit"
@@ -54,24 +68,14 @@
                   >
                     Edit
                   </button>
-                  @if (canResumeInPos) {
-                    <button
-                      type="button"
-                      class="draft-btn resume"
-                      (click)="resumeInPos(d.id)"
-                      title="Resume in POS"
-                    >
-                      Resume in POS
-                    </button>
-                  }
                 }
                 <button
                   type="button"
                   class="draft-btn invoice"
                   (click)="downloadDraftInvoice(d.id)"
-                  title="Download Invoice"
+                  title="Download PO Sales Order PDF"
                 >
-                  {{ downloadingId === d.id ? 'Downloading...' : 'Download Invoice' }}
+                  {{ downloadingId === d.id ? 'Downloading...' : 'Download PO' }}
                 </button>
                 @if (canDeleteDraft) {
                   <button

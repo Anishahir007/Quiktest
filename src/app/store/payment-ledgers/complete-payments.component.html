@@ -2,7 +2,7 @@
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
       <h4 class="mb-0">Complete Payments</h4>
-      <small class="text-muted">Orders + Purchases combined payment view</small>
+      <small class="text-muted">Orders, draft POs (manufacturer), and purchases — combined payment view</small>
     </div>
   </div>
 
@@ -21,6 +21,7 @@
         <select class="form-select form-select-sm" [(ngModel)]="sourceFilter" (change)="onFilterChange()">
           <option value="">All</option>
           <option value="orders">Orders</option>
+          <option value="draft_po">Draft PO</option>
           <option value="purchases">Purchases</option>
         </select>
       </div>

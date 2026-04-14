@@ -1,0 +1,161 @@
+<div class="ph-page container-fluid py-3">
+  <header class="ph-hero">
+    <div class="ph-hero__text">
+      <p class="ph-hero__eyebrow">Accounts</p>
+      <h1 class="ph-hero__title">Payment history</h1>
+      <p class="ph-hero__sub text-muted mb-0">
+        Chronological record of <strong>customer payments</strong> from <strong>orders</strong> and
+        <strong>manufacturer draft POs</strong> (posted lines only). Search by customer, phone, order id,
+        reference number, or draft SO #.
+      </p>
+    </div>
+  </header>
+
+  @if (loading) {
+    <div class="ph-loading text-muted py-5">
+      <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+      Loading payment history…
+    </div>
+  } @else {
+    <div class="ph-kpis row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="ph-kpi">
+          <span class="ph-kpi__label">Payments (filtered)</span>
+          <strong class="ph-kpi__value">{{ filteredCount }}</strong>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="ph-kpi ph-kpi--accent">
+          <span class="ph-kpi__label">Amount (filtered)</span>
+          <strong class="ph-kpi__value">{{ formatMoney(filteredTotal) }}</strong>
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="ph-kpi ph-kpi--muted">
+          <span class="ph-kpi__label">Total in system</span>
+          <strong class="ph-kpi__value ph-kpi__value--sm">{{ allRows.length }} payments</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="ph-toolbar card border-0 shadow-sm mb-4">
+      <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-lg-4">
+            <label class="form-label small text-muted mb-1">Search</label>
+            <input
+              type="search"
+              class="form-control form-control-sm"
+              placeholder="Customer, phone, order id, ORD ref, SO #, UTR…"
+              [(ngModel)]="searchQuery"
+              (ngModelChange)="onFilterChange()"
+            />
+          </div>
+          <div class="col-6 col-md-3 col-lg-2">
+            <label class="form-label small text-muted mb-1">From</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [(ngModel)]="dateFrom"
+              (ngModelChange)="onFilterChange()"
+            />
+          </div>
+          <div class="col-6 col-md-3 col-lg-2">
+            <label class="form-label small text-muted mb-1">To</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              [(ngModel)]="dateTo"
+              (ngModelChange)="onFilterChange()"
+            />
+          </div>
+          <div class="col-6 col-md-3 col-lg-2">
+            <label class="form-label small text-muted mb-1">Source</label>
+            <select class="form-select form-select-sm" [(ngModel)]="sourceFilter" (ngModelChange)="onFilterChange()">
+              <option value="">All</option>
+              <option value="order">Orders only</option>
+              <option value="draft_po">Draft PO only</option>
+            </select>
+          </div>
+          <div class="col-6 col-md-3 col-lg-2 text-md-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100" (click)="clearFilters()">
+              Clear
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (dayGroups.length === 0) {
+      <div class="ph-empty card border-0 shadow-sm">
+        <div class="card-body text-center py-5 text-muted">
+          <i class="bi bi-inbox ph-empty__icon d-block mb-2"></i>
+          <p class="mb-0">No payments match your filters. Try clearing search or widening the date range.</p>
+        </div>
+      </div>
+    } @else {
+      @for (g of dayGroups; track g.ymd) {
+        <section class="ph-day card border-0 shadow-sm mb-3">
+          <div class="ph-day__head">
+            <h2 class="ph-day__title">{{ g.heading }}</h2>
+            <div class="ph-day__meta">
+              <span class="badge rounded-pill ph-badge-count">{{ g.rowCount }} payment(s)</span>
+              <span class="ph-day__total">{{ formatMoney(g.dayTotal) }}</span>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0 ph-table">
+              <thead>
+                <tr>
+                  <th scope="col">Date &amp; time</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Document</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Mode</th>
+                  <th scope="col">Reference</th>
+                  <th scope="col" class="text-end">Amount</th>
+                  <th scope="col" class="text-end">Open</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of g.rows; track r.rowTrackId) {
+                  <tr>
+                    <td class="ph-mono ph-nowrap">{{ r.dateTimeDisplay }}</td>
+                    <td>
+                      <div class="ph-customer-name">{{ r.customerName }}</div>
+                      @if (r.customerPhone) {
+                        <div class="ph-customer-phone text-muted small">{{ r.customerPhone }}</div>
+                      }
+                      @if (r.customerId) {
+                        <div class="ph-customer-id small">ID: {{ r.customerId }}</div>
+                      }
+                    </td>
+                    <td>
+                      <span class="ph-doc-label">{{ r.documentLabel }}</span>
+                      <div class="ph-doc-id small text-muted font-monospace">{{ r.documentId }}</div>
+                    </td>
+                    <td>
+                      <span class="ph-pill" [class.ph-pill--draft]="r.source === 'draft_po'">{{ r.sourceLabel }}</span>
+                    </td>
+                    <td>{{ r.modeDisplay }}</td>
+                    <td class="ph-ref ph-mono small">{{ r.reference }}</td>
+                    <td class="text-end fw-semibold">{{ r.amountDisplay }}</td>
+                    <td class="text-end">
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm py-0 ph-link"
+                        (click)="openDocument(r)"
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+    }
+  }
+</div>

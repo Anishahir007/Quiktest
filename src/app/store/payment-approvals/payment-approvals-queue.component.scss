@@ -748,6 +748,40 @@
   color: var(--pa-muted);
 }
 
+.pa-chip {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--pa-muted);
+}
+
+.pa-chip--draft {
+  background: var(--pa-teal-soft);
+  color: var(--pa-teal-dark);
+}
+
+.pa-proof-cell {
+  vertical-align: middle;
+}
+
+.pa-proof-link {
+  display: inline-block;
+  border-radius: var(--pa-radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--pa-border);
+  line-height: 0;
+}
+
+.pa-proof-thumb {
+  display: block;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+}
+
 .pa-chip--mode {
   display: inline-block;
   padding: 0.2rem 0.5rem;

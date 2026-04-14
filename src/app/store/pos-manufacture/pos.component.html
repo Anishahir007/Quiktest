@@ -117,16 +117,25 @@
           }
         </div>
 
-        <div class="form-group">
-          <label>Status</label>
-          <select class="form-control" [(ngModel)]="status" [disabled]="isPublishRestrictedForCurrentUser">
-            <option value="draft">POS Sales Invoice</option>
-            <option value="publish" [disabled]="isPublishRestrictedForCurrentUser">Tax Invoice</option>
-          </select>
-          @if (isPublishRestrictedForCurrentUser) {
-            <small class="text-muted d-block mt-1">Publish allowed only for Admin / Account Manager / Account Executive.</small>
-          }
-        </div>
+        @if (isManufacturerStore) {
+          <div class="form-group">
+            <label>Document</label>
+            <div class="form-control bg-light border-secondary">
+              <strong>Sales Order</strong>
+            </div>
+          </div>
+        } @else {
+          <div class="form-group">
+            <label>Status</label>
+            <select class="form-control" [(ngModel)]="status" [disabled]="isPublishRestrictedForCurrentUser">
+              <option value="draft">POS Sales Invoice</option>
+              <option value="publish" [disabled]="isPublishRestrictedForCurrentUser">Tax Invoice</option>
+            </select>
+            @if (isPublishRestrictedForCurrentUser) {
+              <small class="text-muted d-block mt-1">Publish allowed only for Admin / Account Manager / Account Executive.</small>
+            }
+          </div>
+        }
 
         <div class="form-group">
           <label>Store Location</label>
@@ -185,7 +194,11 @@
             <option value="format3">Non-GST Invoice</option>
           </select>
           <small class="text-muted d-block mt-1">
-            Status {{ status === 'draft' ? 'Draft' : 'Publish' }} -> {{ currentInvoiceTitleLabel }}
+            @if (isManufacturerStore) {
+              PDF title: {{ currentInvoiceTitleLabel }} (not a tax invoice)
+            } @else {
+              Status {{ status === 'draft' ? 'Draft' : 'Publish' }} → {{ currentInvoiceTitleLabel }}
+            }
           </small>
         </div>
       </div>
@@ -417,29 +430,29 @@
         </div>
       </div>
 
-      <!-- Action Buttons: Publish = payment buttons active, Save & Print inactive. Draft = Save & Print active, payment buttons inactive. -->
+      <!-- Manufacturer: always allow Save & Print (unpaid draft) and payment (paid draft). Others: Draft vs Publish. -->
       <div class="action-buttons">
         <button 
           class="btn btn-success btn-lg" 
           (click)="saveAndPrint()" 
-          [disabled]="status === 'publish' || orderItems.length === 0 || loading"
-          [title]="status === 'publish' ? 'Switch to Draft to save as draft' : 'Save and print order'"
+          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && status === 'publish')"
+          [title]="!isManufacturerStore && status === 'publish' ? 'Switch to Draft to save as draft' : 'Save to Draft Orders and download PO'"
         >
-          <i class="bi bi-check-circle"></i> Save & Print
+          <i class="bi bi-check-circle"></i> Save &amp; Print
         </button>
         <button 
           class="btn btn-primary btn-lg" 
           (click)="multiplePay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : 'Process multiple payment methods')"
+          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && (status === 'draft' || isPublishRestrictedForCurrentUser))"
+          [title]="!isManufacturerStore && isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (!isManufacturerStore && status === 'draft' ? 'Switch to Publish to pay' : 'Process multiple payment methods')"
         >
           <i class="bi bi-credit-card"></i> Multiple Pay
         </button>
         <button 
           class="btn btn-secondary btn-lg" 
           (click)="cashPay()" 
-          [disabled]="status === 'draft' || orderItems.length === 0 || loading || isPublishRestrictedForCurrentUser"
-          [title]="isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (status === 'draft' ? 'Switch to Publish to pay' : 'Process cash payment')"
+          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && (status === 'draft' || isPublishRestrictedForCurrentUser))"
+          [title]="!isManufacturerStore && isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (!isManufacturerStore && status === 'draft' ? 'Switch to Publish to pay' : 'Process cash payment')"
         >
           <i class="bi bi-cash-coin"></i> Cash
         </button>
@@ -860,11 +873,23 @@
                   <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
                 </div>
                 <div class="alert alert-warning mt-2 mb-0">
-                  <small><i class="bi bi-info-circle"></i> Partial payment - Order status: "Delivered", Payment status: "Partial"</small>
+                  <small><i class="bi bi-info-circle"></i>
+                    @if (isManufacturerStore) {
+                      Partial payment — saved on draft (paid / balance shown in Draft Orders).
+                    } @else {
+                      Partial payment - Order status: "Delivered", Payment status: "Partial"
+                    }
+                  </small>
                 </div>
               } @else if (cashAmount >= getPayableTotal() - creditNoteDeduction) {
                 <div class="alert alert-success mt-2 mb-0">
-                  <small><i class="bi bi-check-circle"></i> Full payment - Order status: "Delivered", Payment status: "Complete"</small>
+                  <small><i class="bi bi-check-circle"></i>
+                    @if (isManufacturerStore) {
+                      Full payment recorded on draft PO (no main order yet).
+                    } @else {
+                      Full payment - Order status: "Delivered", Payment status: "Complete"
+                    }
+                  </small>
                 </div>
               }
             </div>
@@ -948,14 +973,44 @@
                   <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
                 </div>
                 <div class="alert alert-warning mt-2 mb-0">
-                  <small><i class="bi bi-info-circle"></i> Partial payment - Order status: "Delivered", Payment status: "Partial"</small>
+                  <small><i class="bi bi-info-circle"></i>
+                    @if (isManufacturerStore) {
+                      Partial payment — saved on draft (paid / balance in Draft Orders).
+                    } @else {
+                      Partial payment - Order status: "Delivered", Payment status: "Partial"
+                    }
+                  </small>
                 </div>
               } @else {
                 <div class="alert alert-success mt-2 mb-0">
-                  <small><i class="bi bi-check-circle"></i> Full payment - Order status: "Delivered", Payment status: "Complete"</small>
+                  <small><i class="bi bi-check-circle"></i>
+                    @if (isManufacturerStore) {
+                      Full payment recorded on draft PO (no main order yet).
+                    } @else {
+                      Full payment - Order status: "Delivered", Payment status: "Complete"
+                    }
+                  </small>
                 </div>
               }
             </div>
+          </div>
+        }
+
+        @if (isManufacturerStore) {
+          <div class="mt-3 mb-2">
+            <label class="form-label">Payment proof (screenshot) <span class="text-danger">*</span></label>
+            <p class="small text-muted mb-2">
+              Upload a screenshot of the payment. Accounts will review it in Payment approvals; the draft “Paid” amount updates only after approval.
+            </p>
+            <input
+              type="file"
+              class="form-control"
+              accept="image/*"
+              (change)="onPaymentProofSelected($event)"
+            />
+            @if (paymentProofFile) {
+              <div class="small mt-1 text-success">{{ paymentProofFile.name }}</div>
+            }
           </div>
         }
 
@@ -965,6 +1020,7 @@
             class="btn btn-success btn-lg"
             (click)="processPayment()"
             [disabled]="loading || 
+                       (isManufacturerStore && !paymentProofFile) ||
                        (paymentMethod === 'cash' && (!cashAmount || cashAmount <= 0)) || 
                        (paymentMethod === 'multiple' && !isMultiplePaymentValid()) ||
                        (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod)">

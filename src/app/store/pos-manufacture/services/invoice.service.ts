@@ -7,6 +7,11 @@ import { getGstRate } from "../../../utils/gst-slab.util";
 export interface InvoiceData {
   orderId: string;
   orderNumber?: string;
+  /**
+   * Manufacturer PO Sales Order only: human-readable sequence (1, 2, 3…) per store.
+   * `orderNumber` remains the internal ORD-… reference.
+   */
+  salesOrderNumber?: number;
   /** Optional heading override (e.g. TAX INVOICE / POS SALES INVOICE). */
   invoiceTitle?: string;
   date: Date;
@@ -620,6 +625,13 @@ export class InvoiceService {
       rawInvoiceTitle.trim().toUpperCase() === "POS SALES INVOICE"
         ? "PO SALES ORDER"
         : rawInvoiceTitle;
+    const isPoSalesOrderDoc =
+      invoiceTitle.trim().toUpperCase() === "PO SALES ORDER";
+    const salesSeq =
+      data.salesOrderNumber != null && Number(data.salesOrderNumber) > 0
+        ? String(Number(data.salesOrderNumber))
+        : "—";
+    const refNo = String(data.orderNumber || data.orderId || "").trim() || "—";
     const termsHeading = String(custom?.termsHeading || "TERMS & CONDITIONS");
     const termsText = String(
       custom?.termsText ||
@@ -919,7 +931,12 @@ export class InvoiceService {
 
     <div class="meta">
       <div class="box">
-        <div class="kv"><strong>Invoice No</strong><span>: ${data.orderNumber || data.orderId}</span></div>
+        ${
+          isPoSalesOrderDoc
+            ? `<div class="kv"><strong>Sales Order Number</strong><span>: ${salesSeq}</span></div>
+        <div class="kv"><strong>Reference No</strong><span>: ${refNo}</span></div>`
+            : `<div class="kv"><strong>Invoice No</strong><span>: ${data.orderNumber || data.orderId}</span></div>`
+        }
         <div class="kv"><strong>Date</strong><span>: ${this.formatDateShort(data.date)}</span></div>
         <div class="kv"><strong>E-Way Bill No</strong><span>: -</span></div>
       </div>

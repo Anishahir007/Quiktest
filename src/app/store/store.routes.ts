@@ -144,7 +144,6 @@ export const dashboardRoutes: Routes = [
         path: 'accounts',
         loadChildren: () =>
           import('./payment-ledgers/payment-ledgers.routes').then((m) => m.paymentLedgersRoutes),
-        canActivate: [ManufacturerGuard],
         data: {
           title: 'Accounts',
           breadcrumb: [{ label: 'Accounts', link: '' }]

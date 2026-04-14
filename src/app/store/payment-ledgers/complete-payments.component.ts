@@ -5,11 +5,17 @@ import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, collectionData } from '@angular/fire/firestore';
 import { combineLatest, Subscription } from 'rxjs';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
-import { isAbandonedOrder, isDraftLikeOrder, isPurchaseCancelled, money } from './ledger-helpers';
+import {
+  isAbandonedOrder,
+  isDraftLikeOrder,
+  isPoSalesDraftForLedger,
+  isPurchaseCancelled,
+  money
+} from './ledger-helpers';
 import { paymentAmountBucket, type PaymentModeBucket } from './ledger-payment-modes.util';
 import { isDateInYmdRange } from './ledger-filters.util';
 
-type PaymentSource = 'orders' | 'purchases';
+type PaymentSource = 'orders' | 'purchases' | 'draft_po';
 
 type PaymentTxnRow = {
   rowTrackId: string;
@@ -68,7 +74,7 @@ export class CompletePaymentsComponent implements OnInit, OnDestroy {
   txnColumns = [
     { label: 'Date', field: 'paymentDateDisplay' },
     { label: 'Source', field: 'sourceDisplay' },
-    { label: 'Order/Purchase #', field: 'docId' },
+    { label: 'Order / draft / purchase', field: 'docId' },
     { label: 'Party', field: 'party' },
     { label: 'Mode', field: 'modeDisplay' },
     { label: 'Bank', field: 'bank' },
@@ -112,14 +118,17 @@ export class CompletePaymentsComponent implements OnInit, OnDestroy {
   private load(): void {
     const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
     const purchasesRef = collection(this.firestore, `stores/${this.storeId}/purchases`);
+    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
     const orders$ = collectionData(ordersRef, { idField: 'id' });
     const purchases$ = collectionData(purchasesRef, { idField: 'id' });
+    const drafts$ = collectionData(draftsRef, { idField: 'id' });
 
-    this.sub = combineLatest([orders$, purchases$]).subscribe({
-      next: ([orders, purchases]) => {
+    this.sub = combineLatest([orders$, purchases$, drafts$]).subscribe({
+      next: ([orders, purchases, drafts]) => {
         const fromOrders = this.extractOrderPayments(orders || []);
         const fromPurchases = this.extractPurchasePayments(purchases || []);
-        this.allTxns = [...fromOrders, ...fromPurchases].sort(
+        const fromDraftPo = this.extractDraftPoPayments(drafts || []);
+        this.allTxns = [...fromOrders, ...fromPurchases, ...fromDraftPo].sort(
           (a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0)
         );
         this.applyFilter();
@@ -154,6 +163,49 @@ export class CompletePaymentsComponent implements OnInit, OnDestroy {
           source: 'orders',
           sourceDisplay: 'Order',
           docId: String(o?.id || ''),
+          party,
+          mode,
+          modeDisplay: this.paymentModeLabel(mode),
+          bucket: paymentAmountBucket(mode),
+          bank,
+          amount,
+          amountDisplay: this.formatMoney(amount),
+          reference: String(p?.reference || p?.txnId || '').trim() || '—'
+        });
+      }
+    }
+    return rows;
+  }
+
+  /** Approved payments on manufacturer draft POs (`draftOrders` with `posKind: po_sales_order`). */
+  private extractDraftPoPayments(drafts: any[]): PaymentTxnRow[] {
+    const rows: PaymentTxnRow[] = [];
+    for (const o of drafts) {
+      if (!isPoSalesDraftForLedger(o)) continue;
+      const payments = Array.isArray(o?.payments) ? o.payments : [];
+      const party =
+        `${o?.firstName || ''} ${o?.lastName || ''}`.trim() ||
+        String(o?.customerName || '').trim() ||
+        'Customer';
+      const so = o?.salesOrderNumber;
+      const docLabel =
+        so != null && Number(so) > 0
+          ? `Draft SO #${so}`
+          : String(o?.orderNumber || o?.id || '');
+      for (let i = 0; i < payments.length; i++) {
+        const p = payments[i];
+        const amount = money(p?.amount || 0);
+        if (amount <= 0) continue;
+        const paymentDate = this.toDate(p?.paidAt) || this.toDate(p?.createdAt) || this.toDate(o?.createdAt);
+        const bank = this.resolveBankLabel(p);
+        const mode = String(p?.mode || 'other').trim().toLowerCase() || 'other';
+        rows.push({
+          rowTrackId: `d-${String(o?.id || '')}-${i}`,
+          paymentDate,
+          paymentDateDisplay: paymentDate ? paymentDate.toLocaleDateString('en-IN') : '—',
+          source: 'draft_po',
+          sourceDisplay: 'Draft PO',
+          docId: docLabel,
           party,
           mode,
           modeDisplay: this.paymentModeLabel(mode),

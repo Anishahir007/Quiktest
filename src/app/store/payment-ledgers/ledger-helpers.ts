@@ -48,6 +48,21 @@ export function isDraftLikeOrder(order: any): boolean {
   return false;
 }
 
+/**
+ * Documents in `draftOrders` (manufacturer PO sales) — include in payment ledgers.
+ * Do not pass these through `isDraftLikeOrder` (that would skip all of them).
+ */
+export function isPoSalesDraftForLedger(d: any): boolean {
+  return String(d?.posKind || '') === 'po_sales_order';
+}
+
+/** Include draft row when it has receivable/payment activity (same idea as non-empty orders). */
+export function draftHasLedgerAmounts(d: any): boolean {
+  const payable = orderPayableAmount(d);
+  const paid = orderPaidAmount(d);
+  return payable > 0.009 || paid > 0.009;
+}
+
 export function purchaseGrandTotal(p: any): number {
   const subtotal = Number(p?.subtotal || 0);
   const shipping = Number(p?.charges?.shipping || 0);

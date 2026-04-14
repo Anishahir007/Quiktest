@@ -7,6 +7,7 @@ import { AccountsReceivableComponent } from './accounts-receivable.component';
 import { AccountsPayableComponent } from './accounts-payable.component';
 import { ProfitLossComponent } from './profit-loss.component';
 import { CompletePaymentsComponent } from './complete-payments.component';
+import { PaymentHistoryComponent } from './payment-history.component';
 import { AgentPaymentLedgerComponent } from './agent-payment-ledger.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
@@ -100,5 +101,21 @@ export const paymentLedgersRoutes: Routes = [
       title: 'Complete payments',
       breadcrumb: [{ label: 'Complete payments', link: '' }]
     }
+  },
+  {
+    path: 'payment-history',
+    component: PaymentHistoryComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.completePayments',
+      title: 'Payment history',
+      breadcrumb: [{ label: 'Payment history', link: '' }]
+    }
+  },
+  {
+    // Backward-compatible typo alias used in manual URLs.
+    path: 'payment-hislory',
+    redirectTo: 'payment-history',
+    pathMatch: 'full'
   }
 ];
