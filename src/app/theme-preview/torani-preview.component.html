@@ -4,23 +4,128 @@
       <div class="header-spacer" aria-hidden="true"></div>
       <div class="logo-pill">Torani</div>
       <div class="header-icons" aria-label="Header actions">
-        <a href="javascript:void(0)" aria-label="Search">⌕</a>
-        <a href="javascript:void(0)" aria-label="Account">◌</a>
-        <a href="javascript:void(0)" aria-label="Wishlist">♡</a>
-        <a href="javascript:void(0)" aria-label="Cart">🛒</a>
+        <a href="javascript:void(0)" aria-label="Search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="6"></circle>
+            <path d="m16 16 4 4"></path>
+          </svg>
+        </a>
+        <a href="javascript:void(0)" aria-label="Account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8" r="3.2"></circle>
+            <path d="M5.5 19a6.5 6.5 0 0 1 13 0"></path>
+          </svg>
+        </a>
+        <a href="javascript:void(0)" aria-label="Wishlist">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21c-3.6-2.4-7-5.2-7-9a4 4 0 0 1 7-2.5A4 4 0 0 1 19 12c0 3.8-3.4 6.6-7 9Z"></path>
+          </svg>
+        </a>
+        <a href="javascript:void(0)" aria-label="Cart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8.5 9V6.5a3.5 3.5 0 0 1 7 0V9"></path>
+            <path d="M5 9h14l-1.2 11H6.2L5 9Z"></path>
+          </svg>
+        </a>
       </div>
     </div>
-    <nav class="header-nav">
-      <a href="javascript:void(0)" class="active">New Arrivals</a>
-      <a href="javascript:void(0)">Celebrity Closet</a>
-      <a href="javascript:void(0)">Collections</a>
-      <a href="javascript:void(0)">Women</a>
-      <a href="javascript:void(0)">Men</a>
-      <a href="javascript:void(0)">Kids Wear</a>
-      <a href="javascript:void(0)">Accessories</a>
-      <a href="javascript:void(0)">Client Diaries</a>
-      <a href="javascript:void(0)">Clearance Sale</a>
-    </nav>
+    <div class="header-nav-shell">
+      <nav class="header-nav" aria-label="Primary">
+        <a href="javascript:void(0)" class="active">New Arrivals</a>
+        <a href="javascript:void(0)">Celebrity Closet</a>
+        <a href="javascript:void(0)">Collections</a>
+        <div class="nav-mega-parent">
+          <a href="javascript:void(0)" class="nav-mega-trigger">Women</a>
+          <div class="mega-dropdown" role="region" aria-label="Women shop menu">
+            <div class="mega-dropdown-inner">
+              <div class="mega-col mega-col-links">
+                <h5 class="mega-heading">Shop by Categories</h5>
+                <ul class="mega-list">
+                  <li *ngFor="let item of womenMegaCategories">
+                    <a href="javascript:void(0)">{{ item }}</a>
+                  </li>
+                </ul>
+              </div>
+              <div class="mega-col mega-col-links">
+                <h5 class="mega-heading">Shop by Occasions</h5>
+                <ul class="mega-list">
+                  <li *ngFor="let item of womenMegaOccasions">
+                    <a href="javascript:void(0)">{{ item }}</a>
+                  </li>
+                </ul>
+              </div>
+              <article class="mega-feature-card" *ngFor="let feat of womenMegaFeatured" [ngClass]="feat.tone">
+                <a href="javascript:void(0)" class="mega-feature-link">
+                  <div class="mega-feature-image" aria-hidden="true"></div>
+                  <p class="mega-feature-caption">{{ feat.caption }}</p>
+                  <p class="mega-feature-price">
+                    <span class="mega-price-flag" aria-hidden="true">🇮🇳</span>
+                    ₹ {{ feat.price }}
+                    <span class="mega-price-dot" aria-hidden="true"></span>
+                  </p>
+                </a>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="nav-mega-parent">
+          <a href="javascript:void(0)" class="nav-mega-trigger">Men</a>
+          <div class="mega-dropdown" role="region" aria-label="Men shop menu">
+            <div class="mega-dropdown-inner">
+              <div class="mega-col mega-col-links">
+                <h5 class="mega-heading">Shop by Categories</h5>
+                <ul class="mega-list">
+                  <li *ngFor="let item of menMegaCategories">
+                    <a href="javascript:void(0)">{{ item }}</a>
+                  </li>
+                </ul>
+              </div>
+              <div class="mega-col mega-col-links">
+                <h5 class="mega-heading">Shop by Occasions</h5>
+                <ul class="mega-list">
+                  <li *ngFor="let item of menMegaOccasions">
+                    <a href="javascript:void(0)">{{ item }}</a>
+                  </li>
+                </ul>
+              </div>
+              <article class="mega-feature-card" *ngFor="let feat of menMegaFeatured" [ngClass]="feat.tone">
+                <a href="javascript:void(0)" class="mega-feature-link">
+                  <div class="mega-feature-image" aria-hidden="true"></div>
+                  <p class="mega-feature-caption">{{ feat.caption }}</p>
+                  <p class="mega-feature-price">
+                    <span class="mega-price-flag" aria-hidden="true">🇮🇳</span>
+                    ₹ {{ feat.price }}
+                    <span class="mega-price-dot" aria-hidden="true"></span>
+                  </p>
+                </a>
+              </article>
+            </div>
+          </div>
+        </div>
+        <div class="nav-simple-parent">
+          <a href="javascript:void(0)" class="nav-mega-trigger">Kids Wear</a>
+          <div class="simple-dropdown" role="menu" aria-label="Kids wear">
+            <ul class="simple-dropdown-list">
+              <li *ngFor="let item of kidsWearLinks" role="none">
+                <a href="javascript:void(0)" role="menuitem">{{ item }}</a>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="nav-simple-parent">
+          <a href="javascript:void(0)" class="nav-mega-trigger">Accessories</a>
+          <div class="simple-dropdown" role="menu" aria-label="Accessories">
+            <ul class="simple-dropdown-list">
+              <li *ngFor="let item of accessoriesLinks" role="none">
+                <a href="javascript:void(0)" role="menuitem">{{ item }}</a>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <a href="javascript:void(0)">Client Diaries</a>
+        <a href="javascript:void(0)">Clearance Sale</a>
+      </nav>
+    </div>
   </header>
 
   <section class="hero-slider" aria-label="Theme showcase slider">
@@ -186,4 +291,207 @@
       </article>
     </div>
   </section>
+
+  <section
+    #splitShowcase
+    class="split-showcase"
+    aria-label="Store showcase"
+  >
+    <article class="split-panel right-panel"></article>
+    <article class="split-panel left-panel" [style.width.%]="splitPosition"></article>
+    <button
+      type="button"
+      class="split-handle"
+      [style.left.%]="splitPosition"
+      (mousedown)="startSplitDrag($event, splitShowcase)"
+      (touchstart)="startSplitDrag($event, splitShowcase)"
+      aria-label="Drag image divider"
+    >
+      ||
+    </button>
+  </section>
+
+  <section class="service-highlights" aria-label="Store services">
+    <article class="service-item">
+      <span class="service-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21c-3.6-2.4-7-5.2-7-9a4 4 0 0 1 7-2.5A4 4 0 0 1 19 12c0 3.8-3.4 6.6-7 9Z"></path>
+        </svg>
+      </span>
+      <p>100% Handcrafted Products</p>
+    </article>
+
+    <article class="service-item">
+      <span class="service-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"></path>
+          <path d="m9.5 12 1.8 1.8 3.2-3.2"></path>
+        </svg>
+      </span>
+      <p>Secure Payments</p>
+    </article>
+
+    <article class="service-item">
+      <span class="service-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="8"></circle>
+          <path d="M4 12h16"></path>
+          <path d="M12 4a12 12 0 0 1 0 16"></path>
+          <path d="M12 4a12 12 0 0 0 0 16"></path>
+        </svg>
+      </span>
+      <p>Worldwide Shipping</p>
+    </article>
+
+    <article class="service-item">
+      <span class="service-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v3"></path>
+          <path d="m19.1 7-2.2 2.2"></path>
+          <path d="M21 12h-3"></path>
+          <path d="m19.1 17-2.2-2.2"></path>
+          <path d="M12 21v-3"></path>
+          <path d="m4.9 17 2.2-2.2"></path>
+          <path d="M3 12h3"></path>
+          <path d="m4.9 7 2.2 2.2"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </span>
+      <p>Design Customization</p>
+    </article>
+
+    <article class="service-item">
+      <span class="service-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 10a6 6 0 0 1 12 0v1.5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10Z"></path>
+          <path d="M6 12v3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-3"></path>
+        </svg>
+      </span>
+      <p>24 / 7 Support</p>
+    </article>
+  </section>
+
+  <footer class="torani-footer">
+    <div class="footer-top-grid">
+      <div class="footer-links">
+        <h4>Celebrity Closet</h4>
+        <a href="javascript:void(0)">Celebrity Lehengas</a>
+        <a href="javascript:void(0)">Celebrity Sarees</a>
+      </div>
+
+      <div class="footer-links">
+        <h4>Shop by Occasion</h4>
+        <a href="javascript:void(0)">Engagement Edit</a>
+        <a href="javascript:void(0)">Haldi Edit</a>
+        <a href="javascript:void(0)">Mehendi & Sangeet Edit</a>
+        <a href="javascript:void(0)">Cocktail Edit</a>
+      </div>
+
+      <div class="footer-links">
+        <h4>Quick Links</h4>
+        <a href="javascript:void(0)">Bridal Edit</a>
+        <a href="javascript:void(0)">Groom Edit</a>
+        <a href="javascript:void(0)">Pastels</a>
+        <a href="javascript:void(0)">Velvets</a>
+        <a href="javascript:void(0)">Bestsellers</a>
+      </div>
+
+      <div class="footer-links">
+        <h4>Bridal Closet</h4>
+        <a href="javascript:void(0)">Bridal Lehengas</a>
+        <a href="javascript:void(0)">Bridal Sarees</a>
+        <a href="javascript:void(0)">Bridal Kurtas</a>
+        <a href="javascript:void(0)">Bridal Accessories</a>
+      </div>
+
+      <div class="footer-links">
+        <h4>Policies</h4>
+        <a href="javascript:void(0)">Return and Exchange Policy</a>
+        <a href="javascript:void(0)">Terms and Conditions</a>
+        <a href="javascript:void(0)">Privacy Policy</a>
+        <a href="javascript:void(0)">Terms of Service</a>
+      </div>
+
+      <div class="footer-links">
+        <h4>Buying Guide</h4>
+        <a href="javascript:void(0)">Size Guide</a>
+        <a href="javascript:void(0)">FAQ</a>
+        <a href="javascript:void(0)">About Us</a>
+        <a href="javascript:void(0)">Contact Us</a>
+        <a href="javascript:void(0)">Gift Cards</a>
+        <a href="javascript:void(0)">Blogs</a>
+      </div>
+    </div>
+
+    <div class="footer-right-block">
+      <div class="footer-newsletter">
+        <h4>Subscribe to Torani Musings</h4>
+        <form class="newsletter-form" (submit)="$event.preventDefault()">
+          <input type="email" placeholder="Email" aria-label="Email address" />
+          <button type="submit">→</button>
+        </form>
+        <p>Sign up for exclusive deals, news, and events.</p>
+      </div>
+
+      <div class="footer-social">
+        <h4>Connect With Us</h4>
+        <div class="social-row">
+          <a href="javascript:void(0)" aria-label="Facebook">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 8h-2a2 2 0 0 0-2 2v2h4l-.6 3H11v5"></path>
+              <path d="M17 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5v-6H9v-3h3V9a4 4 0 0 1 4-4h1v3Z"></path>
+            </svg>
+          </a>
+          <a href="javascript:void(0)" aria-label="Twitter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m4 4 7.2 8.7L4.5 20"></path>
+              <path d="M20 4 12.8 12.7 20 20"></path>
+              <path d="M7.3 4H4l12.7 16H20"></path>
+            </svg>
+          </a>
+          <a href="javascript:void(0)" aria-label="Pinterest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8.5 21c.5-2 1.2-4.9 1.3-5.2"></path>
+              <path d="M9.8 15.8c.8 1 2 1.5 3.4 1.5 4.2 0 6.8-3.5 6.8-7.3 0-3.7-3-6.5-7.1-6.5-5.3 0-8 3.6-8 7.2 0 1.7.7 3.2 2.2 3.8"></path>
+            </svg>
+          </a>
+          <a href="javascript:void(0)" aria-label="Instagram">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+              <circle cx="12" cy="12" r="3.5"></circle>
+              <circle cx="17.5" cy="6.5" r="0.8"></circle>
+            </svg>
+          </a>
+          <a href="javascript:void(0)" aria-label="LinkedIn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 10v8"></path>
+              <path d="M8 6.5h0"></path>
+              <path d="M12 18v-4.4a2.6 2.6 0 0 1 5.2 0V18"></path>
+              <path d="M4 4h16v16H4z" opacity="0"></path>
+            </svg>
+          </a>
+          <a href="javascript:void(0)" aria-label="YouTube">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="7" width="18" height="10" rx="3"></rect>
+              <path d="m10 10 5 2-5 2Z"></path>
+            </svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="payment-badges">
+        <span>CC Avenue</span>
+        <span>PayPal</span>
+        <span>Razorpay</span>
+        <span>UPI</span>
+        <span>VISA</span>
+        <span>Mastercard</span>
+        <span>Amex</span>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2026, Torani India. All rights reserved.</span>
+    </div>
+  </footer>
 </main>

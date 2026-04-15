@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 
 @Component({
   selector: 'app-torani-preview',
@@ -10,8 +10,11 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 })
 export class ToraniPreviewComponent implements OnInit, OnDestroy {
   private autoScrollHandle: ReturnType<typeof setInterval> | null = null;
+  private splitDragContainer: HTMLElement | null = null;
   activeSlideIndex = 0;
   isVideoPlaying = false;
+  splitPosition = 50;
+  isSplitDragging = false;
 
   readonly slides = [
     {
@@ -146,6 +149,99 @@ export class ToraniPreviewComponent implements OnInit, OnDestroy {
     { title: 'Bags', tone: 'addon-tone-3' }
   ];
 
+  readonly womenMegaCategories = [
+    'Women-All',
+    'Kurtas',
+    'Kaftans',
+    'Sarees',
+    'Blouses',
+    'Lehengas',
+    'Anarkalis',
+    'Shararas',
+    'Dresses',
+    'Jackets & Capes',
+    'Co-Ord Sets',
+    'Odhnis & Veils'
+  ];
+
+  readonly womenMegaOccasions = [
+    'Haldi',
+    'Engagement',
+    'Everyday Luxury',
+    'Mehendi & Sangeet',
+    'Cocktail',
+    'Bridesmaids',
+    'Bridal Wear',
+    'Destination Wedding'
+  ];
+
+  readonly womenMegaFeatured = [
+    {
+      caption: 'Wamiqa Gabbi in our Baghan Morni Lehenga Set',
+      price: '449,500.00',
+      tone: 'mega-feat-1'
+    },
+    {
+      caption: 'Alia Bhatt in our Sindoori Nayantara Ambika Saree Set',
+      price: '115,500.00',
+      tone: 'mega-feat-2'
+    },
+    {
+      caption: 'Kiara Advani In Our Raasleela Shyama Lehenga Choli Set',
+      price: '543,500.00',
+      tone: 'mega-feat-3'
+    }
+  ];
+
+  readonly menMegaCategories = [
+    'Men-All',
+    'Kurta Set',
+    'Dhoti Set',
+    'Bandi Set',
+    'Jacket Set',
+    'Sherwani Set',
+    'Men Upper',
+    'Shawls And Stoles'
+  ];
+
+  readonly menMegaOccasions = [
+    'Haldi',
+    'Engagement',
+    'Everyday Luxury',
+    'Mehendi & Sangeet',
+    'Cocktail',
+    'Grooms Wear',
+    'Destination Wedding'
+  ];
+
+  readonly menMegaFeatured = [
+    {
+      caption: 'Rishab Rikhiram Sharma in our Dahre Anjum Sherwani Set',
+      price: '212,500.00',
+      tone: 'mega-feat-m1'
+    },
+    {
+      caption: 'Varun Dhawan in our Mehre Arham Zara Kurta Set',
+      price: '129,500.00',
+      tone: 'mega-feat-m2'
+    },
+    {
+      caption: 'Ayushmann Khurrana and Tahira Kashyap in our Behare Kusha Set',
+      price: '221,500.00',
+      tone: 'mega-feat-m3'
+    }
+  ];
+
+  readonly kidsWearLinks = ['Kids - All', 'Girls', 'Boys'];
+  readonly accessoriesLinks = [
+    'Bags',
+    'Belt',
+    'Topis',
+    'Scarves',
+    'Hair Accessories',
+    'Miscellaneous'
+  ];
+
   ngOnInit(): void {
     this.startAutoScroll();
   }
@@ -190,5 +286,59 @@ export class ToraniPreviewComponent implements OnInit, OnDestroy {
 
   toggleVideoPlayback(): void {
     this.isVideoPlaying = !this.isVideoPlaying;
+  }
+
+  startSplitDrag(event: MouseEvent | TouchEvent, container: HTMLElement): void {
+    this.isSplitDragging = true;
+    this.splitDragContainer = container;
+    this.updateSplitPositionFromEvent(event);
+  }
+
+  @HostListener('document:mousemove', ['$event'])
+  onDocumentMouseMove(event: MouseEvent): void {
+    if (!this.isSplitDragging) {
+      return;
+    }
+    this.updateSplitPosition(event.clientX);
+  }
+
+  @HostListener('document:touchmove', ['$event'])
+  onDocumentTouchMove(event: TouchEvent): void {
+    if (!this.isSplitDragging || event.touches.length === 0) {
+      return;
+    }
+    this.updateSplitPosition(event.touches[0].clientX);
+  }
+
+  @HostListener('document:mouseup')
+  @HostListener('document:touchend')
+  endSplitDrag(): void {
+    this.isSplitDragging = false;
+    this.splitDragContainer = null;
+  }
+
+  private updateSplitPositionFromEvent(event: MouseEvent | TouchEvent): void {
+    if ('touches' in event) {
+      if (event.touches.length === 0) {
+        return;
+      }
+      this.updateSplitPosition(event.touches[0].clientX);
+      return;
+    }
+    this.updateSplitPosition(event.clientX);
+  }
+
+  private updateSplitPosition(clientX: number): void {
+    if (!this.splitDragContainer) {
+      return;
+    }
+
+    const bounds = this.splitDragContainer.getBoundingClientRect();
+    if (bounds.width <= 0) {
+      return;
+    }
+
+    const rawPercent = ((clientX - bounds.left) / bounds.width) * 100;
+    this.splitPosition = Math.min(92, Math.max(8, rawPercent));
   }
 }
