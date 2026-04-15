@@ -112,7 +112,9 @@ export class UserListComponent implements OnInit {
     try {
       await deleteDoc(doc(this.firestore, 'Users', user.id));
       this.toastService.show('User deleted successfully', 'success');
-      this.loadUsers();
+      // Remove from local state — no Firestore re-fetch needed
+      this.users.set(this.users().filter(u => u.id !== user.id));
+      this.applyFilters();
     } catch (error) {
       console.error('Error deleting user:', error);
       this.toastService.show('Failed to delete user', 'error');

@@ -1,7 +1,7 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { Firestore, doc, writeBatch, getDoc, updateDoc, Timestamp, setDoc } from '@angular/fire/firestore';
 import { Auth, createUserWithEmailAndPassword, sendEmailVerification, reload } from '@angular/fire/auth';
-import { debounceTime, Subject } from 'rxjs';
+import { debounceTime, Subject, Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../services/toast.service';
@@ -33,7 +33,7 @@ const firebaseConfig = {
   templateUrl: './store-form.component.html',
   styleUrl: './store-form.component.css'
 })
-export class StoreFormComponent {
+export class StoreFormComponent implements OnInit, OnDestroy {
   firestore = inject(Firestore);
   auth = inject(Auth);
   toast = inject(ToastService);
@@ -101,11 +101,17 @@ export class StoreFormComponent {
 
   slugExists: boolean | null = null;
   private slugInput$ = new Subject<string>();
+  private slugSub?: Subscription;
 
   ngOnInit(): void {
-    this.slugInput$.pipe(debounceTime(400)).subscribe(slug => this.checkSlug(slug));
+    this.slugSub = this.slugInput$.pipe(debounceTime(400)).subscribe(slug => this.checkSlug(slug));
     // Initialize validity date based on default period
     this.updateValidityDate();
+  }
+
+  ngOnDestroy(): void {
+    this.slugSub?.unsubscribe();
+    this.slugInput$.complete();
   }
 
   onStoreTypeChange() {

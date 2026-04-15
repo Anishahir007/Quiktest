@@ -460,11 +460,24 @@ export class ViewStoreComponent implements OnInit {
 
       this.toast.show('Settings saved', 'success');
 
-      // write activity entry
-      await this.createActivityLog('setting_update', 'Store settings updated by admin.');
+      // Update local storeData in-place — no need to re-fetch all 1200+ docs
+      if (this.storeData) {
+        this.storeData = {
+          ...this.storeData,
+          name: payload.name,
+          email: payload.email,
+          phone: payload.phone,
+          type: payload.type,
+          status: payload.status,
+          gstNo: payload.gstNo,
+          address: payload.address,
+          currency: payload.currency,
+          ...(payload.validUpto ? { validUpto: payload.validUpto } : {})
+        };
+      }
 
-      // reload
-      await this.loadStoreDetails();
+      // write activity entry (also pushes to local storeActivities)
+      await this.createActivityLog('setting_update', 'Store settings updated by admin.');
     } catch (err) {
       console.error('saveSettings', err);
       this.toast.show('Failed to save settings', 'error');

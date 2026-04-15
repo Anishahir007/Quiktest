@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, computed } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,7 @@ import { ToastService } from '../../../services/toast.service';
 import { AuthService } from '../../../services/auth.service';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration, ChartData, ChartOptions } from 'chart.js';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-crm-overview',
@@ -15,7 +16,7 @@ import { ChartConfiguration, ChartData, ChartOptions } from 'chart.js';
   templateUrl: './crm-overview.component.html',
   styleUrls: ['./crm-overview.component.css']
 })
-export class CrmOverviewComponent implements OnInit {
+export class CrmOverviewComponent implements OnInit, OnDestroy {
   loading = signal(true);
   stats = signal({
     totalLeads: 0,
@@ -246,6 +247,11 @@ export class CrmOverviewComponent implements OnInit {
   currentUserId: string | null = null;
   currentUserRole: string | null = null;
 
+  // Stored subscriptions — unsubscribed in ngOnDestroy
+  private statsSub?: Subscription;
+  private recentLeadsSub?: Subscription;
+  private trendsSub?: Subscription;
+
   constructor(
     private crmService: CrmService,
     private toastService: ToastService,
@@ -258,6 +264,12 @@ export class CrmOverviewComponent implements OnInit {
     await this.loadData();
   }
 
+  ngOnDestroy(): void {
+    this.statsSub?.unsubscribe();
+    this.recentLeadsSub?.unsubscribe();
+    this.trendsSub?.unsubscribe();
+  }
+
   async loadUserContext(): Promise<void> {
     this.currentUserId = await this.authService.getCurrentUserId();
     this.currentUserRole = await this.authService.getCurrentUserRole();
@@ -266,9 +278,14 @@ export class CrmOverviewComponent implements OnInit {
   async loadData(): Promise<void> {
     this.loading.set(true);
 
+    // Unsubscribe previous listeners before creating new ones
+    this.statsSub?.unsubscribe();
+    this.recentLeadsSub?.unsubscribe();
+    this.trendsSub?.unsubscribe();
+
     // Load stats
     const stats$ = await this.crmService.getCrmStats();
-    stats$.subscribe((stats: any) => {
+    this.statsSub = stats$.subscribe((stats: any) => {
       this.stats.set(stats);
       this.updateFunnelChart(stats.stageCounts);
       this.loading.set(false);
@@ -276,23 +293,13 @@ export class CrmOverviewComponent implements OnInit {
 
     // Load recent leads
     const recentLeads$ = await this.crmService.getRecentLeads(4);
-    recentLeads$.subscribe(async (leads: any) => {
-      // Update scores for leads that don't have scores or have wrong scores (silently)
+    this.recentLeadsSub = recentLeads$.subscribe(async (leads: any) => {
       const stageScores: Record<Lead['stage'], number> = {
-        'prospect': 20,
-        'qualified': 50,
-        'disqualified': 10,
-        'follow-up': 60,
-        'not-interested': 5,
-        'may-buy-later': 40,
-        'meeting-booked': 70,
-        'meeting-conducted': 85,
-        'interested-to-buy': 75,
-        'on-negotiation': 80,
-        'training-scheduled': 90
+        'prospect': 20, 'qualified': 50, 'disqualified': 10,
+        'follow-up': 60, 'not-interested': 5, 'may-buy-later': 40,
+        'meeting-booked': 70, 'meeting-conducted': 85,
+        'interested-to-buy': 75, 'on-negotiation': 80, 'training-scheduled': 90
       };
-      
-      // Update scores for leads that need updating (batch update)
       const updatePromises: Promise<void>[] = [];
       for (const lead of leads) {
         if (lead.id) {
@@ -300,29 +307,19 @@ export class CrmOverviewComponent implements OnInit {
           if (!lead.score || lead.score !== expectedScore) {
             updatePromises.push(
               this.crmService.updateLead(lead.id, { score: expectedScore })
-                .then(() => {
-                  // Update local lead object
-                  lead.score = expectedScore;
-                })
-                .catch(e => {
-                  console.error('Error updating score for lead:', lead.id, e);
-                })
+                .then(() => { lead.score = expectedScore; })
+                .catch(e => console.error('Error updating score for lead:', lead.id, e))
             );
           }
         }
       }
-      
-      // Wait for all updates to complete, then set leads
-      if (updatePromises.length > 0) {
-        await Promise.all(updatePromises);
-      }
-      
+      if (updatePromises.length > 0) await Promise.all(updatePromises);
       this.recentLeads.set(leads);
     });
 
     // Load monthly trends
     const trends$ = await this.crmService.getMonthlyTrends();
-    trends$.subscribe((trends: any) => {
+    this.trendsSub = trends$.subscribe((trends: any) => {
       this.monthlyTrends.set(trends);
       this.updateTrendsChart(trends);
     });
@@ -451,7 +448,7 @@ export class CrmOverviewComponent implements OnInit {
       // Auto-set score based on stage
       const finalScore = this.getScoreByStage(finalStage);
       
-      await this.crmService.createLead({
+      const newLeadData: Partial<Lead> = {
         name: this.newLead.name!,
         phone: this.newLead.phone!,
         email: this.newLead.email!,
@@ -461,11 +458,18 @@ export class CrmOverviewComponent implements OnInit {
         stage: finalStage,
         score: finalScore,
         notes: this.newLead.notes
-      });
-      
+      };
+      await this.crmService.createLead(newLeadData as any);
+
+      // Update local state — no Firestore re-fetch needed
+      const newLeadForList: Lead = { id: `temp-${Date.now()}`, ...newLeadData } as Lead;
+      this.recentLeads.set([newLeadForList, ...this.recentLeads()].slice(0, 4));
+      const s = this.stats();
+      const stageCounts = { ...s.stageCounts, [finalStage]: (s.stageCounts[finalStage as keyof typeof s.stageCounts] || 0) + 1 };
+      this.stats.set({ ...s, totalLeads: s.totalLeads + 1, stageCounts: stageCounts as any });
+
       this.toastService.show('Lead added successfully', 'success');
       this.closeAddLeadModal();
-      this.loadData(); // Reload data to show new lead
     } catch (error) {
       console.error('Error creating lead:', error);
       this.toastService.show('Failed to add lead', 'error');

@@ -47,6 +47,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
   notifPage = signal(0);
   readonly NOTIF_PAGE_SIZE = 5;
   private crmNotifSub?: Subscription;
+  private unreadCountSub?: Subscription;
+  private notifCountSub?: Subscription;
+  private routerEventsSub?: Subscription;
   private notifCheckInterval: ReturnType<typeof setInterval> | null = null;
 
   @ViewChild('notificationWrapper') notificationWrapper?: ElementRef<HTMLElement>;
@@ -65,7 +68,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     this.filterNavItems();
     this.setRouteData(this.route);
   
-    this.router.events.pipe(
+    this.routerEventsSub = this.router.events.pipe(
       filter(event => event instanceof NavigationEnd),
       map(() => this.route),
       map(r => {
@@ -77,22 +80,22 @@ export class LayoutComponent implements OnInit, OnDestroy {
       this.pageTitle = data['title'] || '';
       this.breadcrumbs = data['breadcrumb'] || [];
     });
-  
+
     // Check before subscribing
     if (this.notifSvc?.count$?.subscribe) {
-      this.notifSvc.count$.subscribe((count: number) => {
+      this.notifCountSub = this.notifSvc.count$.subscribe((count: number) => {
         this.notifCount = count;
       });
     }
 
     // Initialize and load CRM notifications
     this.crmNotifSvc.initialize();
-    
+
     this.crmNotifSub = this.crmNotifSvc.notifications$.subscribe(notifications => {
       this.crmNotifications.set(notifications);
     });
 
-    this.crmNotifSvc.unreadCount$.subscribe(count => {
+    this.unreadCountSub = this.crmNotifSvc.unreadCount$.subscribe(count => {
       this.crmUnreadCount.set(count);
     });
 
@@ -116,9 +119,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.crmNotifSub) {
-      this.crmNotifSub.unsubscribe();
-    }
+    this.crmNotifSub?.unsubscribe();
+    this.unreadCountSub?.unsubscribe();
+    this.notifCountSub?.unsubscribe();
+    this.routerEventsSub?.unsubscribe();
     if (this.notifCheckInterval) {
       clearInterval(this.notifCheckInterval);
       this.notifCheckInterval = null;
