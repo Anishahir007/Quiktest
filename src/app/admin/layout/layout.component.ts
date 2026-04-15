@@ -44,6 +44,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
   crmNotifications = signal<CrmNotification[]>([]);
   crmUnreadCount = signal(0);
   showNotifications = signal(false);
+  notifPage = signal(0);
+  readonly NOTIF_PAGE_SIZE = 5;
   private crmNotifSub?: Subscription;
   private notifCheckInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -126,10 +128,27 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   toggleNotifications(): void {
     this.showNotifications.set(!this.showNotifications());
-    // Reload notifications when opening
     if (this.showNotifications()) {
+      this.notifPage.set(0); // reset to first page on open
       this.crmNotifSvc.loadNotifications();
     }
+  }
+
+  pagedNotifications(): CrmNotification[] {
+    const start = this.notifPage() * this.NOTIF_PAGE_SIZE;
+    return this.crmNotifications().slice(start, start + this.NOTIF_PAGE_SIZE);
+  }
+
+  notifTotalPages(): number {
+    return Math.ceil(this.crmNotifications().length / this.NOTIF_PAGE_SIZE);
+  }
+
+  prevNotifPage(): void {
+    if (this.notifPage() > 0) this.notifPage.set(this.notifPage() - 1);
+  }
+
+  nextNotifPage(): void {
+    if (this.notifPage() < this.notifTotalPages() - 1) this.notifPage.set(this.notifPage() + 1);
   }
 
   @HostListener('document:click', ['$event'])

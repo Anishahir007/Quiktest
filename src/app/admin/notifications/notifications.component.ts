@@ -17,7 +17,11 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   filteredNotifications = signal<CrmNotification[]>([]);
   loading = signal(true);
   filterType = signal<'all' | 'unread' | 'read'>('all');
-  
+
+  // Pagination
+  page = signal(0);
+  readonly PAGE_SIZE = 10;
+
   private subscriptions: Subscription[] = [];
 
   constructor(
@@ -40,6 +44,7 @@ export class NotificationsComponent implements OnInit, OnDestroy {
       const notifications = await this.crmNotifService.getAllNotifications();
       this.allNotifications.set(notifications);
       this.applyFilter();
+      this.page.set(0);
     } catch (error) {
       console.error('Error loading notifications:', error);
     } finally {
@@ -48,20 +53,39 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   }
 
   applyFilter(): void {
-    // Since read notifications are deleted, just show all notifications
     this.filteredNotifications.set(this.allNotifications());
   }
 
   setFilter(type: 'all' | 'unread' | 'read'): void {
     this.filterType.set(type);
     this.applyFilter();
+    this.page.set(0);
   }
 
+  // ── Pagination helpers ──────────────────────────────────────────────────────
+  pagedNotifications(): CrmNotification[] {
+    const start = this.page() * this.PAGE_SIZE;
+    return this.filteredNotifications().slice(start, start + this.PAGE_SIZE);
+  }
+
+  totalPages(): number {
+    return Math.max(1, Math.ceil(this.filteredNotifications().length / this.PAGE_SIZE));
+  }
+
+  prevPage(): void {
+    if (this.page() > 0) this.page.set(this.page() - 1);
+  }
+
+  nextPage(): void {
+    if (this.page() < this.totalPages() - 1) this.page.set(this.page() + 1);
+  }
+
+  // ── Actions — update local state, NO extra Firestore fetch ─────────────────
   async onNotificationClick(notification: CrmNotification): Promise<void> {
     if (!notification.isRead) {
       await this.crmNotifService.markAsRead(notification.id);
-      // Reload to update the list
-      await this.loadNotifications();
+      // Remove from local list — no re-fetch needed
+      this._removeById(notification.id);
     }
     this.router.navigate(['/admin/crm/leads', notification.leadId, 'view']);
   }
@@ -69,12 +93,25 @@ export class NotificationsComponent implements OnInit, OnDestroy {
   async markAsRead(notificationId: string, event: Event): Promise<void> {
     event.stopPropagation();
     await this.crmNotifService.markAsRead(notificationId);
-    await this.loadNotifications();
+    // Remove from local list — no re-fetch needed
+    this._removeById(notificationId);
   }
 
   async markAllAsRead(): Promise<void> {
     await this.crmNotifService.markAllAsRead();
-    await this.loadNotifications();
+    // Clear local list — no re-fetch needed
+    this.allNotifications.set([]);
+    this.filteredNotifications.set([]);
+    this.page.set(0);
+  }
+
+  private _removeById(id: string): void {
+    this.allNotifications.set(this.allNotifications().filter(n => n.id !== id));
+    this.filteredNotifications.set(this.filteredNotifications().filter(n => n.id !== id));
+    // If current page becomes empty after removal, go to previous page
+    if (this.page() > 0 && this.page() >= this.totalPages()) {
+      this.page.set(this.totalPages() - 1);
+    }
   }
 
   getNotificationIcon(type: string): string {

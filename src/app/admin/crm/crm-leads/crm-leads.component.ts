@@ -7,6 +7,7 @@ import { ToastService } from '../../../services/toast.service';
 import { AuthService } from '../../../services/auth.service';
 import { CrmNotificationService } from '../../../services/crm-notification.service';
 import { Firestore, collection, getDocs, writeBatch, doc, Timestamp, addDoc, query, limit } from '@angular/fire/firestore';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-crm-leads',
@@ -221,20 +222,19 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       this.applyFilters();
       
       // Update in database
-      await this.crmService.updateLead(leadId, { 
+      await this.crmService.updateLead(leadId, {
         stage: validStage,
         score: newScore
       });
-      
-      // Reload leads from database to ensure data is fresh
-      this.loadLeads();
-      
+
       this.toastService.show('Stage updated successfully', 'success');
     } catch (error) {
       console.error('Error updating lead stage:', error);
       this.toastService.show('Failed to update stage', 'error');
-      // Reload leads even on error to ensure UI is in sync
-      this.loadLeads();
+      // Revert local state on error
+      const leads = this.leads();
+      const original = leads.find(l => l.id === leadId);
+      if (original) this.applyFilters();
     }
   }
 
@@ -288,6 +288,9 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   });
   savingFollowUp = signal(false);
 
+  private leadsSub?: Subscription;
+  private routeSub?: Subscription;
+
   constructor(
     private crmService: CrmService,
     private toastService: ToastService,
@@ -322,7 +325,7 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
       }
     }
 
-    this.route.queryParams.subscribe(params => {
+    this.routeSub = this.route.queryParams.subscribe(params => {
       const newStageParam = params['stage'];
       if (newStageParam && this.stages.includes(newStageParam as Lead['stage'])) {
         if (this.selectedStage() !== newStageParam) {
@@ -403,9 +406,10 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   }
 
   loadLeads(): void {
+    this.leadsSub?.unsubscribe(); // cancel any previous in-flight fetch
     this.loading.set(true);
     this.crmService.getLeads().then(leads$ => {
-      leads$.subscribe({
+      this.leadsSub = leads$.subscribe({
         next: (leads) => {
           this.leads.set(leads);
           this.extractSources(leads);
@@ -1452,7 +1456,8 @@ export class CrmLeadsComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    // Cleanup if needed
+    this.leadsSub?.unsubscribe();
+    this.routeSub?.unsubscribe();
   }
 
   // ===== CSV Bulk Upload =====

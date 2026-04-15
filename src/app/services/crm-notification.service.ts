@@ -60,7 +60,8 @@ export class CrmNotificationService {
       const notifQuery = query(
         notificationsRef,
         where('isRead', '==', false),
-        orderBy('createdAt', 'desc')
+        orderBy('createdAt', 'desc'),
+        limit(20)
       );
 
       // Unsubscribe existing listener before creating a new one
@@ -297,7 +298,8 @@ export class CrmNotificationService {
       const notifQuery = query(
         notificationsRef,
         where('isRead', '==', false),
-        orderBy('createdAt', 'desc')
+        orderBy('createdAt', 'desc'),
+        limit(20)
       );
 
       const snapshot = await getDocs(notifQuery);

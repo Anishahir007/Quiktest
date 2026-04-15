@@ -103,6 +103,7 @@ export class DashboardComponent implements OnInit {
     let totalOrders = 0;
     const customers = new Set();
     const storeRevenues: any[] = [];
+    const allRecentOrders: any[] = []; // collect top 10 per store — no second fetch needed
 
     for (const s of stores) {
       const ordersSnap = await getDocs(query(collection(this.firestore, 'stores', s.id, 'orders'), orderBy('createdAt', 'desc'), limit(500)));
@@ -112,6 +113,8 @@ export class DashboardComponent implements OnInit {
       totalRevenue += revenue;
       orders.forEach(o => customers.add(o.customerEmail || o.customerName || 'Guest'));
       storeRevenues.push({ name: s.name, revenue, id: s.id });
+      // reuse already-fetched orders — take top 10 (already sorted desc)
+      allRecentOrders.push(...orders.slice(0, 10).map(o => ({ store: s.name, ...o })));
     }
 
     const topStores = storeRevenues.sort((a, b) => b.revenue - a.revenue).slice(0, 5);
@@ -126,10 +129,14 @@ export class DashboardComponent implements OnInit {
       totalCustomers: customers.size
     });
 
+    // Build recent activity from already-fetched data — no extra Firestore call
+    this.recentActivity.set(
+      allRecentOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 10)
+    );
+
     this.topStores.set(topStores);
     this.expiringStores.set(expiringSoon);
     this.prepareGlobalCharts(activeStores, expiredStores, expiringSoon);
-    await this.loadRecentActivity(stores);
     this.loading.set(false);
   }
 
@@ -206,19 +213,6 @@ export class DashboardComponent implements OnInit {
         }
       ]
     };
-  }
-
-  /** Fetch platform-wide recent activity */
-  async loadRecentActivity(stores: any[]) {
-    const allOrders: any[] = [];
-    for (const s of stores) {
-      const ordersSnap = await getDocs(query(collection(this.firestore, 'stores', s.id, 'orders'), orderBy('createdAt', 'desc'), limit(10)));
-      const orders = ordersSnap.docs.map(d => ({ store: s.name, ...(d.data() as any) }));
-      allOrders.push(...orders);
-    }
-    this.recentActivity.set(
-      allOrders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 10)
-    );
   }
 
   /** Utility: date formatting */

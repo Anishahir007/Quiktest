@@ -1028,7 +1028,7 @@ export class AddProductComponent implements OnInit {
       alert('Please fill Title, Category, Description and Price.');
       return;
     }
-    if (this.product.costPerItem !== null && this.product.costPerItem < 0) {
+    if (!this.userLocationId && this.product.costPerItem !== null && this.product.costPerItem < 0) {
       alert('Cost per item cannot be negative.');
       return;
     }
@@ -1273,6 +1273,11 @@ export class AddProductComponent implements OnInit {
         payload.photos = Array.isArray(this.product.photos)
           ? this.product.photos.filter((u: unknown) => typeof u === 'string' && String(u).trim().length > 0)
           : [];
+
+        // Branch / location users must not read or write cost — leave existing Firestore value unchanged.
+        if (this.userLocationId) {
+          delete payload.costPerItem;
+        }
 
         transaction.set(productRef, payload, { merge: true });
       });

@@ -368,10 +368,12 @@
               }
             </div>
 
-            <div class="col-md-6">
-              <label class="form-label">Cost per Item</label>
-              <input type="number" class="form-control" [(ngModel)]="product.costPerItem" name="costPerItem" />
-            </div>
+            @if (!userLocationId) {
+              <div class="col-md-6">
+                <label class="form-label">Cost per Item</label>
+                <input type="number" class="form-control" [(ngModel)]="product.costPerItem" name="costPerItem" />
+              </div>
+            }
 
             @if (!useColorVariants) {
               <div class="col-md-4">

@@ -30,19 +30,11 @@
         <div class="empty-state">
           <div class="empty-icon">🔔</div>
           <h3>No notifications</h3>
-          <p>
-            @if (filterType() === 'unread') {
-              You have no unread notifications.
-            } @else if (filterType() === 'read') {
-              You have no read notifications.
-            } @else {
-              You have no notifications yet.
-            }
-          </p>
+          <p>You have no notifications yet.</p>
         </div>
       } @else {
-        @for (notif of filteredNotifications(); track notif.id) {
-          <div 
+        @for (notif of pagedNotifications(); track notif.id) {
+          <div
             class="notification-item"
             [class.unread]="!notif.isRead"
             [class.read]="notif.isRead"
@@ -54,7 +46,7 @@
               <div class="notification-header">
                 <h3 class="notification-title">{{ notif.title }}</h3>
                 @if (!notif.isRead) {
-                  <button 
+                  <button
                     class="mark-read-btn"
                     (click)="markAsRead(notif.id, $event)"
                     title="Mark as done">
@@ -72,6 +64,23 @@
             @if (!notif.isRead) {
               <div class="unread-indicator"></div>
             }
+          </div>
+        }
+
+        <!-- Pagination -->
+        @if (totalPages() > 1) {
+          <div class="pagination-bar">
+            <button class="page-btn" (click)="prevPage()" [disabled]="page() === 0">
+              <i class="bi bi-chevron-left"></i> Prev
+            </button>
+            <span class="page-info">
+              Page {{ page() + 1 }} of {{ totalPages() }}
+              &nbsp;·&nbsp;
+              {{ filteredNotifications().length }} total
+            </span>
+            <button class="page-btn" (click)="nextPage()" [disabled]="page() >= totalPages() - 1">
+              Next <i class="bi bi-chevron-right"></i>
+            </button>
           </div>
         }
       }

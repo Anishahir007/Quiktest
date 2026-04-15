@@ -446,7 +446,7 @@ export class ProductsComponent implements OnInit {
           .map((lid: string) => this.locationIdToName[lid] || lid)
           .join(', ') || 'Main store';
 
-        return {
+        const row: ProductRow = {
           id: snap.id,
           ...data,
           createdAt: data.createdAt?.toDate?.() || null,
@@ -465,6 +465,12 @@ export class ProductsComponent implements OnInit {
           inventoryStatusText: inventoryStatusText,
           inventoryStatusClass: inventoryStatusClass
         } as ProductRow;
+        // Location / branch users: never expose cost on the client (list, export, devtools on row objects).
+        if (this.userLocationId) {
+          delete (row as any).costPerItem;
+          delete (row as any).cost;
+        }
+        return row;
       });
       // When user is assigned to a location, show only products visible at that location (for all roles including location admins)
       if (this.userLocationId) {
@@ -713,6 +719,13 @@ export class ProductsComponent implements OnInit {
         delete row['selectedSizes'];
         if (row['Discount']) delete row['Discount'];
         if (row['SelectedSizes']) delete row['SelectedSizes'];
+        if (this.userLocationId) {
+          for (const k of Object.keys(row)) {
+            if (k.replace(/^\uFEFF/, '').trim().toLowerCase() === 'costperitem') {
+              delete row[k];
+            }
+          }
+        }
 
         if (!id && category && !existingSku) {
           this.setCsvRowField(row, 'sku', '_GENERATE_SKU_');
@@ -722,9 +735,12 @@ export class ProductsComponent implements OnInit {
       }
       
       this.csvPreview = rows;
-      this.csvHeaders = Object.keys(rows[0] || {}).filter(h => 
-          h.toLowerCase() !== 'discount' && h.toLowerCase() !== 'selectedsizes'
-      );
+      this.csvHeaders = Object.keys(rows[0] || {}).filter(h => {
+        const low = h.toLowerCase();
+        if (low === 'discount' || low === 'selectedsizes') return false;
+        if (this.userLocationId && low === 'costperitem') return false;
+        return true;
+      });
       this.showCsvModal = true;
     } catch (e) {
       console.error('CSV parse failed', e);
@@ -760,10 +776,9 @@ export class ProductsComponent implements OnInit {
   // Add a blank row to the preview
   addRowToPreview() {
     if (!this.csvHeaders.length) {
-      this.csvHeaders = [
-        'name', 'sku', 'category', 'description', 'price', 
-        'costPerItem', 'sizeInventory', 'tags', 'activeStatus'
-      ];
+      this.csvHeaders = this.userLocationId
+        ? ['name', 'sku', 'category', 'description', 'price', 'sizeInventory', 'tags', 'activeStatus']
+        : ['name', 'sku', 'category', 'description', 'price', 'costPerItem', 'sizeInventory', 'tags', 'activeStatus'];
     }
     
     const newRow: Record<string, string> = {};
@@ -809,12 +824,14 @@ export class ProductsComponent implements OnInit {
       }
 
       const price = Number(priceRaw);
-      const costRaw = this.pickCsvRowValue(row, 'costPerItem');
-      const cost = Number(costRaw);
 
       if (isNaN(price) || price < 0) return true;
 
-      if (costRaw && (isNaN(cost) || cost < 0)) return true;
+      if (!this.userLocationId) {
+        const costRaw = this.pickCsvRowValue(row, 'costPerItem');
+        const cost = Number(costRaw);
+        if (costRaw && (isNaN(cost) || cost < 0)) return true;
+      }
 
       const sizeInvString = this.pickCsvRowValue(row, 'sizeInventory');
       if (sizeInvString) {
@@ -848,6 +865,7 @@ export class ProductsComponent implements OnInit {
       return !value || isNaN(n) || n < 0;
     }
     if (h === 'costperitem' && value) {
+      if (this.userLocationId) return false;
       const c = Number(value);
       return isNaN(c) || c < 0;
     }
@@ -1048,6 +1066,9 @@ export class ProductsComponent implements OnInit {
         if (payload['costPerItem'] === undefined || payload['costPerItem'] === null) {
             delete payload['costPerItem'];
         }
+        if (this.userLocationId) {
+          delete payload['costPerItem'];
+        }
 
         batch.set(docRef, payload, { merge: true });
         ops++;
@@ -1142,7 +1163,7 @@ export class ProductsComponent implements OnInit {
     const moqSets = toNumber(pick('moqSets'));
 
     const skuValue = (pick('sku') || '').trim();
-    return {
+    const out: Partial<ProductRow> = {
       id: (pick('id') || '').trim() || undefined,
       name: (pick('name') || '').trim() || undefined,
       // Preserve '_GENERATE_SKU_' placeholder or use manual SKU
@@ -1156,7 +1177,6 @@ export class ProductsComponent implements OnInit {
       neckline: (pick('neckline') || '').trim() || undefined,
       sleeveType: (pick('sleeveType') || '').trim() || undefined,
       price: toNumber(pick('price')),
-      costPerItem: toNumber(pick('costPerItem')),
       sizeInventory: (pick('sizeInventory') || '').trim() || undefined,
       tags: toArray(pick('tags')),
       trackInventory: toBool(pick('trackInventory')),
@@ -1171,6 +1191,10 @@ export class ProductsComponent implements OnInit {
       // Full setConfig logic should be handled by the admin interface if needed, or derived on read.
       // This helps prevent accidental overrides.
     };
+    if (!this.userLocationId) {
+      out.costPerItem = toNumber(pick('costPerItem'));
+    }
+    return out;
   }
 
   private parseCSV(text: string): Record<string, string>[] {
@@ -1250,7 +1274,7 @@ export class ProductsComponent implements OnInit {
       'neckline',
       'sleeveType',
       'price',
-      'costPerItem',
+      ...(this.userLocationId ? [] : ['costPerItem']),
       'sizeInventory', // Combined size and inventory
       'tags',
       'trackInventory',
@@ -1273,7 +1297,7 @@ export class ProductsComponent implements OnInit {
       'V-Neck',
       'Full Sleeves',
       '1999',
-      '500',
+      ...(this.userLocationId ? [] : ['500']),
       'S:10,M:20,L:30', // Sample format
       'Festive,New Arrival',
       'true',
@@ -1308,7 +1332,7 @@ export class ProductsComponent implements OnInit {
       'neckline',
       'sleeveType',
       'price',
-      'costPerItem',
+      ...(this.userLocationId ? [] : ['costPerItem']),
       'tags',
       'activeStatus',
       'photos',
@@ -1337,7 +1361,7 @@ export class ProductsComponent implements OnInit {
       'Round Neck',
       'Half Sleeves',
       '1999',
-      '700',
+      ...(this.userLocationId ? [] : ['700']),
       'Festive,New Arrival',
       'true',
       'https://example.com/main-1.jpg,https://example.com/main-2.jpg',
