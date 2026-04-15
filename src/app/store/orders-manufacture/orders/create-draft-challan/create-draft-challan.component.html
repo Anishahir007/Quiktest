@@ -57,6 +57,24 @@
       @if (scanMessage) {
         <div class="small mt-2 text-muted">{{ scanMessage }}</div>
       }
+      @if (pendingScanCandidates.length > 0) {
+        <div class="mt-2 p-2 border rounded bg-light-subtle">
+          <div class="small fw-semibold mb-1">Select exact line for scan: {{ pendingScanRaw }}</div>
+          <div class="d-flex gap-2 flex-wrap align-items-center">
+            <select class="form-select form-select-sm" style="max-width: 540px;" [(ngModel)]="selectedPendingScanIdx">
+              @for (idx of pendingScanCandidates; track idx) {
+                <option [ngValue]="idx">{{ pendingCandidateLabel(idx) }}</option>
+              }
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" (click)="applySelectedPendingScan()">
+              Apply Selected
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelPendingScan()">
+              Cancel
+            </button>
+          </div>
+        </div>
+      }
     </div>
 
     <div class="card p-3 mb-3">
@@ -73,6 +91,7 @@
               <th class="text-end">Already Dispatched</th>
               <th class="text-end">Scanned</th>
               <th class="text-end">Remaining</th>
+              <th>Size Breakup (Current Challan)</th>
             </tr>
           </thead>
           <tbody>
@@ -86,6 +105,19 @@
                 <td class="text-end">{{ l.alreadyDispatchedQty }}</td>
                 <td class="text-end fw-semibold">{{ l.scannedQty }}</td>
                 <td class="text-end">{{ scannableRemaining(l) }}</td>
+                <td class="small">
+                  @if (l.sizeBreakupRunning | keyvalue; as kv) {
+                    @if (kv.length > 0) {
+                      @for (x of kv; track x.key) {
+                        <span class="badge bg-light text-dark border me-1 mb-1">{{ x.key }}-{{ x.value }}</span>
+                      }
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
               </tr>
             }
           </tbody>

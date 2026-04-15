@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Firestore, Timestamp, collection, doc, getDoc, getDocs, updateDoc } from '@angular/fire/firestore';
+import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, updateDoc } from '@angular/fire/firestore';
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
 import { AuthService } from '../../../../services/auth.service';
 import { ChallanInvoiceService } from '../../services/challan-invoice.service';
@@ -21,6 +21,7 @@ export class ViewDraftOrderComponent implements OnInit {
   draft: any = null;
   challanHistory: any[] = [];
   submittingPayment = false;
+  convertingToTaxInvoice = false;
   paymentProofFile: File | null = null;
   paymentForm = {
     amount: 0,
@@ -29,6 +30,7 @@ export class ViewDraftOrderComponent implements OnInit {
     note: '',
   };
   private challanCustomer: any | null = null;
+  private productColorById: Record<string, string> = {};
 
   constructor(
     private route: ActivatedRoute,
@@ -57,6 +59,7 @@ export class ViewDraftOrderComponent implements OnInit {
       const ref = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
       const snap = await getDoc(ref);
       this.draft = snap.exists() ? { id: snap.id, ...(snap.data() as any) } : null;
+      await this.loadProductColorFallbackMap();
       await this.loadChallanCustomerForDraft();
       await this.loadChallanHistory();
     } catch (e) {
@@ -126,7 +129,103 @@ export class ViewDraftOrderComponent implements OnInit {
       const first = label.split('·')[0]?.trim();
       if (first && !/^set\b/i.test(first)) return first;
     }
+    const pid = String(it?.productId || it?.id || '').trim();
+    if (pid && this.productColorById[pid]) return this.productColorById[pid];
     return '—';
+  }
+
+  private normalizeKeyPart(v: any): string {
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+  }
+
+  private resolveColorForChallanLine(line: any): string {
+    const direct = String(line?.color || '').trim();
+    if (direct) return direct;
+    const items = Array.isArray(this.draft?.items) ? this.draft.items : [];
+    const lPid = this.normalizeKeyPart(line?.productId || line?.id || '');
+    const lSku = this.normalizeKeyPart(line?.sku || '');
+    const lSize = this.normalizeKeyPart(line?.size || '');
+
+    let best: any = null;
+    for (const it of items) {
+      const iPid = this.normalizeKeyPart(it?.productId || it?.id || '');
+      const iSku = this.normalizeKeyPart(it?.sku || '');
+      const iSize = this.normalizeKeyPart(this.itemSize(it));
+      if (lPid && iPid && lPid === iPid) {
+        best = it;
+        if (!lSize || !iSize || lSize === iSize) break;
+      } else if (lSku && iSku && lSku === iSku) {
+        best = it;
+        if (!lSize || !iSize || lSize === iSize) break;
+      }
+    }
+    if (!best && lSku) {
+      best = items.find((it: any) => this.normalizeKeyPart(it?.sku || '') === lSku) || null;
+    }
+    if (best) {
+      const fromBest = String(this.itemColor(best) || '').trim();
+      if (fromBest && fromBest !== '—') return fromBest;
+      const pid = String(best?.productId || best?.id || '').trim();
+      const fromMap = pid ? String(this.productColorById[pid] || '').trim() : '';
+      if (fromMap) return fromMap;
+    }
+    return '';
+  }
+
+  private async loadProductColorFallbackMap(): Promise<void> {
+    this.productColorById = {};
+    const items = Array.isArray(this.draft?.items) ? this.draft.items : [];
+    const rawIds: string[] = items.map((it: any) => String(it?.productId || it?.id || '').trim());
+    const ids: string[] = Array.from(new Set(rawIds.filter((x: string) => x.length > 0)));
+    if (!ids.length) return;
+    await Promise.all(
+      ids.map(async (pid: string) => {
+        try {
+          const ps = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${pid}`));
+          if (!ps.exists()) return;
+          const color = String((ps.data() as any)?.color || '').trim();
+          if (color) this.productColorById[pid] = color;
+        } catch {
+          // no-op
+        }
+      })
+    );
+  }
+
+  private rawItemColor(it: any): string {
+    const direct = String(it?.color || it?.colorName || it?.selectedColor || '').trim();
+    if (direct) return direct;
+    const label = String(it?.selectedSize || '').trim();
+    if (label.includes('·')) {
+      const first = label.split('·')[0]?.trim();
+      if (first && !/^set\b/i.test(first)) return first;
+    }
+    return '';
+  }
+
+  get totalOrderedQty(): number {
+    const items = Array.isArray(this.draft?.items) ? this.draft.items : [];
+    return items.reduce((s: number, it: any) => s + Math.max(0, Number(it?.quantity || 0)), 0);
+  }
+
+  get totalDispatchedQtyFromChallans(): number {
+    const list = Array.isArray(this.challanHistory) ? this.challanHistory : [];
+    return list.reduce((sum: number, c: any) => {
+      const direct = Number(c?.totalScannedQty || 0);
+      if (direct > 0) return sum + direct;
+      const lines = Array.isArray(c?.lines) ? c.lines : [];
+      return (
+        sum +
+        lines.reduce((s: number, l: any) => s + Math.max(0, Number(l?.dispatchQty || 0)), 0)
+      );
+    }, 0);
+  }
+
+  get hasAnyDispatchedQty(): boolean {
+    return this.totalDispatchedQtyFromChallans > 0;
   }
 
   onPaymentProofSelected(ev: Event): void {
@@ -245,6 +344,15 @@ export class ViewDraftOrderComponent implements OnInit {
       const snap = await getDoc(ref);
       if (!snap.exists()) return;
       const c: any = { id: snap.id, ...snap.data() };
+      if (Array.isArray(c.lines)) {
+        c.lines = c.lines.map((l: any) => ({
+          ...l,
+          color:
+            String(l?.color || '').trim() ||
+            this.resolveColorForChallanLine(l) ||
+            '—'
+        }));
+      }
       const html = this.challanInvoice.buildPackingSlipHtml(
         c,
         this.buildChallanPrintContext(c, this.formatDate(c?.createdAt))
@@ -263,6 +371,385 @@ export class ViewDraftOrderComponent implements OnInit {
       challanDateText,
       crmCustomer: this.challanCustomer,
     });
+  }
+
+  private norm(v: any): string {
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+  }
+
+  private draftItemKey(it: any): string {
+    const productId = this.norm(String(it?.productId || it?.id || ''));
+    const sku = this.norm(String(it?.sku || ''));
+    const color = this.norm(this.itemColor(it));
+    const size = this.norm(this.itemSize(it));
+    return `${productId}|${sku}|${color}|${size}`;
+  }
+
+  private draftItemFallbackKeys(it: any): string[] {
+    const productId = this.norm(String(it?.productId || it?.id || ''));
+    const sku = this.norm(String(it?.sku || ''));
+    const color = this.norm(this.rawItemColor(it));
+    const size = this.norm(this.itemSize(it));
+    return [
+      `${productId}|${sku}|${color}|${size}`,
+      `${productId}|${sku}|${color}|`,
+      `${productId}|${sku}||`,
+      `|${sku}|${color}|${size}`,
+      `|${sku}|${color}|`,
+      `|${sku}||`,
+    ];
+  }
+
+  private challanLineKey(l: any): string {
+    const productId = this.norm(String(l?.productId || l?.id || ''));
+    const sku = this.norm(String(l?.sku || ''));
+    const color = this.norm(String(l?.color || ''));
+    const size = this.norm(String(l?.size || ''));
+    return `${productId}|${sku}|${color}|${size}`;
+  }
+
+  private challanLineFallbackKeys(l: any): string[] {
+    const productId = this.norm(String(l?.productId || l?.id || ''));
+    const sku = this.norm(String(l?.sku || ''));
+    const color = this.norm(String(l?.color || ''));
+    const size = this.norm(String(l?.size || ''));
+    return [
+      `${productId}|${sku}|${color}|${size}`,
+      `${productId}|${sku}|${color}|`,
+      `${productId}|${sku}||`,
+      `|${sku}|${color}|${size}`,
+      `|${sku}|${color}|`,
+      `|${sku}||`,
+    ];
+  }
+
+  private dispatchChallanId(d: any): string {
+    return String(d?.sourceChallanId || d?.sourceChallanNumber || d?.invoiceNumber || d?.dispatchId || '')
+      .trim()
+      .toLowerCase();
+  }
+
+  private resolveTransportName(): string {
+    return String(this.draft?.transporterName || this.challanCustomer?.transporterName || '').trim();
+  }
+
+  private resolveTransportGstin(): string {
+    const direct = String(
+      this.draft?.transporterGstNo ||
+      this.draft?.transportGstin ||
+      this.challanCustomer?.transporterGstin ||
+      ''
+    ).trim();
+    if (direct) return direct;
+    const hasTransport = !!String(this.challanCustomer?.transporterName || this.challanCustomer?.transportMasterId || '').trim();
+    if (hasTransport) {
+      return String(this.challanCustomer?.gstNumber || '').trim();
+    }
+    return '';
+  }
+
+  private resolveAgentName(): string {
+    return String(
+      this.draft?.agentName ||
+      this.challanCustomer?.agentName ||
+      this.challanCustomer?.agencyName ||
+      ''
+    ).trim();
+  }
+
+  private resolveAgentPhone(): string {
+    return String(
+      this.draft?.agentPhone ||
+      this.challanCustomer?.agentPhone ||
+      ''
+    ).trim();
+  }
+
+  private toMillisSafe(v: any): number {
+    if (!v) return 0;
+    if (typeof v?.toDate === 'function') {
+      try {
+        return v.toDate().getTime();
+      } catch {
+        return 0;
+      }
+    }
+    if (typeof v?.seconds === 'number') return v.seconds * 1000;
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+
+  async convertToTaxInvoice(): Promise<void> {
+    if (!this.storeId || !this.draftId || !this.draft || this.convertingToTaxInvoice) return;
+    if (!this.hasAnyDispatchedQty) {
+      alert('Please create sales challan and dispatch quantity first.');
+      return;
+    }
+
+    this.convertingToTaxInvoice = true;
+    try {
+      const draftItems = Array.isArray(this.draft.items) ? this.draft.items : [];
+      const challans = [...(Array.isArray(this.challanHistory) ? this.challanHistory : [])].sort(
+        (a, b) => this.toMillisSafe(a?.createdAt) - this.toMillisSafe(b?.createdAt)
+      );
+
+      const itemByKey = new Map<string, any>();
+      for (const it of draftItems) {
+        for (const k of this.draftItemFallbackKeys(it)) {
+          if (!itemByKey.has(k)) itemByKey.set(k, it);
+        }
+      }
+
+      const dispatchedByKey = new Map<string, number>();
+      const challanDispatches: any[] = [];
+      const orderGross = draftItems.reduce((s: number, it: any) => s + Math.max(0, Number(it?.total || 0)), 0);
+      const draftDiscount = Math.max(0, Number(this.draft?.discount || 0));
+      const draftShipping = Math.max(0, Number(this.draft?.shipping || 0));
+      const draftTaxObj = this.draft?.tax && typeof this.draft.tax === 'object' ? this.draft.tax : {};
+      const draftTaxTotal = Math.max(
+        0,
+        Number((draftTaxObj as any)?.total ?? this.draft?.tax ?? 0)
+      );
+      const draftCgst = Math.max(0, Number((draftTaxObj as any)?.cgst || 0));
+      const draftSgst = Math.max(0, Number((draftTaxObj as any)?.sgst || 0));
+      const draftIgst = Math.max(0, Number((draftTaxObj as any)?.igst || 0));
+
+      for (const c of challans) {
+        const rawLines = Array.isArray(c?.lines) ? c.lines : [];
+        const dispatchItems: any[] = [];
+        let waveGross = 0;
+        for (const l of rawLines) {
+          const q = Math.max(0, Number(l?.dispatchQty || 0));
+          if (q <= 0) continue;
+          const key = this.challanLineKey(l);
+          let src: any = null;
+          for (const k of this.challanLineFallbackKeys(l)) {
+            const found = itemByKey.get(k);
+            if (found) {
+              src = found;
+              break;
+            }
+          }
+          const unitPrice = Math.max(0, Number(src?.unitPrice || 0));
+          const lineTotal = Math.round(unitPrice * q * 100) / 100;
+          waveGross += lineTotal;
+          const resolvedColor =
+            String(l?.color || '').trim() ||
+            this.rawItemColor(src) ||
+            String(src?.selectedColor || '').trim() ||
+            '';
+          dispatchItems.push({
+            productId: String(l?.productId || src?.productId || src?.id || ''),
+            name: String(l?.name || src?.name || 'Item'),
+            quantity: q,
+            qty: q,
+            unitPrice,
+            price: unitPrice,
+            total: lineTotal,
+            sku: String(l?.sku || src?.sku || ''),
+            color: resolvedColor,
+            size: String(l?.size || src?.selectedSize || ''),
+            hsn: String(src?.hsn || '621142'),
+            pieceCount: Number(src?.pieceCount || 1) || 1,
+            isSet: !!(l?.isSet || src?.isSet),
+            selectedSize: String(src?.selectedSize || l?.size || ''),
+            selectedSizes: Array.isArray(l?.selectedSetSizes)
+              ? l.selectedSetSizes
+              : Array.isArray(src?.selectedSizes)
+                ? src.selectedSizes
+                : [],
+            variantId: String(src?.variantId || '')
+          });
+          const qtyKey = src ? this.draftItemKey(src) : key;
+          dispatchedByKey.set(qtyKey, Math.max(0, Number(dispatchedByKey.get(qtyKey) || 0)) + q);
+        }
+        if (!dispatchItems.length) continue;
+
+        const ratio = orderGross > 0 ? waveGross / orderGross : 0;
+        const waveDiscount = Math.round(draftDiscount * ratio * 100) / 100;
+        const waveShipping = Math.round(draftShipping * ratio * 100) / 100;
+        const waveTax = Math.round(draftTaxTotal * ratio * 100) / 100;
+        const waveCgst = Math.round(draftCgst * ratio * 100) / 100;
+        const waveSgst = Math.round(draftSgst * ratio * 100) / 100;
+        const waveIgst = Math.round(draftIgst * ratio * 100) / 100;
+        const waveTotal = Math.round((waveGross - waveDiscount + waveShipping + waveTax) * 100) / 100;
+        const waveQty = dispatchItems.reduce((s, x) => s + Number(x.quantity || 0), 0);
+        const dispatchDate = c?.createdAt || Timestamp.now();
+
+        challanDispatches.push({
+          dispatchId: `ch-${String(c?.id || Date.now())}`,
+          invoiceNumber: String(c?.challanNumber || c?.id || ''),
+          dispatchedAt: dispatchDate,
+          gstReportEligible: true,
+          items: dispatchItems,
+          subtotal: waveGross,
+          discount: waveDiscount,
+          shipping: waveShipping,
+          cgst: waveCgst,
+          sgst: waveSgst,
+          igst: waveIgst,
+          tax: waveTax,
+          total: waveTotal,
+          dispatchQty: waveQty,
+          sourceChallanId: c?.id || null,
+          sourceChallanNumber: c?.challanNumber || null
+        });
+      }
+
+      if (!challanDispatches.length) {
+        alert('No valid dispatched lines found in challans.');
+        return;
+      }
+
+      const updatedItems = draftItems.map((it: any) => {
+        const key = this.draftItemKey(it);
+        const ordered = Math.max(0, Number(it?.quantity || 0));
+        const shipped = Math.min(ordered, Math.max(0, Number(dispatchedByKey.get(key) || 0)));
+        return {
+          ...it,
+          quantityDispatched: shipped
+        };
+      });
+
+      const remainingAfter = updatedItems.reduce((s: number, it: any) => {
+        const ord = Math.max(0, Number(it?.quantity || 0));
+        const shipped = Math.max(0, Number(it?.quantityDispatched || 0));
+        return s + Math.max(0, ord - shipped);
+      }, 0);
+      const now = Timestamp.now();
+      const isFull = remainingAfter === 0;
+      const newStatus = isFull ? 'Dispatched' : 'Partially Dispatched';
+      const dispatchedAt = challanDispatches[challanDispatches.length - 1]?.dispatchedAt || now;
+      const transporterName = this.resolveTransportName();
+      const transporterGstNo = this.resolveTransportGstin();
+      const agentName = this.resolveAgentName();
+      const agentPhone = this.resolveAgentPhone();
+
+      let targetOrderId = String(this.draft?.convertedOrderId || '').trim();
+      if (targetOrderId) {
+        const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${targetOrderId}`);
+        const orderSnap = await getDoc(orderRef);
+        if (!orderSnap.exists()) {
+          targetOrderId = '';
+        } else {
+          const orderData: any = orderSnap.data() || {};
+          const existingDispatches = Array.isArray(orderData.dispatches) ? orderData.dispatches : [];
+          const existingIds = new Set(
+            existingDispatches
+              .map((d: any) => this.dispatchChallanId(d))
+              .filter(Boolean)
+          );
+          const pendingNewDispatches = challanDispatches.filter((d: any) => !existingIds.has(this.dispatchChallanId(d)));
+          if (!pendingNewDispatches.length) {
+            alert('All created challans are already converted to Tax Invoice. Only new challans can be converted now.');
+            this.router.navigate(['/stores', this.storeId, 'orders', 'view', targetOrderId]);
+            return;
+          }
+
+          const mergedDispatches = [...existingDispatches, ...pendingNewDispatches].sort(
+            (a: any, b: any) => this.toMillisSafe(a?.dispatchedAt) - this.toMillisSafe(b?.dispatchedAt)
+          );
+          const mergedLastAt = mergedDispatches[mergedDispatches.length - 1]?.dispatchedAt || now;
+
+          await updateDoc(orderRef, {
+            sourceDraftId: this.draftId,
+            convertedFromDraft: true,
+            convertedAt: now,
+            convertedBy: 'challan-tax-invoice',
+            status: newStatus,
+            stockPending: !isFull,
+            gstReportEligible: true,
+            items: updatedItems,
+            dispatches: mergedDispatches,
+            lastDispatchAt: mergedLastAt,
+            dispatchedAt: mergedLastAt,
+            taxInvoiceIssuedAt: mergedLastAt,
+            transporterName: transporterName || '',
+            transporterGstNo: transporterGstNo || '',
+            transportGstin: transporterGstNo || '',
+            agentName: agentName || '',
+            agentPhone: agentPhone || '',
+            agencyName: agentName || '',
+            updatedAt: now,
+          } as any);
+
+          const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
+          await updateDoc(draftRef, {
+            convertedOrderId: targetOrderId,
+            convertedAt: now,
+            convertedStatus: newStatus,
+            updatedAt: now
+          } as any);
+
+          alert(
+            isFull
+              ? `Converted ${pendingNewDispatches.length} new challan(s). Status: Dispatched.`
+              : `Converted ${pendingNewDispatches.length} new challan(s). Status: Partially Dispatched (remaining ${remainingAfter}).`
+          );
+          this.router.navigate(['/stores', this.storeId, 'orders', 'view', targetOrderId]);
+          return;
+        }
+      }
+
+      const orderPayload: any = {
+        ...this.draft,
+        sourceDraftId: this.draftId,
+        convertedFromDraft: true,
+        convertedAt: now,
+        convertedBy: 'challan-tax-invoice',
+        status: newStatus,
+        stockPending: !isFull,
+        gstReportEligible: true,
+        items: updatedItems,
+        dispatches: challanDispatches,
+        lastDispatchAt: dispatchedAt,
+        dispatchedAt: dispatchedAt,
+        taxInvoiceIssuedAt: dispatchedAt,
+        transporterName: transporterName || '',
+        transporterGstNo: transporterGstNo || '',
+        transportGstin: transporterGstNo || '',
+        agentName: agentName || '',
+        agentPhone: agentPhone || '',
+        agencyName: agentName || '',
+        customer: {
+          ...(this.draft?.customer || {}),
+          transporterName: transporterName || '',
+          transporterGstin: transporterGstNo || '',
+          agencyName: agentName || '',
+          agentName: agentName || '',
+          agentPhone: agentPhone || ''
+        },
+        updatedAt: now,
+      };
+      // Never carry draft document id into orders payload.
+      delete orderPayload.id;
+      delete orderPayload.challans;
+
+      const newOrderRef = await addDoc(collection(this.firestore, `stores/${this.storeId}/orders`), orderPayload);
+
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
+      await updateDoc(draftRef, {
+        convertedOrderId: newOrderRef.id,
+        convertedAt: now,
+        convertedStatus: newStatus,
+        updatedAt: now
+      } as any);
+
+      alert(
+        isFull
+          ? 'Order converted to Tax Invoice flow. Status: Dispatched.'
+          : `Order converted to Tax Invoice flow. Status: Partially Dispatched (remaining ${remainingAfter}).`
+      );
+      this.router.navigate(['/stores', this.storeId, 'orders', 'view', newOrderRef.id]);
+    } catch (e) {
+      console.error('convertToTaxInvoice', e);
+      alert('Failed to convert to Tax Invoice.');
+    } finally {
+      this.convertingToTaxInvoice = false;
+    }
   }
 
   private esc(v: any): string {

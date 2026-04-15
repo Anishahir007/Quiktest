@@ -224,7 +224,8 @@ export class OrdersComponent implements OnInit {
         this.pageCursors[pageIndex] = snap.docs[snap.docs.length - 1];
       }
 
-      let orders = snap.docs.map(d => this.normalizeOrder({ id: d.id, ...d.data() }));
+      // Keep Firestore document id as primary row id (payload `id` must not override this).
+      let orders = snap.docs.map(d => this.normalizeOrder({ ...d.data(), id: d.id }));
 
       if (this.activeSearchText) {
         const s = this.activeSearchText.toLowerCase();
@@ -329,6 +330,27 @@ export class OrdersComponent implements OnInit {
     for (const it of items) {
       qtyTotal += Math.max(0, Number(it.quantity ?? 1));
       qtyShipped += Math.max(0, Number(it.quantityDispatched ?? 0));
+    }
+    // Some flows (e.g. draft->challan->convert) persist dispatches without writing
+    // quantityDispatched on each item consistently. Fall back to dispatch waves.
+    if (qtyShipped <= 0) {
+      const waves = Array.isArray(order.dispatches) ? order.dispatches : [];
+      let byWaves = 0;
+      for (const w of waves) {
+        const direct = Number(w?.dispatchQty || 0);
+        if (direct > 0) {
+          byWaves += Math.max(0, direct);
+          continue;
+        }
+        const waveItems = Array.isArray(w?.items) ? w.items : [];
+        for (const wi of waveItems) {
+          byWaves += Math.max(
+            0,
+            Number(wi?.qty ?? wi?.quantity ?? wi?.dispatchQty ?? 0)
+          );
+        }
+      }
+      if (byWaves > 0) qtyShipped = byWaves;
     }
     const st = (order.status || '').toLowerCase();
     if (qtyTotal > 0 && qtyShipped < qtyTotal && !st.includes('partially dispatch')) {

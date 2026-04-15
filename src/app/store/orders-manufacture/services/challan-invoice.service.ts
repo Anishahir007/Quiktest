@@ -282,11 +282,13 @@ export class ChallanInvoiceService {
             const sizes = this.extractSizeBreakup(l, allSizeCols);
             const linePcs = allSizeCols.reduce((s, k) => s + Number(sizes[k] || 0), 0) || Number(l?.dispatchQty || 0);
             const sizeCells = allSizeCols.map((s) => `<td>${sizes[s] || ''}</td>`).join('');
+            const sku = this.esc(String(l?.sku || '').trim());
+            const desc = sku || '-';
             return `<tr>
               <td>${sr}</td>
-              <td>${this.esc(l?.name || '-')}</td>
+              <td>${desc}</td>
               <td>${this.esc(l?.color || '-')}</td>
-              <td>${this.esc(l?.sku || '-')}</td>
+              <td>${this.esc(String(l?.hsn || '621142'))}</td>
               ${sizeCells}
               <td class="num">${Number(l?.setCount || 1)}</td>
               <td class="num">${linePcs}</td>

@@ -7,6 +7,15 @@
     <div class="dv-actions">
       <a [routerLink]="['/stores', storeId, 'orders', 'draft-orders']" class="btn btn-light btn-sm">Back</a>
       <button type="button" class="btn btn-primary btn-sm" (click)="openCreateChallan()">Create Sales Challan</button>
+      <button
+        type="button"
+        class="btn btn-success btn-sm"
+        [disabled]="convertingToTaxInvoice || !hasAnyDispatchedQty"
+        (click)="convertToTaxInvoice()"
+        [title]="hasAnyDispatchedQty ? 'Convert dispatched qty to Tax Invoice order' : 'Create challan dispatch first'"
+      >
+        {{ convertingToTaxInvoice ? 'Converting...' : 'Convert Tax Invoice' }}
+      </button>
       <button type="button" class="btn btn-warning btn-sm" (click)="openEdit()">Edit in POS</button>
     </div>
   </div>
@@ -26,6 +35,7 @@
         <div class="kv"><span>Total</span><strong>{{ fmt(draft.total) }}</strong></div>
         <div class="kv"><span>Paid</span><strong>{{ fmt(draft.paidAmount) }}</strong></div>
         <div class="kv"><span>Balance</span><strong>{{ fmt(draft.balance) }}</strong></div>
+        <div class="kv"><span>Dispatched / Ordered</span><strong>{{ totalDispatchedQtyFromChallans }} / {{ totalOrderedQty }}</strong></div>
       </div>
 
       <div class="dv-card">

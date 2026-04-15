@@ -19,6 +19,7 @@ type ChallanLine = {
   productId: string;
   name: string;
   sku: string;
+  hsn?: string;
   color: string;
   size: string;
   /** Set line: size keys from order (XS…6XL), same source as tax invoice. */
@@ -50,10 +51,15 @@ export class CreateDraftChallanComponent implements OnInit {
   parcelCount = 1;
   scanInput = '';
   scanMessage = '';
+  pendingScanRaw = '';
+  pendingScanCandidates: number[] = [];
+  selectedPendingScanIdx = -1;
   lines: ChallanLine[] = [];
   createdChallan: any = null;
   /** CRM customer (`stores/.../customers/{id}`) — transport + GST same as POS / view-order. */
   private challanCustomer: any | null = null;
+  private productColorById: Record<string, string> = {};
+  private productHsnById: Record<string, string> = {};
   /** Cache for peekNextChallanNo — cleared after every successful createChallan. */
   private cachedChallanNo: string | null = null;
 
@@ -88,24 +94,24 @@ export class CreateDraftChallanComponent implements OnInit {
       }
       this.draft = { id: snap.id, ...(snap.data() as any) };
       await this.loadChallanCustomerForDraft();
+      await this.loadProductMetaForDraftItems();
       const dispatchedMap = await this.loadAlreadyDispatchedMap();
       this.lines = (Array.isArray(this.draft.items) ? this.draft.items : []).map((it: any) => {
-        const key = this.lineKey(
-          String(it?.productId || it?.id || ''),
-          String(it?.sku || '').trim(),
-          this.itemColor(it),
-          this.itemSize(it)
-        );
+        const productId = String(it?.productId || it?.id || '');
+        const sku = String(it?.sku || '').trim();
+        const color = this.itemColor(it);
+        const size = this.itemSize(it);
         const orderedQty = Math.max(0, Number(it?.quantity || 0));
-        const already = Math.max(0, Number(dispatchedMap.get(key) || 0));
+        const already = this.getAlreadyDispatchedQty(dispatchedMap, productId, sku, color, size);
         const setCfg = this.extractSetSizeConfig(it);
         const selectedSizes = setCfg.selectedSizes;
         return {
-        productId: String(it?.productId || it?.id || ''),
+        productId,
         name: String(it?.name || 'Item'),
-        sku: String(it?.sku || '').trim(),
-        color: this.itemColor(it),
-        size: this.itemSize(it),
+        sku,
+        hsn: String(it?.hsn || this.productHsnById[productId] || '621142').trim() || '621142',
+        color,
+        size,
         isSet: !!it?.isSet,
         selectedSizes,
         orderedQty,
@@ -154,7 +160,33 @@ export class CreateDraftChallanComponent implements OnInit {
       const first = label.split('·')[0]?.trim();
       if (first && !/^set\b/i.test(first)) return first;
     }
+    const pid = String(it?.productId || it?.id || '').trim();
+    if (pid && this.productColorById[pid]) return this.productColorById[pid];
     return '';
+  }
+
+  private async loadProductMetaForDraftItems(): Promise<void> {
+    this.productColorById = {};
+    this.productHsnById = {};
+    const items = Array.isArray(this.draft?.items) ? this.draft.items : [];
+    const rawIds: string[] = items.map((it: any) => String(it?.productId || it?.id || '').trim());
+    const ids: string[] = Array.from(new Set(rawIds.filter((x: string) => x.length > 0)));
+    if (!ids.length) return;
+    await Promise.all(
+      ids.map(async (pid: string) => {
+        try {
+          const ps = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${pid}`));
+          if (!ps.exists()) return;
+          const pd: any = ps.data() || {};
+          const color = String(pd?.color || '').trim();
+          const hsn = String(pd?.hsn || pd?.hsnCode || '').trim();
+          if (color) this.productColorById[pid] = color;
+          if (hsn) this.productHsnById[pid] = hsn;
+        } catch {
+          // no-op
+        }
+      })
+    );
   }
 
   private extractSetSizeConfig(it: any): { selectedSizes: string[]; setSizeQtyPerSet: Record<string, number> } {
@@ -254,12 +286,79 @@ export class CreateDraftChallanComponent implements OnInit {
     const raw = this.scanInput.trim();
     if (!raw) return;
     this.scanInput = '';
-    const idx = this.lines.findIndex((l) => this.scannableRemaining(l) > 0 && this.lineMatchesScan(l, raw));
-    if (idx === -1) {
+    const candidates = this.lines
+      .map((l, idx) => ({ l, idx }))
+      .filter((x) => this.scannableRemaining(x.l) > 0 && this.lineMatchesScan(x.l, raw))
+      .map((x) => x.idx);
+
+    if (candidates.length === 0) {
+      this.clearPendingScanSelection();
       this.scanMessage = `Item not allowed in this order or already fully scanned for this challan: ${raw}`;
       return;
     }
+
+    if (candidates.length === 1) {
+      this.clearPendingScanSelection();
+      this.applyScanToLine(candidates[0], raw);
+      return;
+    }
+
+    // Prefer exact color token if scanner sends "SKU-COLOR" / "SKU/COLOR" / with spaces.
+    const preferred = this.pickCandidateByColorToken(candidates, raw);
+    if (preferred !== null) {
+      this.clearPendingScanSelection();
+      this.applyScanToLine(preferred, raw);
+      return;
+    }
+
+    // Ambiguous scan: ask user which order line to consume.
+    this.pendingScanRaw = raw;
+    this.pendingScanCandidates = candidates;
+    this.selectedPendingScanIdx = candidates[0] ?? -1;
+    this.scanMessage = `Multiple order lines matched scan "${raw}". Please choose color/line below, then click "Apply Selected".`;
+  }
+
+  applySelectedPendingScan(): void {
+    if (!this.pendingScanRaw || this.selectedPendingScanIdx < 0) return;
+    const idx = this.selectedPendingScanIdx;
+    if (!this.pendingScanCandidates.includes(idx)) return;
+    this.applyScanToLine(idx, this.pendingScanRaw);
+    this.clearPendingScanSelection();
+  }
+
+  cancelPendingScan(): void {
+    const raw = this.pendingScanRaw;
+    this.clearPendingScanSelection();
+    if (raw) this.scanMessage = `Scan cancelled: ${raw}`;
+  }
+
+  pendingCandidateLabel(idx: number): string {
     const line = this.lines[idx];
+    if (!line) return 'Unknown line';
+    const color = line.color || 'No Color';
+    const size = this.lineSizeDisplay(line);
+    return `${line.name} | ${line.sku || '—'} | ${color} | ${size} | Remaining ${this.scannableRemaining(line)}`;
+  }
+
+  private clearPendingScanSelection(): void {
+    this.pendingScanRaw = '';
+    this.pendingScanCandidates = [];
+    this.selectedPendingScanIdx = -1;
+  }
+
+  private pickCandidateByColorToken(candidates: number[], raw: string): number | null {
+    const scannedNorm = this.normalize(raw).replace(/[^a-z0-9]/g, '');
+    for (const idx of candidates) {
+      const line = this.lines[idx];
+      const colorNorm = this.normalize(line?.color || '').replace(/[^a-z0-9]/g, '');
+      if (colorNorm && scannedNorm.includes(colorNorm)) return idx;
+    }
+    return null;
+  }
+
+  private applyScanToLine(idx: number, raw: string): void {
+    const line = this.lines[idx];
+    if (!line) return;
     const cap = this.remainingQty(line);
     const parsedSizeFromScan = this.sizeKeyFromScan(line, raw);
     // For set products without an explicit size token in scan,
@@ -333,6 +432,26 @@ export class CreateDraftChallanComponent implements OnInit {
     return `${n(productId)}|${n(sku)}|${n(color)}|${n(size)}`;
   }
 
+  private addQtyToMap(map: Map<string, number>, key: string, qty: number): void {
+    map.set(key, Math.max(0, Number(map.get(key) || 0)) + Math.max(0, Number(qty || 0)));
+  }
+
+  private getAlreadyDispatchedQty(
+    map: Map<string, number>,
+    productId: string,
+    sku: string,
+    color: string,
+    size: string
+  ): number {
+    const strict = Math.max(0, Number(map.get(this.lineKey(productId, sku, color, size)) || 0));
+    if (strict > 0) return strict;
+    const bySkuSize = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', size)) || 0));
+    if (bySkuSize > 0) return bySkuSize;
+    const bySkuOnly = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', '')) || 0));
+    if (bySkuOnly > 0) return bySkuOnly;
+    return 0;
+  }
+
   private async loadAlreadyDispatchedMap(): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     try {
@@ -342,14 +461,14 @@ export class CreateDraftChallanComponent implements OnInit {
         const data: any = d.data();
         const lines = Array.isArray(data?.lines) ? data.lines : [];
         for (const l of lines) {
-          const key = this.lineKey(
-            String(l?.productId || ''),
-            String(l?.sku || ''),
-            String(l?.color || ''),
-            String(l?.size || '')
-          );
+          const productId = String(l?.productId || '');
+          const sku = String(l?.sku || '');
+          const color = String(l?.color || '');
+          const size = String(l?.size || '');
           const qty = Math.max(0, Number(l?.dispatchQty || 0));
-          map.set(key, Math.max(0, Number(map.get(key) || 0)) + qty);
+          this.addQtyToMap(map, this.lineKey(productId, sku, color, size), qty);
+          this.addQtyToMap(map, this.lineKey(productId, sku, '', size), qty);
+          this.addQtyToMap(map, this.lineKey(productId, sku, '', ''), qty);
         }
       }
     } catch (e) {
@@ -416,6 +535,7 @@ export class CreateDraftChallanComponent implements OnInit {
           productId: l.productId,
           name: l.name,
           sku: l.sku,
+          hsn: l.hsn || '621142',
           color: l.color,
           size: l.size,
           isSet: l.isSet,
@@ -461,7 +581,15 @@ export class CreateDraftChallanComponent implements OnInit {
 
   downloadSlip(): void {
     if (!this.createdChallan) return;
-    const c = this.createdChallan;
+    const c = {
+      ...this.createdChallan,
+      lines: Array.isArray(this.createdChallan?.lines)
+        ? this.createdChallan.lines.map((l: any) => ({
+            ...l,
+            color: String(l?.color || '').trim() || this.itemColor(l)
+          }))
+        : []
+    };
     const html = this.challanInvoice.buildPackingSlipHtml(
       c,
       this.buildChallanPrintContext(c, new Date().toLocaleDateString('en-IN'))

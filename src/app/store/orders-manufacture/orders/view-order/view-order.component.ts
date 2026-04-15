@@ -111,6 +111,8 @@ export class ViewOrderComponent implements OnInit {
   returnRequests: any[] = [];
   loadingReturnRequests = false;
   requiredAdvancePercent = 30;
+  /** CRM customer resolved from stores/{storeId}/customers for invoice transport/agent fields. */
+  private crmCustomer: any | null = null;
   
   // 💡 SYNCHRONIZED SHIPPING CONSTANTS from CheckoutComponent (fallback defaults)
   private readonly SHIPPING_THRESHOLD = 1499; // Free shipping above 1499
@@ -378,6 +380,7 @@ export class ViewOrderComponent implements OnInit {
   private async loadRequiredAdvancePercent(): Promise<void> {
     // Default rule requested: 30%
     this.requiredAdvancePercent = 30;
+    this.crmCustomer = null;
     const customerId = this.order?.customerId || this.order?.customer?.id;
     try {
       let customer: any = null;
@@ -404,6 +407,7 @@ export class ViewOrderComponent implements OnInit {
       }
 
       if (!customer) return;
+      this.crmCustomer = customer;
 
       const approved = Number(customer?.creditPlan?.approvedAdvancePercent);
       if (!Number.isNaN(approved) && approved >= 0 && approved <= 100) {
@@ -575,11 +579,26 @@ export class ViewOrderComponent implements OnInit {
   }
 
   private resolveInvoiceColor(item: any): string {
-    const direct = String(item?.color || item?.colorName || '').trim();
+    const direct = String(item?.color || item?.colorName || item?.selectedColor || '').trim();
     if (direct) return direct;
+    const selectedLabel = String(item?.selectedSize || '').trim();
+    if (selectedLabel.includes('·')) {
+      const first = selectedLabel.split('·')[0]?.trim();
+      if (first && !/^set\b/i.test(first)) return first;
+    }
     const pid = String(item?.productId || item?.id || '').trim();
-    if (!pid) return '';
-    const meta = this.productMetadata[pid] as any;
+    let meta = pid ? (this.productMetadata[pid] as any) : null;
+    if (!meta) {
+      // Fallback for older/converted lines where productId may be missing on dispatch item.
+      const lineSku = String(item?.sku || item?.skuBase || item?.article || '').trim().toLowerCase();
+      if (lineSku) {
+        const foundKey = Object.keys(this.productMetadata).find((k) => {
+          const m: any = this.productMetadata[k];
+          return String(m?.sku || '').trim().toLowerCase() === lineSku;
+        });
+        if (foundKey) meta = this.productMetadata[foundKey] as any;
+      }
+    }
     if (!meta) return '';
     const vid = String(item?.variantId || item?.selectedOptionId || '').trim();
     if (vid && meta.useColorVariants && Array.isArray(meta.colorVariants)) {
@@ -590,6 +609,11 @@ export class ViewOrderComponent implements OnInit {
     }
     if (!meta.useColorVariants && meta.color) {
       return String(meta.color).trim();
+    }
+    if (meta.colorVariants && Array.isArray(meta.colorVariants) && meta.colorVariants.length === 1) {
+      const only = meta.colorVariants[0];
+      const single = String(only?.colorName || only?.name || only?.label || only?.color || '').trim();
+      if (single) return single;
     }
     return '';
   }
@@ -1312,7 +1336,50 @@ export class ViewOrderComponent implements OnInit {
     return list[idx] || null;
   }
 
+  /** Match POS direct invoice transport GST rule using CRM lead fields. */
+  private resolveTransporterGstinForInvoice(c: any): string {
+    if (!c) return '';
+    const hasTransporter = !!(
+      String(c.transporterName || '').trim() || String(c.transportMasterId || '').trim()
+    );
+    if (!hasTransporter) return '';
+    return String(c.gstNumber || c.transporterGstin || '').trim();
+  }
+
+  /**
+   * Receiver GSTIN for invoice (same behavior as POS):
+   * prefer customerGstNumber/gstin; if transporter is not selected, allow gstNumber fallback.
+   */
+  private resolveCustomerGstinForInvoice(c: any): string {
+    if (!c) return '';
+    const explicit = String(c.customerGstNumber || c.gstin || '').trim();
+    if (explicit) return explicit;
+    const hasTransporter = !!(
+      String(c.transporterName || '').trim() || String(c.transportMasterId || '').trim()
+    );
+    if (!hasTransporter) {
+      return String(c.gstNumber || '').trim();
+    }
+    return '';
+  }
+
   private buildInvoiceDataForDispatch(d: any): InvoiceData {
+    const crm = this.crmCustomer || this.order?.customer || null;
+    const customerGstin =
+      String(this.order.gstin || this.order.customer?.gstin || '').trim() ||
+      this.resolveCustomerGstinForInvoice(crm);
+    const transporterName =
+      String(this.order.transporterName || '').trim() ||
+      String(crm?.transporterName || '').trim();
+    const transporterGstin =
+      String(this.order.transporterGstNo || this.order.transportGstin || '').trim() ||
+      this.resolveTransporterGstinForInvoice(crm);
+    const agentName =
+      String(this.order.agentName || '').trim() ||
+      String(crm?.agentName || crm?.agencyName || '').trim();
+    const agentPhone =
+      String(this.order.agentPhone || '').trim() ||
+      String(crm?.agentPhone || '').trim();
     const customerData = {
       name: `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || this.order.customerName || 'Customer',
       phone: this.order.phone || '',
@@ -1321,9 +1388,12 @@ export class ViewOrderComponent implements OnInit {
       city: this.order.city || '',
       state: this.order.state || '',
       pin: this.order.pin || '',
-      gstin: this.order.gstin || (this.order.customer?.gstin) || '',
-      transporterName: this.order.transporterName || this.order.customer?.transporterName || '',
-      agencyName: this.order.agencyName || this.order.customer?.agencyName || ''
+      gstin: customerGstin || '',
+      transporterName,
+      transporterGstin,
+      agencyName: agentName || String(this.order.agencyName || crm?.agencyName || '').trim(),
+      agentName: agentName || String(this.order.customer?.agentName || this.order.customer?.agencyName || '').trim(),
+      agentPhone
     };
 
     const waveItems = Array.isArray(d.items) ? d.items : [];
