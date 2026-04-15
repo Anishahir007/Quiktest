@@ -45,6 +45,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
   crmUnreadCount = signal(0);
   showNotifications = signal(false);
   private crmNotifSub?: Subscription;
+  private notifCheckInterval: ReturnType<typeof setInterval> | null = null;
 
   @ViewChild('notificationWrapper') notificationWrapper?: ElementRef<HTMLElement>;
   @ViewChild('notificationBellBtn') notificationBellBtn?: ElementRef<HTMLElement>;
@@ -93,18 +94,32 @@ export class LayoutComponent implements OnInit, OnDestroy {
       this.crmUnreadCount.set(count);
     });
 
-    // Check for today's notifications on load
-    await this.crmNotifSvc.checkAndCreateNotificationsForToday();
-    
-    // Check every hour
-    setInterval(() => {
-      this.crmNotifSvc.checkAndCreateNotificationsForToday();
-    }, 60 * 60 * 1000);
+    // Check for today's notifications once per day (use localStorage to avoid re-running on re-mount)
+    const todayKey = `crmNotifChecked_${new Date().toDateString()}`;
+    if (!localStorage.getItem(todayKey)) {
+      await this.crmNotifSvc.checkAndCreateNotificationsForToday();
+      localStorage.setItem(todayKey, '1');
+    }
+
+    // Re-check once per 24 hours (interval stored so it can be cleared on destroy)
+    if (!this.notifCheckInterval) {
+      this.notifCheckInterval = setInterval(() => {
+        const key = `crmNotifChecked_${new Date().toDateString()}`;
+        if (!localStorage.getItem(key)) {
+          this.crmNotifSvc.checkAndCreateNotificationsForToday();
+          localStorage.setItem(key, '1');
+        }
+      }, 24 * 60 * 60 * 1000);
+    }
   }
 
   ngOnDestroy(): void {
     if (this.crmNotifSub) {
       this.crmNotifSub.unsubscribe();
+    }
+    if (this.notifCheckInterval) {
+      clearInterval(this.notifCheckInterval);
+      this.notifCheckInterval = null;
     }
     this.crmNotifSvc.destroy();
   }
