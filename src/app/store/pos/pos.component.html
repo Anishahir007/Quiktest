@@ -140,22 +140,6 @@
           }
         </div>
 
-        <div class="form-group">
-          <label>Sales Person</label>
-          <select class="form-control" [(ngModel)]="selectedSalesPerson">
-            <option [ngValue]="null">— Select —</option>
-            @for (sp of salesPersonsList; track sp.id) {
-              <option [ngValue]="sp">{{ sp.name }}</option>
-            }
-          </select>
-          @if (selectedSalesPerson && selectedSalesPersonCommissionLabel) {
-            <small class="text-muted d-block mt-1">Commission: {{ selectedSalesPersonCommissionLabel }}</small>
-            @if (selectedSalesPersonCommission > 0 && totals?.total) {
-              <small class="text-success d-block">This order: ₹{{ selectedSalesPersonCommission | number:'1.2-2' }}</small>
-            }
-          }
-        </div>
-
         @if (isManufacturerStore) {
           <div class="form-group">
             <label>Agent</label>
@@ -201,13 +185,14 @@
               <th>QTY</th>
               <th>PRICE</th>
               <th>TOTAL</th>
+              <th>SALES PERSONS</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             @if (orderItems.length === 0) {
               <tr>
-                <td colspan="6" class="text-center text-muted">No items in cart</td>
+                <td colspan="7" class="text-center text-muted">No items in cart</td>
               </tr>
             } @else {
               @for (item of orderItems; track item.productId + item.selectedOptionId) {
@@ -264,6 +249,53 @@
                   </td>
                   <td>₹{{ item.price | number:'1.2-2' }}</td>
                   <td>₹{{ item.total | number:'1.2-2' }}</td>
+                  <td>
+                    <div class="line-sales-persons">
+                      <button
+                        type="button"
+                        class="line-sales-trigger"
+                        (click)="toggleItemSalesPersonMenu(item, $event)"
+                      >
+                        @if (item.salesPersons?.length) {
+                          <span class="line-sales-trigger-text">{{ getItemSalesPersonNames(item) }}</span>
+                        } @else {
+                          <span class="line-sales-trigger-text text-muted">Select salesperson</span>
+                        }
+                        <i class="bi bi-chevron-down"></i>
+                      </button>
+
+                      @if (isItemSalesPersonMenuOpen(item)) {
+                        <div
+                          class="line-sales-dropdown"
+                          [ngStyle]="getItemSalesPersonMenuStyle(item)"
+                          (click)="$event.stopPropagation()"
+                        >
+                          <div class="line-sales-search">
+                            <input
+                              type="text"
+                              class="form-control form-control-sm"
+                              [ngModel]="getItemSalesPersonSearchText(item)"
+                              (ngModelChange)="setItemSalesPersonSearchText(item, $event)"
+                              placeholder="Search salesperson"
+                            />
+                          </div>
+                          @for (sp of getFilteredSalesPersonsForItem(item); track sp.id) {
+                            <label class="line-sales-option">
+                              <input
+                                type="checkbox"
+                                [checked]="getItemSalesPersonIds(item).includes(sp.id)"
+                                (change)="toggleSalesPersonForItem(item, sp, $any($event.target).checked)"
+                              />
+                              <span>{{ sp.name }}</span>
+                            </label>
+                          }
+                          @if (getFilteredSalesPersonsForItem(item).length === 0) {
+                            <div class="line-sales-empty">No salesperson found</div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </td>
                   <td>
                     <button class="btn btn-sm btn-danger" (click)="removeItem(item)">
                       <i class="bi bi-x"></i>

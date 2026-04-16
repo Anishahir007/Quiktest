@@ -58,6 +58,7 @@ interface OrderItem {
   photo?: string;
   availableInventory?: number; // Available inventory for selected size
   originalProduct?: any; // Store original product for inventory lookup
+  salesPersons: Array<{ id: string; name: string }>;
 }
 
 interface Totals {
@@ -188,6 +189,9 @@ export class PosComponent implements OnInit {
   // Sales Person (for POS order assignment)
   salesPersonsList: SalesPersonEntry[] = [];
   selectedSalesPerson: SalesPersonEntry | null = null;
+  activeItemSalesPersonMenuKey: string | null = null;
+  itemSalesPersonMenuStyles: Record<string, { top: string; left: string; width: string }> = {};
+  itemSalesPersonSearchText: Record<string, string> = {};
   agentsList: AgentEntry[] = [];
   selectedAgent: AgentEntry | null = null;
   transportMastersList: CrmTransportMasterRow[] = [];
@@ -470,7 +474,8 @@ export class PosComponent implements OnInit {
           total: Number(row.total) || (Number(row.quantity) || 1) * (Number(row.unitPrice) || option.price),
           photo: savedPhoto || productPhoto,
           availableInventory: product.sizes ? this.getAvailableInventory(product, option) : undefined,
-          originalProduct: product
+          originalProduct: product,
+          salesPersons: this.normalizeItemSalesPersons(row.salesPersons)
         });
       }
       this.orderItems = orderItems;
@@ -508,6 +513,9 @@ export class PosComponent implements OnInit {
     if (!target.closest('.customer-dropdown') && !target.closest('.search-results')) {
       this.showCustomerDropdown = false;
       this.showSearchResults = false;
+    }
+    if (!target.closest('.line-sales-persons')) {
+      this.activeItemSalesPersonMenuKey = null;
     }
   }
 
@@ -641,30 +649,162 @@ export class PosComponent implements OnInit {
       const usersRef = collection(this.firestore, `stores/${this.storeId}/users`);
       const snap = await getDocs(usersRef);
       const list: SalesPersonEntry[] = [];
+      const fallbackUsers: SalesPersonEntry[] = [];
+      const seen = new Set<string>();
       snap.docs.forEach(d => {
         const data = d.data();
-        const role = (data['role'] || '').toLowerCase();
-        if (role === 'sales-person') {
-          const name = (data['name'] || '').trim() || d.id;
-          list.push({
-            id: d.id,
-            name,
-            commissionType: data['commissionType'] === 'fixed' ? 'fixed' : 'percentage',
-            commissionRate: Number(data['commissionRate']) || 0,
-            fixedCommissionAmount: Number(data['fixedCommissionAmount']) || 0,
-          });
+        const role = String(data['role'] || '').toLowerCase().trim();
+        const roleProfileName = String(data['roleProfileName'] || '').toLowerCase().trim();
+        const combinedRole = `${role} ${roleProfileName}`;
+        const isSalesRole =
+          combinedRole.includes('sales') ||
+          combinedRole.includes('associate') ||
+          combinedRole.includes('store-admin') ||
+          combinedRole.includes('store admin');
+        const name = (data['name'] || data['fullName'] || '').toString().trim() || d.id;
+        const entry: SalesPersonEntry = {
+          id: d.id,
+          name,
+          commissionType: data['commissionType'] === 'fixed' ? 'fixed' : 'percentage',
+          commissionRate: Number(data['commissionRate']) || 0,
+          fixedCommissionAmount: Number(data['fixedCommissionAmount']) || 0,
+        };
+        if (!seen.has(d.id)) {
+          fallbackUsers.push(entry);
+          seen.add(d.id);
+        }
+        if (isSalesRole) {
+          list.push(entry);
         }
       });
-      this.salesPersonsList = list;
-      if (!this.selectedSalesPerson && list.length > 0) {
+
+      // If store roles are custom and not tagged with "sales", keep POS usable.
+      const finalList = list.length > 0 ? list : fallbackUsers;
+      this.salesPersonsList = finalList;
+      if (!this.selectedSalesPerson && finalList.length > 0) {
         const currentUid = await this.authService.getCurrentUserId();
-        const current = list.find(s => s.id === currentUid);
-        this.selectedSalesPerson = current || list[0];
+        const current = finalList.find(s => s.id === currentUid);
+        this.selectedSalesPerson = current || finalList[0];
       }
+      this.repairOrderItemSalesPersons();
     } catch (error) {
       console.error('Error loading sales persons:', error);
       this.salesPersonsList = [];
     }
+  }
+
+  onPrimarySalesPersonChange(): void {
+    this.repairOrderItemSalesPersons();
+  }
+
+  private getDefaultItemSalesPersons(): Array<{ id: string; name: string }> {
+    const fallback = this.selectedSalesPerson || this.salesPersonsList[0] || null;
+    if (!fallback) return [];
+    return [{ id: fallback.id, name: fallback.name }];
+  }
+
+  private normalizeItemSalesPersons(raw: any): Array<{ id: string; name: string }> {
+    if (!Array.isArray(raw) || !raw.length) return this.getDefaultItemSalesPersons();
+    const unique = new Set<string>();
+    const normalized: Array<{ id: string; name: string }> = [];
+    for (const row of raw) {
+      const id = String(row?.id || row?.salesPersonId || '').trim();
+      if (!id || unique.has(id)) continue;
+      const match = this.salesPersonsList.find((sp) => sp.id === id);
+      normalized.push({ id, name: match?.name || String(row?.name || row?.salesPersonName || id) });
+      unique.add(id);
+    }
+    return normalized.length ? normalized : this.getDefaultItemSalesPersons();
+  }
+
+  private repairOrderItemSalesPersons(): void {
+    this.orderItems = this.orderItems.map((item) => ({
+      ...item,
+      salesPersons: this.normalizeItemSalesPersons(item.salesPersons)
+    }));
+  }
+
+  onItemSalesPersonsChange(item: OrderItem, event: Event): void {
+    const target = event.target as HTMLSelectElement;
+    const selected = Array.from(target.selectedOptions).map((opt) => {
+      const sp = this.salesPersonsList.find((s) => s.id === opt.value);
+      return sp ? { id: sp.id, name: sp.name } : { id: opt.value, name: opt.label || opt.value };
+    });
+    item.salesPersons = selected;
+  }
+
+  getItemSalesPersonIds(item: OrderItem): string[] {
+    return Array.isArray(item?.salesPersons)
+      ? item.salesPersons.map((sel) => sel.id)
+      : [];
+  }
+
+  getItemSalesPersonNames(item: OrderItem): string {
+    return (item.salesPersons || []).map((sp) => sp.name).join(', ');
+  }
+
+  getOrderItemKey(item: OrderItem): string {
+    return `${item.productId}__${item.selectedOptionId}`;
+  }
+
+  isItemSalesPersonMenuOpen(item: OrderItem): boolean {
+    return this.activeItemSalesPersonMenuKey === this.getOrderItemKey(item);
+  }
+
+  toggleItemSalesPersonMenu(item: OrderItem, event: MouseEvent): void {
+    event.stopPropagation();
+    const trigger = event.currentTarget as HTMLElement | null;
+    const key = this.getOrderItemKey(item);
+    if (this.activeItemSalesPersonMenuKey === key) {
+      this.activeItemSalesPersonMenuKey = null;
+      return;
+    }
+    if (trigger) {
+      const rect = trigger.getBoundingClientRect();
+      this.itemSalesPersonMenuStyles[key] = {
+        top: `${Math.max(10, rect.top - 8)}px`,
+        left: `${Math.max(10, rect.left)}px`,
+        width: `${Math.max(230, rect.width)}px`
+      };
+    }
+    this.itemSalesPersonSearchText[key] = '';
+    this.activeItemSalesPersonMenuKey = key;
+  }
+
+  toggleSalesPersonForItem(item: OrderItem, sp: SalesPersonEntry, checked: boolean): void {
+    const current = [...(item.salesPersons || [])];
+    const exists = current.some((x) => x.id === sp.id);
+    if (checked && !exists) {
+      // Per product line item, keep only one salesperson selected.
+      item.salesPersons = [{ id: sp.id, name: sp.name }];
+      return;
+    }
+    if (!checked && exists) {
+      if (current.length <= 1) {
+        this.toast.show('At least one salesperson is required per product.', 'error');
+        return;
+      }
+      item.salesPersons = current.filter((x) => x.id !== sp.id);
+    }
+  }
+
+  getItemSalesPersonMenuStyle(item: OrderItem): { [key: string]: string } {
+    const key = this.getOrderItemKey(item);
+    return this.itemSalesPersonMenuStyles[key] || {};
+  }
+
+  getItemSalesPersonSearchText(item: OrderItem): string {
+    return this.itemSalesPersonSearchText[this.getOrderItemKey(item)] || '';
+  }
+
+  setItemSalesPersonSearchText(item: OrderItem, value: string): void {
+    this.itemSalesPersonSearchText[this.getOrderItemKey(item)] = value || '';
+  }
+
+  getFilteredSalesPersonsForItem(item: OrderItem): SalesPersonEntry[] {
+    const term = this.getItemSalesPersonSearchText(item).toLowerCase().trim();
+    if (!term) return this.salesPersonsList;
+    return this.salesPersonsList.filter((sp) => sp.name.toLowerCase().includes(term));
   }
 
   /** Commission amount for currently selected sales person based on order total (before placing order). */
@@ -1804,7 +1944,8 @@ export class PosComponent implements OnInit {
         total: price,
         photo,
         availableInventory: availableInventory,
-        originalProduct: product
+        originalProduct: product,
+        salesPersons: this.getDefaultItemSalesPersons()
       });
     }
 
@@ -2766,7 +2907,8 @@ export class PosComponent implements OnInit {
             selectedSizes: option?.sizes || [],
             isSet: option?.type === 'set',
             pieceCount: pieceCount, // 🎯 Added for correct GST slab logic (rate based on price per piece)
-          photos: [item.photo].filter(Boolean)
+            photos: [item.photo].filter(Boolean),
+            salesPersons: (item.salesPersons || []).map((sp) => ({ id: sp.id, name: sp.name }))
           };
         }),
         subtotal: this.totals.subtotal,
@@ -3197,7 +3339,8 @@ export class PosComponent implements OnInit {
             isSet: option?.type === 'set',
             pieceCount: pieceCount,
             photo: photoUrl,
-            photos: photoUrl ? [photoUrl] : []
+            photos: photoUrl ? [photoUrl] : [],
+            salesPersons: (item.salesPersons || []).map((sp) => ({ id: sp.id, name: sp.name }))
           };
         }),
         subtotal: this.totals.subtotal,
