@@ -274,6 +274,44 @@ export class InvoiceService {
     return null;
   }
 
+  /**
+   * Render each `.sheet` element as its own full A4 PDF page.
+   * Used for the manufacturer template where every sheet is exactly one page.
+   */
+  private async renderSheetsPaged(
+    pdf: jsPDF,
+    tempDiv: HTMLElement
+  ): Promise<void> {
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const sheets = Array.from(tempDiv.querySelectorAll<HTMLElement>(".sheet"));
+    for (let i = 0; i < sheets.length; i++) {
+      const sheet = sheets[i];
+      const sheetCanvas = await html2canvas(sheet, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: "#ffffff",
+        width: sheet.scrollWidth,
+        height: sheet.scrollHeight,
+        windowWidth: sheet.scrollWidth,
+        windowHeight: sheet.scrollHeight,
+      });
+      if (i > 0) pdf.addPage();
+      pdf.addImage(
+        sheetCanvas.toDataURL("image/png"),
+        "PNG",
+        0,
+        0,
+        pageWidth,
+        pageHeight,
+        "",
+        "FAST"
+      );
+    }
+  }
+
   async downloadInvoice(
     data: InvoiceData,
     format: "format1" | "format3",
@@ -284,13 +322,14 @@ export class InvoiceService {
       ? await this.loadInvoiceSettings(storeId, format)
       : null;
     const template = this.getInvoiceTemplate(data, format, customization, storeType);
+    const isManufacturer = this.isManufacturerStoreType(storeType);
 
     // Create a temporary hidden div to render the invoice
     const tempDiv = document.createElement("div");
     tempDiv.style.position = "absolute";
     tempDiv.style.left = "-9999px";
     tempDiv.style.width = "210mm"; // A4 width
-    tempDiv.style.padding = "20px";
+    tempDiv.style.padding = isManufacturer ? "0" : "20px";
     tempDiv.style.backgroundColor = "white";
     tempDiv.innerHTML = template;
     document.body.appendChild(tempDiv);
@@ -299,23 +338,29 @@ export class InvoiceService {
       // Wait a bit for styles to apply
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      // Convert HTML to canvas
-      const canvas = await html2canvas(tempDiv, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: "#ffffff",
-        width: tempDiv.scrollWidth,
-        height: tempDiv.scrollHeight,
-        windowWidth: tempDiv.scrollWidth,
-        windowHeight: tempDiv.scrollHeight,
-      });
-
-      // Create paginated A4 PDF (prevents cutoff on long invoices)
       const pdf = new jsPDF("p", "mm", "a4");
-      const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
-      this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
+
+      if (isManufacturer) {
+        // Manufacturer: render each .sheet separately so page breaks align perfectly
+        await this.renderSheetsPaged(pdf, tempDiv);
+      } else {
+        // Convert HTML to canvas
+        const canvas = await html2canvas(tempDiv, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          backgroundColor: "#ffffff",
+          width: tempDiv.scrollWidth,
+          height: tempDiv.scrollHeight,
+          windowWidth: tempDiv.scrollWidth,
+          windowHeight: tempDiv.scrollHeight,
+        });
+
+        // Create paginated A4 PDF (prevents cutoff on long invoices)
+        const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
+        this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
+      }
 
       // Download PDF
       const fileName = `Invoice-${
@@ -343,13 +388,14 @@ export class InvoiceService {
       ? await this.loadInvoiceSettings(storeId, format)
       : null;
     const template = this.getInvoiceTemplate(data, format, customization, storeType);
+    const isManufacturer = this.isManufacturerStoreType(storeType);
 
     // Create a temporary hidden div to render the invoice
     const tempDiv = document.createElement("div");
     tempDiv.style.position = "absolute";
     tempDiv.style.left = "-9999px";
     tempDiv.style.width = "210mm"; // A4 width
-    tempDiv.style.padding = "20px";
+    tempDiv.style.padding = isManufacturer ? "0" : "20px";
     tempDiv.style.backgroundColor = "white";
     tempDiv.innerHTML = template;
     document.body.appendChild(tempDiv);
@@ -358,30 +404,36 @@ export class InvoiceService {
       // Wait a bit for styles to apply
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      // Convert HTML to canvas
-      const canvas = await html2canvas(tempDiv, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: "#ffffff",
-        width: tempDiv.scrollWidth,
-        height: tempDiv.scrollHeight,
-        windowWidth: tempDiv.scrollWidth,
-        windowHeight: tempDiv.scrollHeight,
-      });
-
-      // Create paginated A4 PDF (prevents cutoff on long invoices)
       const pdf = new jsPDF("p", "mm", "a4");
-      const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
-      this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
+
+      if (isManufacturer) {
+        // Manufacturer: render each .sheet separately so page breaks align perfectly
+        await this.renderSheetsPaged(pdf, tempDiv);
+      } else {
+        // Convert HTML to canvas
+        const canvas = await html2canvas(tempDiv, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          backgroundColor: "#ffffff",
+          width: tempDiv.scrollWidth,
+          height: tempDiv.scrollHeight,
+          windowWidth: tempDiv.scrollWidth,
+          windowHeight: tempDiv.scrollHeight,
+        });
+
+        // Create paginated A4 PDF (prevents cutoff on long invoices)
+        const keepTogetherRanges = this.buildKeepTogetherRanges(tempDiv, canvas);
+        this.addCanvasAsPaginatedA4(pdf, canvas, keepTogetherRanges);
+      }
 
       // Generate PDF as Blob
       const blob = pdf.output("blob");
 
       // Clean up
       document.body.removeChild(tempDiv);
-      
+
       return blob;
     } catch (error) {
       console.error("Error generating PDF blob:", error);
@@ -1049,9 +1101,10 @@ export class InvoiceService {
     .sheet {
       width: 100%;
       border: 1px solid #111;
-      page-break-after: auto;
-      min-height: 281mm;
+      page-break-after: always;
+      height: 297mm;
       overflow: hidden;
+      padding: 0 6px;
     }
     .sheet + .sheet { page-break-before: always; }
     .top-title { text-align: center; font-weight: 700; padding: 1px 8px 0 8px; font-size: 11px; line-height: 1.1; }
