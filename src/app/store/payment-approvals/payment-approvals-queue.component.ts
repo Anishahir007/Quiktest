@@ -443,6 +443,18 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           });
         }
 
+        // Backward compatibility: older pending requests may not have breakdown.
+        // Ensure at least one approved payment line is posted so paid/balance updates correctly.
+        if (newApprovedLines.length === 0) {
+          newApprovedLines.push({
+            amount: this.money(Number(req.amount || amount || 0)),
+            mode: req.mode || '',
+            transactionId: req.transactionId || '',
+            createdAt: Timestamp.now(),
+            approvedFromPendingId: request.id
+          });
+        }
+
         const payments = [...(d.payments || []), ...newApprovedLines];
         const pendingPayments = (d.pendingPayments || []).map((r: any) =>
           r.id === request.id

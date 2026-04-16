@@ -151,12 +151,15 @@
 
         <div class="form-group">
           <label>Sales Person</label>
-          <select class="form-control" [(ngModel)]="selectedSalesPerson">
+          <select class="form-control" [(ngModel)]="selectedSalesPerson" [disabled]="isCurrentUserSalesPerson">
             <option [ngValue]="null">— Select —</option>
             @for (sp of salesPersonsList; track sp.id) {
               <option [ngValue]="sp">{{ sp.name }}</option>
             }
           </select>
+          @if (isCurrentUserSalesPerson) {
+            <small class="text-muted d-block mt-1">Sales person is locked to your logged-in user.</small>
+          }
           @if (selectedSalesPerson && selectedSalesPersonCommissionLabel) {
             <small class="text-muted d-block mt-1">Commission: {{ selectedSalesPersonCommissionLabel }}</small>
             @if (selectedSalesPersonCommission > 0 && totals?.total) {
@@ -347,8 +350,7 @@
               style="width: auto; min-width: 100px;"
               [(ngModel)]="discountType"
               (ngModelChange)="calculateTotals()"
-              [disabled]="!!selectedCustomer"
-              [title]="selectedCustomer ? 'Discount auto-applied from selected customer profile' : ''"
+              [title]="selectedCustomer ? 'Customer discount is prefilled from CRM and can be edited' : ''"
             >
               <option [ngValue]="null">None</option>
               <option value="percentage">Percentage %</option>
@@ -361,7 +363,6 @@
               style="width: 90px;"
               [(ngModel)]="discountValue"
               (ngModelChange)="calculateTotals()"
-              [disabled]="!!selectedCustomer"
               [min]="0"
               [max]="discountType === 'percentage' ? 100 : 999999"
               [step]="discountType === 'percentage' ? 1 : 0.01"
@@ -370,7 +371,7 @@
           </div>
           @if (selectedCustomer) {
             <small class="text-muted d-block mt-1">
-              Customer discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (auto-applied, locked)
+              CRM discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (prefilled; you can change it)
             </small>
           }
         </div>
@@ -428,6 +429,16 @@
           <span>Payable Total:</span>
           <span>₹{{ getPayableTotal() | number:'1.2-2' }}</span>
         </div>
+        @if (loadedDraftId && loadedDraftPaidAmount > 0) {
+          <div class="summary-row">
+            <span>Already Paid (approved):</span>
+            <span class="text-success">₹{{ loadedDraftPaidAmount | number:'1.2-2' }}</span>
+          </div>
+          <div class="summary-row">
+            <span>Remaining on draft:</span>
+            <span class="text-warning">₹{{ (getPayableTotal() - loadedDraftPaidAmount > 0 ? (getPayableTotal() - loadedDraftPaidAmount) : 0) | number:'1.2-2' }}</span>
+          </div>
+        }
       </div>
 
       <!-- Manufacturer: always allow Save & Print (unpaid draft) and payment (paid draft). Others: Draft vs Publish. -->

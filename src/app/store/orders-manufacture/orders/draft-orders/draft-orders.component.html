@@ -10,7 +10,7 @@
   <div class="draft-header">
     <div>
       <h1 class="draft-title">Draft Orders</h1>
-      <p class="draft-subtitle">PO Sales Orders from POS (unpaid or partial). Paid and balance are shown per row. Dispatch and tax invoice are done from Orders when you convert/process the draft.</p>
+      <p class="draft-subtitle">Sales Orders from POS (unpaid or partial). Paid and balance are shown per row. Dispatch and tax invoice are done from Orders when you convert/process the draft.</p>
     </div>
   </div>
 
@@ -20,7 +20,7 @@
     </div>
   } @else if (drafts.length === 0) {
     <div class="draft-empty">
-      <p>No draft orders. Use <strong>Save &amp; Print</strong> or complete payment in POS — both save here as a PO draft.</p>
+      <p>No draft orders. Use <strong>Save &amp; Print</strong> or complete payment in POS — both save here as a draft.</p>
       <a [routerLink]="['/stores', storeId, 'pos']" class="draft-btn-pos">Open POS</a>
     </div>
   } @else {
@@ -73,7 +73,7 @@
                   type="button"
                   class="draft-btn invoice"
                   (click)="downloadDraftInvoice(d.id)"
-                  title="Download PO Sales Order PDF"
+                  title="Download Sales Order PDF"
                 >
                   {{ downloadingId === d.id ? 'Downloading...' : 'Download PO' }}
                 </button>

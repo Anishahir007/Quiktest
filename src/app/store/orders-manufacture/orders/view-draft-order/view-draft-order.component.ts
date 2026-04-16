@@ -58,7 +58,23 @@ export class ViewDraftOrderComponent implements OnInit {
     try {
       const ref = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
       const snap = await getDoc(ref);
-      this.draft = snap.exists() ? { id: snap.id, ...(snap.data() as any) } : null;
+      if (snap.exists()) {
+        const data: any = { id: snap.id, ...(snap.data() as any) };
+        const paidFromEntries = Array.isArray(data?.payments)
+          ? data.payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0)
+          : 0;
+        const paidAmount = Math.max(Number(data?.paidAmount || 0), Number(paidFromEntries || 0));
+        const total = Number(data?.total || 0);
+        const balance = Math.max(0, Math.round((total - paidAmount) * 100) / 100);
+        this.draft = {
+          ...data,
+          paidAmount,
+          balance,
+          paymentStatus: balance <= 0.009 ? 'complete' : (paidAmount > 0 ? 'partial' : String(data?.paymentStatus || 'draft')),
+        };
+      } else {
+        this.draft = null;
+      }
       await this.loadProductColorFallbackMap();
       await this.loadChallanCustomerForDraft();
       await this.loadChallanHistory();
@@ -297,10 +313,37 @@ export class ViewDraftOrderComponent implements OnInit {
   combinedPaymentRows(): any[] {
     const pending = Array.isArray(this.draft?.pendingPayments) ? this.draft.pendingPayments : [];
     const approved = Array.isArray(this.draft?.payments) ? this.draft.payments : [];
-    const rows = [
-      ...pending.map((p: any) => ({ ...p, _kind: 'pending' })),
-      ...approved.map((p: any) => ({ ...p, status: p?.status || 'approved', _kind: 'approved' })),
-    ];
+    const normalizeMode = (v: any) => String(v || '').trim().toLowerCase();
+    const keyOf = (p: any): string => {
+      const id = String(p?.id || '').trim();
+      if (id) return `id:${id}`;
+      const amount = Math.round(Number(p?.amount || 0) * 100) / 100;
+      const mode = normalizeMode(p?.mode);
+      const txn = String(p?.transactionId || '').trim().toLowerCase();
+      const created = this.toMillis(p?.createdAt);
+      return `f:${amount}|${mode}|${txn}|${created}`;
+    };
+
+    const approvedFromPending = new Set(
+      approved
+        .map((p: any) => String(p?.approvedFromPendingId || '').trim())
+        .filter(Boolean)
+    );
+
+    // Keep one row per payment request. If pending row is already represented in approved payments, skip pending copy.
+    const byKey = new Map<string, any>();
+    for (const p of pending) {
+      const pid = String(p?.id || '').trim();
+      if (pid && approvedFromPending.has(pid)) continue;
+      const row = { ...p, _kind: 'pending' };
+      byKey.set(keyOf(row), row);
+    }
+    for (const p of approved) {
+      const row = { ...p, status: p?.status || 'approved', _kind: 'approved' };
+      byKey.set(keyOf(row), row);
+    }
+
+    const rows = Array.from(byKey.values());
     rows.sort((a: any, b: any) => this.toMillis(b?.createdAt) - this.toMillis(a?.createdAt));
     return rows;
   }
@@ -360,6 +403,34 @@ export class ViewDraftOrderComponent implements OnInit {
       this.challanInvoice.printPackingSlip(html);
     } catch (e) {
       console.error('downloadChallanSlip', e);
+    }
+  }
+
+  async downloadPacketStickers(challanId: string): Promise<void> {
+    if (!this.storeId || !this.draftId || !challanId) return;
+    try {
+      const ref = doc(
+        this.firestore,
+        `stores/${this.storeId}/draftOrders/${this.draftId}/challans/${challanId}`
+      );
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return;
+      const c: any = { id: snap.id, ...snap.data() };
+      const challanNo = String(c?.challanNumber || '').trim();
+      const challanNoOnly = challanNo.replace(/^GT\//i, '').trim() || challanNo || String(c?.id || '').trim();
+      const parcelCount = Math.max(1, Number(c?.parcelCount || 1));
+      const caseNo = `${challanNoOnly || '-'}*${parcelCount}`;
+      const ctx = this.buildChallanPrintContext(c, this.formatDate(c?.createdAt));
+      const html = this.challanInvoice.buildPacketStickerHtml({
+        challanNumber: challanNo || String(c?.id || ''),
+        caseNo,
+        date: c?.createdAt || Timestamp.now(),
+        ctx,
+        copies: parcelCount,
+      });
+      this.challanInvoice.printPacketSticker(html);
+    } catch (e) {
+      console.error('downloadPacketStickers', e);
     }
   }
 
@@ -480,6 +551,35 @@ export class ViewDraftOrderComponent implements OnInit {
     if (typeof v?.seconds === 'number') return v.seconds * 1000;
     const d = new Date(v);
     return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+
+  private printPacketStickersForDispatches(dispatches: any[]): void {
+    const list = Array.isArray(dispatches) ? dispatches : [];
+    for (const d of list) {
+      const srcChallanId = String(d?.sourceChallanId || '').trim();
+      const srcChallanNo = String(d?.sourceChallanNumber || d?.invoiceNumber || '').trim();
+      const historyHit =
+        this.challanHistory.find((c: any) => String(c?.id || '').trim() === srcChallanId) ||
+        this.challanHistory.find((c: any) => String(c?.challanNumber || '').trim() === srcChallanNo);
+      const challanNoOnly = String(srcChallanNo || '').replace(/^GT\//i, '').trim() || String(srcChallanId || '').trim();
+      const parcelCount = Math.max(1, Number(historyHit?.parcelCount || d?.parcelCount || 1));
+      const challanLike = {
+        challanNumber: srcChallanNo || srcChallanId || '—',
+        createdAt: d?.dispatchedAt || Timestamp.now(),
+      };
+      const ctx = this.buildChallanPrintContext(
+        challanLike,
+        this.formatDate(challanLike.createdAt)
+      );
+      const caseNo = `${challanNoOnly || '-'}*${parcelCount}`;
+      const html = this.challanInvoice.buildPacketStickerHtml({
+        challanNumber: String(challanLike.challanNumber || ''),
+        caseNo,
+        date: challanLike.createdAt,
+        ctx,
+      });
+      this.challanInvoice.printPacketSticker(html);
+    }
   }
 
   async convertToTaxInvoice(): Promise<void> {
@@ -689,6 +789,7 @@ export class ViewDraftOrderComponent implements OnInit {
               ? `Converted ${pendingNewDispatches.length} new challan(s). Status: Dispatched.`
               : `Converted ${pendingNewDispatches.length} new challan(s). Status: Partially Dispatched (remaining ${remainingAfter}).`
           );
+          this.printPacketStickersForDispatches(pendingNewDispatches);
           this.router.navigate(['/stores', this.storeId, 'orders', 'view', targetOrderId]);
           return;
         }
@@ -743,6 +844,7 @@ export class ViewDraftOrderComponent implements OnInit {
           ? 'Order converted to Tax Invoice flow. Status: Dispatched.'
           : `Order converted to Tax Invoice flow. Status: Partially Dispatched (remaining ${remainingAfter}).`
       );
+      this.printPacketStickersForDispatches(challanDispatches);
       this.router.navigate(['/stores', this.storeId, 'orders', 'view', newOrderRef.id]);
     } catch (e) {
       console.error('convertToTaxInvoice', e);
