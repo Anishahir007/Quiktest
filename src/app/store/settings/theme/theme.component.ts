@@ -8,7 +8,7 @@ import { AuthService } from '../../../services/auth.service';
 import { PlanService } from '../../../services/plan.service';
 
 interface ThemeConfig {
-  id: 'classic' | 'modern' | 'minimal';
+  id: 'classic' | 'modern' | 'minimal' | 'torani';
   name: string;
   description: string;
   features: string[];
@@ -29,9 +29,9 @@ export class ThemeComponent implements OnInit {
   planService = inject(PlanService);
 
   storeId: string = '';
-  currentTheme: 'classic' | 'modern' | 'minimal' = 'classic';
+  currentTheme: 'classic' | 'modern' | 'minimal' | 'torani' = 'classic';
   loading: boolean = false;
-  previewTheme: 'classic' | 'modern' | 'minimal' | null = null;
+  previewTheme: 'classic' | 'modern' | 'minimal' | 'torani' | null = null;
   currentPlan: string | null = null;
 
   availableThemes: ThemeConfig[] = [
@@ -52,6 +52,12 @@ export class ThemeComponent implements OnInit {
       name: 'Minimal',
       description: 'Clean, minimal design with centered content and focus on products',
       features: ['Minimal navigation', 'Centered content', 'Clean design', 'Content-focused', 'Elegant simplicity']
+    },
+    {
+      id: 'torani',
+      name: 'Torani',
+      description: 'Luxury editorial theme with premium visual identity',
+      features: ['Premium aesthetic', 'Editorial style', 'Elegant navigation', 'Story-first presentation']
     }
   ];
 
@@ -77,22 +83,22 @@ export class ThemeComponent implements OnInit {
     }
   }
 
-  isThemeLocked(themeId: 'classic' | 'modern' | 'minimal'): boolean {
+  isThemeLocked(themeId: 'classic' | 'modern' | 'minimal' | 'torani'): boolean {
     // Trial and Pro plans: All themes unlocked
     if (this.currentPlan === 'free-trial' || this.currentPlan === 'pro') {
       return false;
     }
     
-    // Starter and Classic plans: Modern and Minimal are locked
+    // Starter and Classic plans: Modern, Minimal, and Torani are locked
     if (this.currentPlan === 'starter' || this.currentPlan === 'classic') {
-      return themeId === 'modern' || themeId === 'minimal';
+      return themeId === 'modern' || themeId === 'minimal' || themeId === 'torani';
     }
     
     // If no plan found, allow all (default behavior)
     return false;
   }
 
-  getLockMessage(themeId: 'classic' | 'modern' | 'minimal'): string {
+  getLockMessage(themeId: 'classic' | 'modern' | 'minimal' | 'torani'): string {
     if (this.currentPlan === 'starter' || this.currentPlan === 'classic') {
       return 'Upgrade to Pro plan to unlock this theme';
     }
@@ -123,7 +129,7 @@ export class ThemeComponent implements OnInit {
     }
   }
 
-  selectThemeForPreview(themeId: 'classic' | 'modern' | 'minimal') {
+  selectThemeForPreview(themeId: 'classic' | 'modern' | 'minimal' | 'torani') {
     if (this.isThemeLocked(themeId)) {
       this.toast.show(this.getLockMessage(themeId), 'info');
       return;
