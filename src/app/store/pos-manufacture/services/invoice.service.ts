@@ -623,10 +623,10 @@ export class InvoiceService {
     const rawInvoiceTitle = String(data.invoiceTitle || "TAX INVOICE");
     const invoiceTitle =
       rawInvoiceTitle.trim().toUpperCase() === "POS SALES INVOICE"
-        ? "PO SALES ORDER"
+        ? "SALES ORDER"
         : rawInvoiceTitle;
     const isPoSalesOrderDoc =
-      invoiceTitle.trim().toUpperCase() === "PO SALES ORDER";
+      invoiceTitle.trim().toUpperCase() === "SALES ORDER";
     const salesSeq =
       data.salesOrderNumber != null && Number(data.salesOrderNumber) > 0
         ? String(Number(data.salesOrderNumber))
@@ -803,7 +803,7 @@ export class InvoiceService {
 
     const rowLineNets: number[] = data.items.map((item: any) => lineTaxableFromItem(item));
 
-    const itemRows = data.items
+    const itemRowList = data.items
       .map((item: any, index) => {
         const qty = Number(item.quantity || 0);
         const listPrice = Number(item.unitPrice || 0);
@@ -843,7 +843,7 @@ export class InvoiceService {
           </tr>
         `;
       })
-      .join("");
+      ;
 
     const subtotal = Number(data.subtotal || 0);
     const discount = Number(data.discount || 0);
@@ -865,6 +865,139 @@ export class InvoiceService {
       String(data.storeState).toLowerCase() === String(data.customer.state).toLowerCase();
     const useIgst = igst > 0 || !isSameState;
 
+    const columnCount = 7 + finalSizeCols.length;
+    const totalRowHtml = `
+        <tr>
+          <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
+          <td class="c"><strong>${grandTotalPcs}</strong></td>
+          <td></td>
+          <td class="r"><strong>${tableTotalWithoutTax.toFixed(2)}</strong></td>
+        </tr>`;
+    const fillerRows = (count: number) =>
+      Array.from({ length: Math.max(0, count) })
+        .map(
+          () => `
+          <tr class="fill">
+            ${Array.from({ length: columnCount }).map(() => "<td></td>").join("")}
+          </tr>
+        `
+        )
+        .join("");
+    const buildItemsTable = (rows: string[], includeTotal: boolean): string => {
+      const bodyRows = rows.length
+        ? rows.join("")
+        : `<tr>
+            <td class="c">1</td>
+            <td>-</td>
+            <td>-</td>
+            <td class="c">-</td>
+            ${finalSizeCols.map(() => `<td class="c"></td>`).join("")}
+            <td class="c">0</td>
+            <td class="r">0.00</td>
+            <td class="r">0.00</td>
+          </tr>`;
+      const maxRowsOnPage = includeTotal ? 12 : 20;
+      return `
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="c" style="width:30px;">SR.<br>NO</th>
+          <th style="width:90px;">DESCRIPTION OF<br>GOODS</th>
+          <th>COLOR</th>
+          <th class="c" style="width:72px;">HSN CODE</th>
+          ${finalSizeCols
+            .map((sz) => `<th class="c" style="width:26px;">${sz}</th>`)
+            .join("")}
+          <th class="c" style="width:54px;">TOTAL PCS</th>
+          <th class="r" style="width:72px;">RATE</th>
+          <th class="r" style="width:92px;">GROSS<br>AMT</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${bodyRows}
+        ${fillerRows(maxRowsOnPage - rows.length)}
+        ${includeTotal ? totalRowHtml : ""}
+      </tbody>
+    </table>`;
+    };
+
+    const finalRowsCount = 12;
+    const nonFinalRowsCount = 20;
+    const totalRows = itemRowList.length;
+    const finalRows = totalRows > finalRowsCount
+      ? itemRowList.slice(totalRows - finalRowsCount)
+      : itemRowList;
+    const leadingRows = totalRows > finalRowsCount
+      ? itemRowList.slice(0, totalRows - finalRowsCount)
+      : [];
+    const leadChunks: string[][] = [];
+    for (let i = 0; i < leadingRows.length; i += nonFinalRowsCount) {
+      leadChunks.push(leadingRows.slice(i, i + nonFinalRowsCount));
+    }
+
+    const headerBlockHtml = `
+    <div class="top-title">${topHeading}</div>
+    <div class="head">
+      <div class="left">
+        <div class="company">${data.storeName || "COMPANY NAME"}</div>
+        <div class="muted">${data.storeAddress || "-"}</div>
+        <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
+        <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
+      </div>
+      <div class="right">
+        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:160px;max-height:82px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
+      </div>
+    </div>
+    <div class="inv-title">${invoiceTitle}</div>
+    <div class="meta">
+      <div class="box">
+        ${
+          isPoSalesOrderDoc
+            ? `<div class="kv"><strong>Sales Order Number</strong><span>: ${salesSeq}</span></div>
+        <div class="kv"><strong>Reference No</strong><span>: ${refNo}</span></div>`
+            : `<div class="kv"><strong>Invoice No</strong><span>: ${data.orderNumber || data.orderId}</span></div>`
+        }
+        <div class="kv"><strong>Date</strong><span>: ${this.formatDateShort(data.date)}</span></div>
+        <div class="kv"><strong>E-Way Bill No</strong><span>: -</span></div>
+      </div>
+      <div class="box">
+        <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
+        <div class="kv"><strong>Trans. Gst No</strong><span>: ${String((data.customer as any)?.transporterGstin || "").trim() || "-"}</span></div>
+        <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
+        <div class="kv"><strong>Agent</strong><span>: ${this.formatInvoiceAgentLine(data.customer)}</span></div>
+      </div>
+    </div>
+    <div class="party-wrap">
+      <div class="party">
+        <h4>Details Of Receiver (Billed to)</h4>
+        <div class="kv"><strong>Name</strong><span>: ${data.customer.billTo?.name || data.customer.name || "-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${data.customer.billTo?.address || data.customer.address || "-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}, ${data.customer.billTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>PIN</strong><span>: ${data.customer.billTo?.pin || data.customer.pin || "-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.billTo?.gstin || data.customer.gstin || "-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.billTo?.phone || data.customer.phone || "-"}</span></div>
+      </div>
+      <div class="party">
+        <h4>Details Of Consignee (Shipped to)</h4>
+        <div class="kv"><strong>Name</strong><span>: ${data.customer.shipTo?.name || data.customer.name || "-"}</span></div>
+        <div class="kv"><strong>Address</strong><span>: ${data.customer.shipTo?.address || data.customer.address || "-"}</span></div>
+        <div class="kv"><strong>City</strong><span>: ${data.customer.shipTo?.city || data.customer.city || "-"}, ${data.customer.shipTo?.state || data.customer.state || "-"}</span></div>
+        <div class="kv"><strong>PIN</strong><span>: ${data.customer.shipTo?.pin || data.customer.pin || "-"}</span></div>
+        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.shipTo?.gstin || data.customer.gstin || "-"}</span></div>
+        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.shipTo?.phone || data.customer.phone || "-"}</span></div>
+      </div>
+    </div>`;
+
+    const continuationSheetsHtml = leadChunks
+      .map(
+        (rows) => `
+  <div class="sheet continuation">
+    ${headerBlockHtml}
+    ${buildItemsTable(rows, false)}
+  </div>`
+      )
+      .join("");
+
     return `
 <!DOCTYPE html>
 <html>
@@ -876,6 +1009,7 @@ export class InvoiceService {
     @page { size: A4; margin: 8mm; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 11px; color: #111; background: #fff; }
     .sheet { width: 100%; border: 1px solid #111; }
+    .sheet.continuation { page-break-after: always; margin-bottom: 8mm; }
     .top-title { text-align: center; font-weight: 700; padding: 1px 8px 0 8px; font-size: 11px; line-height: 1.1; }
     .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 100px; }
     .head .left { border-right: none; padding: 5px 8px; }
@@ -913,108 +1047,10 @@ export class InvoiceService {
   </style>
 </head>
 <body>
+  ${continuationSheetsHtml}
   <div class="sheet">
-    <div class="top-title">${topHeading}</div>
-    <div class="head">
-      <div class="left">
-        <div class="company">${data.storeName || "COMPANY NAME"}</div>
-        <div class="muted">${data.storeAddress || "-"}</div>
-        <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
-        <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
-      </div>
-      <div class="right">
-        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:160px;max-height:82px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
-      </div>
-    </div>
-
-    <div class="inv-title">${invoiceTitle}</div>
-
-    <div class="meta">
-      <div class="box">
-        ${
-          isPoSalesOrderDoc
-            ? `<div class="kv"><strong>Sales Order Number</strong><span>: ${salesSeq}</span></div>
-        <div class="kv"><strong>Reference No</strong><span>: ${refNo}</span></div>`
-            : `<div class="kv"><strong>Invoice No</strong><span>: ${data.orderNumber || data.orderId}</span></div>`
-        }
-        <div class="kv"><strong>Date</strong><span>: ${this.formatDateShort(data.date)}</span></div>
-        <div class="kv"><strong>E-Way Bill No</strong><span>: -</span></div>
-      </div>
-      <div class="box">
-        <div class="kv"><strong>Transport</strong><span>: ${(data.customer as any)?.transporterName || "-"}</span></div>
-        <div class="kv"><strong>Trans. Gst No</strong><span>: ${String((data.customer as any)?.transporterGstin || "").trim() || "-"}</span></div>
-        <div class="kv"><strong>Place of Supply</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}</span></div>
-        <div class="kv"><strong>Agent</strong><span>: ${this.formatInvoiceAgentLine(data.customer)}</span></div>
-      </div>
-    </div>
-
-    <div class="party-wrap">
-      <div class="party">
-        <h4>Details Of Receiver (Billed to)</h4>
-        <div class="kv"><strong>Name</strong><span>: ${data.customer.billTo?.name || data.customer.name || "-"}</span></div>
-        <div class="kv"><strong>Address</strong><span>: ${data.customer.billTo?.address || data.customer.address || "-"}</span></div>
-        <div class="kv"><strong>City</strong><span>: ${data.customer.billTo?.city || data.customer.city || "-"}, ${data.customer.billTo?.state || data.customer.state || "-"}</span></div>
-        <div class="kv"><strong>PIN</strong><span>: ${data.customer.billTo?.pin || data.customer.pin || "-"}</span></div>
-        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.billTo?.gstin || data.customer.gstin || "-"}</span></div>
-        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.billTo?.phone || data.customer.phone || "-"}</span></div>
-      </div>
-      <div class="party">
-        <h4>Details Of Consignee (Shipped to)</h4>
-        <div class="kv"><strong>Name</strong><span>: ${data.customer.shipTo?.name || data.customer.name || "-"}</span></div>
-        <div class="kv"><strong>Address</strong><span>: ${data.customer.shipTo?.address || data.customer.address || "-"}</span></div>
-        <div class="kv"><strong>City</strong><span>: ${data.customer.shipTo?.city || data.customer.city || "-"}, ${data.customer.shipTo?.state || data.customer.state || "-"}</span></div>
-        <div class="kv"><strong>PIN</strong><span>: ${data.customer.shipTo?.pin || data.customer.pin || "-"}</span></div>
-        <div class="kv"><strong>GSTIN No</strong><span>: ${data.customer.shipTo?.gstin || data.customer.gstin || "-"}</span></div>
-        <div class="kv"><strong>Mob.</strong><span>: ${data.customer.shipTo?.phone || data.customer.phone || "-"}</span></div>
-      </div>
-    </div>
-
-    <table class="items">
-      <thead>
-        <tr>
-          <th class="c" style="width:30px;">SR.<br>NO</th>
-          <th style="width:90px;">DESCRIPTION OF<br>GOODS</th>
-          <th>COLOR</th>
-          <th class="c" style="width:72px;">HSN CODE</th>
-          ${finalSizeCols
-            .map((sz) => `<th class="c" style="width:26px;">${sz}</th>`)
-            .join("")}
-          <th class="c" style="width:54px;">TOTAL PCS</th>
-          <th class="r" style="width:72px;">RATE</th>
-          <th class="r" style="width:92px;">GROSS<br>AMT</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${
-          itemRows ||
-          `<tr>
-            <td class="c">1</td>
-            <td>-</td>
-            <td>-</td>
-            <td class="c">-</td>
-            ${finalSizeCols.map(() => `<td class="c"></td>`).join("")}
-            <td class="c">0</td>
-            <td class="r">0.00</td>
-            <td class="r">0.00</td>
-          </tr>`
-        }
-        ${Array.from({ length: Math.max(0, 7 - data.items.length) })
-          .map(
-            () => `
-          <tr class="fill">
-            ${Array.from({ length: 7 + finalSizeCols.length }).map(() => "<td></td>").join("")}
-          </tr>
-        `
-          )
-          .join("")}
-        <tr>
-          <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
-          <td class="c"><strong>${grandTotalPcs}</strong></td>
-          <td></td>
-          <td class="r"><strong>${tableTotalWithoutTax.toFixed(2)}</strong></td>
-        </tr>
-      </tbody>
-    </table>
+    ${headerBlockHtml}
+    ${buildItemsTable(finalRows, true)}
 
     <div class="totals">
       <div class="notes">

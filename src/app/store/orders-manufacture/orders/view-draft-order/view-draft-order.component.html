@@ -163,9 +163,14 @@
                 <td>{{ c.parcelCount || 0 }}</td>
                 <td>{{ c.totalScannedQty || 0 }}</td>
                 <td class="text-end">
-                  <button type="button" class="btn btn-outline-primary btn-sm" (click)="downloadChallanSlip(c.id)">
-                    Download
-                  </button>
+                  <div class="challan-actions">
+                    <button type="button" class="btn btn-outline-primary btn-sm" (click)="downloadChallanSlip(c.id)">
+                      Download
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" (click)="downloadPacketStickers(c.id)">
+                      Sticker
+                    </button>
+                  </div>
                 </td>
               </tr>
             }

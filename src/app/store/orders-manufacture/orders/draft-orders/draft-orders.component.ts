@@ -114,8 +114,11 @@ export class DraftOrdersComponent implements OnInit {
         const customerName = [first, last].filter(Boolean).join(' ') || (data.phone || '—') || 'Guest';
         const items = Array.isArray(data.items) ? data.items : [];
         const total = Number(data.total) || 0;
+        const paidFromEntries = Array.isArray(data.payments)
+          ? data.payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0)
+          : 0;
         const paid = Number(data.paidAmount);
-        const paidAmount = Number.isFinite(paid) ? paid : 0;
+        const paidAmount = Math.max(Number.isFinite(paid) ? paid : 0, Number(paidFromEntries || 0));
         const bal = Number(data.balance);
         const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
         const so = Number(data.salesOrderNumber);
@@ -386,7 +389,7 @@ export class DraftOrdersComponent implements OnInit {
         orderId: draftId,
         orderNumber,
         ...(Number.isFinite(soNum) && soNum > 0 ? { salesOrderNumber: soNum } : {}),
-        invoiceTitle: 'PO SALES ORDER',
+        invoiceTitle: 'SALES ORDER',
         date: createdAt,
         customer: this.buildDraftInvoiceCustomer(data, customerName),
         items: invoiceItems,

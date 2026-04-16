@@ -3,6 +3,9 @@ import { Injectable } from '@angular/core';
 export type PackingSlipPrintContext = {
   companyName?: string;
   companyAddress?: string;
+  companyCity?: string;
+  companyState?: string;
+  companyPin?: string;
   gstin?: string;
   contact?: string;
   email?: string;
@@ -37,6 +40,200 @@ export type PackingSlipPrintContext = {
 
 @Injectable({ providedIn: 'root' })
 export class ChallanInvoiceService {
+  private composeAddress(...parts: Array<any>): string {
+    return parts
+      .map((p) => String(p || '').trim())
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  private composeCityStatePin(city: any, state: any, pin: any): string {
+    const cityState = [String(city || '').trim(), String(state || '').trim()].filter(Boolean).join(' ');
+    const p = String(pin || '').trim();
+    return [cityState, p ? `PIN-${p}` : ''].filter(Boolean).join(', ');
+  }
+
+  private formatStickerDate(v: any): string {
+    try {
+      const d = v?.toDate?.() ?? new Date(v || Date.now());
+      const day = String(d.getDate()).padStart(2, '0');
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const year = d.getFullYear();
+      return `${day}/${month}/${year}`;
+    } catch {
+      return new Date().toLocaleDateString('en-IN');
+    }
+  }
+
+  private addressBlock(name: string, address: string, city: string, state: string, pin: string, phone: string): string {
+    const parts = [
+      String(name || '').trim(),
+      String(address || '').trim(),
+      [String(city || '').trim(), String(state || '').trim()].filter(Boolean).join(' '),
+      String(pin || '').trim() ? `PIN-${String(pin || '').trim()}` : '',
+      String(phone || '').trim() ? `MOB NO :${String(phone || '').trim()}` : '',
+    ].filter(Boolean);
+    return parts.join('\n');
+  }
+
+  private buildBarcodeSvg(seed: string): string {
+    const src = String(seed || '').trim() || 'STICKER';
+    const chars = src.split('');
+    const bars: string[] = [];
+    let x = 8;
+    for (let i = 0; i < chars.length; i++) {
+      const code = chars[i].charCodeAt(0);
+      const pattern = (code % 7) + 2; // 2..8
+      for (let j = 0; j < pattern; j++) {
+        const w = ((code + j) % 3) + 1; // 1..3
+        const h = 72 - ((i + j) % 4) * 4;
+        bars.push(`<rect x="${x}" y="${84 - h}" width="${w}" height="${h}" fill="#111"/>`);
+        x += w + 1;
+      }
+      x += 2;
+    }
+    const width = Math.max(240, x + 8);
+    return `<svg viewBox="0 0 ${width} 84" width="100%" height="84" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+      <rect x="0" y="0" width="${width}" height="84" fill="#fff"/>
+      ${bars.join('')}
+    </svg>`;
+  }
+
+  buildPacketStickerHtml(p: {
+    challanNumber: string;
+    caseNo: string;
+    date: any;
+    ctx: PackingSlipPrintContext;
+    copies?: number;
+  }): string {
+    const challanNo = this.esc(String(p?.challanNumber || '').trim() || '-');
+    const caseNo = this.esc(String(p?.caseNo || '').trim() || '1*1');
+    const dateText = this.esc(this.formatStickerDate(p?.date));
+    const ctx = p?.ctx || ({} as PackingSlipPrintContext);
+
+    const bill = ctx.billTo || {};
+    const ship = ctx.shipTo || {};
+    const companyName = this.esc(String(ctx.companyName || '').trim() || 'MOHILYA COUTURE PRIVATE LIMITED');
+    const companyAddressRaw = String(ctx.companyAddress || '').trim();
+    const companyCityStatePin = this.composeCityStatePin(
+      ctx.companyCity || '',
+      ctx.companyState || '',
+      ctx.companyPin || ''
+    );
+    const companyAddress = this.esc(this.composeAddress(companyAddressRaw, companyCityStatePin));
+    const companyGstin = this.esc(String(ctx.gstin || '').trim());
+    const consigneeGstin = this.esc(String(ship.gstin || bill.gstin || '').trim() || '-');
+    const city = this.esc(String(ship.city || bill.city || '').trim().toUpperCase() || '-');
+    const party = this.esc(String(ctx.customerName || bill.name || ship.name || '').trim() || '-');
+
+    const consigneeAddress = this.composeAddress(
+      String(ship.address || '').trim(),
+      this.composeCityStatePin(ship.city || '', ship.state || '', ship.pin || '')
+    );
+    const consigneeBlock = this.esc(
+      this.addressBlock(
+        String(ship.name || ctx.customerName || '').trim(),
+        consigneeAddress,
+        '',
+        '',
+        '',
+        String(ship.phone || '').trim()
+      )
+    ).replace(/\n/g, '<br/>');
+
+    const consignorBlock = this.esc(
+      this.addressBlock(
+        String(ctx.companyName || '').trim(),
+        String(ctx.companyAddress || '').trim(),
+        '',
+        '',
+        '',
+        String(ctx.contact || '').trim()
+      )
+    ).replace(/\n/g, '<br/>');
+
+    const barcodeSeed = `${challanNo}-${party}`.replace(/[^A-Za-z0-9-]/g, '').toUpperCase() || challanNo;
+    const barcodeSvg = this.buildBarcodeSvg(barcodeSeed);
+
+    const copies = Math.max(1, Number(p?.copies || 1));
+    const singleSheet = `<div class="sheet">
+        <div class="title">Packet Sticker</div>
+        <table class="grid">
+          <tr>
+            <td class="label">
+              <div>Consignee</div>
+              <div class="label-gap"></div>
+              <div>GSTIN</div>
+            </td>
+            <td class="address">
+              <div class="addr-main">${consigneeBlock}</div>
+              <div class="gst-line">${consigneeGstin}</div>
+            </td>
+            <td class="meta-label">City<br/>Dest GSTIN<br/>Case No</td>
+            <td class="meta-value">${city}<br/>${consigneeGstin}<br/>${caseNo}</td>
+          </tr>
+          <tr>
+            <td class="label">
+              <div>Consignor</div>
+              <div class="label-gap small"></div>
+              <div>GSTIN</div>
+              <div>CIN</div>
+            </td>
+            <td class="address">
+              <div class="addr-main">${consignorBlock}</div>
+              <div class="gst-line">${companyGstin || '-'}</div>
+            </td>
+            <td class="meta-label">Date<br/>Invoice I<br/>LR Type<br/>Weight<br/>Party</td>
+            <td class="meta-value">${dateText}<br/>${challanNo}<br/>-<br/>-<br/>${party}</td>
+          </tr>
+        </table>
+        <div class="bottom-grid">
+          <div class="bottom-left"></div>
+          <div class="barcode-wrap">
+            <div class="barcode">${barcodeSvg}</div>
+            <div class="barcode-text">${this.esc(barcodeSeed)}</div>
+            <div class="small">&nbsp;</div>
+          </div>
+        </div>
+      </div>`;
+    const sheets = Array.from({ length: copies }, () => singleSheet).join('');
+
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Packet Sticker ${challanNo}</title>
+    <style>
+      @page { size: A4 landscape; margin: 8mm; }
+      body { margin:0; font-family: Arial, sans-serif; }
+      .sheet { border:1px solid #555; min-height:188mm; padding:8px 10px; }
+      .sheet { page-break-after: always; }
+      .sheet:last-child { page-break-after: auto; }
+      .title { font-size:20px; font-weight:700; margin:0 0 8px; }
+      .grid { width:100%; border-collapse:collapse; table-layout:fixed; }
+      .grid td { border:1px solid #666; vertical-align:top; padding:8px; font-size:16px; }
+      .label { width:110px; font-weight:700; }
+      .label-gap { height:26px; }
+      .label-gap.small { height:16px; }
+      .value-strong { font-size:34px; font-weight:800; letter-spacing:1px; }
+      .value-head { font-size:36px; font-weight:800; letter-spacing:1px; }
+      .address { font-size:18px; line-height:1.22; font-weight:700; white-space:pre-line; }
+      .addr-main { min-height:0; }
+      .gst-line { margin-top:2px; }
+      .meta-label { width:130px; font-size:38px; font-weight:700; line-height:1.2; }
+      .meta-value { font-size:44px; font-weight:800; line-height:1.2; }
+      .bottom-grid { margin-top:8px; border-top:1px solid #666; display:grid; grid-template-columns:58% 42%; min-height:140px; }
+      .bottom-left { border-right:1px solid #666; }
+      .barcode-wrap { padding:10px 10px 0; text-align:center; }
+      .barcode { height:76px; border:1px solid #444; background:#fff; max-width:420px; margin:0 auto; }
+      .barcode svg { display:block; width:100%; height:74px; }
+      .barcode-text { margin-top:6px; font-size:18px; font-weight:700; letter-spacing:1px; }
+      .small { font-size:14px; }
+    </style></head><body>
+      ${sheets}
+    </body></html>`;
+  }
+
+  printPacketSticker(html: string): void {
+    this.printPackingSlip(html);
+  }
+
   /**
    * Same transport / receiver GST rules as manufacturer POS + view-order (`customer.transporterName`, `customer.gstNumber` for transporter GST).
    * `crmCustomer` = doc from `stores/{storeId}/customers/{draft.customerId}` (null if missing).
@@ -99,11 +296,53 @@ export class ChallanInvoiceService {
     ).trim();
 
     return {
-      companyName: d.storeName || d.store?.name || '',
-      companyAddress: d.storeAddress || d.store?.address || '',
-      gstin: d.storeGstin || d.store?.gstin || '',
-      contact: d.storePhone || d.store?.phone || '',
-      email: d.storeEmail || d.store?.email || '',
+      companyName:
+        d.storeName ||
+        d.location?.name ||
+        d.store?.name ||
+        d.storeProfile?.brandName ||
+        d.storeProfile?.companyName ||
+        '',
+      companyAddress:
+        d.storeAddress ||
+        d.location?.address ||
+        d.store?.address ||
+        d.storeProfile?.address ||
+        '',
+      companyCity:
+        d.location?.city ||
+        d.store?.city ||
+        d.storeProfile?.city ||
+        '',
+      companyState:
+        d.location?.state ||
+        d.store?.state ||
+        d.storeProfile?.state ||
+        '',
+      companyPin:
+        d.location?.pin ||
+        d.store?.pin ||
+        d.storeProfile?.pin ||
+        '',
+      gstin:
+        d.storeGstin ||
+        d.store?.gstin ||
+        d.location?.gstin ||
+        d.storeProfile?.gstNo ||
+        d.storeProfile?.gstin ||
+        d.gstin ||
+        '',
+      contact:
+        d.storePhone ||
+        d.store?.phone ||
+        d.storeProfile?.contactNo ||
+        d.storeProfile?.phone ||
+        '',
+      email:
+        d.storeEmail ||
+        d.store?.email ||
+        d.storeProfile?.email ||
+        '',
       customerName,
       orderNumber: c.orderNumber || d.orderNumber || p.draftId,
       challanDateText: p.challanDateText,

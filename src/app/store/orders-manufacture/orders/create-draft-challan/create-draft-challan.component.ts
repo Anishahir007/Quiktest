@@ -5,18 +5,22 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
   Firestore,
   Timestamp,
-  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
   runTransaction,
-  updateDoc,
 } from '@angular/fire/firestore';
 import { ChallanInvoiceService } from '../../services/challan-invoice.service';
+import {
+  aggregateSizesFromColorVariants,
+  totalInventoryFromColorVariants,
+  variantStockKey,
+} from '../../../products-manufacture/product-color-variant.util';
 
 type ChallanLine = {
   productId: string;
+  variantId?: string;
   name: string;
   sku: string;
   hsn?: string;
@@ -107,6 +111,7 @@ export class CreateDraftChallanComponent implements OnInit {
         const selectedSizes = setCfg.selectedSizes;
         return {
         productId,
+        variantId: String(it?.variantId || it?.selectedOptionId || '').trim(),
         name: String(it?.name || 'Item'),
         sku,
         hsn: String(it?.hsn || this.productHsnById[productId] || '621142').trim() || '621142',
@@ -445,10 +450,20 @@ export class CreateDraftChallanComponent implements OnInit {
   ): number {
     const strict = Math.max(0, Number(map.get(this.lineKey(productId, sku, color, size)) || 0));
     if (strict > 0) return strict;
-    const bySkuSize = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', size)) || 0));
-    if (bySkuSize > 0) return bySkuSize;
-    const bySkuOnly = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', '')) || 0));
-    if (bySkuOnly > 0) return bySkuOnly;
+
+    // Important: never spill one color's dispatched qty into another color line.
+    // Fallbacks are allowed only when current line itself has no color/size identity.
+    const colorNorm = String(color || '').trim();
+    const sizeNorm = String(size || '').trim();
+
+    if (!colorNorm) {
+      const bySkuSize = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', size)) || 0));
+      if (bySkuSize > 0) return bySkuSize;
+    }
+    if (!colorNorm && !sizeNorm) {
+      const bySkuOnly = Math.max(0, Number(map.get(this.lineKey(productId, sku, '', '')) || 0));
+      if (bySkuOnly > 0) return bySkuOnly;
+    }
     return 0;
   }
 
@@ -467,8 +482,6 @@ export class CreateDraftChallanComponent implements OnInit {
           const size = String(l?.size || '');
           const qty = Math.max(0, Number(l?.dispatchQty || 0));
           this.addQtyToMap(map, this.lineKey(productId, sku, color, size), qty);
-          this.addQtyToMap(map, this.lineKey(productId, sku, '', size), qty);
-          this.addQtyToMap(map, this.lineKey(productId, sku, '', ''), qty);
         }
       }
     } catch (e) {
@@ -498,6 +511,147 @@ export class CreateDraftChallanComponent implements OnInit {
     });
   }
 
+  private normalizeSizeLabel(v: string): string {
+    return String(v || '').trim().toUpperCase();
+  }
+
+  private decrementSizeInventory(rows: any[], sizeLabel: string, qty: number): void {
+    if (!Array.isArray(rows) || !sizeLabel || qty <= 0) return;
+    const want = this.normalizeSizeLabel(sizeLabel);
+    const row = rows.find((r: any) => this.normalizeSizeLabel(String(r?.label || '')) === want);
+    if (!row) return;
+    const current = Number(row.inventory || 0);
+    row.inventory = Math.max(0, current - qty);
+  }
+
+  private buildSizeDeductionMap(line: ChallanLine): Record<string, number> {
+    const explicit = line.sizeBreakupRunning || {};
+    const keys = Object.keys(explicit);
+    if (keys.length > 0) {
+      const out: Record<string, number> = {};
+      for (const k of keys) {
+        const nk = this.normalizeSizeLabel(k);
+        const q = Math.max(0, Number(explicit[k] || 0));
+        if (!nk || q <= 0) continue;
+        out[nk] = (out[nk] || 0) + q;
+      }
+      return out;
+    }
+
+    const fallback: Record<string, number> = {};
+    if (line.isSet && line.selectedSizes.length) {
+      for (const s of line.selectedSizes) {
+        const nk = this.normalizeSizeLabel(s);
+        if (!nk) continue;
+        fallback[nk] = (fallback[nk] || 0) + Math.max(0, Number(line.scannedQty || 0));
+      }
+    } else {
+      const sizeKey = this.normalizeSizeLabel(line.size || line.selectedSizes?.[0] || '');
+      if (sizeKey) fallback[sizeKey] = Math.max(0, Number(line.scannedQty || 0));
+    }
+    return fallback;
+  }
+
+  private buildInventoryDeductionByProduct(
+    lines: ChallanLine[]
+  ): Map<string, { variantSizeQty: Record<string, number>; plainSizeQty: Record<string, number> }> {
+    const byProduct = new Map<string, { variantSizeQty: Record<string, number>; plainSizeQty: Record<string, number> }>();
+    for (const l of lines) {
+      const productId = String(l.productId || '').trim();
+      if (!productId) continue;
+      const bucket = byProduct.get(productId) || { variantSizeQty: {}, plainSizeQty: {} };
+      const sizeDeduction = this.buildSizeDeductionMap(l);
+      const variantId = String(l.variantId || '').trim();
+      for (const sizeLabel of Object.keys(sizeDeduction)) {
+        const qty = Math.max(0, Number(sizeDeduction[sizeLabel] || 0));
+        if (qty <= 0) continue;
+        const normSize = this.normalizeSizeLabel(sizeLabel);
+        if (!normSize) continue;
+        if (variantId) {
+          const k = `${variantId}||${normSize}`;
+          bucket.variantSizeQty[k] = (bucket.variantSizeQty[k] || 0) + qty;
+        } else {
+          bucket.plainSizeQty[normSize] = (bucket.plainSizeQty[normSize] || 0) + qty;
+        }
+      }
+      byProduct.set(productId, bucket);
+    }
+    return byProduct;
+  }
+
+  private applyInventoryDeductionForChallan(
+    t: any,
+    productId: string,
+    product: any,
+    deduction: { variantSizeQty: Record<string, number>; plainSizeQty: Record<string, number> }
+  ): void {
+    const locId = String(this.draft?.location?.id || 'primary').trim() || 'primary';
+    const isMain = locId === 'primary';
+    const productRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+
+    if (product?.useColorVariants && Array.isArray(product?.colorVariants)) {
+      if (isMain) {
+        const colorVariants = (product.colorVariants as any[]).map((v: any) => ({
+          ...v,
+          sizes: Array.isArray(v?.sizes) ? v.sizes.map((s: any) => ({ ...s })) : [],
+        }));
+        for (const key of Object.keys(deduction.variantSizeQty)) {
+          const [variantId, sizeLabel] = key.split('||');
+          const qty = Math.max(0, Number(deduction.variantSizeQty[key] || 0));
+          if (!variantId || !sizeLabel || qty <= 0) continue;
+          const v = colorVariants.find((x: any) => String(x?.id || '') === variantId);
+          if (v && Array.isArray(v.sizes)) {
+            this.decrementSizeInventory(v.sizes, sizeLabel, qty);
+          }
+        }
+        const sizes = aggregateSizesFromColorVariants(colorVariants as any);
+        const totalInventory = totalInventoryFromColorVariants(colorVariants as any);
+        t.update(productRef, { colorVariants, sizes, totalInventory });
+      } else {
+        const locationStock: Record<string, Record<string, number>> =
+          product?.locationStock && typeof product.locationStock === 'object'
+            ? { ...product.locationStock }
+            : {};
+        const branch = { ...(locationStock[locId] || {}) };
+        for (const key of Object.keys(deduction.variantSizeQty)) {
+          const [variantId, sizeLabel] = key.split('||');
+          const qty = Math.max(0, Number(deduction.variantSizeQty[key] || 0));
+          if (!sizeLabel || qty <= 0) continue;
+          const stockKey = variantId ? variantStockKey(variantId, sizeLabel) : sizeLabel;
+          const current = Math.max(0, Number(branch[stockKey] || 0) || 0);
+          branch[stockKey] = Math.max(0, current - qty);
+        }
+        locationStock[locId] = branch;
+        t.update(productRef, { locationStock });
+      }
+    } else {
+      if (isMain) {
+        const sizes = Array.isArray(product?.sizes) ? product.sizes.map((s: any) => ({ ...s })) : [];
+        for (const sizeLabel of Object.keys(deduction.plainSizeQty)) {
+          const qty = Math.max(0, Number(deduction.plainSizeQty[sizeLabel] || 0));
+          if (qty <= 0) continue;
+          this.decrementSizeInventory(sizes, sizeLabel, qty);
+        }
+        const totalInventory = sizes.reduce((sum: number, s: any) => sum + (Number(s?.inventory) || 0), 0);
+        t.update(productRef, { sizes, totalInventory });
+      } else {
+        const locationStock: Record<string, Record<string, number>> =
+          product?.locationStock && typeof product.locationStock === 'object'
+            ? { ...product.locationStock }
+            : {};
+        const branch = { ...(locationStock[locId] || {}) };
+        for (const sizeLabel of Object.keys(deduction.plainSizeQty)) {
+          const qty = Math.max(0, Number(deduction.plainSizeQty[sizeLabel] || 0));
+          if (qty <= 0) continue;
+          const current = Math.max(0, Number(branch[sizeLabel] || 0) || 0);
+          branch[sizeLabel] = Math.max(0, current - qty);
+        }
+        locationStock[locId] = branch;
+        t.update(productRef, { locationStock });
+      }
+    }
+  }
+
   async createChallan(): Promise<void> {
     if (!this.draft || this.creating) return;
     if (!Number.isFinite(this.parcelCount) || this.parcelCount <= 0) {
@@ -521,18 +675,20 @@ export class CreateDraftChallanComponent implements OnInit {
     this.creating = true;
     try {
       const challanNumber = await this.allocateChallanNo();
+      const createdAt = Timestamp.now();
       const payload = {
         challanNumber,
         draftId: this.draftId,
         orderNumber: String(this.draft.orderNumber || this.draftId),
         salesOrderNumber: this.draft.salesOrderNumber || null,
         customerName: `${this.draft.firstName || ''} ${this.draft.lastName || ''}`.trim() || '—',
-        createdAt: Timestamp.now(),
+        createdAt,
         parcelCount: Number(this.parcelCount),
         totalScannedQty: lines.reduce((s, l) => s + l.scannedQty, 0),
         totalOrderedQty: this.orderedTotal,
         lines: lines.map((l) => ({
           productId: l.productId,
+          variantId: l.variantId || '',
           name: l.name,
           sku: l.sku,
           hsn: l.hsn || '621142',
@@ -546,26 +702,47 @@ export class CreateDraftChallanComponent implements OnInit {
           dispatchQty: l.scannedQty,
         })),
       };
-      const challanRef = await addDoc(
-        collection(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}/challans`),
-        payload
-      );
-
+      const challanRef = doc(collection(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}/challans`));
       const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
-      const prev = Array.isArray(this.draft.challans) ? this.draft.challans : [];
-      await updateDoc(draftRef, {
-        challans: [
-          ...prev,
-          {
-            id: challanRef.id,
-            challanNumber,
-            createdAt: Timestamp.now(),
-            parcelCount: Number(this.parcelCount),
-            totalScannedQty: this.scannedTotal,
-          },
-        ],
-        updatedAt: Timestamp.now(),
-      } as any);
+      const inventoryByProduct = this.buildInventoryDeductionByProduct(lines);
+
+      await runTransaction(this.firestore, async (t) => {
+        // Transaction rule: do all reads first.
+        const draftSnap = await t.get(draftRef);
+        const draftData: any = draftSnap.exists() ? draftSnap.data() : {};
+        const prev = Array.isArray(draftData?.challans) ? draftData.challans : [];
+
+        const productReads: Array<{ productId: string; data: any }> = [];
+        for (const [productId] of inventoryByProduct) {
+          const productRef = doc(this.firestore, `stores/${this.storeId}/products/${productId}`);
+          const productSnap = await t.get(productRef);
+          if (productSnap.exists()) {
+            productReads.push({ productId, data: productSnap.data() as any });
+          }
+        }
+
+        // Writes only after all reads complete.
+        t.set(challanRef, payload);
+        t.update(draftRef, {
+          challans: [
+            ...prev,
+            {
+              id: challanRef.id,
+              challanNumber,
+              createdAt,
+              parcelCount: Number(this.parcelCount),
+              totalScannedQty: payload.totalScannedQty,
+            },
+          ],
+          updatedAt: Timestamp.now(),
+        } as any);
+
+        for (const row of productReads) {
+          const deduction = inventoryByProduct.get(row.productId);
+          if (!deduction) continue;
+          this.applyInventoryDeductionForChallan(t, row.productId, row.data, deduction);
+        }
+      });
 
       this.createdChallan = { id: challanRef.id, ...payload };
       this.cachedChallanNo = null; // invalidate so load() fetches the updated counter

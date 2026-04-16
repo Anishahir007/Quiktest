@@ -110,6 +110,7 @@ export class PosComponent implements OnInit {
   loadedDraftOrderNumber: string | null = null;
   /** Manufacturer PO: sequential sales order # from Firestore counter; set when loading a draft. */
   loadedDraftSalesOrderNumber: number | null = null;
+  loadedDraftPaidAmount = 0;
 
   // Barcode Scanner
   showBarcodeScanner = false;
@@ -406,9 +407,13 @@ export class PosComponent implements OnInit {
     return this.isManufacturerStore && !this.canPublishManufacturerInvoice;
   }
 
+  get isCurrentUserSalesPerson(): boolean {
+    return this.currentUserRoleResolved === 'sales person';
+  }
+
   get currentInvoiceTitleLabel(): string {
     if (this.isManufacturerStore) {
-      return 'PO Sales Order';
+      return 'Sales Order';
     }
     return this.status === 'draft' ? 'POS Sales Invoice' : 'Tax Invoice';
   }
@@ -432,6 +437,7 @@ export class PosComponent implements OnInit {
       const data = draftSnap.data() as any;
       this.loadedDraftId = draftId;
       this.loadedDraftOrderNumber = String(data?.orderNumber || '').trim() || null;
+      this.loadedDraftPaidAmount = Math.max(0, Number(data?.paidAmount || 0));
       const soRaw = data?.salesOrderNumber;
       this.loadedDraftSalesOrderNumber =
         soRaw != null && !Number.isNaN(Number(soRaw)) && Number(soRaw) > 0 ? Number(soRaw) : null;
@@ -479,11 +485,13 @@ export class PosComponent implements OnInit {
           this.selectedCustomer = customer;
           this.customerSearch = customer.fullName || '';
           this.applyCustomerDiscount(customer);
+          this.applyPreferredAgentForCustomer(customer);
           this.loadCustomerLastOrder();
           if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
         }
       } else {
         this.selectedCustomer = null;
+        this.selectedAgent = null;
         this.customerSearch = '';
         this.customerAutoDiscountPct = null;
       }
@@ -614,8 +622,8 @@ export class PosComponent implements OnInit {
       const list: SalesPersonEntry[] = [];
       snap.docs.forEach(d => {
         const data = d.data();
-        const role = (data['role'] || '').toLowerCase();
-        if (role === 'sales-person') {
+        const role = this.normalizeRole(String(data['roleProfileName'] || data['role'] || ''));
+        if (role === 'sales person') {
           const name = (data['name'] || '').trim() || d.id;
           list.push({
             id: d.id,
@@ -627,10 +635,21 @@ export class PosComponent implements OnInit {
         }
       });
       this.salesPersonsList = list;
-      if (!this.selectedSalesPerson && list.length > 0) {
-        const currentUid = await this.authService.getCurrentUserId();
-        const current = list.find(s => s.id === currentUid);
-        this.selectedSalesPerson = current || list[0];
+
+      // Keep default blank for non-salesperson users.
+      // If logged-in user is a salesperson, lock selection to self.
+      const currentUid = this.currentUserId || await this.authService.getCurrentUserId();
+      const current = list.find(s => s.id === currentUid);
+
+      if (this.isCurrentUserSalesPerson) {
+        this.selectedSalesPerson = current || null;
+        return;
+      }
+
+      // Preserve existing selection only if it still exists in the latest list.
+      if (this.selectedSalesPerson) {
+        const stillExists = list.find(s => s.id === this.selectedSalesPerson?.id);
+        this.selectedSalesPerson = stillExists || null;
       }
     } catch (error) {
       console.error('Error loading sales persons:', error);
@@ -740,6 +759,7 @@ export class PosComponent implements OnInit {
     // Clear selected customer if user is typing a new search
     if (this.selectedCustomer && searchTerm !== (this.selectedCustomer.fullName || '').toLowerCase()) {
       this.selectedCustomer = null;
+      this.selectedAgent = null;
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
       this.customerAutoDiscountPct = null;
@@ -796,6 +816,7 @@ export class PosComponent implements OnInit {
     this.customerSearch = customer.fullName;
     this.showCustomerDropdown = false;
     this.applyCustomerDiscount(customer);
+    this.applyPreferredAgentForCustomer(customer);
     // Shipping address remains CRM customer address.
     // Billing is optional and only considered when user explicitly saves billing popup.
     this.billingAddressSaved = false;
@@ -1150,12 +1171,60 @@ export class PosComponent implements OnInit {
         } as AgentEntry;
       }).filter(a => !!a.name);
       this.agentsList = list;
-      if (!this.selectedAgent && list.length > 0) {
-        this.selectedAgent = list[0];
+      // Keep agent unselected by default. Auto-pick only when selected customer has preferred/CRM agent.
+      if (this.selectedCustomer) {
+        this.applyPreferredAgentForCustomer(this.selectedCustomer);
+      } else if (this.selectedAgent) {
+        const stillExists = list.find(a => a.id === this.selectedAgent?.id);
+        this.selectedAgent = stillExists || null;
       }
     } catch {
       this.agentsList = [];
       this.selectedAgent = null;
+    }
+  }
+
+  private applyPreferredAgentForCustomer(customer: any): void {
+    if (!customer) {
+      this.selectedAgent = null;
+      return;
+    }
+
+    const preferredIds = [
+      String(customer?.preferredAgentId || '').trim(),
+      String(customer?.agentId || '').trim(),
+      String(customer?.assignedAgentId || '').trim()
+    ].filter(Boolean);
+
+    const preferredNames = [
+      String(customer?.preferredAgentName || '').trim(),
+      String(customer?.agentName || '').trim(),
+      String(customer?.agencyName || '').trim()
+    ].filter(Boolean);
+
+    let resolved: AgentEntry | null = null;
+    if (preferredIds.length > 0) {
+      resolved = this.agentsList.find(a => preferredIds.includes(a.id)) || null;
+    }
+    if (!resolved && preferredNames.length > 0) {
+      const preferredLower = preferredNames.map(n => n.toLowerCase());
+      resolved = this.agentsList.find(a => preferredLower.includes(String(a.name || '').toLowerCase())) || null;
+    }
+
+    this.selectedAgent = resolved || null;
+  }
+
+  private async saveCustomerPreferredAgentIfNeeded(): Promise<void> {
+    if (!this.selectedCustomer?.id || !this.selectedAgent?.id) return;
+    try {
+      const customerRef = doc(this.firestore, `stores/${this.storeId}/customers/${this.selectedCustomer.id}`);
+      await setDoc(customerRef, {
+        preferredAgentId: this.selectedAgent.id,
+        preferredAgentName: this.selectedAgent.name || '',
+        updatedAt: Timestamp.now()
+      }, { merge: true });
+    } catch (error) {
+      console.error('Error saving customer preferred agent:', error);
     }
   }
 
@@ -2655,20 +2724,8 @@ export class PosComponent implements OnInit {
       if (!payment.enabled) {
         payment.amount = 0;
       } else {
-        // When enabling a new payment method, check if others need adjustment
-        const enabledCount = this.multiplePayments.filter(p => p.enabled).length;
-        const currentTotal = this.calculateMultiplePaymentTotal();
-        const remaining = this.getPayableTotal() - currentTotal;
-        
-        if (enabledCount === 1) {
-          // First enabled method - set to full amount
-          payment.amount = this.getPayableTotal();
-        } else if (enabledCount === 2 && remaining > 0) {
-          // Second enabled method - set remaining to this, adjust first one
-          payment.amount = 0; // Will be auto-filled when user enters amount
-        } else {
-          payment.amount = 0;
-        }
+        // Keep manual control: do not auto-fill to full/remaining.
+        payment.amount = 0;
       }
     }
   }
@@ -2707,45 +2764,11 @@ export class PosComponent implements OnInit {
     // Round the entered amount to 2 decimal places
     if (changedPayment.amount !== null && changedPayment.amount !== undefined) {
       changedPayment.amount = Math.round(changedPayment.amount * 100) / 100;
-    }
-
-    const enabledPayments = this.multiplePayments.filter(p => p.enabled && p.method !== changedMethod);
-    
-    if (enabledPayments.length === 0) {
-      // No other enabled methods
-      return;
-    }
-
-    const changedAmount = changedPayment.amount || 0;
-
-    // Simple logic: If other payment has full order total, reduce it by entered amount
-    // Otherwise, set it to remaining amount
-    if (enabledPayments.length === 1) {
-      const otherPayment = enabledPayments[0];
-      // Check if other payment has the full order total (or close to it)
-      if (otherPayment.amount >= this.getPayableTotal() - 0.01) {
-        // Reduce by the entered amount
-        otherPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
-      } else {
-        // Set to remaining amount
-        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
-        otherPayment.amount = Math.round(remaining * 100) / 100;
+      if (changedPayment.amount < 0) {
+        changedPayment.amount = 0;
       }
     } else {
-      // Multiple other enabled methods - apply to first one
-      const firstPayment = enabledPayments[0];
-      if (firstPayment.amount >= this.getPayableTotal() - 0.01) {
-        // Reduce by the entered amount
-        firstPayment.amount = Math.max(0, Math.round((this.getPayableTotal() - changedAmount) * 100) / 100);
-      } else {
-        // Set to remaining amount
-        const remaining = Math.max(0, this.getPayableTotal() - changedAmount);
-        firstPayment.amount = Math.round(remaining * 100) / 100;
-      }
-      // Clear other methods
-      for (let i = 1; i < enabledPayments.length; i++) {
-        enabledPayments[i].amount = 0;
-      }
+      changedPayment.amount = 0;
     }
   }
 
@@ -2854,6 +2877,7 @@ export class PosComponent implements OnInit {
 
     try {
       this.calculateTotals();
+      await this.saveCustomerPreferredAgentIfNeeded();
       const userId = await this.authService.getCurrentUserId();
       if (!userId) throw new Error('User not authenticated');
 
@@ -3028,7 +3052,7 @@ export class PosComponent implements OnInit {
         orderId: savedDraftId,
         orderNumber: baseDraft.orderNumber,
         salesOrderNumber: baseDraft.salesOrderNumber,
-        invoiceTitle: 'PO SALES ORDER',
+        invoiceTitle: 'SALES ORDER',
         date: new Date(),
         customer: customerData,
         items: this.orderItems.map((item) => {
@@ -3088,6 +3112,7 @@ export class PosComponent implements OnInit {
       this.paymentProofFile = null;
       this.orderItems = [];
       this.selectedCustomer = null;
+      this.selectedAgent = null;
       this.customerSearch = '';
       this.billingAddress = {
         firstName: '',
@@ -3114,6 +3139,7 @@ export class PosComponent implements OnInit {
       this.loadedDraftId = null;
       this.loadedDraftOrderNumber = null;
       this.loadedDraftSalesOrderNumber = null;
+      this.loadedDraftPaidAmount = 0;
     } catch (error: any) {
       console.error('Payment error:', error);
       let errorMessage = 'Failed to save draft payment';
@@ -3157,6 +3183,7 @@ export class PosComponent implements OnInit {
     try {
       const wasEditingDraft = !!this.loadedDraftId;
       this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before saving
+      await this.saveCustomerPreferredAgentIfNeeded();
       const orderTotal = Math.round(this.totals.total * 100) / 100;
       let mfgSalesOrderNumber: number | undefined;
       if (this.isManufacturerStore) {
@@ -3222,6 +3249,7 @@ export class PosComponent implements OnInit {
         balance: orderTotal,
         invoiceFormat: this.invoiceFormat,
         payments: [],
+        pendingPayments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
         agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
@@ -3234,16 +3262,35 @@ export class PosComponent implements OnInit {
       let savedDraftId = '';
       if (this.loadedDraftId) {
         const existingRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.loadedDraftId}`);
+        const existingSnap = await getDoc(existingRef);
+        const existingData: any = existingSnap.exists() ? existingSnap.data() : {};
+        const preservedPayments = Array.isArray(existingData?.payments) ? existingData.payments : [];
+        const preservedPending = Array.isArray(existingData?.pendingPayments) ? existingData.pendingPayments : [];
+        const paidFromEntries = preservedPayments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0);
+        const preservedPaidAmount = Math.max(
+          0,
+          Math.max(Number(existingData?.paidAmount || 0), Number(paidFromEntries || 0))
+        );
+        const preservedBalance = Math.max(0, Math.round((orderTotal - preservedPaidAmount) * 100) / 100);
+
+        draftData.payments = preservedPayments;
+        draftData.pendingPayments = preservedPending;
+        draftData.paidAmount = preservedPaidAmount;
+        draftData.balance = preservedBalance;
+        draftData.paymentStatus = preservedBalance <= 0.009 ? 'complete' : (preservedPaidAmount > 0 ? 'partial' : 'draft');
+
         const updatePayload = { ...draftData };
         delete updatePayload.createdAt;
         await setDoc(existingRef, updatePayload, { merge: true });
         savedDraftId = this.loadedDraftId;
+        this.loadedDraftPaidAmount = preservedPaidAmount;
       } else {
         const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
         const docRef = await addDoc(draftRef, draftData);
         savedDraftId = docRef.id;
         this.loadedDraftId = savedDraftId;
         this.loadedDraftOrderNumber = String(draftData.orderNumber || '').trim() || null;
+        this.loadedDraftPaidAmount = 0;
       }
 
       // Download invoice immediately (same as after payment)
@@ -3260,7 +3307,7 @@ export class PosComponent implements OnInit {
           ...(draftData.salesOrderNumber != null
             ? { salesOrderNumber: Number(draftData.salesOrderNumber) }
             : {}),
-          invoiceTitle: this.isManufacturerStore ? 'PO SALES ORDER' : 'POS SALES INVOICE',
+          invoiceTitle: this.isManufacturerStore ? 'SALES ORDER' : 'POS SALES INVOICE',
           date: new Date(),
           customer: customerData,
           items: this.orderItems.map(item => {
@@ -3316,15 +3363,16 @@ export class PosComponent implements OnInit {
       this.toast.show(
         wasEditingDraft
           ? this.isManufacturerStore
-            ? 'Draft updated. PO Sales Order downloaded.'
+            ? 'Draft updated. Sales Order downloaded.'
             : 'Draft updated successfully. Invoice downloaded.'
           : this.isManufacturerStore
-            ? 'Saved to Draft Orders. PO Sales Order downloaded.'
+            ? 'Saved to Draft Orders. Sales Order downloaded.'
             : 'Order saved as draft. Invoice downloaded.',
         'success'
       );
       this.orderItems = [];
       this.selectedCustomer = null;
+      this.selectedAgent = null;
       this.customerSearch = '';
       this.customerLastOrder = null;
       this.customerCreditAccount = null;
@@ -3334,6 +3382,7 @@ export class PosComponent implements OnInit {
       this.discountValue = 0;
       this.resetPosShippingFields();
       this.calculateTotals();
+      this.loadedDraftPaidAmount = 0;
     } catch (e: any) {
       console.error('Draft save error:', e);
       this.toast.show(e?.message || 'Failed to save draft', 'error');

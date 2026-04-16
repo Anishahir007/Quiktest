@@ -20,6 +20,7 @@
 .rp-note { margin-top:.7rem; }
 .rp-actions { margin-top:.8rem; display:flex; justify-content:flex-end; }
 .mt { margin-top:1rem; }
+.challan-actions { display:inline-flex; gap:.35rem; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
 @media (max-width: 920px) { .dv-grid { grid-template-columns: 1fr; } .rp-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .rp-grid { grid-template-columns: 1fr; } }
 

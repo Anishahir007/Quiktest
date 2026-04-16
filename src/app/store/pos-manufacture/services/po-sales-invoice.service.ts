@@ -157,7 +157,7 @@ export class PoSalesInvoiceService {
       </div>
     </div>
 
-    <div class="title">PO SALES ORDER</div>
+    <div class="title">SALES ORDER</div>
 
     <div class="meta">
       <div>
