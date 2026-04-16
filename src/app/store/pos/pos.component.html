@@ -618,124 +618,197 @@
       </div>
     }
 
-    <!-- Right Panel: Product Catalog -->
+    <!-- Right Panel: Products + Drafts Tabs -->
     <div class="pos-right-panel" [style.width.%]="isRetailerResizableLayout ? (100 - leftPanelWidthPct) : null">
-      <div class="filter-buttons">
-        <button 
-          class="btn btn-success" 
-          [class.active]="selectedFilter === 'all'"
-          (click)="showAllProducts()">
-          All Products 
+      <div class="right-panel-tabs">
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-success]="rightPanelTab === 'products'"
+          [class.btn-outline-success]="rightPanelTab !== 'products'"
+          (click)="switchRightPanelTab('products')"
+        >
+          Products
         </button>
-        <button 
-          class="btn btn-success" 
-          [class.active]="selectedFilter === 'categories'"
-          (click)="filterByCategories()">
-          All Categories
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-success]="rightPanelTab === 'drafts'"
+          [class.btn-outline-success]="rightPanelTab !== 'drafts'"
+          (click)="switchRightPanelTab('drafts')"
+        >
+          Drafts
         </button>
-        <button 
-          class="btn btn-success" 
-          [class.active]="selectedFilter === 'collections'"
-          (click)="filterByCollections()">
-          All Collections
-        </button>
-        @if (selectedFilter === 'category' && selectedCategoryId) {
-          <button 
-            class="btn btn-outline-success" 
-            (click)="filterByCategories()">
-            ← Back to Categories
-          </button>
-        }
-        @if (selectedFilter === 'collection' && selectedCollectionId) {
-          <button 
-            class="btn btn-outline-success" 
-            (click)="filterByCollections()">
-            ← Back to Collections
-          </button>
-        }
       </div>
 
-      <!-- Categories List -->
-      @if (selectedFilter === 'categories') {
-        <div class="categories-grid">
-          @if (categories.length === 0) {
-            <div class="empty-state">
-              <p>No categories available</p>
-            </div>
-          } @else {
-            @for (category of categories; track category.id) {
-              <div class="category-card" (click)="selectCategory(category.id)">
-                <img 
-                  [src]="getCategoryImage(category)" 
-                  [alt]="getCategoryDisplayName(category)"
-                  class="category-image"
-                  onerror="this.src='/assets/placeholder.png'"
-                />
-                <div class="category-name">{{ getCategoryDisplayName(category) }}</div>
-              </div>
-            }
+      @if (rightPanelTab === 'products') {
+        <div class="filter-buttons">
+          <button
+            class="btn btn-success"
+            [class.active]="selectedFilter === 'all'"
+            (click)="showAllProducts()">
+            All Products
+          </button>
+          <button
+            class="btn btn-success"
+            [class.active]="selectedFilter === 'categories'"
+            (click)="filterByCategories()">
+            All Categories
+          </button>
+          <button
+            class="btn btn-success"
+            [class.active]="selectedFilter === 'collections'"
+            (click)="filterByCollections()">
+            All Collections
+          </button>
+          @if (selectedFilter === 'category' && selectedCategoryId) {
+            <button
+              class="btn btn-outline-success"
+              (click)="filterByCategories()">
+              ← Back to Categories
+            </button>
+          }
+          @if (selectedFilter === 'collection' && selectedCollectionId) {
+            <button
+              class="btn btn-outline-success"
+              (click)="filterByCollections()">
+              ← Back to Collections
+            </button>
           }
         </div>
-      }
 
-      <!-- Collections List -->
-      @else if (selectedFilter === 'collections') {
-        <div class="categories-grid">
-          @if (collections.length === 0) {
-            <div class="empty-state">
-              <p>No collections available</p>
-            </div>
-          } @else {
-            @for (collection of collections; track collection.id) {
-              <div class="category-card" (click)="selectCollection(collection.id)">
-                <img 
-                  [src]="getCollectionImage(collection)" 
-                  [alt]="getCollectionDisplayName(collection)"
-                  class="category-image"
-                  onerror="this.src='/assets/placeholder.png'"
-                />
-                <div class="category-name">{{ getCollectionDisplayName(collection) }}</div>
+        @if (selectedFilter === 'categories') {
+          <div class="categories-grid">
+            @if (categories.length === 0) {
+              <div class="empty-state">
+                <p>No categories available</p>
               </div>
+            } @else {
+              @for (category of categories; track category.id) {
+                <div class="category-card" (click)="selectCategory(category.id)">
+                  <img
+                    [src]="getCategoryImage(category)"
+                    [alt]="getCategoryDisplayName(category)"
+                    class="category-image"
+                    onerror="this.src='/assets/placeholder.png'"
+                  />
+                  <div class="category-name">{{ getCategoryDisplayName(category) }}</div>
+                </div>
+              }
             }
-          }
-        </div>
-      }
-
-      <!-- Products Grid -->
-      @else {
-        <div class="products-grid">
-          @if (filteredProducts.length === 0) {
-            <div class="empty-state">
-              <p>No products available</p>
-            </div>
-          } @else {
-            @for (product of filteredProducts; track product.id) {
-              <div class="product-card" (click)="addProductToOrder(product)">
-                <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
-                <div class="product-code">{{ product.sku }}</div>
-                <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
-                @if (product._sizeOptions?.length) {
-                  <div class="size-chip-row size-chip-row-desktop">
-                    @for (option of product._sizeOptions; track option.id) {
-                      <button
-                        class="size-chip"
-                        [class.set]="option.type === 'set'"
-                        (click)="addProductWithOption($event, product, option)"
-                      >
-                        {{ option.label }}
+          </div>
+        } @else if (selectedFilter === 'collections') {
+          <div class="categories-grid">
+            @if (collections.length === 0) {
+              <div class="empty-state">
+                <p>No collections available</p>
+              </div>
+            } @else {
+              @for (collection of collections; track collection.id) {
+                <div class="category-card" (click)="selectCollection(collection.id)">
+                  <img
+                    [src]="getCollectionImage(collection)"
+                    [alt]="getCollectionDisplayName(collection)"
+                    class="category-image"
+                    onerror="this.src='/assets/placeholder.png'"
+                  />
+                  <div class="category-name">{{ getCollectionDisplayName(collection) }}</div>
+                </div>
+              }
+            }
+          </div>
+        } @else {
+          <div class="products-grid">
+            @if (filteredProducts.length === 0) {
+              <div class="empty-state">
+                <p>No products available</p>
+              </div>
+            } @else {
+              @for (product of filteredProducts; track product.id) {
+                <div class="product-card" (click)="addProductToOrder(product)">
+                  <img [src]="product.photos?.[0] || '/assets/placeholder.png'" alt="" class="product-image" />
+                  <div class="product-code">{{ product.sku }}</div>
+                  <div class="product-description">{{ getTruncatedTitle(product.name) }}</div>
+                  @if (product._sizeOptions?.length) {
+                    <div class="size-chip-row size-chip-row-desktop">
+                      @for (option of product._sizeOptions; track option.id) {
+                        <button
+                          class="size-chip"
+                          [class.set]="option.type === 'set'"
+                          (click)="addProductWithOption($event, product, option)"
+                        >
+                          {{ option.label }}
+                        </button>
+                      }
+                    </div>
+                    <div class="size-select-mobile">
+                      <button type="button" class="btn-select-size" (click)="openSizePicker($event, product)">
+                        Select Size
                       </button>
+                    </div>
+                  }
+                </div>
+              }
+            }
+          </div>
+        }
+      } @else {
+        <div class="drafts-panel-header">
+          <div>
+            <h6 class="m-0">Open Draft Invoices</h6>
+            <small class="text-muted">{{ openDrafts.length }} draft{{ openDrafts.length === 1 ? '' : 's' }}</small>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="loadOpenDrafts()" [disabled]="draftsLoading">
+              <i class="bi bi-arrow-clockwise"></i>
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="toggleDraftsPanel()">
+              <i class="bi" [class.bi-chevron-down]="!draftsPanelCollapsed" [class.bi-chevron-up]="draftsPanelCollapsed"></i>
+            </button>
+          </div>
+        </div>
+
+        @if (!draftsPanelCollapsed) {
+          <div class="drafts-panel-list">
+            @if (draftsLoading) {
+              <div class="empty-state">
+                <p>Loading drafts...</p>
+              </div>
+            } @else if (openDrafts.length === 0) {
+              <div class="empty-state">
+                <p>No open draft invoices found</p>
+              </div>
+            } @else {
+              @for (draft of openDrafts; track draft.id) {
+                <button
+                  type="button"
+                  class="draft-card"
+                  [class.active]="activeDraftId === draft.id"
+                  (click)="openDraftFromPanel(draft)"
+                >
+                  <div class="draft-card-top">
+                    <span class="draft-customer">{{ draft.customerName }}</span>
+                    @if (draft.orderNumber) {
+                      <span class="draft-order-no">{{ draft.orderNumber }}</span>
                     }
                   </div>
-                  <div class="size-select-mobile">
-                    <button type="button" class="btn-select-size" (click)="openSizePicker($event, product)">
-                      Select Size
-                    </button>
+                  <div class="draft-meta">
+                    <span><i class="bi bi-telephone"></i> {{ draft.customerPhone || 'N/A' }}</span>
+                    <span><i class="bi bi-person-badge"></i> {{ draft.salesPerson }}</span>
                   </div>
-                }
-              </div>
+                  <div class="draft-summary">
+                    <span>Total Qty: {{ draft.totalItemQty }}</span>
+                    <strong>₹{{ draft.totalAmount | number:'1.2-2' }}</strong>
+                  </div>
+                </button>
+              }
             }
-          }
-        </div>
+          </div>
+        } @else {
+          <div class="drafts-collapsed-note">
+            <small class="text-muted">Draft panel collapsed</small>
+          </div>
+        }
       }
     </div>
   </div>

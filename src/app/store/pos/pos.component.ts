@@ -72,6 +72,16 @@ interface Totals {
   total: number;
 }
 
+interface PosDraftPreview {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  salesPerson: string;
+  totalItemQty: number;
+  totalAmount: number;
+  orderNumber: string;
+}
+
 export interface SalesPersonEntry {
   id: string;
   name: string;
@@ -127,6 +137,11 @@ export class PosComponent implements OnInit {
   productSearch = '';
   searchResults: any[] = [];
   showSearchResults = false;
+  rightPanelTab: 'products' | 'drafts' = 'products';
+  openDrafts: PosDraftPreview[] = [];
+  activeDraftId: string | null = null;
+  draftsPanelCollapsed = false;
+  draftsLoading = false;
 
   // Customer
   customers: any[] = [];
@@ -361,7 +376,8 @@ export class PosComponent implements OnInit {
       this.loadStoreProfile(),
       this.loadLocations(),
       this.loadSalesPersons(),
-      this.loadAgents()
+      this.loadAgents(),
+      this.loadOpenDrafts()
     ]);
 
     // If opened with ?draftId=xxx, load that draft into the cart
@@ -500,11 +516,86 @@ export class PosComponent implements OnInit {
         this.discountValue = data.discountValue ?? 0;
       }
       this.calculateTotals();
+      this.activeDraftId = draftId;
       this.toast.show('Draft loaded. Complete payment or save as draft again.', 'success');
     } catch (e) {
       console.error('Load draft error', e);
       this.toast.show('Failed to load draft', 'error');
     }
+  }
+
+  switchRightPanelTab(tab: 'products' | 'drafts'): void {
+    this.rightPanelTab = tab;
+    if (tab === 'drafts' && this.openDrafts.length === 0 && !this.draftsLoading) {
+      this.loadOpenDrafts();
+    }
+  }
+
+  private getDraftCustomerName(data: any): string {
+    const fullName = String(data?.customerName || '').trim();
+    if (fullName) return fullName;
+    const firstName = String(data?.firstName || '').trim();
+    const lastName = String(data?.lastName || '').trim();
+    const joined = `${firstName} ${lastName}`.trim();
+    return joined || 'Walk-in Customer';
+  }
+
+  private getDraftSalesPersonLabel(data: any): string {
+    const primary = String(data?.salesPersonName || '').trim();
+    if (primary) return primary;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const names = new Set<string>();
+    items.forEach((row: any) => {
+      const rowSales = Array.isArray(row?.salesPersons) ? row.salesPersons : [];
+      rowSales.forEach((sp: any) => {
+        const n = String(sp?.name || '').trim();
+        if (n) names.add(n);
+      });
+    });
+    return Array.from(names).join(', ') || 'Not assigned';
+  }
+
+  private getDraftTotalQty(data: any): number {
+    const items = Array.isArray(data?.items) ? data.items : [];
+    return items.reduce((sum: number, row: any) => sum + (Number(row?.quantity) || 0), 0);
+  }
+
+  async loadOpenDrafts(): Promise<void> {
+    if (!this.storeId) return;
+    this.draftsLoading = true;
+    try {
+      const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+      // Keep in sync with Draft Orders page: fetch all draftOrders by createdAt.
+      // Some legacy drafts may not have status/paymentStatus persisted uniformly.
+      const q = query(draftsRef, orderBy('createdAt', 'desc'), limit(80));
+      const snap = await getDocs(q);
+      this.openDrafts = snap.docs.map((d) => {
+        const data: any = d.data() || {};
+        return {
+          id: d.id,
+          customerName: this.getDraftCustomerName(data),
+          customerPhone: String(data?.phone || data?.customerPhone || '').trim(),
+          salesPerson: this.getDraftSalesPersonLabel(data),
+          totalItemQty: this.getDraftTotalQty(data),
+          totalAmount: Number(data?.total) || 0,
+          orderNumber: String(data?.orderNumber || '').trim()
+        };
+      });
+    } catch (error) {
+      console.error('Error loading open drafts:', error);
+      this.openDrafts = [];
+    } finally {
+      this.draftsLoading = false;
+    }
+  }
+
+  async openDraftFromPanel(draft: PosDraftPreview): Promise<void> {
+    this.activeDraftId = draft.id;
+    await this.loadDraftIntoCart(draft.id);
+  }
+
+  toggleDraftsPanel(): void {
+    this.draftsPanelCollapsed = !this.draftsPanelCollapsed;
   }
 
   @HostListener('document:click', ['$event'])
@@ -3376,6 +3467,7 @@ export class PosComponent implements OnInit {
       const draftRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
       const docRef = await addDoc(draftRef, draftData);
       const savedDraftId = docRef.id;
+      this.activeDraftId = savedDraftId;
 
       // Download invoice immediately (same as after payment)
       try {
@@ -3452,6 +3544,7 @@ export class PosComponent implements OnInit {
       this.clearAppliedCoupon();
       this.resetPosShippingFields();
       this.calculateTotals();
+      await this.loadOpenDrafts();
     } catch (e: any) {
       console.error('Draft save error:', e);
       this.toast.show(e?.message || 'Failed to save draft', 'error');
