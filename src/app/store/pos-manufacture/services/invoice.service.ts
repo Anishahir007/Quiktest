@@ -980,16 +980,18 @@ export class InvoiceService {
     const totalRows = itemRowList.length;
 
     const headerBlockHtml = `
-    <div class="top-title">${topHeading}</div>
-    <div class="head">
-      <div class="left">
-        <div class="company">${data.storeName || "COMPANY NAME"}</div>
-        <div class="muted">${data.storeAddress || "-"}</div>
-        <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
-        <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
-      </div>
-      <div class="right">
-        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:160px;max-height:82px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
+    <div class="header-wrap">
+      <div class="top-title">${topHeading}</div>
+      <div class="head">
+        <div class="left">
+          <div class="company">${data.storeName || "COMPANY NAME"}</div>
+          <div class="muted">${data.storeAddress || "-"}</div>
+          <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
+          <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
+        </div>
+        <div class="right">
+          ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:160px;max-height:82px;" />` : "<div style='font-size:24px;font-weight:700;'>LOGO</div>"}
+        </div>
       </div>
     </div>
     <div class="inv-title">${invoiceTitle}</div>
@@ -1033,16 +1035,18 @@ export class InvoiceService {
     </div>`;
 
     const compactHeaderBlockHtml = `
-    <div class="top-title">${topHeading}</div>
-    <div class="head compact-head">
-      <div class="left">
-        <div class="company">${data.storeName || "COMPANY NAME"}</div>
-        <div class="muted">${data.storeAddress || "-"}</div>
-        <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
-        <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
-      </div>
-      <div class="right">
-        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:145px;max-height:70px;" />` : "<div style='font-size:20px;font-weight:700;'>LOGO</div>"}
+    <div class="header-wrap">
+      <div class="top-title">${topHeading}</div>
+      <div class="head compact-head">
+        <div class="left">
+          <div class="company">${data.storeName || "COMPANY NAME"}</div>
+          <div class="muted">${data.storeAddress || "-"}</div>
+          <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
+          <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
+        </div>
+        <div class="right">
+          ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:145px;max-height:70px;" />` : "<div style='font-size:20px;font-weight:700;'>LOGO</div>"}
+        </div>
       </div>
     </div>
     <div class="inv-title compact-title">${invoiceTitle}</div>`;
@@ -1104,13 +1108,14 @@ export class InvoiceService {
       page-break-after: always;
       height: 297mm;
       overflow: hidden;
-      padding: 0 6px;
+      padding: 0 4px;
     }
     .sheet + .sheet { page-break-before: always; }
-    .top-title { text-align: center; font-weight: 700; padding: 1px 8px 0 8px; font-size: 11px; line-height: 1.1; }
-    .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 100px; }
+    .header-wrap { border: 1px solid #111; margin: 3px 3px 0 3px; }
+    .top-title { text-align: center; font-weight: 700; padding: 1px 8px; font-size: 11px; line-height: 1.1; border-bottom: 1px solid #111; }
+    .head { display: grid; grid-template-columns: 2fr 1fr; min-height: 100px; }
     .compact-head { min-height: 72px; }
-    .head .left { border-right: none; padding: 5px 8px; }
+    .head .left { border-right: 1px solid #111; padding: 5px 8px; }
     .head .right { padding: 5px 8px; display: flex; align-items: flex-start; justify-content: center; }
     .company { font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: .3px; margin-bottom: 4px; text-transform: uppercase; }
     .muted { color: #111; font-size: 10px; line-height: 1.2; }
