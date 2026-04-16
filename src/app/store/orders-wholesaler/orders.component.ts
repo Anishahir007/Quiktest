@@ -9,6 +9,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { AuthService } from '../../services/auth.service';
+import { getOrderPaymentStatusLabel } from '../orders/order-payment-status.util';
 
 @Component({
   selector: 'app-orders',
@@ -47,6 +48,8 @@ export class OrdersComponent implements OnInit {
   private activeFromDate = '';
   private activeToDate = '';
   private activeSearchText = '';
+  /** Client-side on loaded page only (not a Firestore field). */
+  private activePaymentStatusFilter = '';
 
   tableColumns: Array<{ label: string; field: string }> = [];
 
@@ -57,7 +60,16 @@ export class OrdersComponent implements OnInit {
     options?: string[];
   }[] = [];
 
-  defaultOrderVisibleColumns: string[] = ['id', 'createdAt', 'customerName', 'subtotal', 'total', 'status', 'itemCount'];
+  defaultOrderVisibleColumns: string[] = [
+    'id',
+    'createdAt',
+    'customerName',
+    'subtotal',
+    'total',
+    'paymentStatusLabel',
+    'status',
+    'itemCount'
+  ];
 
   orderActions: Array<{
     label: string;
@@ -117,6 +129,7 @@ export class OrdersComponent implements OnInit {
       { label: 'Customer', field: 'customerName' },
       { label: 'Channel', field: 'channel' },
       { label: 'Payment Method', field: 'paymentMethod' },
+      { label: 'Payment status', field: 'paymentStatusLabel' },
       { label: 'Subtotal (₹)', field: 'subtotal' },
       { label: 'Discount (₹)', field: 'discount' },
       { label: 'Tax (₹)', field: 'taxTotal' },
@@ -205,6 +218,11 @@ export class OrdersComponent implements OnInit {
           String(o.id || '').toLowerCase().includes(s)
         );
       }
+      if (this.activePaymentStatusFilter) {
+        orders = orders.filter(
+          o => o.paymentStatusLabel === this.activePaymentStatusFilter
+        );
+      }
 
       this.orders = orders;
       this.currentPageIndex = pageIndex;
@@ -234,6 +252,8 @@ export class OrdersComponent implements OnInit {
     this.activeStatusFilter = event.columnFilters?.['status'] || '';
     this.activePaymentFilter = event.columnFilters?.['paymentMethod'] || '';
     this.activeChannelFilter = event.columnFilters?.['channel'] || '';
+    this.activePaymentStatusFilter =
+      event.columnFilters?.['paymentStatusLabel'] || '';
 
     this.pageCursors = [];
     this.currentPageIndex = 0;
@@ -281,7 +301,14 @@ export class OrdersComponent implements OnInit {
       taxTotal,
       total,
       itemCount,
-      status: order.status || 'Pending'
+      status: order.status || 'Pending',
+      paymentStatusLabel: getOrderPaymentStatusLabel({
+        paymentStatus: order.paymentStatus,
+        paidAmount: order.paidAmount,
+        total,
+        balance: order.balance,
+        status: order.status
+      })
     };
   }
 
@@ -299,6 +326,12 @@ export class OrdersComponent implements OnInit {
     }[] = [
       { field: 'status', label: 'Order Status', type: 'select', options: ['Pending', 'Processing', 'Confirmed', 'Shipped', 'Delivered', 'Fulfilled', 'Cancelled', 'Returned', 'Draft'] },
       { field: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['Cash', 'Card', 'UPI', 'Bank Transfer', 'Credit', 'Online', 'Unknown'] },
+      {
+        field: 'paymentStatusLabel',
+        label: 'Payment status',
+        type: 'select',
+        options: ['Pending', 'Partially paid', 'Paid']
+      },
       { field: 'channel', label: 'Channel', type: 'select', options: ['Manual', 'Online', 'WhatsApp', 'Abandoned'] },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];
