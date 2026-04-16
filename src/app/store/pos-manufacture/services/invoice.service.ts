@@ -896,7 +896,9 @@ export class InvoiceService {
             <td class="r">0.00</td>
             <td class="r">0.00</td>
           </tr>`;
-      const maxRowsOnPage = includeTotal ? 12 : 20;
+      // Keep visual grid lines extending downward on non-total pages,
+      // while still moving real items to next page after 16 rows.
+      const maxRowsOnPage = includeTotal ? 16 : 24;
       return `
     <table class="items">
       <thead>
@@ -921,19 +923,9 @@ export class InvoiceService {
     </table>`;
     };
 
-    const finalRowsCount = 12;
-    const nonFinalRowsCount = 20;
+    const firstPageRowsCount = 16;
+    const middlePageRowsCount = 16;
     const totalRows = itemRowList.length;
-    const finalRows = totalRows > finalRowsCount
-      ? itemRowList.slice(totalRows - finalRowsCount)
-      : itemRowList;
-    const leadingRows = totalRows > finalRowsCount
-      ? itemRowList.slice(0, totalRows - finalRowsCount)
-      : [];
-    const leadChunks: string[][] = [];
-    for (let i = 0; i < leadingRows.length; i += nonFinalRowsCount) {
-      leadChunks.push(leadingRows.slice(i, i + nonFinalRowsCount));
-    }
 
     const headerBlockHtml = `
     <div class="top-title">${topHeading}</div>
@@ -988,15 +980,61 @@ export class InvoiceService {
       </div>
     </div>`;
 
-    const continuationSheetsHtml = leadChunks
-      .map(
-        (rows) => `
-  <div class="sheet continuation">
+    const compactHeaderBlockHtml = `
+    <div class="top-title">${topHeading}</div>
+    <div class="head compact-head">
+      <div class="left">
+        <div class="company">${data.storeName || "COMPANY NAME"}</div>
+        <div class="muted">${data.storeAddress || "-"}</div>
+        <div class="muted">Contact: ${data.storePhone || "-"} ${data.storeEmail ? `, E-mail: ${data.storeEmail}` : ""}</div>
+        <div><strong>GSTIN : ${data.storeGstin || "-"}</strong></div>
+      </div>
+      <div class="right">
+        ${data.storeLogo ? `<img src="${data.storeLogo}" alt="logo" style="max-width:145px;max-height:70px;" />` : "<div style='font-size:20px;font-weight:700;'>LOGO</div>"}
+      </div>
+    </div>
+    <div class="inv-title compact-title">${invoiceTitle}</div>`;
+
+    const sheetHtmlParts: string[] = [];
+    if (totalRows <= firstPageRowsCount) {
+      sheetHtmlParts.push(`
+  <div class="sheet final-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(rows, false)}
-  </div>`
-      )
-      .join("");
+    ${buildItemsTable(itemRowList, true)}
+    __TOTALS_AND_BANK__
+  </div>`);
+    } else {
+      const firstRows = itemRowList.slice(0, firstPageRowsCount);
+      const remainingRows = itemRowList.slice(firstPageRowsCount);
+      const nonFinalChunks: string[][] = [];
+      for (let i = 0; i < remainingRows.length; i += middlePageRowsCount) {
+        nonFinalChunks.push(remainingRows.slice(i, i + middlePageRowsCount));
+      }
+      const finalRows = nonFinalChunks.pop() || [];
+
+      sheetHtmlParts.push(`
+  <div class="sheet first-sheet">
+    ${headerBlockHtml}
+    ${buildItemsTable(firstRows, false)}
+  </div>`);
+
+      for (const chunk of nonFinalChunks) {
+        sheetHtmlParts.push(`
+  <div class="sheet continuation continuation-sheet">
+    ${compactHeaderBlockHtml}
+    ${buildItemsTable(chunk, false)}
+  </div>`);
+      }
+
+      sheetHtmlParts.push(`
+  <div class="sheet continuation final-sheet">
+    ${compactHeaderBlockHtml}
+    ${buildItemsTable(finalRows, true)}
+    __TOTALS_AND_BANK__
+  </div>`);
+    }
+
+    const sheetsHtml = sheetHtmlParts.join("");
 
     return `
 <!DOCTYPE html>
@@ -1008,15 +1046,23 @@ export class InvoiceService {
     * { box-sizing: border-box; }
     @page { size: A4; margin: 8mm; }
     body { margin: 0; font-family: Arial, sans-serif; font-size: 11px; color: #111; background: #fff; }
-    .sheet { width: 100%; border: 1px solid #111; }
-    .sheet.continuation { page-break-after: always; margin-bottom: 8mm; }
+    .sheet {
+      width: 100%;
+      border: 1px solid #111;
+      page-break-after: auto;
+      min-height: 281mm;
+      overflow: hidden;
+    }
+    .sheet + .sheet { page-break-before: always; }
     .top-title { text-align: center; font-weight: 700; padding: 1px 8px 0 8px; font-size: 11px; line-height: 1.1; }
     .head { display: grid; grid-template-columns: 2fr 1fr; border-bottom: 1px solid #111; min-height: 100px; }
+    .compact-head { min-height: 72px; }
     .head .left { border-right: none; padding: 5px 8px; }
     .head .right { padding: 5px 8px; display: flex; align-items: flex-start; justify-content: center; }
     .company { font-size: 20px; font-weight: 800; line-height: 1; letter-spacing: .3px; margin-bottom: 4px; text-transform: uppercase; }
     .muted { color: #111; font-size: 10px; line-height: 1.2; }
     .inv-title { text-align: center; font-weight: 600; padding: 2px 4px; border-bottom: 1px solid #111; font-size: 20px; letter-spacing: .6px; text-transform: uppercase; }
+    .compact-title { font-size: 16px; padding: 1px 4px; }
     .meta { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
     .meta .box { min-height: 84px; padding: 6px 8px; }
     .meta .box:first-child { border-right: 1px solid #111; }
@@ -1031,12 +1077,26 @@ export class InvoiceService {
     .r { text-align: right; }
     .c { text-align: center; }
     .fill td { height: 18px; }
-    .totals { display: grid; grid-template-columns: 63% 37%; border-top: 1px solid #111; }
+    .totals {
+      display: grid;
+      grid-template-columns: 63% 37%;
+      border-top: 1px solid #111;
+      border-left: 1px solid #111;
+      border-right: 1px solid #111;
+    }
     .notes { border-right: 1px solid #111; min-height: 170px; }
     .notes .pad { padding: 4px 6px; }
     .summary table td { border: 1px solid #111; padding: 3px 4px; font-size: 11px; }
     .summary .label { width: 64%; }
-    .bank-row { display: grid; grid-template-columns: 63% 37%; border-top: 1px solid #111; min-height: 86px; }
+    .bank-row {
+      display: grid;
+      grid-template-columns: 63% 37%;
+      border-top: 1px solid #111;
+      border-left: 1px solid #111;
+      border-right: 1px solid #111;
+      border-bottom: 1px solid #111;
+      min-height: 86px;
+    }
     .bank { border-right: 1px solid #111; padding: 6px; }
     .sign { padding: 6px; display: flex; flex-direction: column; justify-content: space-between; }
     .amount-words { font-weight: 700; margin: 6px 0; font-size: 10px; text-transform: uppercase; }
@@ -1047,10 +1107,9 @@ export class InvoiceService {
   </style>
 </head>
 <body>
-  ${continuationSheetsHtml}
-  <div class="sheet">
-    ${headerBlockHtml}
-    ${buildItemsTable(finalRows, true)}
+  ${sheetsHtml.replace(
+    /__TOTALS_AND_BANK__/g,
+    `
 
     <div class="totals">
       <div class="notes">
@@ -1135,7 +1194,8 @@ export class InvoiceService {
         <div style="padding-top: 16px;"><strong>Authorised Signatory</strong></div>
       </div>
     </div>
-  </div>
+    `
+  )}
 </body>
 </html>
     `;
