@@ -311,6 +311,30 @@
   height: 15px;
 }
 
+.preview-torani {
+  background: linear-gradient(to bottom, #1a1a1a 18%, #faf8f5 18%);
+}
+
+.preview-torani .preview-header {
+  height: 18%;
+  background: #1a1a1a;
+  border-bottom: 1px solid #333333;
+}
+
+.preview-torani .preview-content {
+  height: 82%;
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: #faf8f5;
+}
+
+.preview-torani .preview-item {
+  background: #e8e4dc;
+  height: 22px;
+}
+
 .theme-actions {
   display: flex;
   justify-content: flex-end;
