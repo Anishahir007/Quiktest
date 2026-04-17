@@ -14,6 +14,53 @@
     </div>
   </div>
 
+  @if (!loading) {
+    <div class="draft-kpi-grid" aria-label="Draft orders summary">
+      <div
+        class="draft-kpi-card draft-kpi-card--clickable"
+        [class.draft-kpi-card--active]="kpiFilter === 'all'"
+        role="button"
+        tabindex="0"
+        (click)="setKpiFilter('all')"
+        (keydown.enter)="setKpiFilter('all')"
+        (keydown.space)="$event.preventDefault(); setKpiFilter('all')"
+      >
+        <span class="draft-kpi-card__label">Draft orders</span>
+        <span class="draft-kpi-card__value">{{ drafts.length }}</span>
+        <span class="draft-kpi-card__hint">{{ kpiTotalItemLines }} line items</span>
+      </div>
+      <div
+        class="draft-kpi-card draft-kpi-card--clickable"
+        [class.draft-kpi-card--warn]="pendingStockDraftCount > 0"
+        [class.draft-kpi-card--active]="kpiFilter === 'pendingStock'"
+        role="button"
+        tabindex="0"
+        (click)="setKpiFilter('pendingStock')"
+        (keydown.enter)="setKpiFilter('pendingStock')"
+        (keydown.space)="$event.preventDefault(); setKpiFilter('pendingStock')"
+      >
+        <span class="draft-kpi-card__label">Pending stock</span>
+        <span class="draft-kpi-card__value">{{ pendingStockDraftCount }}</span>
+        <span class="draft-kpi-card__hint">short at order location</span>
+      </div>
+      <div class="draft-kpi-card">
+        <span class="draft-kpi-card__label">Total value</span>
+        <span class="draft-kpi-card__value">₹{{ kpiSumOrderTotal | number:'1.2-2' }}</span>
+        <span class="draft-kpi-card__hint">sum of order totals</span>
+      </div>
+      <div class="draft-kpi-card">
+        <span class="draft-kpi-card__label">Paid</span>
+        <span class="draft-kpi-card__value">₹{{ kpiSumPaid | number:'1.2-2' }}</span>
+        <span class="draft-kpi-card__hint">across drafts</span>
+      </div>
+      <div class="draft-kpi-card">
+        <span class="draft-kpi-card__label">Balance due</span>
+        <span class="draft-kpi-card__value">₹{{ kpiSumBalance | number:'1.2-2' }}</span>
+        <span class="draft-kpi-card__hint">unpaid remainder</span>
+      </div>
+    </div>
+  }
+
   @if (loading) {
     <div class="draft-loading">
       <p>Loading drafts…</p>
@@ -24,75 +71,19 @@
       <a [routerLink]="['/stores', storeId, 'pos']" class="draft-btn-pos">Open POS</a>
     </div>
   } @else {
-    <div class="draft-table-wrap">
-      <table class="draft-table">
-        <thead>
-          <tr>
-            <th>SO #</th>
-            <th>Order #</th>
-            <th>Customer</th>
-            <th>Items</th>
-            <th>Total</th>
-            <th>Paid</th>
-            <th>Balance</th>
-            <th>Date</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (d of drafts; track d.id) {
-            <tr>
-              <td class="draft-order-num">{{ d.salesOrderNumber != null ? d.salesOrderNumber : '—' }}</td>
-              <td class="draft-order-num">{{ d.orderNumber }}</td>
-              <td>{{ d.customerName }}</td>
-              <td>{{ d.itemCount }}</td>
-              <td class="draft-total">₹{{ d.total | number:'1.2-2' }}</td>
-              <td>₹{{ d.paidAmount | number:'1.2-2' }}</td>
-              <td>₹{{ d.balance | number:'1.2-2' }}</td>
-              <td>{{ formatDate(d.createdAt) }}</td>
-              <td class="draft-actions">
-                @if (canManageDraftOrders) {
-                  <button
-                    type="button"
-                    class="draft-btn view"
-                    (click)="openDraftView(d.id)"
-                    title="View Draft"
-                  >
-                    View
-                  </button>
-                  <button
-                    type="button"
-                    class="draft-btn edit"
-                    (click)="editInPos(d.id)"
-                    title="Edit in POS"
-                  >
-                    Edit
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="draft-btn invoice"
-                  (click)="downloadDraftInvoice(d.id)"
-                  title="Download Sales Order PDF"
-                >
-                  {{ downloadingId === d.id ? 'Downloading...' : 'Download PO' }}
-                </button>
-                @if (canDeleteDraft) {
-                  <button
-                    type="button"
-                    class="draft-btn delete"
-                    (click)="deleteDraft(d.id)"
-                    [disabled]="deletingId === d.id"
-                    title="Delete draft"
-                  >
-                    {{ deletingId === d.id ? '…' : 'Delete' }}
-                  </button>
-                }
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
+    <div class="draft-dynamic-table-wrap">
+      <app-dynamic-table
+        [data]="draftTableRows"
+        [columns]="draftTableColumns"
+        [filters]="draftTableFilters"
+        [defaultVisibleColumns]="defaultDraftTableColumns"
+        [rememberState]="false"
+        [hasActions]="true"
+        [customActions]="draftCustomActions"
+        [showAddButton]="false"
+        [rowRouteBase]="draftTableRowRouteBase"
+        [rowIdField]="'id'"
+      />
     </div>
   }
 </div>

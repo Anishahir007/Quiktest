@@ -7,6 +7,7 @@ import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestor
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
+  isConvertedDraftForLedger,
   isDraftLikeOrder,
   isPoSalesDraftForLedger,
   isPurchaseCancelled,
@@ -175,6 +176,7 @@ export class CompletePaymentsComponent implements OnInit {
     const rows: PaymentTxnRow[] = [];
     for (const o of drafts) {
       if (!isPoSalesDraftForLedger(o)) continue;
+      if (isConvertedDraftForLedger(o)) continue;
       const payments = Array.isArray(o?.payments) ? o.payments : [];
       const party =
         `${o?.firstName || ''} ${o?.lastName || ''}`.trim() ||

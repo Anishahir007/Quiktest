@@ -116,6 +116,28 @@ export class ViewDraftOrderComponent implements OnInit {
     return `₹${x.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
+  private money(n: any): number {
+    return Math.round(Number(n || 0) * 100) / 100;
+  }
+
+  /**
+   * After draft->tax conversion, show the real order id here so both screens match.
+   * Before conversion, keep showing draft order number.
+   */
+  get draftOrderDisplayId(): string {
+    return String(
+      this.draft?.convertedOrderId ||
+      this.draft?.orderNumber ||
+      this.draft?.id ||
+      this.draftId ||
+      '—'
+    );
+  }
+
+  get draftOriginalOrderNumber(): string {
+    return String(this.draft?.orderNumber || '').trim();
+  }
+
   rowStatus(p: any): string {
     return String(p?.status || 'approved').toLowerCase();
   }
@@ -291,6 +313,35 @@ export class ViewDraftOrderComponent implements OnInit {
         updatedAt: Timestamp.now(),
       } as any);
 
+      // If already converted to order, mirror pending request there too.
+      const convertedOrderId = String(this.draft?.convertedOrderId || '').trim();
+      if (convertedOrderId) {
+        const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${convertedOrderId}`);
+        const orderSnap = await getDoc(orderRef);
+        if (orderSnap.exists()) {
+          const orderData: any = orderSnap.data() || {};
+          const existingPending = Array.isArray(orderData.pendingPayments) ? orderData.pendingPayments : [];
+          const mergedPending = [
+            ...existingPending.filter((x: any) => String(x?.id || '').trim() !== reqId),
+            ...pending.filter((x: any) => String(x?.id || '').trim() === reqId),
+          ];
+          await updateDoc(orderRef, {
+            sourceDraftId: this.draftId,
+            convertedFromDraft: true,
+            pendingPayments: mergedPending,
+            timeline: [
+              ...(Array.isArray(orderData.timeline) ? orderData.timeline : []),
+              {
+                type: 'payment-request',
+                message: `Payment requested from draft: ₹${amount} via ${String(this.paymentForm.mode || 'upi')}`,
+                createdAt: Timestamp.now(),
+              },
+            ],
+            updatedAt: Timestamp.now(),
+          } as any);
+        }
+      }
+
       this.paymentForm = { amount: 0, mode: 'upi', transactionId: '', note: '' };
       this.paymentProofFile = null;
       await this.loadDraft();
@@ -317,6 +368,8 @@ export class ViewDraftOrderComponent implements OnInit {
     const keyOf = (p: any): string => {
       const id = String(p?.id || '').trim();
       if (id) return `id:${id}`;
+      const approvedFrom = String(p?.approvedFromPendingId || '').trim();
+      if (approvedFrom) return `approved-from:${approvedFrom}`;
       const amount = Math.round(Number(p?.amount || 0) * 100) / 100;
       const mode = normalizeMode(p?.mode);
       const txn = String(p?.transactionId || '').trim().toLowerCase();
@@ -753,6 +806,30 @@ export class ViewDraftOrderComponent implements OnInit {
             (a: any, b: any) => this.toMillisSafe(a?.dispatchedAt) - this.toMillisSafe(b?.dispatchedAt)
           );
           const mergedLastAt = mergedDispatches[mergedDispatches.length - 1]?.dispatchedAt || now;
+          const draftPayments = Array.isArray(this.draft?.payments) ? [...this.draft.payments] : [];
+          const draftPendingPayments = Array.isArray(this.draft?.pendingPayments) ? [...this.draft.pendingPayments] : [];
+          const paidFromPayments = draftPayments.reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0);
+          const syncedPaidAmount = Math.max(0, this.money(Math.max(Number(this.draft?.paidAmount || 0), paidFromPayments)));
+          const syncedTotal = this.money(Number(orderData?.total || this.draft?.total || 0));
+          const syncedBalance = this.money(Math.max(0, syncedTotal - syncedPaidAmount));
+          const syncedPaymentStatus = syncedBalance <= 0.01 ? 'complete' : (syncedPaidAmount > 0 ? 'partial' : 'pending');
+          const oldSnapshot = (orderData?.invoiceTotalsSnapshot && typeof orderData.invoiceTotalsSnapshot === 'object')
+            ? orderData.invoiceTotalsSnapshot
+            : {};
+          const syncedSnapshot = {
+            ...oldSnapshot,
+            subtotal: Number(oldSnapshot?.subtotal ?? orderData?.subtotal ?? this.draft?.subtotal ?? 0) || 0,
+            shipping: Number(oldSnapshot?.shipping ?? orderData?.shipping ?? this.draft?.shipping ?? 0) || 0,
+            discount: Number(oldSnapshot?.discount ?? orderData?.discount ?? this.draft?.discount ?? 0) || 0,
+            tax: oldSnapshot?.tax ?? orderData?.tax ?? this.draft?.tax ?? { cgst: 0, sgst: 0, igst: 0, total: 0 },
+            total: Number(oldSnapshot?.total ?? orderData?.total ?? this.draft?.total ?? 0) || 0,
+            payments: draftPayments,
+          };
+          const conversionTimeline = pendingNewDispatches.map((x: any) => ({
+            type: 'draft-conversion',
+            message: `Draft challan converted: ${String(x?.invoiceNumber || x?.dispatchId || '-').trim()}`,
+            createdAt: x?.dispatchedAt || now
+          }));
 
           await updateDoc(orderRef, {
             sourceDraftId: this.draftId,
@@ -764,6 +841,12 @@ export class ViewDraftOrderComponent implements OnInit {
             gstReportEligible: true,
             items: updatedItems,
             dispatches: mergedDispatches,
+            payments: draftPayments,
+            pendingPayments: draftPendingPayments,
+            paidAmount: syncedPaidAmount,
+            balance: syncedBalance,
+            paymentStatus: syncedPaymentStatus,
+            invoiceTotalsSnapshot: syncedSnapshot,
             lastDispatchAt: mergedLastAt,
             dispatchedAt: mergedLastAt,
             taxInvoiceIssuedAt: mergedLastAt,
@@ -773,6 +856,7 @@ export class ViewDraftOrderComponent implements OnInit {
             agentName: agentName || '',
             agentPhone: agentPhone || '',
             agencyName: agentName || '',
+            timeline: [...(Array.isArray(orderData?.timeline) ? orderData.timeline : []), ...conversionTimeline],
             updatedAt: now,
           } as any);
 
@@ -828,6 +912,34 @@ export class ViewDraftOrderComponent implements OnInit {
       // Never carry draft document id into orders payload.
       delete orderPayload.id;
       delete orderPayload.challans;
+      const draftPayments = Array.isArray(this.draft?.payments) ? [...this.draft.payments] : [];
+      const draftPendingPayments = Array.isArray(this.draft?.pendingPayments) ? [...this.draft.pendingPayments] : [];
+      const paidFromPayments = draftPayments.reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0);
+      const syncedPaidAmount = Math.max(0, this.money(Math.max(Number(this.draft?.paidAmount || 0), paidFromPayments)));
+      const syncedTotal = this.money(Number(orderPayload?.total || this.draft?.total || 0));
+      const syncedBalance = this.money(Math.max(0, syncedTotal - syncedPaidAmount));
+      const syncedPaymentStatus = syncedBalance <= 0.01 ? 'complete' : (syncedPaidAmount > 0 ? 'partial' : 'pending');
+      orderPayload.payments = draftPayments;
+      orderPayload.pendingPayments = draftPendingPayments;
+      orderPayload.paidAmount = syncedPaidAmount;
+      orderPayload.balance = syncedBalance;
+      orderPayload.paymentStatus = syncedPaymentStatus;
+      orderPayload.invoiceTotalsSnapshot = {
+        subtotal: Number(orderPayload?.subtotal || 0) || 0,
+        shipping: Number(orderPayload?.shipping || 0) || 0,
+        discount: Number(orderPayload?.discount || 0) || 0,
+        tax: orderPayload?.tax ?? { cgst: 0, sgst: 0, igst: 0, total: 0 },
+        total: Number(orderPayload?.total || 0) || 0,
+        payments: draftPayments,
+      };
+      orderPayload.timeline = [
+        ...(Array.isArray(this.draft?.timeline) ? this.draft.timeline : []),
+        ...challanDispatches.map((x: any) => ({
+          type: 'draft-conversion',
+          message: `Draft challan converted: ${String(x?.invoiceNumber || x?.dispatchId || '-').trim()}`,
+          createdAt: x?.dispatchedAt || now
+        })),
+      ];
 
       const newOrderRef = await addDoc(collection(this.firestore, `stores/${this.storeId}/orders`), orderPayload);
 

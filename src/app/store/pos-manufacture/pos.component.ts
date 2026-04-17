@@ -1,4 +1,13 @@
-import { Component, OnInit, ViewChild, ElementRef, HostListener, ViewEncapsulation } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -98,7 +107,7 @@ export interface AgentEntry {
   styleUrls: ['./pos.component.css'],
   encapsulation: ViewEncapsulation.None
 })
-export class PosComponent implements OnInit {
+export class PosComponent implements OnInit, OnDestroy {
   @ViewChild('productSearchInput') productSearchInput!: ElementRef<HTMLInputElement>;
   @ViewChild('barcodeVideo') barcodeVideo!: ElementRef<HTMLVideoElement>;
 
@@ -114,11 +123,14 @@ export class PosComponent implements OnInit {
 
   // Barcode Scanner
   showBarcodeScanner = false;
+  useHtml5Scanner = false;
   barcodeScanError = '';
   barcodeScannerUnsupported = false;
+  private barcodeScanHandled = false;
   private barcodeStream: MediaStream | null = null;
   private barcodeDetector: any = null;
   private barcodeScanRaf: number | null = null;
+  private html5QrCode: any = null;
 
   // Mobile size picker (product for which size selection is open)
   sizePickerProduct: any = null;
@@ -315,8 +327,13 @@ export class PosComponent implements OnInit {
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private creditService: CreditManagementService
+    private creditService: CreditManagementService,
+    private cdr: ChangeDetectorRef
   ) {}
+
+  ngOnDestroy(): void {
+    void this.closeBarcodeScanner();
+  }
 
   async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot.paramMap.get('slug');
@@ -1637,35 +1654,170 @@ export class PosComponent implements OnInit {
     this.showBarcodeScanner = true;
     this.barcodeScanError = '';
     this.barcodeScannerUnsupported = false;
-    setTimeout(() => this.startBarcodeCamera(), 300);
+    this.barcodeScanHandled = false;
+    this.useHtml5Scanner = false;
+    setTimeout(() => void this.beginPosBarcodeScanning(), 200);
   }
 
   closeBarcodeScanner(): void {
-    this.stopBarcodeCamera();
+    void this.stopAllBarcodeScanning();
     this.showBarcodeScanner = false;
     this.barcodeScanError = '';
+    this.useHtml5Scanner = false;
     this.productSearchInput?.nativeElement?.focus();
   }
 
-  private async startBarcodeCamera(): Promise<void> {
-    const video = this.barcodeVideo?.nativeElement;
-    if (!video) return;
+  private async beginPosBarcodeScanning(): Promise<void> {
+    if (!this.showBarcodeScanner) return;
     const win = window as any;
-    if (!win.BarcodeDetector) {
-      this.barcodeScannerUnsupported = true;
+    if (typeof win.BarcodeDetector === 'function') {
+      await this.tryPosNativeBarcodeScanner();
+    } else {
+      this.useHtml5Scanner = true;
+      this.cdr.detectChanges();
+      setTimeout(() => void this.tryPosHtml5BarcodeScanner(), 0);
+    }
+  }
+
+  private async getPosVideoStreamPreferRear(): Promise<MediaStream> {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Camera not supported in this browser');
+    }
+    const attempts: MediaStreamConstraints[] = [
+      { video: { facingMode: { ideal: 'environment' } } },
+      { video: { facingMode: 'environment' } },
+      { video: { facingMode: { ideal: 'user' } } },
+      { video: { facingMode: 'user' } },
+      { video: true },
+    ];
+    let lastErr: any = null;
+    for (const c of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(c);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Could not open camera');
+  }
+
+  private async tryPosNativeBarcodeScanner(): Promise<void> {
+    const win = window as any;
+    const video = this.barcodeVideo?.nativeElement;
+    if (!video) {
+      this.fallbackPosToHtml5();
       return;
     }
     try {
-      this.barcodeDetector = new win.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'codabar'] });
-      this.barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      this.barcodeDetector = new win.BarcodeDetector({
+        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'codabar', 'qr_code'],
+      });
+      this.barcodeStream = await this.getPosVideoStreamPreferRear();
+      video.setAttribute('playsinline', 'true');
+      video.muted = true;
+      video.playsInline = true;
       video.srcObject = this.barcodeStream;
       await video.play();
       this.detectBarcodeLoop(video);
     } catch (e: any) {
       console.error('Barcode camera error', e);
-      this.barcodeScanError = e?.message || 'Camera access failed. Use the search box with a connected scanner.';
-      this.barcodeScannerUnsupported = true;
+      this.stopPosNativeBarcodeOnly();
+      this.fallbackPosToHtml5();
     }
+  }
+
+  private fallbackPosToHtml5(): void {
+    if (!this.showBarcodeScanner) return;
+    this.useHtml5Scanner = true;
+    this.cdr.detectChanges();
+    setTimeout(() => void this.tryPosHtml5BarcodeScanner(), 0);
+  }
+
+  private stopPosNativeBarcodeOnly(): void {
+    if (this.barcodeScanRaf != null) {
+      cancelAnimationFrame(this.barcodeScanRaf);
+      this.barcodeScanRaf = null;
+    }
+    this.barcodeDetector = null;
+    if (this.barcodeStream) {
+      this.barcodeStream.getTracks().forEach((t) => t.stop());
+      this.barcodeStream = null;
+    }
+    const video = this.barcodeVideo?.nativeElement;
+    if (video && video.srcObject) {
+      video.srcObject = null;
+    }
+  }
+
+  private async tryPosHtml5BarcodeScanner(): Promise<void> {
+    if (!this.showBarcodeScanner || this.barcodeScanHandled) return;
+    const mount = document.getElementById('pos-barcode-reader');
+    if (!mount) {
+      this.barcodeScanError = 'Scanner not ready — close and open again.';
+      return;
+    }
+    try {
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+      const formats = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODABAR,
+      ];
+      await this.stopPosHtml5Only();
+      this.html5QrCode = new Html5Qrcode('pos-barcode-reader', {
+        verbose: false,
+        formatsToSupport: formats,
+        useBarCodeDetectorIfSupported: true,
+      });
+      const config = { fps: 10, qrbox: { width: 280, height: 200 } };
+      const onOk = (text: string) => {
+        void this.onBarcodeScanned(text);
+      };
+      const onFail = () => {};
+      try {
+        await this.html5QrCode.start({ facingMode: 'environment' }, config, onOk, onFail);
+      } catch {
+        try {
+          await this.html5QrCode.start({ facingMode: 'user' }, config, onOk, onFail);
+        } catch {
+          const cams = await Html5Qrcode.getCameras();
+          if (!cams?.length) throw new Error('No camera found');
+          await this.html5QrCode.start(cams[0].id, config, onOk, onFail);
+        }
+      }
+    } catch (e: any) {
+      console.error('Html5Qrcode error', e);
+      this.barcodeScanError =
+        e?.message ||
+        'Camera scan failed. Use HTTPS, allow camera, or type / USB-scan in the search box.';
+      this.barcodeScannerUnsupported = true;
+      await this.stopPosHtml5Only();
+    }
+  }
+
+  private async stopPosHtml5Only(): Promise<void> {
+    if (!this.html5QrCode) return;
+    try {
+      await this.html5QrCode.stop();
+    } catch {
+      /* not running */
+    }
+    try {
+      this.html5QrCode.clear();
+    } catch {
+      /* ignore */
+    }
+    this.html5QrCode = null;
+  }
+
+  private async stopAllBarcodeScanning(): Promise<void> {
+    this.stopPosNativeBarcodeOnly();
+    await this.stopPosHtml5Only();
   }
 
   private detectBarcodeLoop(video: HTMLVideoElement): void {
@@ -1702,34 +1854,21 @@ export class PosComponent implements OnInit {
   }
 
   private async onBarcodeScanned(code: string): Promise<void> {
-    if (!code?.trim()) return;
+    const raw = String(code || '').trim();
+    if (!raw || this.barcodeScanHandled) return;
+    this.barcodeScanHandled = true;
     this.playScanBeep();
-    this.stopBarcodeCamera();
-    const result = await this.findProductByBarcodeOrSku(code);
+    await this.stopAllBarcodeScanning();
+    const result = await this.findProductByBarcodeOrSku(raw);
     if (result?.product) {
       this.addProductFromSearch(result.product, result.preferredSizeLabel, result.preferredOptionId);
       this.toast.show('Product added from scan', 'success');
     } else {
-      this.toast.show('Product not found for barcode: ' + code, 'error');
+      this.toast.show('Product not found for barcode: ' + raw, 'error');
       this.showBarcodeScanner = false;
       return;
     }
     this.closeBarcodeScanner();
-  }
-
-  private stopBarcodeCamera(): void {
-    if (this.barcodeScanRaf != null) {
-      cancelAnimationFrame(this.barcodeScanRaf);
-      this.barcodeScanRaf = null;
-    }
-    if (this.barcodeStream) {
-      this.barcodeStream.getTracks().forEach(t => t.stop());
-      this.barcodeStream = null;
-    }
-    const video = this.barcodeVideo?.nativeElement;
-    if (video && video.srcObject) {
-      video.srcObject = null;
-    }
   }
 
   private buildSizeOptions(product: any): SizeOption[] {

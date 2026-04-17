@@ -519,10 +519,10 @@
           </div>
         }
 
-        @if (order.payments?.length > 0) {
+        @if (orderPaymentHistoryRows.length > 0) {
           <div class="shopify-card mb-4">
             <h6 class="fw-semibold mb-3">📋 Payment History</h6>
-            @for (payment of order.payments; track payment.createdAt?.seconds) {
+            @for (payment of orderPaymentHistoryRows; track payment.approvedFromPendingId || payment.id || payment.createdAt?.seconds || $index) {
               <div
                 class="border rounded p-2 mb-2 d-flex justify-content-between small"
               >

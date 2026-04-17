@@ -189,6 +189,14 @@
   text-align: center;
 }
 
+.pos-h5q-mount {
+  min-height: 280px;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+
 .search-results {
   position: absolute;
   top: 100%;

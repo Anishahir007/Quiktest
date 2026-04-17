@@ -7,6 +7,7 @@ import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestor
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
+  isConvertedDraftForLedger,
   isDraftLikeOrder,
   isPoSalesDraftForLedger,
   draftHasLedgerAmounts,
@@ -215,6 +216,7 @@ export class AccountsReceivableComponent implements OnInit {
     for (const raw of drafts) {
       if (isAbandonedOrder(raw)) continue;
       if (!isPoSalesDraftForLedger(raw) || !draftHasLedgerAmounts(raw)) continue;
+      if (isConvertedDraftForLedger(raw)) continue;
       pushLine(raw, 'draft');
     }
 

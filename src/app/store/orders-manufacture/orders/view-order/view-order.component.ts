@@ -303,7 +303,83 @@ export class ViewOrderComponent implements OnInit {
       this.refreshTotals(); 
       await this.loadRequiredAdvancePercent();
       this.syncDispatchInvoiceSelection();
+      await this.syncConvertedOrderPaymentsFromDraftIfMissing();
       this.loading = false;
+    }
+  }
+
+  private async syncConvertedOrderPaymentsFromDraftIfMissing(): Promise<void> {
+    if (!this.storeId || !this.orderId || !this.order) return;
+    const sourceDraftId = String(this.order?.sourceDraftId || '').trim();
+    if (!sourceDraftId) return;
+
+    const hasLocalPayments = Array.isArray(this.order?.payments) && this.order.payments.length > 0;
+    const hasLocalPending = Array.isArray(this.order?.pendingPayments) && this.order.pendingPayments.length > 0;
+    if (hasLocalPayments || hasLocalPending) return;
+
+    try {
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${sourceDraftId}`);
+      const draftSnap = await getDoc(draftRef);
+      if (!draftSnap.exists()) return;
+      const draftData: any = draftSnap.data() || {};
+      const payments = Array.isArray(draftData?.payments) ? draftData.payments : [];
+      const pendingPayments = Array.isArray(draftData?.pendingPayments) ? draftData.pendingPayments : [];
+      if (!payments.length && !pendingPayments.length) return;
+
+      const paidFromPayments = payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0);
+      const paidAmount = this.money(Math.max(Number(draftData?.paidAmount || 0), paidFromPayments));
+      const total = this.money(Number(this.order?.total || draftData?.total || 0));
+      const balance = this.money(Math.max(0, total - paidAmount));
+      const paymentStatus = balance <= 0.01 ? 'complete' : (paidAmount > 0 ? 'partial' : 'pending');
+      const oldSnapshot =
+        this.order?.invoiceTotalsSnapshot && typeof this.order.invoiceTotalsSnapshot === 'object'
+          ? this.order.invoiceTotalsSnapshot
+          : {};
+      const invoiceTotalsSnapshot = {
+        ...oldSnapshot,
+        subtotal: Number(oldSnapshot?.subtotal ?? this.order?.subtotal ?? draftData?.subtotal ?? 0) || 0,
+        shipping: Number(oldSnapshot?.shipping ?? this.order?.shipping ?? draftData?.shipping ?? 0) || 0,
+        discount: Number(oldSnapshot?.discount ?? this.order?.discount ?? draftData?.discount ?? 0) || 0,
+        tax: oldSnapshot?.tax ?? this.order?.tax ?? draftData?.tax ?? { cgst: 0, sgst: 0, igst: 0, total: 0 },
+        total: Number(oldSnapshot?.total ?? this.order?.total ?? draftData?.total ?? 0) || 0,
+        payments,
+      };
+
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, {
+        payments,
+        pendingPayments,
+        paidAmount,
+        balance,
+        paymentStatus,
+        invoiceTotalsSnapshot,
+        timeline: [
+          ...(Array.isArray(this.order?.timeline) ? this.order.timeline : []),
+          {
+            type: 'payment-sync',
+            message: `Payment history synced from draft ${sourceDraftId}`,
+            createdAt: Timestamp.now(),
+          },
+        ],
+        updatedAt: Timestamp.now(),
+      } as any);
+
+      this.order.payments = payments;
+      this.order.pendingPayments = pendingPayments;
+      this.order.paidAmount = paidAmount;
+      this.order.balance = balance;
+      this.order.paymentStatus = paymentStatus;
+      this.order.invoiceTotalsSnapshot = invoiceTotalsSnapshot;
+      this.order.timeline = [
+        ...(Array.isArray(this.order?.timeline) ? this.order.timeline : []),
+        {
+          type: 'payment-sync',
+          message: `Payment history synced from draft ${sourceDraftId}`,
+          createdAt: Timestamp.now(),
+        },
+      ];
+    } catch (e) {
+      console.warn('syncConvertedOrderPaymentsFromDraftIfMissing failed', e);
     }
   }
 
@@ -828,7 +904,7 @@ export class ViewOrderComponent implements OnInit {
   }
   
   getTotalPaid(): number {
-    const paidRaw = this.order?.payments?.reduce(
+    const paidRaw = this.getUniquePostedPayments(this.order?.payments || []).reduce(
         (sum: number, p: any) => sum + Number(p.amount || 0),
         0
       ) || 0;
@@ -2666,6 +2742,33 @@ export class ViewOrderComponent implements OnInit {
     this.order.timeline.push(timelineEntry);
   }
 
+  private async mirrorOrderPaymentStateToDraft(
+    timelineEntry?: { type: string; message: string; createdAt: any }
+  ): Promise<void> {
+    const sourceDraftId = String(this.order?.sourceDraftId || '').trim();
+    if (!sourceDraftId || !this.storeId) return;
+    try {
+      const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${sourceDraftId}`);
+      const draftSnap = await getDoc(draftRef);
+      if (!draftSnap.exists()) return;
+      const draftData: any = draftSnap.data() || {};
+      const nextTimeline = timelineEntry
+        ? [...(Array.isArray(draftData.timeline) ? draftData.timeline : []), timelineEntry]
+        : (Array.isArray(draftData.timeline) ? draftData.timeline : []);
+      await updateDoc(draftRef, {
+        payments: Array.isArray(this.order?.payments) ? this.order.payments : [],
+        pendingPayments: Array.isArray(this.order?.pendingPayments) ? this.order.pendingPayments : [],
+        paidAmount: this.money(this.order?.paidAmount || 0),
+        balance: this.money(this.order?.balance || 0),
+        paymentStatus: String(this.order?.paymentStatus || 'pending'),
+        timeline: nextTimeline,
+        updatedAt: Timestamp.now()
+      } as any);
+    } catch (e) {
+      console.warn('mirrorOrderPaymentStateToDraft failed', e);
+    }
+  }
+
   async submitPaymentEntry() {
     const pending = this.getRemainingBalance();
     const { amount, mode, transactionId } = this.newPayment;
@@ -2711,6 +2814,11 @@ export class ViewOrderComponent implements OnInit {
       await updateDoc(orderRef, updates);
       this.order.paidAmount = newPaidAmount;
       this.order.balance = newRemainingBalance;
+      await this.mirrorOrderPaymentStateToDraft({
+        type: 'payment-approval',
+        message: `Payment added from order: ₹${directEntry.amount} via ${directEntry.mode || ''}`,
+        createdAt: Timestamp.now()
+      });
       alert(newRemainingBalance <= 0.01 ? '✅ Payment added. Order is now fully paid!' : '✅ Payment added');
       this.newPayment = { amount: 0, mode: '', transactionId: '' };
       return;
@@ -2727,6 +2835,7 @@ export class ViewOrderComponent implements OnInit {
       timeline: [...(this.order.timeline || []), timelineEntry]
     });
     this.order.timeline = [...(this.order.timeline || []), timelineEntry];
+    await this.mirrorOrderPaymentStateToDraft(timelineEntry);
     alert('✅ Payment request submitted for approval.');
     this.newPayment = { amount: 0, mode: '', transactionId: '' };
   }
@@ -2743,12 +2852,17 @@ export class ViewOrderComponent implements OnInit {
       mode: request.mode || '',
       transactionId: request.transactionId || '',
       createdAt: Timestamp.now(),
+      approvedFromPendingId: String(request.id || ''),
       approvedByUserId: this.currentUserId || '',
       approvedByRole: this.currentUserRole || ''
     };
 
     // Add to actual payments now (only on approval)
-    this.order.payments = [...(this.order.payments || []), approvedPayment];
+    const existingPayments = Array.isArray(this.order.payments) ? this.order.payments : [];
+    const alreadyPosted = existingPayments.some(
+      (p: any) => String(p?.approvedFromPendingId || '').trim() === String(request.id || '').trim()
+    );
+    this.order.payments = alreadyPosted ? existingPayments : [...existingPayments, approvedPayment];
 
     // Mark request as approved (keep for audit)
     this.order.pendingPayments = (this.order.pendingPayments || []).map((r: any) =>
@@ -2791,6 +2905,11 @@ export class ViewOrderComponent implements OnInit {
     this.order.balance = newRemainingBalance;
     await updateDoc(orderRef, updates);
     this.order.timeline = updates.timeline;
+    await this.mirrorOrderPaymentStateToDraft({
+      type: 'payment-approval',
+      message: `Payment approved from order: ₹${amount} via ${request.mode || ''}`,
+      createdAt: Timestamp.now()
+    });
     alert('✅ Payment approved and added to payment history.');
   }
 
@@ -2819,6 +2938,11 @@ export class ViewOrderComponent implements OnInit {
     const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
     await updateDoc(orderRef, { pendingPayments: this.order.pendingPayments, timeline });
     this.order.timeline = timeline;
+    await this.mirrorOrderPaymentStateToDraft({
+      type: 'payment-rejection',
+      message: `Payment request rejected from order: ₹${this.money(Number(request.amount || 0))} via ${request.mode || ''}`,
+      createdAt: Timestamp.now()
+    });
     alert('Payment request rejected.');
   }
 
@@ -3027,15 +3151,16 @@ export class ViewOrderComponent implements OnInit {
 
     if (this.order?.invoiceTotalsSnapshot) {
       const snapshot = this.order.invoiceTotalsSnapshot;
+      const orderPayments = Array.isArray(this.order?.payments) ? this.order.payments : [];
+      const snapshotPayments = Array.isArray(snapshot?.payments) ? snapshot.payments : [];
+      const paymentsSource = orderPayments.length > 0 ? orderPayments : snapshotPayments;
       return {
         subtotal: sanitizeMoney(snapshot.subtotal ?? this.order.subtotal),
         shipping: sanitizeMoney(snapshot.shipping ?? this.order.shipping),
         discount: sanitizeMoney(snapshot.discount ?? this.order.discount),
         tax: sanitizeTax(snapshot.tax ?? this.order.tax),
         total: sanitizeMoney(snapshot.total ?? this.order.total),
-        payments: this.mergeCreditNotePayment(
-          Array.isArray(snapshot.payments) ? snapshot.payments : (this.order?.payments || [])
-        )
+        payments: this.getUniquePostedPayments(this.mergeCreditNotePayment(paymentsSource))
       };
     }
 
@@ -3063,8 +3188,35 @@ export class ViewOrderComponent implements OnInit {
         total: this.money(this.getTax() + returnSummary.tax.total)
       },
       total: this.money(this.getTotal() + returnSummary.total),
-      payments: this.mergeCreditNotePayment(this.order?.payments || [])
+      payments: this.getUniquePostedPayments(this.mergeCreditNotePayment(this.order?.payments || []))
     };
+  }
+
+  get orderPaymentHistoryRows(): any[] {
+    return this.getUniquePostedPayments(this.order?.payments || []);
+  }
+
+  private getUniquePostedPayments(payments: any[]): any[] {
+    const list = Array.isArray(payments) ? payments : [];
+    const dedup = new Map<string, any>();
+    for (const p of list) {
+      const approvedFromPendingId = String(p?.approvedFromPendingId || '').trim();
+      const id = String(p?.id || '').trim();
+      const amount = this.money(Number(p?.amount || 0));
+      const mode = String(p?.mode || '').trim().toLowerCase();
+      const txn = String(p?.transactionId || p?.reference || '').trim().toLowerCase();
+      const ts =
+        (typeof p?.createdAt?.toDate === 'function' ? p.createdAt.toDate()?.getTime?.() : undefined) ??
+        (typeof p?.createdAt?.seconds === 'number' ? p.createdAt.seconds * 1000 : undefined) ??
+        (new Date(p?.createdAt || 0).getTime() || 0);
+      const key = approvedFromPendingId
+        ? `pending:${approvedFromPendingId}`
+        : id
+          ? `id:${id}`
+          : `f:${amount}|${mode}|${txn}|${ts}`;
+      if (!dedup.has(key)) dedup.set(key, p);
+    }
+    return Array.from(dedup.values());
   }
 
   private mergeCreditNotePayment(payments: any[]): any[] {

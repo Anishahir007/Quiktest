@@ -16,11 +16,13 @@ import { InvoiceService, InvoiceData } from '../../../pos-manufacture/services/i
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 import { getGstRate } from '../../../../utils/gst-slab.util';
+import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
+import { DynamicTableComponent } from '../../../dynamic-table/dynamic-table.component';
 
 @Component({
   selector: 'app-draft-orders',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, DynamicTableComponent],
   templateUrl: './draft-orders.component.html',
   styleUrls: ['./draft-orders.component.css'],
 })
@@ -37,11 +39,44 @@ export class DraftOrdersComponent implements OnInit {
     paymentStatus: string;
     createdAt: any;
     itemCount: number;
+    /** True when some line still has qty to ship but on-hand stock is below that (partial / no dispatch). */
+    pendingStock: boolean;
   }> = [];
   loading = true;
   deletingId: string | null = null;
   downloadingId: string | null = null;
   currentUserRoleResolved = '';
+  kpiFilter: 'all' | 'pendingStock' = 'all';
+  allDraftTableRows: any[] = [];
+  draftTableRows: any[] = [];
+
+  readonly draftTableColumns: Array<{ field: string; label: string; sortable?: boolean }> = [
+    { field: 'soNumber', label: 'SO #', sortable: true },
+    { field: 'orderNumber', label: 'Order #', sortable: true },
+    { field: 'customerName', label: 'Customer', sortable: true },
+    { field: 'itemCount', label: 'Items', sortable: true },
+    { field: 'stockStatus', label: 'Stock', sortable: true },
+    { field: 'totalDisplay', label: 'Total', sortable: false },
+    { field: 'paidDisplay', label: 'Paid', sortable: false },
+    { field: 'balanceDisplay', label: 'Balance', sortable: false },
+    { field: 'dateDisplay', label: 'Date', sortable: false },
+  ];
+
+  readonly defaultDraftTableColumns: string[] = [
+    'soNumber',
+    'orderNumber',
+    'customerName',
+    'itemCount',
+    'stockStatus',
+    'totalDisplay',
+    'paidDisplay',
+    'balanceDisplay',
+    'dateDisplay',
+  ];
+
+  readonly draftTableFilters: Array<{ field: string; label: string; type: 'dateRange' }> = [
+    { field: 'createdAt', label: 'Created date', type: 'dateRange' },
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -65,6 +100,93 @@ export class DraftOrdersComponent implements OnInit {
   /** All store users can resume/delete draft orders from this page. */
   get canManageDraftOrders(): boolean {
     return true;
+  }
+
+  get pendingStockDraftCount(): number {
+    return this.drafts.filter((d) => d.pendingStock).length;
+  }
+
+  get kpiTotalItemLines(): number {
+    return this.drafts.reduce((s, d) => s + (Number(d.itemCount) || 0), 0);
+  }
+
+  get kpiSumOrderTotal(): number {
+    return this.drafts.reduce((s, d) => s + (Number(d.total) || 0), 0);
+  }
+
+  get kpiSumPaid(): number {
+    return this.drafts.reduce((s, d) => s + (Number(d.paidAmount) || 0), 0);
+  }
+
+  get kpiSumBalance(): number {
+    return this.drafts.reduce((s, d) => s + (Number(d.balance) || 0), 0);
+  }
+
+  setKpiFilter(filter: 'all' | 'pendingStock'): void {
+    this.kpiFilter = filter;
+    this.applyKpiFilter();
+  }
+
+  /** Stable rows for `app-dynamic-table` so pagination does not reset on each CD cycle. */
+  private rebuildDraftTableRows(): void {
+    this.allDraftTableRows = this.drafts.map((d) => ({
+      ...d,
+      soNumber: d.salesOrderNumber != null ? String(d.salesOrderNumber) : '—',
+      stockStatus: d.pendingStock ? 'Pending stock' : 'OK',
+      totalDisplay: this.formatDraftMoney(d.total),
+      paidDisplay: this.formatDraftMoney(d.paidAmount),
+      balanceDisplay: this.formatDraftMoney(d.balance),
+      dateDisplay: this.formatDate(d.createdAt),
+      rowHighlightClass: d.pendingStock ? 'table-warning' : '',
+    }));
+    this.applyKpiFilter();
+  }
+
+  private applyKpiFilter(): void {
+    if (this.kpiFilter === 'pendingStock') {
+      this.draftTableRows = this.allDraftTableRows.filter((r) => !!r.pendingStock);
+      return;
+    }
+    this.draftTableRows = [...this.allDraftTableRows];
+  }
+
+  /** Row / built-in “Edit” in Actions menu → draft detail (same as Orders list pattern). */
+  get draftTableRowRouteBase(): string {
+    return `stores/${this.storeId}/orders/view-draft`;
+  }
+
+  get draftCustomActions(): Array<{
+    label: string;
+    icon?: string;
+    click?: (row: any) => void;
+    class?: string;
+    visible?: (row: any) => boolean;
+  }> {
+    return [
+      {
+        label: 'Edit in POS',
+        icon: 'bi bi-pencil me-1',
+        click: (row: any) => this.editInPos(row.id),
+        visible: () => this.canManageDraftOrders,
+      },
+      {
+        label: 'Download PO',
+        icon: 'bi bi-download me-1',
+        click: (row: any) => this.downloadDraftInvoice(row.id),
+      },
+      {
+        label: 'Delete',
+        icon: 'bi bi-trash me-1',
+        class: 'text-danger',
+        click: (row: any) => this.deleteDraft(row.id),
+        visible: () => this.canDeleteDraft,
+      },
+    ];
+  }
+
+  private formatDraftMoney(n: number | null | undefined): string {
+    const v = Number(n) || 0;
+    return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
   /** Delete draft remains accounts roles only. */
@@ -107,40 +229,300 @@ export class DraftOrdersComponent implements OnInit {
       const ref = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
       const q = query(ref, orderBy('createdAt', 'desc'), limit(100));
       const snap = await getDocs(q);
-      this.drafts = snap.docs.map((d) => {
+      const productById: Record<string, any> = {};
+      const allPid = new Set<string>();
+      for (const d of snap.docs) {
         const data = d.data() as any;
-        const first = (data.firstName || '').trim();
-        const last = (data.lastName || '').trim();
-        const customerName = [first, last].filter(Boolean).join(' ') || (data.phone || '—') || 'Guest';
         const items = Array.isArray(data.items) ? data.items : [];
-        const total = Number(data.total) || 0;
-        const paidFromEntries = Array.isArray(data.payments)
-          ? data.payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0)
-          : 0;
-        const paid = Number(data.paidAmount);
-        const paidAmount = Math.max(Number.isFinite(paid) ? paid : 0, Number(paidFromEntries || 0));
-        const bal = Number(data.balance);
-        const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
-        const so = Number(data.salesOrderNumber);
-        return {
-          id: d.id,
-          orderNumber: data.orderNumber || d.id.slice(0, 8),
-          salesOrderNumber: Number.isFinite(so) && so > 0 ? so : null,
-          customerName,
-          total,
-          paidAmount,
-          balance,
-          paymentStatus: String(data.paymentStatus || 'draft'),
-          createdAt: data.createdAt,
-          itemCount: items.length,
-        };
-      });
+        for (const it of items) {
+          const pid = String(it?.productId || it?.id || '').trim();
+          if (pid) allPid.add(pid);
+        }
+      }
+      await Promise.all(
+        [...allPid].map(async (pid) => {
+          try {
+            const ps = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${pid}`));
+            if (ps.exists()) productById[pid] = ps.data();
+          } catch {
+            /* skip */
+          }
+        })
+      );
+      this.drafts = await Promise.all(
+        snap.docs.map(async (d) => {
+          const data = d.data() as any;
+          const first = (data.firstName || '').trim();
+          const last = (data.lastName || '').trim();
+          const customerName = [first, last].filter(Boolean).join(' ') || (data.phone || '—') || 'Guest';
+          const items = Array.isArray(data.items) ? data.items : [];
+          const total = Number(data.total) || 0;
+          const paidFromEntries = Array.isArray(data.payments)
+            ? data.payments.reduce((s: number, p: any) => s + Number(p?.amount || 0), 0)
+            : 0;
+          const paid = Number(data.paidAmount);
+          const paidAmount = Math.max(Number.isFinite(paid) ? paid : 0, Number(paidFromEntries || 0));
+          const bal = Number(data.balance);
+          const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
+          const so = Number(data.salesOrderNumber);
+          const pendingStock = await this.computeDraftPendingStock(d.id, data, productById);
+          return {
+            id: d.id,
+            orderNumber: data.orderNumber || d.id.slice(0, 8),
+            salesOrderNumber: Number.isFinite(so) && so > 0 ? so : null,
+            customerName,
+            total,
+            paidAmount,
+            balance,
+            paymentStatus: String(data.paymentStatus || 'draft'),
+            createdAt: data.createdAt,
+            itemCount: items.length,
+            pendingStock,
+          };
+        })
+      );
+      this.rebuildDraftTableRows();
     } catch (e) {
       console.error(e);
       this.drafts = [];
+      this.rebuildDraftTableRows();
     } finally {
       this.loading = false;
     }
+  }
+
+  /** Challan history aggregate — same key rules as create-draft-challan. */
+  private async loadDraftDispatchedMap(draftId: string): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    try {
+      const cref = collection(this.firestore, `stores/${this.storeId}/draftOrders/${draftId}/challans`);
+      const csnap = await getDocs(cref);
+      for (const docc of csnap.docs) {
+        const cdata: any = docc.data();
+        const lines = Array.isArray(cdata?.lines) ? cdata.lines : [];
+        for (const l of lines) {
+          const productId = String(l?.productId || '');
+          const sku = String(l?.sku || '');
+          const color = String(l?.color || '');
+          const size = String(l?.size || '');
+          const qty = Math.max(0, Number(l?.dispatchQty || 0));
+          const key = this.draftLineKey(productId, sku, color, size);
+          map.set(key, Math.max(0, Number(map.get(key) || 0)) + qty);
+        }
+      }
+    } catch (e) {
+      console.error('loadDraftDispatchedMap', e);
+    }
+    return map;
+  }
+
+  private draftLineNorm(v: string): string {
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/[|]/g, '-');
+  }
+
+  private draftLineKey(productId: string, sku: string, color: string, size: string): string {
+    return `${this.draftLineNorm(productId)}|${this.draftLineNorm(sku)}|${this.draftLineNorm(color)}|${this.draftLineNorm(size)}`;
+  }
+
+  private getDraftDispatchedQty(
+    map: Map<string, number>,
+    productId: string,
+    sku: string,
+    color: string,
+    size: string
+  ): number {
+    const strict = Math.max(0, Number(map.get(this.draftLineKey(productId, sku, color, size)) || 0));
+    if (strict > 0) return strict;
+    const colorNorm = String(color || '').trim();
+    const sizeNorm = String(size || '').trim();
+    if (!colorNorm) {
+      const bySkuSize = Math.max(0, Number(map.get(this.draftLineKey(productId, sku, '', size)) || 0));
+      if (bySkuSize > 0) return bySkuSize;
+    }
+    if (!colorNorm && !sizeNorm) {
+      const bySkuOnly = Math.max(0, Number(map.get(this.draftLineKey(productId, sku, '', '')) || 0));
+      if (bySkuOnly > 0) return bySkuOnly;
+    }
+    return 0;
+  }
+
+  private draftNormSizeLabel(v: string): string {
+    return String(v || '').trim().toUpperCase();
+  }
+
+  private draftNormToken(v: string): string {
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+  }
+
+  private draftItemSize(it: any): string {
+    const selected = String(it?.selectedSize || '').trim();
+    if (selected) return selected;
+    const sizes = Array.isArray(it?.selectedSizes)
+      ? it.selectedSizes.map((s: any) => String(s || '').trim()).filter(Boolean)
+      : [];
+    return sizes.length ? sizes.join(', ') : '';
+  }
+
+  private resolveVariantIdDraft(it: any): string {
+    const so = String(it?.selectedOptionId || '').trim();
+    let m = so.match(/^cvset:([^:]+):/);
+    if (m?.[1]) return m[1].trim();
+    m = so.match(/^cv:([^:]+):/);
+    if (m?.[1]) return m[1].trim();
+    const direct = String(it?.variantId || '').trim();
+    if (direct && !direct.includes(':')) return direct;
+    return '';
+  }
+
+  private extractSetCfgDraft(it: any): { selectedSizes: string[]; setSizeQtyPerSet: Record<string, number> } {
+    const map: Record<string, number> = {};
+    const add = (size: any, qty: any) => {
+      const k = this.draftNormSizeLabel(String(size || ''));
+      const q = Math.max(0, Number(qty ?? 0));
+      if (!k || q <= 0) return;
+      map[k] = q;
+    };
+    for (const s of Array.isArray(it?.selectedSizes) ? it.selectedSizes : []) add(s, 1);
+    for (const s of Array.isArray(it?.selectedSetSizes) ? it.selectedSetSizes : []) add(s, 1);
+    const sq = it?.sizeQuantities;
+    if (Array.isArray(sq)) {
+      for (const row of sq) {
+        add(row?.size ?? row?.label ?? row?.name, row?.qty ?? row?.quantity ?? row?.count);
+      }
+    } else if (sq && typeof sq === 'object') {
+      for (const k of Object.keys(sq)) add(k, (sq as any)[k]);
+    }
+    const selectedSizes = Object.keys(map);
+    return { selectedSizes, setSizeQtyPerSet: map };
+  }
+
+  private findVariantDraft(product: any, variantId: string, color: string): any | null {
+    if (!product?.useColorVariants || !Array.isArray(product.colorVariants)) return null;
+    const vid = String(variantId || '').trim();
+    if (vid) {
+      const v = product.colorVariants.find((x: any) => String(x?.id || '') === vid);
+      if (v) return v;
+    }
+    const cn = this.draftNormToken(color);
+    if (cn) {
+      const v = product.colorVariants.find(
+        (x: any) => this.draftNormToken(String(x?.color || x?.colorName || x?.name || '')) === cn
+      );
+      if (v) return v;
+    }
+    return product.colorVariants[0] || null;
+  }
+
+  private readInvPrimaryVariant(variant: any, sizeNorm: string): number {
+    const rows = Array.isArray(variant?.sizes) ? variant.sizes : [];
+    const row = rows.find((s: any) => this.draftNormSizeLabel(String(s?.label || '')) === sizeNorm);
+    return Math.max(0, Number(row?.inventory || 0));
+  }
+
+  private readInvPrimaryPlain(product: any, sizeNorm: string): number {
+    const rows = Array.isArray(product?.sizes) ? product.sizes : [];
+    const row = rows.find((s: any) => this.draftNormSizeLabel(String(s?.label || '')) === sizeNorm);
+    return Math.max(0, Number(row?.inventory || 0));
+  }
+
+  private readInvBranch(product: any, locId: string, variantId: string, sizeNorm: string): number {
+    const branch =
+      product?.locationStock && typeof product.locationStock === 'object'
+        ? product.locationStock[locId] || {}
+        : {};
+    const key = variantId ? variantStockKey(variantId, sizeNorm) : sizeNorm;
+    return Math.max(0, Number(branch[key] || 0));
+  }
+
+  private draftInvForSize(
+    product: any,
+    locId: string,
+    variantId: string,
+    color: string,
+    sizeNorm: string
+  ): number {
+    const isMain = locId === 'primary';
+    if (product?.useColorVariants && Array.isArray(product.colorVariants)) {
+      const v = this.findVariantDraft(product, variantId, color);
+      const vid = v ? String(v.id || '') : '';
+      if (isMain) {
+        if (!v) return 0;
+        return this.readInvPrimaryVariant(v, sizeNorm);
+      }
+      return this.readInvBranch(product, locId, vid, sizeNorm);
+    }
+    if (isMain) return this.readInvPrimaryPlain(product, sizeNorm);
+    return this.readInvBranch(product, locId, '', sizeNorm);
+  }
+
+  private defaultSizeKeyDraft(it: any, selectedSizes: string[], sizeLabel: string): string {
+    if (selectedSizes.length === 1) return this.draftNormSizeLabel(selectedSizes[0]);
+    const label = this.draftNormToken(String(sizeLabel || '').replace(/·/g, ' '));
+    const candidates = [...selectedSizes].sort((a, b) => b.length - a.length);
+    for (const c of candidates) {
+      if (label.includes(this.draftNormToken(c))) return this.draftNormSizeLabel(c);
+    }
+    return selectedSizes[0] ? this.draftNormSizeLabel(selectedSizes[0]) : '';
+  }
+
+  private stockCapForDraftItem(it: any, product: any | undefined, orderRemaining: number, locId: string): number {
+    if (orderRemaining <= 0) return 0;
+    if (!product) return 0;
+    const isSet = !!it?.isSet;
+    const { selectedSizes, setSizeQtyPerSet } = this.extractSetCfgDraft(it);
+    const color = this.resolveDraftLineColor(it, product);
+    const variantId = this.resolveVariantIdDraft(it);
+    if (isSet && selectedSizes.length > 0) {
+      let maxSets = Number.POSITIVE_INFINITY;
+      for (const s of selectedSizes) {
+        const nk = this.draftNormSizeLabel(s);
+        const need = Math.max(1, Number(setSizeQtyPerSet?.[nk] || 1));
+        const inv = this.draftInvForSize(product, locId, variantId, color, nk);
+        const can = Math.floor(inv / need);
+        maxSets = Math.min(maxSets, can);
+      }
+      if (!Number.isFinite(maxSets)) maxSets = 0;
+      return Math.min(orderRemaining, Math.max(0, maxSets));
+    }
+    const sizeKey = this.defaultSizeKeyDraft(
+      it,
+      selectedSizes,
+      this.draftItemSize(it)
+    );
+    if (!sizeKey) return 0;
+    const inv = this.draftInvForSize(product, locId, variantId, color, sizeKey);
+    return Math.min(orderRemaining, inv);
+  }
+
+  private async computeDraftPendingStock(
+    draftId: string,
+    data: any,
+    productById: Record<string, any>
+  ): Promise<boolean> {
+    const dispatched = await this.loadDraftDispatchedMap(draftId);
+    const locId = String(data?.location?.id || 'primary').trim() || 'primary';
+    const items = Array.isArray(data?.items) ? data.items : [];
+    for (const it of items) {
+      const productId = String(it?.productId || it?.id || '').trim();
+      const sku = String(it?.sku || '').trim();
+      const color = this.resolveDraftLineColor(it, productById[productId]);
+      const size = this.draftItemSize(it);
+      const ordered = Math.max(0, Number(it?.quantity || 0));
+      const already = this.getDraftDispatchedQty(dispatched, productId, sku, color, size);
+      const remaining = Math.max(0, ordered - already);
+      if (remaining <= 0) continue;
+      const product = productById[productId];
+      const cap = this.stockCapForDraftItem(it, product, remaining, locId);
+      if (remaining > cap) return true;
+    }
+    return false;
   }
 
   formatDate(createdAt: any): string {
@@ -315,6 +697,7 @@ export class DraftOrdersComponent implements OnInit {
     try {
       await deleteDoc(doc(this.firestore, `stores/${this.storeId}/draftOrders/${draftId}`));
       this.drafts = this.drafts.filter((d) => d.id !== draftId);
+      this.rebuildDraftTableRows();
     } catch (e) {
       console.error(e);
     } finally {

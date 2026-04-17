@@ -4,3 +4,117 @@
 .muted { color:#64748b; margin:0; }
 .ch-actions { display:flex; gap:.5rem; align-items:center; }
 
+.ch-scan-input-group .ch-barcode-btn {
+  border-color: #ced4da;
+}
+.ch-scan-input-group .ch-barcode-btn:hover {
+  background: rgba(40, 167, 69, 0.08);
+  border-color: #28a745;
+  color: #28a745;
+}
+
+/* Barcode / QR camera modal (same pattern as POS) */
+.barcode-scanner-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 1055;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.barcode-scanner-modal {
+  background: white;
+  border-radius: 12px;
+  padding: 1rem;
+  max-width: 100%;
+  width: min(400px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.barcode-scanner-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.barcode-scanner-header h6 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.btn-close-scanner {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: #f0f0f0;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #333;
+}
+
+.btn-close-scanner:hover {
+  background: #e0e0e0;
+}
+
+.barcode-scan-error {
+  background: #ffebee;
+  color: #c62828;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.barcode-scan-fallback {
+  font-size: 0.9rem;
+  color: #555;
+  padding: 0.5rem 0;
+}
+
+.barcode-scan-fallback p {
+  margin: 0.5rem 0;
+}
+
+.barcode-scanner-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.barcode-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.barcode-scan-hint {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 0.5rem;
+  background: rgba(0, 0, 0, 0.6);
+  color: white;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.challan-h5q-mount {
+  min-height: 280px;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+

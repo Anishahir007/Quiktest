@@ -56,6 +56,11 @@ export function isPoSalesDraftForLedger(d: any): boolean {
   return String(d?.posKind || '') === 'po_sales_order';
 }
 
+/** Draft already converted to final order — use order as single ledger source to avoid mirrored duplicates. */
+export function isConvertedDraftForLedger(d: any): boolean {
+  return String(d?.convertedOrderId || '').trim().length > 0;
+}
+
 /** Include draft row when it has receivable/payment activity (same idea as non-empty orders). */
 export function draftHasLedgerAmounts(d: any): boolean {
   const payable = orderPayableAmount(d);

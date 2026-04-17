@@ -152,6 +152,15 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
   private rebuildRows(orders: any[], drafts: any[]): void {
     const out: PaymentRequestRow[] = [];
+    const dedup = new Map<string, PaymentRequestRow>();
+    const upsert = (row: PaymentRequestRow) => {
+      const key = this.requestDedupKey(row);
+      const prev = dedup.get(key);
+      // If same request is mirrored on converted order + draft, keep draft as source of truth.
+      if (!prev || (prev.source === 'order' && row.source === 'draft')) {
+        dedup.set(key, row);
+      }
+    };
     for (const order of orders) {
       const pp = order.pendingPayments;
       if (!Array.isArray(pp) || pp.length === 0) continue;
@@ -162,7 +171,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       const orderNumber = order.orderNumber || order.id;
       for (const request of pp) {
         if (!request || !request.id) continue;
-        out.push({
+        upsert({
           rowKey: `order-${order.id}-${request.id}`,
           source: 'order',
           orderId: order.id,
@@ -182,7 +191,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       const so = d.salesOrderNumber;
       for (const request of pp) {
         if (!request || !request.id) continue;
-        out.push({
+        upsert({
           rowKey: `draft-${d.id}-${request.id}`,
           source: 'draft',
           orderId: d.id,
@@ -194,12 +203,23 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         });
       }
     }
+    out.push(...dedup.values());
     out.sort((a, b) => {
       const ta = a.request?.createdAt?.toMillis?.() ?? a.request?.createdAt?.seconds ?? 0;
       const tb = b.request?.createdAt?.toMillis?.() ?? b.request?.createdAt?.seconds ?? 0;
       return tb - ta;
     });
     this.rows = out;
+  }
+
+  private requestDedupKey(row: PaymentRequestRow): string {
+    const reqId = String(row?.request?.id || '').trim();
+    if (reqId) return `id:${reqId}`;
+    const amount = this.money(Number(row?.request?.amount || 0));
+    const mode = String(row?.request?.mode || '').trim().toLowerCase();
+    const txn = String(row?.request?.transactionId || '').trim().toLowerCase();
+    const ts = row?.request?.createdAt?.toMillis?.() ?? row?.request?.createdAt?.seconds ?? 0;
+    return `f:${amount}|${mode}|${txn}|${ts}`;
   }
 
   filteredRows(): PaymentRequestRow[] {
@@ -290,11 +310,16 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         mode: request.mode || '',
         transactionId: request.transactionId || '',
         createdAt: Timestamp.now(),
+        approvedFromPendingId: String(request.id || ''),
         approvedByUserId: this.currentUserId || '',
         approvedByRole: this.currentUserRole || ''
       };
 
-      const payments = [...(order.payments || []), approvedPayment];
+      const existing = Array.isArray(order.payments) ? order.payments : [];
+      const alreadyPosted = existing.some(
+        (p: any) => String(p?.approvedFromPendingId || '').trim() === String(request.id || '').trim()
+      );
+      const payments = alreadyPosted ? existing : [...existing, approvedPayment];
       const pendingPayments = (order.pendingPayments || []).map((r: any) =>
         r.id === request.id
           ? {
@@ -333,6 +358,33 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       }
 
       await updateDoc(orderRef, updates);
+
+      // If order originated from a draft, keep draft payment state in sync.
+      const sourceDraftId = String(order?.sourceDraftId || '').trim();
+      if (sourceDraftId) {
+        const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${sourceDraftId}`);
+        const draftSnap = await getDoc(draftRef);
+        if (draftSnap.exists()) {
+          const d: any = draftSnap.data() || {};
+          await updateDoc(draftRef, {
+            payments,
+            pendingPayments,
+            paidAmount: newPaidAmount,
+            balance: newRemainingBalance,
+            paymentStatus: newRemainingBalance <= 0.01 ? 'complete' : 'partial',
+            timeline: [
+              ...(Array.isArray(d.timeline) ? d.timeline : []),
+              {
+                type: 'payment-approval',
+                message: `Payment approved from order: ₹${amount} via ${request.mode || ''}`,
+                createdAt: Timestamp.now()
+              }
+            ],
+            updatedAt: Timestamp.now()
+          } as any);
+        }
+      }
+
       await this.loadOrders();
       alert('Payment approved and posted to the order.');
     } catch (e) {
@@ -374,6 +426,14 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
         const redemptionTimestamp = Timestamp.now();
         const uid = this.currentUserId || '';
+        const convertedOrderId = String(d?.convertedOrderId || '').trim();
+        const convertedOrderRef = convertedOrderId
+          ? doc(this.firestore, `stores/${this.storeId}/orders/${convertedOrderId}`)
+          : null;
+        const convertedOrderSnap = convertedOrderRef ? await t.get(convertedOrderRef) : null;
+
+        const creditNoteWrites: Array<{ ref: any; payload: any }> = [];
+        const originalCreditOrderWrites = new Map<string, { ref: any; payload: any }>();
 
         for (const cn of creditLines) {
           const refPath = cn.refPath || `stores/${this.storeId}/creditNotes/${cn.id}`;
@@ -389,13 +449,16 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
           const noteDeduction = this.money(Number(cn.amount || 0));
 
-          t.update(creditNoteRef, {
+          creditNoteWrites.push({
+            ref: creditNoteRef,
+            payload: {
             status: 'redeemed',
             redeemedAt: redemptionTimestamp,
             redeemedOrderId: row.orderId,
             redeemedOrderNumber: d.orderNumber,
             redeemedAmount: noteDeduction,
             redeemedBy: uid
+            }
           });
 
           if (cdata.orderId) {
@@ -419,7 +482,10 @@ export class PaymentApprovalsQueueComponent implements OnInit {
                     }
                   : x
               );
-              t.update(originalCreditOrderRef, { creditNotes: updatedCreditNotes });
+              originalCreditOrderWrites.set(String(cdata.orderId), {
+                ref: originalCreditOrderRef,
+                payload: { creditNotes: updatedCreditNotes }
+              });
             }
           }
         }
@@ -504,7 +570,50 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         };
         if (creditNoteAdjustment) updates.creditNoteAdjustment = creditNoteAdjustment;
 
+        for (const w of creditNoteWrites) {
+          t.update(w.ref, w.payload);
+        }
+        for (const w of originalCreditOrderWrites.values()) {
+          t.update(w.ref, w.payload);
+        }
         t.update(draftRef, updates);
+
+        // If this draft is already converted, mirror payment state to the live order as well.
+        if (convertedOrderRef && convertedOrderSnap?.exists()) {
+            const o: any = convertedOrderSnap.data() || {};
+            const orderTimeline = [
+              ...(Array.isArray(o.timeline) ? o.timeline : []),
+              {
+                type: 'payment-approval',
+                message: `Payment approved from draft: ₹${amount}`,
+                createdAt: Timestamp.now()
+              }
+            ];
+            const snapshot = (o?.invoiceTotalsSnapshot && typeof o.invoiceTotalsSnapshot === 'object')
+              ? o.invoiceTotalsSnapshot
+              : {};
+            const mirroredSnapshot = {
+              ...snapshot,
+              subtotal: Number(snapshot?.subtotal ?? o?.subtotal ?? d?.subtotal ?? 0) || 0,
+              shipping: Number(snapshot?.shipping ?? o?.shipping ?? d?.shipping ?? 0) || 0,
+              discount: Number(snapshot?.discount ?? o?.discount ?? d?.discount ?? 0) || 0,
+              tax: snapshot?.tax ?? o?.tax ?? d?.tax ?? { cgst: 0, sgst: 0, igst: 0, total: 0 },
+              total: Number(snapshot?.total ?? o?.total ?? d?.total ?? 0) || 0,
+              payments
+            };
+            t.update(convertedOrderRef, {
+              sourceDraftId: row.orderId,
+              convertedFromDraft: true,
+              payments,
+              pendingPayments,
+              paidAmount: newPaidAmount,
+              balance: newBalance,
+              paymentStatus: newBalance <= 0.01 ? 'complete' : 'partial',
+              invoiceTotalsSnapshot: mirroredSnapshot,
+              timeline: orderTimeline,
+              updatedAt: Timestamp.now()
+            } as any);
+        }
       });
 
       await this.loadOrders();
@@ -559,6 +668,28 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         }
       ];
       await updateDoc(orderRef, { pendingPayments, timeline });
+
+      const sourceDraftId = String(order?.sourceDraftId || '').trim();
+      if (sourceDraftId) {
+        const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${sourceDraftId}`);
+        const draftSnap = await getDoc(draftRef);
+        if (draftSnap.exists()) {
+          const d: any = draftSnap.data() || {};
+          await updateDoc(draftRef, {
+            pendingPayments,
+            timeline: [
+              ...(Array.isArray(d.timeline) ? d.timeline : []),
+              {
+                type: 'payment-rejection',
+                message: `Payment request rejected from order: ₹${this.money(Number(request.amount || 0))} via ${request.mode || ''}`,
+                createdAt: Timestamp.now()
+              }
+            ],
+            updatedAt: Timestamp.now()
+          } as any);
+        }
+      }
+
       await this.loadOrders();
       alert('Payment request rejected.');
     } catch (e) {
@@ -605,6 +736,27 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         }
       ];
       await updateDoc(draftRef, { pendingPayments, timeline });
+
+      const convertedOrderId = String(order?.convertedOrderId || '').trim();
+      if (convertedOrderId) {
+        const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${convertedOrderId}`);
+        const os = await getDoc(orderRef);
+        if (os.exists()) {
+          const o: any = os.data() || {};
+          await updateDoc(orderRef, {
+            pendingPayments,
+            timeline: [
+              ...(Array.isArray(o.timeline) ? o.timeline : []),
+              {
+                type: 'payment-rejection',
+                message: `Draft payment request rejected: ₹${this.money(Number(request.amount || 0))} via ${request.mode || ''}`,
+                createdAt: Timestamp.now()
+              }
+            ],
+            updatedAt: Timestamp.now()
+          } as any);
+        }
+      }
       await this.loadOrders();
       alert('Payment request rejected.');
     } catch (e) {

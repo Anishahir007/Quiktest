@@ -29,7 +29,10 @@
       <div class="dv-card">
         <h4>Overview</h4>
         <div class="kv"><span>SO #</span><strong>{{ draft.salesOrderNumber || '—' }}</strong></div>
-        <div class="kv"><span>Order #</span><strong>{{ draft.orderNumber || draft.id }}</strong></div>
+        <div class="kv"><span>Order #</span><strong>{{ draftOrderDisplayId }}</strong></div>
+        @if (draft.convertedOrderId && draftOriginalOrderNumber && draftOriginalOrderNumber !== draftOrderDisplayId) {
+          <div class="kv"><span>Draft ref</span><strong>{{ draftOriginalOrderNumber }}</strong></div>
+        }
         <div class="kv"><span>Customer</span><strong>{{ (draft.firstName || '') + ' ' + (draft.lastName || '') }}</strong></div>
         <div class="kv"><span>Date</span><strong>{{ formatDate(draft.createdAt) }}</strong></div>
         <div class="kv"><span>Total</span><strong>{{ fmt(draft.total) }}</strong></div>

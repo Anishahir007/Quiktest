@@ -32,23 +32,45 @@
         <div class="col-md-3 text-md-end">
           <div class="small text-muted">Dispatched / Ordered</div>
           <div class="fw-semibold">{{ dispatchedTotal + scannedTotal }} / {{ orderedTotal }}</div>
-          <div class="small text-muted">Remaining: {{ remainingTotal - scannedTotal }}</div>
+          <div class="small text-muted">Order left (this challan): {{ remainingTotal - scannedTotal }}</div>
+          <div class="small text-muted">Max by stock (all lines): {{ dispatchableByStockTotal }}</div>
         </div>
       </div>
     </div>
+
+    @if (anyStockBlocked) {
+      <div class="alert alert-warning py-2 mb-3">
+        Some lines still have order quantity but <strong>no inventory</strong> at this location — challan cannot include them until stock is added or the order is reduced.
+      </div>
+    }
 
     <div class="card p-3 mb-3">
       <h6 class="mb-2">Scan Verification</h6>
       <div class="row g-2 align-items-end">
         <div class="col-md-8">
           <label class="form-label">Scan SKU / Barcode</label>
-          <input
-            type="text"
-            class="form-control"
-            [(ngModel)]="scanInput"
-            (keydown.enter)="onScanEnter()"
-            placeholder="Scan and press Enter"
-          />
+          <div class="input-group ch-scan-input-group">
+            <input
+              #scanField
+              type="text"
+              class="form-control"
+              [(ngModel)]="scanInput"
+              (keydown.enter)="onScanEnter()"
+              placeholder="Scan and press Enter"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              class="btn btn-outline-secondary ch-barcode-btn"
+              (click)="openBarcodeScanner()"
+              title="Scan with camera (phone or laptop)"
+            >
+              <i class="bi bi-upc-scan" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div class="col-md-4 text-md-end">
           <button type="button" class="btn btn-primary" (click)="onScanEnter()">Add Scan</button>
@@ -77,6 +99,42 @@
       }
     </div>
 
+    @if (showBarcodeScanner) {
+      <div class="barcode-scanner-overlay" (click)="$event.target === $event.currentTarget && closeBarcodeScanner()">
+        <div class="barcode-scanner-modal" (click)="$event.stopPropagation()">
+          <div class="barcode-scanner-header">
+            <h6>Scan SKU / Barcode</h6>
+            <button type="button" class="btn-close-scanner" (click)="closeBarcodeScanner()" aria-label="Close">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+          @if (barcodeScanError) {
+            <div class="barcode-scan-error">{{ barcodeScanError }}</div>
+          }
+          @if (barcodeScannerUnsupported) {
+            <div class="barcode-scan-fallback">
+              <p><i class="bi bi-camera-video-off"></i> Camera scan could not start in this browser.</p>
+              <p>
+                <strong>Phone (iPhone / Safari):</strong> use HTTPS, allow camera when prompted, then tap the scan icon again.
+                You can also type or paste the code in the field above and tap <strong>Add Scan</strong>.
+              </p>
+              <p>
+                <strong>USB scanner:</strong> click in the scan field and scan — same as POS.
+              </p>
+            </div>
+          } @else if (useHtml5Scanner) {
+            <div id="challan-barcode-reader" class="challan-h5q-mount"></div>
+            <p class="small text-muted mb-0 mt-2">Uses rear camera when available; tries front camera on laptops.</p>
+          } @else {
+            <div class="barcode-scanner-video-wrap">
+              <video #barcodeVideo playsinline muted autoplay class="barcode-video"></video>
+              <div class="barcode-scan-hint">Point camera at barcode</div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
     <div class="card p-3 mb-3">
       <h6 class="mb-2">Order Items (dispatch verification)</h6>
       <div class="table-responsive">
@@ -89,20 +147,24 @@
               <th>Size</th>
               <th class="text-end">Ordered</th>
               <th class="text-end">Already Dispatched</th>
+              <th class="text-end">Order left</th>
+              <th class="text-end">Stock cap</th>
               <th class="text-end">Scanned</th>
-              <th class="text-end">Remaining</th>
+              <th class="text-end">Can scan</th>
               <th>Size Breakup (Current Challan)</th>
             </tr>
           </thead>
           <tbody>
             @for (l of lines; track $index) {
-              <tr>
+              <tr [class.table-warning]="lineHasStockBlock(l)">
                 <td>{{ l.name }}</td>
                 <td>{{ l.sku || '—' }}</td>
                 <td>{{ l.color || '—' }}</td>
                 <td>{{ lineSizeDisplay(l) }}</td>
                 <td class="text-end">{{ l.orderedQty }}</td>
                 <td class="text-end">{{ l.alreadyDispatchedQty }}</td>
+                <td class="text-end">{{ remainingQty(l) }}</td>
+                <td class="text-end fw-semibold">{{ l.maxDispatchableByStock }}</td>
                 <td class="text-end fw-semibold">{{ l.scannedQty }}</td>
                 <td class="text-end">{{ scannableRemaining(l) }}</td>
                 <td class="small">

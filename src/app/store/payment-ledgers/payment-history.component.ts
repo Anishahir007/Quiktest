@@ -6,6 +6,7 @@ import { Firestore } from '@angular/fire/firestore';
 import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
 import {
   isAbandonedOrder,
+  isConvertedDraftForLedger,
   isDraftLikeOrder,
   isPoSalesDraftForLedger,
   mergeCreditNotePayments,
@@ -29,6 +30,8 @@ export interface PaymentHistoryRow {
   amount: number;
   amountDisplay: string;
   reference: string;
+  /** Hidden token used to collapse mirror rows (same payment posted on order + converted draft). */
+  mirrorDedupKey: string;
   /** Lowercase concatenation for search (customer, phone, order ref, ids, mode, reference). */
   searchBlob: string;
 }
@@ -99,10 +102,12 @@ export class PaymentHistoryComponent implements OnInit {
       }
       for (const d of drafts || []) {
         if (!isPoSalesDraftForLedger(d)) continue;
+        if (isConvertedDraftForLedger(d)) continue;
         rows.push(...this.historyRowsFromDoc(d, 'draft_po'));
       }
-      rows.sort((a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0));
-      this.allRows = rows;
+      const deduped = this.dedupeMirrorRows(rows);
+      deduped.sort((a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0));
+      this.allRows = deduped;
       this.applyFilters();
     } catch (e) {
       console.error('payment-history load', e);
@@ -136,6 +141,10 @@ export class PaymentHistoryComponent implements OnInit {
     const phone = String(docData?.phone || '').trim();
     const cid = String(docData?.customerId || '').trim();
     const docId = String(docData?.id || '');
+    const linkedDraftId =
+      source === 'order'
+        ? String(docData?.sourceDraftId || '').trim()
+        : docId;
     const soNum = docData?.salesOrderNumber;
     const soStr = soNum != null && soNum !== '' ? String(soNum) : '';
     let documentLabel = '';
@@ -162,7 +171,23 @@ export class PaymentHistoryComponent implements OnInit {
       const modeDisplay = this.paymentModeLabel(mode);
       const reference =
         String(p?.reference || p?.txnId || p?.transactionId || '').trim() || '—';
+      const approvedFromPendingId = String(p?.approvedFromPendingId || '').trim();
+      const paymentId = String(p?.id || '').trim();
       const sourceLabel = source === 'order' ? 'Order' : 'Draft PO';
+      const ts = paymentDate?.getTime() || 0;
+      const fallbackMirrorKey = [
+        linkedDraftId || 'no-draft-link',
+        amount.toFixed(2),
+        mode,
+        reference.toLowerCase(),
+        ts,
+      ].join('|');
+      const mirrorDedupKey =
+        approvedFromPendingId
+          ? `pending:${approvedFromPendingId}`
+          : paymentId
+            ? `pid:${paymentId}`
+            : `fallback:${fallbackMirrorKey}`;
       const row: PaymentHistoryRow = {
         rowTrackId: `${source}-${docId}-${i}-${paymentDate?.getTime() || 0}`,
         paymentDate,
@@ -180,6 +205,7 @@ export class PaymentHistoryComponent implements OnInit {
         amount,
         amountDisplay: this.formatMoney(amount),
         reference,
+        mirrorDedupKey,
         searchBlob: ''
       };
       row.searchBlob = [
@@ -200,6 +226,27 @@ export class PaymentHistoryComponent implements OnInit {
       out.push(row);
     }
     return out;
+  }
+
+  private dedupeMirrorRows(rows: PaymentHistoryRow[]): PaymentHistoryRow[] {
+    const map = new Map<string, PaymentHistoryRow>();
+    for (const r of rows) {
+      const k = String(r?.mirrorDedupKey || '').trim();
+      if (!k) {
+        map.set(`row:${r.rowTrackId}`, r);
+        continue;
+      }
+      const prev = map.get(k);
+      if (!prev) {
+        map.set(k, r);
+        continue;
+      }
+      // Prefer order row over draft mirror row when both represent same payment.
+      if (prev.source === 'draft_po' && r.source === 'order') {
+        map.set(k, r);
+      }
+    }
+    return Array.from(map.values());
   }
 
   private toDate(v: any): Date | null {

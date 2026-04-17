@@ -1,4 +1,11 @@
-import { Component, OnInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -32,6 +39,8 @@ type ChallanLine = {
   orderedQty: number;
   alreadyDispatchedQty: number;
   scannedQty: number;
+  /** Max units/sets scannable for this line: min(order remaining, current stock). */
+  maxDispatchableByStock: number;
   /** Per-size counts for this challan; drives packing slip columns. */
   sizeBreakupRunning: Record<string, number>;
   /** For set items: quantity contribution of each size for one scanned set. */
@@ -45,7 +54,10 @@ type ChallanLine = {
   templateUrl: './create-draft-challan.component.html',
   styleUrls: ['./create-draft-challan.component.css'],
 })
-export class CreateDraftChallanComponent implements OnInit {
+export class CreateDraftChallanComponent implements OnInit, OnDestroy {
+  @ViewChild('barcodeVideo') barcodeVideo!: ElementRef<HTMLVideoElement>;
+  @ViewChild('scanField') scanField!: ElementRef<HTMLInputElement>;
+
   storeId = '';
   draftId = '';
   loading = true;
@@ -64,15 +76,33 @@ export class CreateDraftChallanComponent implements OnInit {
   private challanCustomer: any | null = null;
   private productColorById: Record<string, string> = {};
   private productHsnById: Record<string, string> = {};
+  /** Full product docs for stock caps (same location rules as inventory deduction). */
+  private productById: Record<string, any> = {};
   /** Cache for peekNextChallanNo — cleared after every successful createChallan. */
   private cachedChallanNo: string | null = null;
+
+  // Camera barcode / QR scan (native BarcodeDetector + html5-qrcode fallback for Safari / iPhone)
+  showBarcodeScanner = false;
+  useHtml5Scanner = false;
+  barcodeScanError = '';
+  barcodeScannerUnsupported = false;
+  private barcodeScanHandled = false;
+  private barcodeStream: MediaStream | null = null;
+  private barcodeDetector: any = null;
+  private barcodeScanRaf: number | null = null;
+  private html5QrCode: any = null;
 
   constructor(
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
-    private challanInvoice: ChallanInvoiceService
+    private challanInvoice: ChallanInvoiceService,
+    private cdr: ChangeDetectorRef
   ) {}
+
+  ngOnDestroy(): void {
+    void this.closeBarcodeScanner();
+  }
 
   async ngOnInit(): Promise<void> {
     const slug = this.route.parent?.parent?.snapshot?.paramMap?.get('slug') || '';
@@ -111,7 +141,7 @@ export class CreateDraftChallanComponent implements OnInit {
         const selectedSizes = setCfg.selectedSizes;
         return {
         productId,
-        variantId: String(it?.variantId || it?.selectedOptionId || '').trim(),
+        variantId: this.resolveVariantIdFromDraftItem(it),
         name: String(it?.name || 'Item'),
         sku,
         hsn: String(it?.hsn || this.productHsnById[productId] || '621142').trim() || '621142',
@@ -122,9 +152,13 @@ export class CreateDraftChallanComponent implements OnInit {
         orderedQty,
         alreadyDispatchedQty: Math.min(orderedQty, already),
         scannedQty: 0,
+        maxDispatchableByStock: 0,
         sizeBreakupRunning: {},
         setSizeQtyPerSet: setCfg.setSizeQtyPerSet,
       };});
+      for (const line of this.lines) {
+        line.maxDispatchableByStock = this.computeMaxDispatchableByStock(line);
+      }
       this.challanNoPreview = await this.peekNextChallanNo();
     } catch (e) {
       console.error(e);
@@ -173,6 +207,7 @@ export class CreateDraftChallanComponent implements OnInit {
   private async loadProductMetaForDraftItems(): Promise<void> {
     this.productColorById = {};
     this.productHsnById = {};
+    this.productById = {};
     const items = Array.isArray(this.draft?.items) ? this.draft.items : [];
     const rawIds: string[] = items.map((it: any) => String(it?.productId || it?.id || '').trim());
     const ids: string[] = Array.from(new Set(rawIds.filter((x: string) => x.length > 0)));
@@ -183,6 +218,7 @@ export class CreateDraftChallanComponent implements OnInit {
           const ps = await getDoc(doc(this.firestore, `stores/${this.storeId}/products/${pid}`));
           if (!ps.exists()) return;
           const pd: any = ps.data() || {};
+          this.productById[pid] = pd;
           const color = String(pd?.color || '').trim();
           const hsn = String(pd?.hsn || pd?.hsnCode || '').trim();
           if (color) this.productColorById[pid] = color;
@@ -192,6 +228,122 @@ export class CreateDraftChallanComponent implements OnInit {
         }
       })
     );
+  }
+
+  /** Real color-variant id from draft line (avoids storing `cvset:…` as variantId). */
+  private resolveVariantIdFromDraftItem(it: any): string {
+    const so = String(it?.selectedOptionId || '').trim();
+    let m = so.match(/^cvset:([^:]+):/);
+    if (m?.[1]) return m[1].trim();
+    m = so.match(/^cv:([^:]+):/);
+    if (m?.[1]) return m[1].trim();
+    const direct = String(it?.variantId || '').trim();
+    if (direct && !direct.includes(':')) return direct;
+    return '';
+  }
+
+  private draftStockLocationId(): string {
+    return String(this.draft?.location?.id || 'primary').trim() || 'primary';
+  }
+
+  private findVariantForChallanLine(product: any, line: ChallanLine): any | null {
+    if (!product?.useColorVariants || !Array.isArray(product.colorVariants)) return null;
+    const vid = String(line.variantId || '').trim();
+    if (vid) {
+      const v = product.colorVariants.find((x: any) => String(x?.id || '') === vid);
+      if (v) return v;
+    }
+    const cn = this.normalize(line.color);
+    if (cn) {
+      const v = product.colorVariants.find(
+        (x: any) => this.normalize(String(x?.color || x?.colorName || x?.name || '')) === cn
+      );
+      if (v) return v;
+    }
+    return product.colorVariants[0] || null;
+  }
+
+  private readSizeInventoryPrimaryVariant(variant: any, sizeNorm: string): number {
+    const rows = Array.isArray(variant?.sizes) ? variant.sizes : [];
+    const row = rows.find((s: any) => this.normalizeSizeLabel(String(s?.label || '')) === sizeNorm);
+    return Math.max(0, Number(row?.inventory || 0));
+  }
+
+  private readSizeInventoryPrimaryPlain(product: any, sizeNorm: string): number {
+    const rows = Array.isArray(product?.sizes) ? product.sizes : [];
+    const row = rows.find((s: any) => this.normalizeSizeLabel(String(s?.label || '')) === sizeNorm);
+    return Math.max(0, Number(row?.inventory || 0));
+  }
+
+  private readBranchStock(product: any, locId: string, variantId: string, sizeNorm: string): number {
+    const branch =
+      product?.locationStock && typeof product.locationStock === 'object'
+        ? product.locationStock[locId] || {}
+        : {};
+    const key = variantId ? variantStockKey(variantId, sizeNorm) : sizeNorm;
+    return Math.max(0, Number(branch[key] || 0));
+  }
+
+  /** On-hand qty for one size on this line (respects draft warehouse / primary). */
+  private inventoryForLineSize(product: any, line: ChallanLine, sizeNorm: string): number {
+    const locId = this.draftStockLocationId();
+    const isMain = locId === 'primary';
+    if (product?.useColorVariants && Array.isArray(product.colorVariants)) {
+      const v = this.findVariantForChallanLine(product, line);
+      const vid = v ? String(v.id || '') : '';
+      if (isMain) {
+        if (!v) return 0;
+        return this.readSizeInventoryPrimaryVariant(v, sizeNorm);
+      }
+      return this.readBranchStock(product, locId, vid, sizeNorm);
+    }
+    if (isMain) {
+      return this.readSizeInventoryPrimaryPlain(product, sizeNorm);
+    }
+    return this.readBranchStock(product, locId, '', sizeNorm);
+  }
+
+  /**
+   * How many units (non-set) or sets (set line) can still be dispatched for this line,
+   * capped by order remaining and live stock.
+   */
+  private computeMaxDispatchableByStock(line: ChallanLine): number {
+    const remaining = this.remainingQty(line);
+    if (remaining <= 0) return 0;
+    const product = this.productById[line.productId];
+    if (!product) return 0;
+
+    if (line.isSet && line.selectedSizes.length > 0) {
+      let maxSets = Number.POSITIVE_INFINITY;
+      for (const s of line.selectedSizes) {
+        const nk = this.normSizeKey(s);
+        const need = Math.max(1, Number(line.setSizeQtyPerSet?.[nk] || 1));
+        const inv = this.inventoryForLineSize(product, line, this.normalizeSizeLabel(nk));
+        const can = Math.floor(inv / need);
+        maxSets = Math.min(maxSets, can);
+      }
+      if (!Number.isFinite(maxSets)) maxSets = 0;
+      return Math.min(remaining, Math.max(0, maxSets));
+    }
+
+    const sizeKey = this.normalizeSizeLabel(this.defaultSizeKeyForLine(line));
+    if (!sizeKey) return 0;
+    const inv = this.inventoryForLineSize(product, line, sizeKey);
+    return Math.min(remaining, inv);
+  }
+
+  /** True if this line still has order qty left but no stock to ship. */
+  lineHasStockBlock(line: ChallanLine): boolean {
+    return this.remainingQty(line) > 0 && line.maxDispatchableByStock <= 0;
+  }
+
+  get anyStockBlocked(): boolean {
+    return this.lines.some((l) => this.lineHasStockBlock(l));
+  }
+
+  /** Sum of max dispatchable across lines (stock-capped). */
+  get dispatchableByStockTotal(): number {
+    return this.lines.reduce((s, l) => s + l.maxDispatchableByStock, 0);
   }
 
   private extractSetSizeConfig(it: any): { selectedSizes: string[]; setSizeQtyPerSet: Record<string, number> } {
@@ -342,7 +494,7 @@ export class CreateDraftChallanComponent implements OnInit {
     if (!line) return 'Unknown line';
     const color = line.color || 'No Color';
     const size = this.lineSizeDisplay(line);
-    return `${line.name} | ${line.sku || '—'} | ${color} | ${size} | Remaining ${this.scannableRemaining(line)}`;
+    return `${line.name} | ${line.sku || '—'} | ${color} | ${size} | Can scan ${this.scannableRemaining(line)} / cap ${line.maxDispatchableByStock}`;
   }
 
   private clearPendingScanSelection(): void {
@@ -364,7 +516,14 @@ export class CreateDraftChallanComponent implements OnInit {
   private applyScanToLine(idx: number, raw: string): void {
     const line = this.lines[idx];
     if (!line) return;
-    const cap = this.remainingQty(line);
+    const cap = line.maxDispatchableByStock;
+    if (line.scannedQty >= cap) {
+      this.scanMessage =
+        cap <= 0
+          ? `No stock to dispatch for this line: ${line.name}`
+          : `Max scannable for this line is ${cap} (stock / order cap).`;
+      return;
+    }
     const parsedSizeFromScan = this.sizeKeyFromScan(line, raw);
     // For set products without an explicit size token in scan,
     // one scan means one full set -> increment every selected size once.
@@ -419,13 +578,13 @@ export class CreateDraftChallanComponent implements OnInit {
   }
 
   /** Qty still allowed on this order line (ordered minus prior challans). */
-  remainingQty(line: ChallanLine): number {
+  public remainingQty(line: ChallanLine): number {
     return Math.max(0, Number(line.orderedQty || 0) - Number(line.alreadyDispatchedQty || 0));
   }
 
-  /** How many more units can be scanned on this line in the current challan (cannot exceed remainingQty). */
+  /** How many more units/sets can be scanned (capped by stock and order remaining). */
   scannableRemaining(line: ChallanLine): number {
-    return Math.max(0, this.remainingQty(line) - Number(line.scannedQty || 0));
+    return Math.max(0, Number(line.maxDispatchableByStock || 0) - Number(line.scannedQty || 0));
   }
 
   private lineKey(productId: string, sku: string, color: string, size: string): string {
@@ -667,9 +826,14 @@ export class CreateDraftChallanComponent implements OnInit {
       alert('Please scan products before creating challan.');
       return;
     }
-    const over = lines.find((l) => l.scannedQty > this.remainingQty(l));
-    if (over) {
-      alert(`Scanned qty exceeds remaining for item: ${over.name}`);
+    const overOrder = lines.find((l) => l.scannedQty > this.remainingQty(l));
+    if (overOrder) {
+      alert(`Scanned qty exceeds order remaining for item: ${overOrder.name}`);
+      return;
+    }
+    const overStock = lines.find((l) => l.scannedQty > l.maxDispatchableByStock);
+    if (overStock) {
+      alert(`Scanned qty exceeds available stock for item: ${overStock.name}`);
       return;
     }
     this.creating = true;
@@ -782,6 +946,227 @@ export class CreateDraftChallanComponent implements OnInit {
       challanDateText,
       crmCustomer: this.challanCustomer,
     });
+  }
+
+  openBarcodeScanner(): void {
+    this.showBarcodeScanner = true;
+    this.barcodeScanError = '';
+    this.barcodeScannerUnsupported = false;
+    this.barcodeScanHandled = false;
+    this.useHtml5Scanner = false;
+    setTimeout(() => void this.beginBarcodeScanning(), 200);
+  }
+
+  closeBarcodeScanner(): void {
+    void this.stopAllBarcodeScanning();
+    this.showBarcodeScanner = false;
+    this.barcodeScanError = '';
+    this.useHtml5Scanner = false;
+    setTimeout(() => this.scanField?.nativeElement?.focus(), 100);
+  }
+
+  private async beginBarcodeScanning(): Promise<void> {
+    if (!this.showBarcodeScanner) return;
+    const win = window as any;
+    const hasNative = typeof win.BarcodeDetector === 'function';
+    if (hasNative) {
+      await this.tryNativeBarcodeScanner();
+    } else {
+      this.useHtml5Scanner = true;
+      this.cdr.detectChanges();
+      setTimeout(() => void this.tryHtml5BarcodeScanner(), 0);
+    }
+  }
+
+  private async getVideoStreamPreferRear(): Promise<MediaStream> {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Camera not supported in this browser');
+    }
+    const attempts: MediaStreamConstraints[] = [
+      { video: { facingMode: { ideal: 'environment' } } },
+      { video: { facingMode: 'environment' } },
+      { video: { facingMode: { ideal: 'user' } } },
+      { video: { facingMode: 'user' } },
+      { video: true },
+    ];
+    let lastErr: any = null;
+    for (const c of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(c);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error('Could not open camera');
+  }
+
+  private async tryNativeBarcodeScanner(): Promise<void> {
+    const win = window as any;
+    const video = this.barcodeVideo?.nativeElement;
+    if (!video) {
+      this.fallbackToHtml5AfterNativeFail();
+      return;
+    }
+    try {
+      this.barcodeDetector = new win.BarcodeDetector({
+        formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'codabar', 'qr_code'],
+      });
+      this.barcodeStream = await this.getVideoStreamPreferRear();
+      video.setAttribute('playsinline', 'true');
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = this.barcodeStream;
+      await video.play();
+      this.detectBarcodeLoop(video);
+    } catch (e: any) {
+      console.error('Native barcode camera error', e);
+      this.stopNativeBarcodeCameraOnly();
+      this.fallbackToHtml5AfterNativeFail();
+    }
+  }
+
+  private fallbackToHtml5AfterNativeFail(): void {
+    if (!this.showBarcodeScanner) return;
+    this.useHtml5Scanner = true;
+    this.cdr.detectChanges();
+    setTimeout(() => void this.tryHtml5BarcodeScanner(), 0);
+  }
+
+  private detectBarcodeLoop(video: HTMLVideoElement): void {
+    if (!this.showBarcodeScanner || !this.barcodeDetector || !video.srcObject) return;
+    this.barcodeDetector
+      .detect(video)
+      .then((codes: any[]) => {
+        if (codes && codes.length > 0 && codes[0].rawValue) {
+          void this.onBarcodeScannedFromCamera(codes[0].rawValue);
+          return;
+        }
+        this.barcodeScanRaf = requestAnimationFrame(() => this.detectBarcodeLoop(video));
+      })
+      .catch(() => {
+        this.barcodeScanRaf = requestAnimationFrame(() => this.detectBarcodeLoop(video));
+      });
+  }
+
+  private async tryHtml5BarcodeScanner(): Promise<void> {
+    if (!this.showBarcodeScanner || this.barcodeScanHandled) return;
+    const el = document.getElementById('challan-barcode-reader');
+    if (!el) {
+      this.barcodeScanError = 'Scanner not ready — close and tap the scan icon again.';
+      return;
+    }
+    try {
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+      const formats = [
+        Html5QrcodeSupportedFormats.QR_CODE,
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODABAR,
+      ];
+      await this.stopHtml5ScannerOnly();
+      this.html5QrCode = new Html5Qrcode('challan-barcode-reader', {
+        verbose: false,
+        formatsToSupport: formats,
+        useBarCodeDetectorIfSupported: true,
+      });
+      const config = { fps: 10, qrbox: { width: 280, height: 200 } };
+      const onOk = (text: string) => {
+        void this.onBarcodeScannedFromCamera(text);
+      };
+      const onFail = () => {};
+      try {
+        await this.html5QrCode.start({ facingMode: 'environment' }, config, onOk, onFail);
+      } catch {
+        try {
+          await this.html5QrCode.start({ facingMode: 'user' }, config, onOk, onFail);
+        } catch {
+          const cams = await Html5Qrcode.getCameras();
+          if (!cams?.length) throw new Error('No camera found');
+          await this.html5QrCode.start(cams[0].id, config, onOk, onFail);
+        }
+      }
+    } catch (e: any) {
+      console.error('Html5Qrcode error', e);
+      this.barcodeScanError =
+        e?.message ||
+        'Camera scan failed. Use a USB scanner in the field above, or ensure HTTPS and camera permission.';
+      this.barcodeScannerUnsupported = true;
+      await this.stopHtml5ScannerOnly();
+    }
+  }
+
+  private async onBarcodeScannedFromCamera(code: string): Promise<void> {
+    const raw = String(code || '').trim();
+    if (!raw || this.barcodeScanHandled) return;
+    this.barcodeScanHandled = true;
+    this.playScanBeep();
+    await this.stopAllBarcodeScanning();
+    this.showBarcodeScanner = false;
+    this.cdr.detectChanges();
+    this.scanInput = raw;
+    this.onScanEnter();
+    setTimeout(() => this.scanField?.nativeElement?.focus(), 100);
+  }
+
+  private playScanBeep(): void {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      if (ctx.state === 'suspended') void ctx.resume();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 2400;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.1);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private stopNativeBarcodeCameraOnly(): void {
+    if (this.barcodeScanRaf != null) {
+      cancelAnimationFrame(this.barcodeScanRaf);
+      this.barcodeScanRaf = null;
+    }
+    this.barcodeDetector = null;
+    if (this.barcodeStream) {
+      this.barcodeStream.getTracks().forEach((t) => t.stop());
+      this.barcodeStream = null;
+    }
+    const video = this.barcodeVideo?.nativeElement;
+    if (video && video.srcObject) {
+      video.srcObject = null;
+    }
+  }
+
+  private async stopHtml5ScannerOnly(): Promise<void> {
+    if (!this.html5QrCode) return;
+    try {
+      await this.html5QrCode.stop();
+    } catch {
+      /* not scanning */
+    }
+    try {
+      this.html5QrCode.clear();
+    } catch {
+      /* ignore */
+    }
+    this.html5QrCode = null;
+  }
+
+  private async stopAllBarcodeScanning(): Promise<void> {
+    this.stopNativeBarcodeCameraOnly();
+    await this.stopHtml5ScannerOnly();
   }
 
   private esc(v: any): string {

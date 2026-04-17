@@ -52,10 +52,15 @@
             }
             @if (barcodeScannerUnsupported) {
               <div class="barcode-scan-fallback">
-                <p><i class="bi bi-upc-scan"></i> Camera scanner not supported in this browser.</p>
-                <p><strong>Laptop:</strong> Connect a USB barcode scanner, click in the search box above, and scan. Product will be added automatically.</p>
-                <p><strong>Phone:</strong> Type or paste the barcode in the search box and press Enter.</p>
+                <p><i class="bi bi-camera-video-off"></i> Camera scan could not start.</p>
+                <p>
+                  <strong>iPhone / Safari:</strong> open the app over <strong>HTTPS</strong>, allow camera when prompted, then try again. You can also type the code in the search box or use a USB scanner.
+                </p>
+                <p><strong>Laptop:</strong> USB barcode scanner in the search box works like before.</p>
               </div>
+            } @else if (useHtml5Scanner) {
+              <div id="pos-barcode-reader" class="pos-h5q-mount"></div>
+              <p class="small text-muted mb-0 mt-2">Rear camera when available; front camera on some devices.</p>
             } @else {
               <div class="barcode-scanner-video-wrap">
                 <video #barcodeVideo playsinline muted autoplay class="barcode-video"></video>
