@@ -197,14 +197,37 @@
                 <ul class="submenu">
                   @for (child of item.children; track child.label) {
                     <li [class.active]="isRouteActive(child)">
-                      <a
-                        [routerLink]="getStoreNavLink(child.route)"
-                        routerLinkActive="router-link-active"
-                        [routerLinkActiveOptions]="{ exact: true }"
-                        (click)="closeMobileSidebar()"
-                      >
-                        {{ child.label }}
-                      </a>
+                      @if (!child.children) {
+                        <a
+                          [routerLink]="getStoreNavLink(child.route)"
+                          routerLinkActive="router-link-active"
+                          [routerLinkActiveOptions]="{ exact: true }"
+                          (click)="closeMobileSidebar()"
+                        >
+                          {{ child.label }}
+                        </a>
+                      } @else {
+                        <div class="submenu-toggle submenu-toggle--nested" (click)="toggleSubmenu(child)">
+                          <span class="nav-label">{{ child.label }}</span>
+                          <i class="bi submenu-arrow" [ngClass]="child.isOpen ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                        </div>
+                        @if (child.isOpen) {
+                          <ul class="submenu submenu--nested">
+                            @for (grandChild of child.children; track grandChild.label) {
+                              <li [class.active]="isRouteActive(grandChild)">
+                                <a
+                                  [routerLink]="getStoreNavLink(grandChild.route)"
+                                  routerLinkActive="router-link-active"
+                                  [routerLinkActiveOptions]="{ exact: true }"
+                                  (click)="closeMobileSidebar()"
+                                >
+                                  {{ grandChild.label }}
+                                </a>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      }
                     </li>
                   }
                 </ul>

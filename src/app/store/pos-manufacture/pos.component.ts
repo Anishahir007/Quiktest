@@ -97,6 +97,8 @@ export interface AgentEntry {
   commissionType?: 'percentage' | 'fixed' | 'tiered' | 'category';
   commissionRate?: number;
   fixedAmount?: number;
+  tieredRanges?: Array<{ min: number; max: number; rate: number }>;
+  maxCommissionCap?: number;
 }
 
 @Component({
@@ -638,16 +640,31 @@ export class PosComponent implements OnInit, OnDestroy {
       const snap = await getDocs(usersRef);
       const list: SalesPersonEntry[] = [];
       snap.docs.forEach(d => {
-        const data = d.data();
-        const role = this.normalizeRole(String(data['roleProfileName'] || data['role'] || ''));
-        if (role === 'sales person') {
+        const data: any = d.data();
+        const roleCandidates = [
+          this.normalizeRole(String(data?.roleProfileName || '')),
+          this.normalizeRole(String(data?.role || '')),
+          this.normalizeRole(String(data?.userRole || ''))
+        ].filter(Boolean);
+        const looksLikeSalesPerson = roleCandidates.some((r) => r === 'sales person' || r === 'salesperson');
+
+        const parsedFixed = Number(data?.fixedCommissionAmount ?? data?.fixedAmount ?? 0) || 0;
+        const parsedRate = Number(data?.commissionRate ?? data?.commission ?? data?.commissionPercentage ?? 0) || 0;
+        const hasCommissionConfig = parsedFixed > 0 || parsedRate > 0 || String(data?.commissionType || '').trim().length > 0;
+
+        if (looksLikeSalesPerson || hasCommissionConfig) {
           const name = (data['name'] || '').trim() || d.id;
+          const normalizedType = String(data?.commissionType || '').toLowerCase().trim();
+          const commissionType: 'percentage' | 'fixed' =
+            normalizedType === 'fixed' || (normalizedType !== 'percentage' && parsedFixed > 0)
+              ? 'fixed'
+              : 'percentage';
           list.push({
             id: d.id,
             name,
-            commissionType: data['commissionType'] === 'fixed' ? 'fixed' : 'percentage',
-            commissionRate: Number(data['commissionRate']) || 0,
-            fixedCommissionAmount: Number(data['fixedCommissionAmount']) || 0,
+            commissionType,
+            commissionRate: parsedRate,
+            fixedCommissionAmount: parsedFixed,
           });
         }
       });
@@ -701,14 +718,45 @@ export class PosComponent implements OnInit, OnDestroy {
   get selectedAgentCommission(): number {
     const ag = this.selectedAgent;
     if (!ag || !this.totals?.total) return 0;
+    const orderValue = Number(this.totals.total || 0);
+    if (orderValue <= 0) return 0;
+
+    let commission = 0;
     if (ag.commissionType === 'fixed') {
-      return Math.round((Number(ag.fixedAmount || 0)) * 100) / 100;
-    }
-    if (ag.commissionType === 'percentage') {
+      commission = Number(ag.fixedAmount || 0);
+    } else if (ag.commissionType === 'tiered') {
+      const tiers = Array.isArray(ag.tieredRanges) ? [...ag.tieredRanges] : [];
+      if (tiers.length) {
+        const sortedTiers = tiers
+          .map((t) => ({
+            min: Number(t?.min || 0),
+            max: Number(t?.max || 0),
+            rate: Number(t?.rate || 0)
+          }))
+          .sort((a, b) => a.min - b.min);
+        let matched = sortedTiers.find((t) => orderValue >= t.min && orderValue <= t.max) || null;
+        if (!matched) {
+          for (let i = sortedTiers.length - 1; i >= 0; i--) {
+            if (orderValue > sortedTiers[i].max) {
+              matched = sortedTiers[i];
+              break;
+            }
+          }
+        }
+        if (matched) {
+          commission = (orderValue * matched.rate) / 100;
+        }
+      }
+    } else {
+      // category and percentage both use configured fallback rate on order total
       const rate = Number(ag.commissionRate || 0);
-      return Math.round((this.totals.total * rate / 100) * 100) / 100;
+      commission = (orderValue * rate) / 100;
     }
-    return 0;
+    const cap = Number(ag.maxCommissionCap || 0);
+    if (cap > 0 && commission > cap) {
+      commission = cap;
+    }
+    return Math.round(commission * 100) / 100;
   }
 
   /** Commission label for selected agent (e.g. "5%" or "₹50/order"). */
@@ -719,9 +767,23 @@ export class PosComponent implements OnInit, OnDestroy {
       const amt = Number(ag.fixedAmount || 0);
       return amt > 0 ? `₹${amt}/order` : '';
     }
+    if (ag.commissionType === 'tiered') {
+      const tiers = Array.isArray(ag.tieredRanges) ? ag.tieredRanges : [];
+      if (!tiers.length) return '';
+      const current = Number(this.totals?.total || 0);
+      const sorted = [...tiers]
+        .map((t) => ({ min: Number(t?.min || 0), max: Number(t?.max || 0), rate: Number(t?.rate || 0) }))
+        .sort((a, b) => a.min - b.min);
+      const matched = sorted.find((t) => current >= t.min && current <= t.max) || sorted[sorted.length - 1];
+      return matched?.rate > 0 ? `${matched.rate}% (tier)` : '';
+    }
     if (ag.commissionType === 'percentage') {
       const rate = Number(ag.commissionRate || 0);
       return rate > 0 ? `${rate}%` : '';
+    }
+    if (ag.commissionType === 'category') {
+      const rate = Number(ag.commissionRate || 0);
+      return rate > 0 ? `${rate}% (category)` : 'Category-wise';
     }
     return '';
   }
@@ -1184,7 +1246,9 @@ export class PosComponent implements OnInit, OnDestroy {
           gstin: String(data?.gstin || data?.gstNumber || '').trim(),
           commissionType: data?.commissionType || 'percentage',
           commissionRate: Number(data?.commissionRate || 0),
-          fixedAmount: Number(data?.fixedAmount || data?.fixedCommissionAmount || 0)
+          fixedAmount: Number(data?.fixedAmount || data?.fixedCommissionAmount || 0),
+          tieredRanges: Array.isArray(data?.tieredRanges) ? data.tieredRanges : [],
+          maxCommissionCap: Number(data?.maxCommissionCap || 0)
         } as AgentEntry;
       }).filter(a => !!a.name);
       this.agentsList = list;
@@ -3113,8 +3177,10 @@ export class PosComponent implements OnInit, OnDestroy {
         invoiceFormat: this.invoiceFormat,
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
+        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null,
         agentId: this.selectedAgent?.id || null,
         agentName: this.selectedAgent?.name || '',
+        agentCommissionAmount: this.selectedAgent ? this.selectedAgentCommission : null,
         orderNumber: this.loadedDraftOrderNumber || this.generateOrderNumber(),
       };
 
@@ -3391,8 +3457,10 @@ export class PosComponent implements OnInit, OnDestroy {
         pendingPayments: [],
         salesPersonId: this.selectedSalesPerson?.id || null,
         salesPersonName: this.selectedSalesPerson?.name || '',
+        salesPersonCommissionAmount: this.selectedSalesPerson ? this.selectedSalesPersonCommission : null,
         agentId: this.isManufacturerStore ? (this.selectedAgent?.id || null) : null,
         agentName: this.isManufacturerStore ? (this.selectedAgent?.name || '') : '',
+        agentCommissionAmount: this.isManufacturerStore && this.selectedAgent ? this.selectedAgentCommission : null,
         orderNumber: this.loadedDraftOrderNumber || this.generateOrderNumber()
       };
       if (this.isManufacturerStore && this.hasBillingAddressSaved) {

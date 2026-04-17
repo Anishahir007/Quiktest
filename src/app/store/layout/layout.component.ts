@@ -228,6 +228,21 @@ export class LayoutComponent implements OnInit, OnDestroy {
       manufacturerOnly: true,
       allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
       children: [
+        {
+          label: 'Sales & invoice',
+          isOpen: false,
+          allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
+          children: [
+            { label: 'Sales orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Draft orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Tax invoices', route: '/accounts/tax-invoices', moduleKey: 'accounts.orderTaxInvoices', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Debit & credit notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Payment receipts', route: '/accounts/total-payments', moduleKey: 'accounts.totalPayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Complete payments', route: '/accounts/complete-payments', moduleKey: 'accounts.completePayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Payment history', route: '/accounts/payment-history', moduleKey: 'accounts.completePayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true }
+          ]
+        },
         { label: 'All Products', route: '/products', moduleKey: 'products.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
@@ -242,23 +257,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
         { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         { label: 'Add Purchase', route: '/purchase/add', moduleKey: 'purchase.create', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Draft Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true },
-        { label: 'Accounts receivable', route: '/accounts/receivables', moduleKey: 'accounts.receivable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Accounts payable', route: '/accounts/payables', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Payout receipt', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        {
+          label: 'Banking & payable',
+          isOpen: false,
+          allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
+          children: [
+            { label: 'Bank master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+            { label: 'A/C payable', route: '/accounts/payables', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'A/C receivable', route: '/accounts/receivables', moduleKey: 'accounts.receivable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
+          ]
+        },
         { label: 'Profit & loss', route: '/accounts/profit-loss', moduleKey: 'accounts.profitLoss', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Customer payment ledger', route: '/accounts/customer-payments', moduleKey: 'accounts.customerLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Order tax invoices', route: '/accounts/tax-invoices', moduleKey: 'accounts.orderTaxInvoices', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Total payments', route: '/accounts/total-payments', moduleKey: 'accounts.totalPayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Complete payments', route: '/accounts/complete-payments', moduleKey: 'accounts.completePayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Payment history', route: '/accounts/payment-history', moduleKey: 'accounts.completePayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Vendor payment ledger', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Agent payment ledger', route: '/accounts/agent-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], manufacturerOnly: true },
+        {
+          label: 'Ledger',
+          isOpen: false,
+          allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
+          children: [
+            { label: 'Customer payment ledger', route: '/accounts/customer-payments', moduleKey: 'accounts.customerLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Vendor payment ledger', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Agent payment ledger', route: '/accounts/agent-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], manufacturerOnly: true }
+          ]
+        },
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Bank Master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Expenses', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Job Cards', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Commission Tracker', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
@@ -477,13 +499,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   updateNavItemRoute(item: NavItem, slug: string): NavItem {
     const updatedItem: NavItem = { ...item };
-    if (item.route) updatedItem.route = `/stores/${slug}${item.route}`;
-    if (item.children) {
-      updatedItem.children = item.children.map(child => ({
-        ...child,
-        route: `/stores/${slug}${child.route}`,
-        allowedRoles: child.allowedRoles
-      }));
+    if (item.route) {
+      updatedItem.route = `/stores/${slug}${item.route}`;
+    }
+    if (item.children?.length) {
+      updatedItem.children = item.children.map((child) => this.updateNavItemRoute(child, slug));
     }
     return updatedItem;
   }
@@ -876,23 +896,24 @@ export class LayoutComponent implements OnInit, OnDestroy {
       ? this.navItems.filter((it) => !ACCOUNTS_WORKSPACE_HIDE_TOP_LEVEL_LABELS.has(it.label))
       : this.navItems;
 
-    this.visibleNavItems = baseNav.map(it => {
-        if (!it.children) return { ...it };
-        // Filter children based on role and theme
-        const children = (it.children || []).filter(c => {
-          // Hide Instagram Posts if theme is not 'modern'
-          if (c.label === 'Instagram Posts' && this.currentTheme !== 'modern') {
-            return false;
-          }
-          // Hide Blog if theme is not 'minimal'
-          if (c.label === 'Blog' && this.currentTheme !== 'minimal') {
-            return false;
-          }
-          return filterItem(c);
-        });
-        return { ...it, children };
-      })
-      .filter(it => filterItem(it) || (it.children && it.children.length > 0));
+    const mapVisibleTree = (it: NavItem): NavItem | null => {
+      if (it.label === 'Instagram Posts' && this.currentTheme !== 'modern') return null;
+      if (it.label === 'Blog' && this.currentTheme !== 'minimal') return null;
+      if (!filterItem(it)) return null;
+
+      const clone: NavItem = { ...it };
+      if (it.children?.length) {
+        const visibleChildren = it.children
+          .map((child) => mapVisibleTree(child))
+          .filter((child): child is NavItem => !!child);
+        clone.children = visibleChildren;
+      }
+      return clone;
+    };
+
+    this.visibleNavItems = baseNav
+      .map((it) => mapVisibleTree(it))
+      .filter((it): it is NavItem => !!it);
   }
 
   /** For header buttons like POS (not in sidebar) */
