@@ -1,0 +1,641 @@
+<div class="wiz-page">
+  <div class="wiz-top">
+    <div class="wiz-head-text">
+      <p class="wiz-kicker">Factory Production Module · Sampling Stage</p>
+      <h1 class="wiz-title">{{ isUpdateMode ? 'Update Sampling Information' : 'Create New Sample Entry' }}</h1>
+      <p class="wiz-sub">{{ isUpdateMode ? 'Opened directly on step 5 (Finish) for quick update.' : 'Complete all steps to raise a new sampling request.' }}</p>
+    </div>
+    <button type="button" class="wiz-link-back" (click)="goBackToList()">← Back to sampling list</button>
+  </div>
+
+  <div class="wiz-stepper" role="navigation" aria-label="Sampling steps">
+    @for (s of steps; track s.n) {
+      <button
+        type="button"
+        class="wiz-step"
+        [class.active]="currentStep === s.n"
+        [class.done]="currentStep > s.n"
+        (click)="goToStep(s.n)"
+        [disabled]="false"
+      >
+        <span class="wiz-step-num">{{ s.n }}</span>
+        <span class="wiz-step-label">{{ s.label }}</span>
+      </button>
+      @if (!$last) {
+        <span class="wiz-step-connector" [class.done]="currentStep > s.n"></span>
+      }
+    }
+  </div>
+
+  <div class="wiz-panel">
+    <!-- Step 1: Request -->
+    @if (currentStep === 1) {
+      <div class="wiz-grid">
+        <div class="wiz-col-left">
+          <div class="image-zone" (click)="triggerImageUpload()">
+            @if (image) {
+              <img [src]="image" alt="Reference" class="image-preview" />
+            } @else {
+              <div class="image-placeholder">
+                <div class="image-icon">🖼</div>
+                <span class="image-label">Reference Image</span>
+                <p class="image-hint">JPG, PNG · Max 5MB</p>
+              </div>
+            }
+            <div class="image-overlay">
+              <span class="image-upload-btn">{{ uploadingImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+            </div>
+          </div>
+          <input #fileInput type="file" accept="image/jpeg,image/png,image/webp" class="hidden" (change)="onImageSelected($event)" />
+        </div>
+        <div class="wiz-col-right">
+          <div class="form-grid-2">
+            <div class="form-block">
+              <label class="form-label">Design Name *</label>
+              <input type="text" class="form-input" [(ngModel)]="sampleName" placeholder="e.g. Summer Kurti" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Designer Name *</label>
+              <input type="text" class="form-input" [(ngModel)]="initiatedBy" placeholder="e.g. Nisha" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Design Code (auto)</label>
+              <div class="code-row">
+                <input type="text" class="form-input" [(ngModel)]="styleNo" readonly />
+                <button type="button" class="btn btn-ghost sm" (click)="regenerateStyleCode()">Regenerate</button>
+              </div>
+            </div>
+            <div class="form-block">
+              <label class="form-label">SKU / ID</label>
+              <input type="text" class="form-input" [(ngModel)]="sku" placeholder="e.g. SKU-12345" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Category *</label>
+              <select class="form-input" [(ngModel)]="category">
+                <option value="">Select Category</option>
+                @for (c of categories; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-block">
+              <label class="form-label">Status</label>
+              <select class="form-input" [(ngModel)]="samplingEntryStatus">
+                @for (st of entryStatuses; track st) {
+                  <option [value]="st">{{ st }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-block">
+              <label class="form-label">Target price (₹)</label>
+              <input type="number" class="form-input" [(ngModel)]="targetPrice" min="0" step="0.01" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Season</label>
+              <input type="text" class="form-input" [(ngModel)]="season" placeholder="e.g. Spring 2026" />
+            </div>
+            <div class="form-block m-span-2">
+              <label class="form-label">Buyer (optional)</label>
+              <input type="text" class="form-input" [(ngModel)]="buyer" placeholder="Buyer name" />
+            </div>
+          </div>
+
+          <div class="wiz-section">
+            <div class="section-head">
+              <span class="section-title">Product components</span>
+              <button type="button" class="section-add" (click)="addProductComponent()">+ Add component</button>
+            </div>
+            @for (c of productComponents; track c.id) {
+              <div class="comp-row">
+                <input type="text" class="form-input" [(ngModel)]="c.componentName" placeholder="Component e.g. Kurta" />
+                <input type="text" class="form-input" [(ngModel)]="c.colour" placeholder="Colour e.g. Red" />
+                @if (productComponents.length > 1) {
+                  <button type="button" class="mat-remove" (click)="removeProductComponent(c.id)">✕</button>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="breakdown-wrap">
+            <button type="button" class="breakdown-toggle" (click)="isBreakdownOpen = !isBreakdownOpen">
+              <span class="breakdown-title">{{ isBreakdownOpen ? 'Hide breakdown' : 'Show breakdown' }}</span>
+              <span class="breakdown-chevron" [class.open]="isBreakdownOpen">▼</span>
+            </button>
+            @if (isBreakdownOpen) {
+              <div class="breakdown-body">
+                <div class="breakdown-chart-select">
+                  <label class="form-label">Size chart (Size Master)</label>
+                  <select class="form-input" [ngModel]="sizeChartId" (ngModelChange)="onSizeChartChange($event)">
+                    <option [ngValue]="null">— Select chart —</option>
+                    @for (chart of sizeCharts; track chart.id) {
+                      <option [ngValue]="chart.id">{{ chart.brandName }}{{ chart.category ? ' · ' + chart.category : '' }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="breakdown-table-wrap">
+                  <table class="breakdown-table">
+                    <thead>
+                      <tr>
+                        @for (row of sizeBreakdown; track row.sizeLabel) {
+                          <th>{{ row.sizeLabel }}</th>
+                        }
+                        <th class="total-col">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        @for (row of sizeBreakdown; track row.sizeLabel; let i = $index) {
+                          <td>
+                            <input type="number" class="breakdown-input" [ngModel]="row.quantity" (ngModelChange)="updateSizeQty(i, $event)" />
+                          </td>
+                        }
+                        <td class="total-col">{{ totalQty }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+          </div>
+
+          <div class="form-block m-span-2">
+            <label class="form-label">Extra colour notes (optional)</label>
+            <input type="text" class="form-input" [(ngModel)]="colours" placeholder="Additional colours / notes" />
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Step 2: Design -->
+    @if (currentStep === 2) {
+      <div class="design-step-grid">
+        <div>
+          <h3 class="design-head">Design Sketch</h3>
+          <div class="image-zone sketch-zone" (click)="triggerDesignSketchUpload()">
+            @if (designSketchUrl) {
+              <img [src]="designSketchUrl" alt="Design sketch" class="image-preview" />
+            } @else {
+              <div class="image-placeholder">
+                <div class="image-icon">🖼</div>
+                <span class="image-label">Upload Sketch (Image/PDF)</span>
+              </div>
+            }
+            <div class="image-overlay">
+              <span class="image-upload-btn">{{ uploadingDesignSketch ? 'Uploading…' : 'Upload / Replace' }}</span>
+            </div>
+          </div>
+          <input #designSketchInput type="file" accept="image/*,.pdf" class="hidden" (change)="onDesignSketchSelected($event)" />
+        </div>
+        <div>
+          <h3 class="design-head">Style Details</h3>
+          <div class="form-grid-2">
+            <div class="form-block">
+              <label class="form-label">Neck Type</label>
+              <input type="text" class="form-input" [(ngModel)]="neckType" placeholder="e.g. V-Neck" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Sleeve Type</label>
+              <input type="text" class="form-input" [(ngModel)]="sleeveType" placeholder="e.g. Full Sleeve" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Length</label>
+              <input type="text" class="form-input" [(ngModel)]="garmentLength" placeholder="e.g. 42 inches" />
+            </div>
+            <div class="form-block">
+              <label class="form-label">Fit</label>
+              <input type="text" class="form-input" [(ngModel)]="fitType" placeholder="e.g. Regular Fit" />
+            </div>
+          </div>
+          <div class="custom-style-actions">
+            <button type="button" class="section-add" (click)="addCustomStyleDetail()">+ Add custom style detail</button>
+          </div>
+          @for (d of customStyleDetails; track d.id) {
+            <div class="comp-row">
+              <input type="text" class="form-input" [(ngModel)]="d.label" placeholder="Detail name" />
+              <input type="text" class="form-input" [(ngModel)]="d.value" placeholder="Detail value" />
+              <button type="button" class="mat-remove" (click)="removeCustomStyleDetail(d.id)">✕</button>
+            </div>
+          }
+          <div class="form-block style-note-block">
+            <label class="form-label">Pattern & construction notes</label>
+            <textarea class="form-input" rows="4" [(ngModel)]="patternInput" placeholder="Seams, trims placement, stitching notes..."></textarea>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Step 3: Materials -->
+    @if (currentStep === 3) {
+      <div class="wiz-single">
+        <div class="section material-sec">
+          <div class="section-head">
+            <span class="section-title bar-blue">Raw Material Requirement &amp; Costing</span>
+            <button type="button" class="section-add" (click)="addRawMaterialRow()">+ Add raw material row</button>
+          </div>
+          @for (r of rawMaterialRows; track r.id) {
+            <div class="rm-grid-row">
+              <div class="mat-cell">
+                <label class="mat-label">Type</label>
+                <select class="form-input" [(ngModel)]="r.type">
+                  <option value="Fabric">Fabric</option>
+                  <option value="Trim">Trim</option>
+                  <option value="Accessory">Accessory</option>
+                  <option value="Packaging">Packaging</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">Part (component)</label>
+                <input class="form-input" [(ngModel)]="r.partComponent" placeholder="Select component" />
+              </div>
+              <div class="mat-cell wide">
+                <label class="mat-label">Material name</label>
+                <input class="form-input" [(ngModel)]="r.materialName" placeholder="Select material" />
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">Usage/Pc</label>
+                <input type="number" class="form-input center" [(ngModel)]="r.usagePerPc" min="0" step="0.01" />
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">UOM</label>
+                <select class="form-input" [(ngModel)]="r.uom">
+                  <option>Meters</option>
+                  <option>Yards</option>
+                  <option>Kgs</option>
+                  <option>Pcs</option>
+                  <option>Sets</option>
+                </select>
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">Extra fabric %</label>
+                <input type="number" class="form-input center" [(ngModel)]="r.extraFabricPct" min="0" step="0.01" />
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label indigo">Rate (₹)</label>
+                <input type="number" class="form-input center indigo" [(ngModel)]="r.rate" min="0" step="0.01" />
+              </div>
+              <div class="mat-cell total">
+                <label class="mat-label">Total cost</label>
+                ₹{{ getRawMaterialTotal(r).toFixed(2) }}
+              </div>
+              @if (rawMaterialRows.length > 1) {
+                <button type="button" class="mat-remove" (click)="removeRawMaterialRow(r.id)">✕</button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="section material-sec">
+          <div class="section-head">
+            <span class="section-title bar-purple">Process Costing</span>
+            <button type="button" class="section-add" (click)="addProcessCostRow()">+ Add process</button>
+          </div>
+          @if (!processCostRows.length) {
+            <div class="empty-inline">No process added</div>
+          } @else {
+            @for (p of processCostRows; track p.id) {
+              <div class="material-row">
+                <div class="mat-cell wide">
+                  <label class="mat-label">Process</label>
+                  <input class="form-input" [(ngModel)]="p.processName" placeholder="e.g. Washing / Printing" />
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label purple">Cost/Pc (₹)</label>
+                  <input type="number" class="form-input center purple" [(ngModel)]="p.costPerPc" min="0" step="0.01" />
+                </div>
+                <button type="button" class="mat-remove" (click)="removeProcessCostRow(p.id)">✕</button>
+              </div>
+            }
+          }
+        </div>
+
+        <div class="section material-sec">
+          <div class="section-head">
+            <span class="section-title bar-amber">Price List</span>
+            <button type="button" class="section-add" (click)="addPriceListRow()">+ Add price entry</button>
+          </div>
+          <div class="price-table-wrap">
+            <table class="price-table">
+              <thead>
+                <tr>
+                  <th>Grade</th>
+                  <th>Size</th>
+                  <th>Order start</th>
+                  <th>Order end</th>
+                  <th>Selling price (₹)</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @if (!priceListRows.length) {
+                  <tr>
+                    <td colspan="6" class="price-empty">No price entries added</td>
+                  </tr>
+                } @else {
+                  @for (pr of priceListRows; track pr.id) {
+                    <tr>
+                      <td><input class="form-input table-input" [(ngModel)]="pr.grade" /></td>
+                      <td><input class="form-input table-input" [(ngModel)]="pr.size" /></td>
+                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.orderStart" min="0" /></td>
+                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.orderEnd" min="0" /></td>
+                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.sellingPrice" min="0" step="0.01" /></td>
+                      <td><button type="button" class="mat-remove" (click)="removePriceListRow(pr.id)">✕</button></td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Step 4: Process -->
+    @if (currentStep === 4) {
+      <div class="wiz-single">
+        <div class="section material-sec">
+          <div class="section-head">
+            <span class="section-title bar-green">Step 4: Process Workflow</span>
+            <div class="proc-tabs">
+              <button type="button" class="proc-tab" [class.active]="activeProcessTab==='pattern'" (click)="activeProcessTab='pattern'">Pattern</button>
+              <button type="button" class="proc-tab" [class.active]="activeProcessTab==='embroidery'" (click)="activeProcessTab='embroidery'">Embroidery</button>
+              <button type="button" class="proc-tab" [class.active]="activeProcessTab==='mockPunch'" (click)="activeProcessTab='mockPunch'">Mock Punch</button>
+              <button type="button" class="proc-tab" [class.active]="activeProcessTab==='jobCard'" (click)="activeProcessTab='jobCard'">Job Card</button>
+            </div>
+          </div>
+
+          @if (activeProcessTab === 'pattern') {
+            <div class="proc-stage-title">Stage 1: Pattern Making</div>
+            <div class="design-step-grid">
+              <div>
+                <label class="form-label">Completed pattern image</label>
+                <div class="image-zone sketch-zone" (click)="triggerPatternImageUpload()">
+                  @if (patternImage) {
+                    <img [src]="patternImage" alt="Pattern image" class="image-preview" />
+                  } @else {
+                    <div class="image-placeholder">
+                      <div class="image-icon">⬆</div>
+                      <span class="image-label">Upload Pattern Image</span>
+                    </div>
+                  }
+                  <div class="image-overlay">
+                    <span class="image-upload-btn">{{ uploadingPatternImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+                  </div>
+                </div>
+                <input #patternImageInput type="file" accept="image/*" class="hidden" (change)="onPatternImageSelected($event)" />
+              </div>
+              <div>
+                <div class="form-block">
+                  <label class="form-label">Process details & observations</label>
+                  <textarea class="form-input" rows="3" [(ngModel)]="patternDetails" placeholder="Describe the pattern details, specific cuts, or deviations..."></textarea>
+                </div>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  <div class="approval-row">
+                    <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (activeProcessTab === 'embroidery') {
+            <div class="proc-stage-title">Stage 2: Embroidery Making</div>
+            <div class="design-step-grid">
+              <div>
+                <label class="form-label">Embroidery swatch image</label>
+                <div class="image-zone sketch-zone" (click)="triggerEmbroideryImageUpload()">
+                  @if (embroideryImage) {
+                    <img [src]="embroideryImage" alt="Embroidery image" class="image-preview" />
+                  } @else {
+                    <div class="image-placeholder">
+                      <div class="image-icon">⬆</div>
+                      <span class="image-label">Upload Embroidery Image</span>
+                    </div>
+                  }
+                  <div class="image-overlay">
+                    <span class="image-upload-btn">{{ uploadingEmbroideryImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+                  </div>
+                </div>
+                <input #embroideryImageInput type="file" accept="image/*" class="hidden" (change)="onEmbroideryImageSelected($event)" />
+              </div>
+              <div>
+                <div class="form-block">
+                  <label class="form-label">Embroidery details (threads, techniques, etc.)</label>
+                  <textarea class="form-input" rows="3" [(ngModel)]="embroideryDetails" placeholder="Mention thread colors, stitch types, beads, or sequence work..."></textarea>
+                </div>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  <div class="approval-row">
+                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (activeProcessTab === 'mockPunch') {
+            <div class="proc-stage-title">Stage 3: Mock Punching</div>
+            <div class="design-step-grid">
+              <div>
+                <label class="form-label">Mock piece/swatch image</label>
+                <div class="image-zone sketch-zone" (click)="triggerMockPunchImageUpload()">
+                  @if (mockPunchImage) {
+                    <img [src]="mockPunchImage" alt="Mock punch image" class="image-preview" />
+                  } @else {
+                    <div class="image-placeholder">
+                      <div class="image-icon">⬆</div>
+                      <span class="image-label">Upload Mock Swatch</span>
+                    </div>
+                  }
+                  <div class="image-overlay">
+                    <span class="image-upload-btn">{{ uploadingMockPunchImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+                  </div>
+                </div>
+                <input #mockPunchImageInput type="file" accept="image/*" class="hidden" (change)="onMockPunchImageSelected($event)" />
+              </div>
+              <div>
+                <div class="form-block">
+                  <label class="form-label">Punching details & requirements</label>
+                  <textarea class="form-input" rows="3" [(ngModel)]="mockPunchDetails" placeholder="Details about mock trial, punching quality, and adjustments..."></textarea>
+                </div>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  <div class="approval-row">
+                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          @if (activeProcessTab === 'jobCard') {
+            <div class="proc-stage-title">Stage 4: Raise Job Card</div>
+            <div class="form-grid-2">
+              <div class="form-block">
+                <label class="form-label">Job slip #</label>
+                <input class="form-input" [(ngModel)]="jobSlipNumber" placeholder="JC-10-7933" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">Job slip date</label>
+                <input type="date" class="form-input" [(ngModel)]="jobSlipDate" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">Priority</label>
+                <select class="form-input" [(ngModel)]="jobPriority">
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                </select>
+              </div>
+              <div class="form-block">
+                <label class="form-label">Assigned process</label>
+                <select class="form-input" [(ngModel)]="jobAssignedProcess">
+                  <option value="Stitching">Stitching</option>
+                  <option value="Embroidery">Embroidery</option>
+                  <option value="Mock Punch">Mock Punch</option>
+                  <option value="Finishing">Finishing</option>
+                </select>
+              </div>
+              <div class="form-block">
+                <label class="form-label">Agent type</label>
+                <select class="form-input" [(ngModel)]="jobAgentType">
+                  <option value="Internal">Internal</option>
+                  <option value="External">External</option>
+                </select>
+              </div>
+              <div class="form-block">
+                <label class="form-label">Agent name</label>
+                <input class="form-input" [(ngModel)]="jobAgentName" placeholder="Select agent" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">Fabric gsm</label>
+                <input type="number" class="form-input" [(ngModel)]="fabricGsm" />
+              </div>
+              <div class="form-block">
+                <label class="form-label">Fabric width / pc</label>
+                <input type="number" class="form-input" [(ngModel)]="fabricWidth" />
+              </div>
+              <div class="form-block m-span-2">
+                <label class="form-label">Est. labour cost</label>
+                <input type="number" class="form-input" [(ngModel)]="jobEstLabourCost" />
+              </div>
+            </div>
+
+            <div class="section-head mat-top">
+              <span class="section-title bar-green">Materials Issued</span>
+              <button type="button" class="section-add" (click)="addMaterialsIssuedRow()">+ Add material</button>
+            </div>
+            @if (!materialsIssuedRows.length) {
+              <div class="empty-inline">No materials issued yet</div>
+            } @else {
+              @for (m of materialsIssuedRows; track m.id) {
+                <div class="material-row">
+                  <div class="mat-cell wide">
+                    <label class="mat-label">Material</label>
+                    <input class="form-input" [(ngModel)]="m.materialName" />
+                  </div>
+                  <div class="mat-cell">
+                    <label class="mat-label">Quantity/Pc</label>
+                    <input type="number" class="form-input center" [(ngModel)]="m.quantity" />
+                  </div>
+                  <div class="mat-cell">
+                    <label class="mat-label">UOM</label>
+                    <input class="form-input center" [(ngModel)]="m.uom" />
+                  </div>
+                  <button type="button" class="mat-remove" (click)="removeMaterialsIssuedRow(m.id)">✕</button>
+                </div>
+              }
+            }
+            <div class="form-block style-note-block">
+              <label class="form-label">Special instructions</label>
+              <textarea class="form-input" rows="3" [(ngModel)]="jobSpecialInstructions" placeholder="Add special instructions for sampling team..."></textarea>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Step 5: Finish -->
+    @if (currentStep === 5) {
+      <div class="finish-grid">
+        <div class="finish-left">
+          <h3 class="design-head">Finished Sample Image</h3>
+          <div class="image-zone sketch-zone" (click)="triggerFinishedImageUpload()">
+            @if (finishedSampleImage) {
+              <img [src]="finishedSampleImage" alt="Finished sample" class="image-preview" />
+            } @else {
+              <div class="image-placeholder">
+                <div class="image-icon">🖼</div>
+                <span class="image-label">Upload Finished Photo</span>
+              </div>
+            }
+            <div class="image-overlay">
+              <span class="image-upload-btn">{{ uploadingFinishedImage ? 'Uploading…' : 'Upload / Replace' }}</span>
+            </div>
+          </div>
+          <input #finishedImageInput type="file" accept="image/*" class="hidden" (change)="onFinishedImageSelected($event)" />
+          <p class="finish-note">Required for admin approval</p>
+        </div>
+        <div class="finish-right">
+          <div class="status-row">
+            <div class="form-block">
+              <label class="form-label">Feasibility</label>
+              <select class="form-input" [(ngModel)]="feasibility">
+                <option value="Under Review">Under Review</option>
+                <option value="Feasible">Feasible</option>
+                <option value="Not Feasible">Not Feasible</option>
+              </select>
+            </div>
+            <div class="form-block">
+              <label class="form-label">Final QC Status</label>
+              <select class="form-input" [(ngModel)]="internalQC">
+                <option value="Recheck">Recheck</option>
+                <option value="Pass">Pass</option>
+                <option value="Fail">Fail</option>
+              </select>
+            </div>
+            <div class="form-block">
+              <label class="form-label">Design approval</label>
+              <select class="form-input" [(ngModel)]="designApproval">
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="form-block">
+              <label class="form-label accent">Aggregated pc cost</label>
+              <div class="form-readonly">₹{{ aggregatedPcCost.toFixed(2) }}</div>
+            </div>
+          </div>
+          <div class="form-block">
+            <label class="form-label">Buyer feedback</label>
+            <textarea class="form-input" rows="3" [(ngModel)]="buyerComments" placeholder="Enter feedback..."></textarea>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="wiz-footer">
+    <button type="button" class="btn btn-cancel" (click)="goBackToList()" [disabled]="saving">Cancel</button>
+    <div class="wiz-footer-right">
+      @if (currentStep > 1) {
+        <button type="button" class="btn btn-ghost" (click)="prevStep()" [disabled]="saving">Previous Stage</button>
+      }
+      @if (currentStep < 5) {
+        <button type="button" class="btn btn-primary" (click)="nextStep()" [disabled]="saving">Next stage</button>
+      } @else {
+        <button type="button" class="btn btn-primary" (click)="submit()" [disabled]="saving">
+          {{ saving ? 'Saving…' : (isUpdateMode ? 'Save & Update Timeline' : 'Finalize & Save Sample') }}
+        </button>
+      }
+    </div>
+  </div>
+</div>

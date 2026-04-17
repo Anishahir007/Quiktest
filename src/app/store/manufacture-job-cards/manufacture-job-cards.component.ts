@@ -21,6 +21,17 @@ type JobStatus = 'Issued' | 'In-Progress' | 'Completed';
 type Priority = 'Low' | 'Medium' | 'High';
 type AgentType = 'Internal Unit' | 'External Vendor';
 
+/** Process-wise production flow: issue unit vs receive unit (see business rules per stage). */
+type FlowCompleteMode = 'received_matches_issued' | 'received_meets_planned';
+
+interface ProcessFlowMeta {
+  issueLabel: string;
+  receiveLabel: string;
+  sameUnit: boolean;
+  trackShrinkage: boolean;
+  completeWhen: FlowCompleteMode;
+}
+
 interface SalesOrderStyle {
   sampleId: string;
   styleNo: string;
@@ -140,6 +151,8 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   // Issue modal
   issueDate = new Date().toISOString().split('T')[0];
+  /** Quantity issued *to the process* (lots/rolls/pieces per process flow), not material line totals. */
+  issueProcessQty: number | null = null;
   issueModalRows: IssueItemRow[] = [
     { materialId: '', materialName: '', partOf: 'N/A', quantity: null, uom: '-- UNIT --' }
   ];
@@ -152,6 +165,96 @@ export class ManufactureJobCardsComponent implements OnInit {
   readonly stages: JobStage[] = ['Cutting', 'Dyeing', 'Sublimation', 'Embroidery', 'Stitching', 'Finishing', 'Packing'];
   readonly statuses: JobStatus[] = ['Issued', 'In-Progress', 'Completed'];
   readonly priorities: Priority[] = ['Low', 'Medium', 'High'];
+
+  /** Per-stage Issue → Receive tracking (QC/Packing mapped to Packing). */
+  getProcessFlowMeta(stage: JobStage): ProcessFlowMeta {
+    switch (stage) {
+      case 'Dyeing':
+        return {
+          issueLabel: 'Lot / Roll',
+          receiveLabel: 'Lot / Roll',
+          sameUnit: true,
+          trackShrinkage: true,
+          completeWhen: 'received_matches_issued'
+        };
+      case 'Embroidery':
+      case 'Sublimation':
+        return {
+          issueLabel: 'Lot / Roll',
+          receiveLabel: 'Lot / Roll',
+          sameUnit: true,
+          trackShrinkage: false,
+          completeWhen: 'received_matches_issued'
+        };
+      case 'Cutting':
+        return {
+          issueLabel: 'Lot / Roll',
+          receiveLabel: 'Pieces',
+          sameUnit: false,
+          trackShrinkage: false,
+          completeWhen: 'received_meets_planned'
+        };
+      case 'Stitching':
+      case 'Finishing':
+        return {
+          issueLabel: 'Pieces',
+          receiveLabel: 'Pieces',
+          sameUnit: true,
+          trackShrinkage: false,
+          completeWhen: 'received_matches_issued'
+        };
+      case 'Packing':
+        return {
+          issueLabel: 'Pieces',
+          receiveLabel: 'Sets',
+          sameUnit: false,
+          trackShrinkage: false,
+          completeWhen: 'received_meets_planned'
+        };
+      default:
+        return {
+          issueLabel: 'Units',
+          receiveLabel: 'Units',
+          sameUnit: true,
+          trackShrinkage: false,
+          completeWhen: 'received_matches_issued'
+        };
+    }
+  }
+
+  flowShortage(j: JobCardDoc): { title: string; value: number; unit: string } {
+    const m = this.getProcessFlowMeta(j.jobStage);
+    if (m.completeWhen === 'received_meets_planned') {
+      const target = Number(j.plannedQty || 0);
+      const gap = Math.max(0, target - Number(j.receivedQty || 0));
+      return { title: 'Output gap (vs planned)', value: gap, unit: m.receiveLabel };
+    }
+    if (m.sameUnit) {
+      const gap = Math.max(0, Number(j.issuedQty || 0) - Number(j.receivedQty || 0));
+      return { title: 'Pending receive', value: gap, unit: m.receiveLabel };
+    }
+    return { title: 'Cross-unit flow', value: Math.max(0, Number(j.plannedQty || 0) - Number(j.receivedQty || 0)), unit: m.receiveLabel };
+  }
+
+  /** Cumulative shrinkage % for dyeing (issue vs receive in same UOM). Null if not applicable or no issue yet. */
+  dyeingShrinkagePct(j: JobCardDoc): number | null {
+    const m = this.getProcessFlowMeta(j.jobStage);
+    if (!m.trackShrinkage) return null;
+    const iss = Number(j.issuedQty || 0);
+    if (iss <= 0) return null;
+    const rec = Number(j.receivedQty || 0);
+    return ((iss - rec) / iss) * 100;
+  }
+
+  /** Preview cumulative shrinkage after posting `additionalReceive` (Dyeing only). */
+  previewDyeingShrinkage(j: JobCardDoc, additionalReceive: number | null): number | null {
+    const m = this.getProcessFlowMeta(j.jobStage);
+    if (!m.trackShrinkage) return null;
+    const iss = Number(j.issuedQty || 0);
+    if (iss <= 0) return null;
+    const rec = Number(j.receivedQty || 0) + Math.max(0, Number(additionalReceive || 0));
+    return ((iss - rec) / iss) * 100;
+  }
 
   constructor(
     private route: ActivatedRoute,
@@ -336,10 +439,6 @@ export class ManufactureJobCardsComponent implements OnInit {
     return list;
   }
 
-  pendingQty(j: JobCardDoc): number {
-    return Math.max(0, (Number(j.issuedQty || 0) - Number(j.receivedQty || 0)));
-  }
-
   openRaiseModal(): void {
     this.showRaiseModal = true;
     this.resetRaiseForm();
@@ -483,6 +582,7 @@ export class ManufactureJobCardsComponent implements OnInit {
 
       this.toast.show('Job card raised', 'success');
       this.showRaiseModal = false;
+      await this.loadJobCards();
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to raise job card', 'error');
@@ -492,6 +592,7 @@ export class ManufactureJobCardsComponent implements OnInit {
   openIssueModal(j: JobCardDoc): void {
     this.activeJobCard = j;
     this.issueDate = new Date().toISOString().split('T')[0];
+    this.issueProcessQty = null;
     this.issueModalRows = [{ materialId: '', materialName: '', partOf: 'N/A', quantity: null, uom: '-- UNIT --' }];
     this.showIssueModal = true;
   }
@@ -503,6 +604,12 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   async confirmIssueMaterials(): Promise<void> {
     if (!this.storeId || !this.activeJobCard) return;
+    const flow = this.getProcessFlowMeta(this.activeJobCard.jobStage);
+    const processQty = Number(this.issueProcessQty || 0);
+    if (processQty <= 0) {
+      return this.toast.show(`Enter process issue qty (${flow.issueLabel})`, 'error');
+    }
+
     const items = this.issueModalRows
       .filter((r) => r.materialId && Number(r.quantity || 0) > 0)
       .map((r) => ({
@@ -512,21 +619,26 @@ export class ManufactureJobCardsComponent implements OnInit {
         quantity: Number(r.quantity || 0),
         uom: r.uom
       }));
-    if (!items.length) return this.toast.show('Add at least one material item', 'error');
 
     try {
       const issueRef = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards/${this.activeJobCard.id}/issues`);
-      await addDoc(issueRef, { issueDate: this.issueDate, items, createdAt: new Date() });
+      await addDoc(issueRef, {
+        issueDate: this.issueDate,
+        processInputQty: processQty,
+        processInputUnit: flow.issueLabel,
+        items,
+        createdAt: new Date()
+      });
 
-      // Increment issuedQty as simple proxy (optional). In real system this could be style-wise.
-      const newIssued = Number(this.activeJobCard.issuedQty || 0) + Number(this.activeJobCard.plannedQty || 0);
+      const newIssued = Number(this.activeJobCard.issuedQty || 0) + processQty;
       await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureJobCards/${this.activeJobCard.id}`), {
         issuedQty: newIssued,
         status: 'In-Progress'
       });
 
-      this.toast.show('Materials issued', 'success');
+      this.toast.show('Issue logged (materials + process qty)', 'success');
       this.closeIssueModal();
+      await this.loadJobCards();
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to issue materials', 'error');
@@ -551,14 +663,58 @@ export class ManufactureJobCardsComponent implements OnInit {
     const qty = Number(this.receiveQty || 0);
     if (qty <= 0) return this.toast.show('Enter received qty', 'error');
     const wastage = Number(this.wastageQty || 0);
+    const flow = this.getProcessFlowMeta(this.activeJobCard.jobStage);
+    const issued = Number(this.activeJobCard.issuedQty || 0);
+    const planned = Number(this.activeJobCard.plannedQty || 0);
 
     try {
       const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards/${this.activeJobCard.id}/receipts`);
-      await addDoc(ref, { qty, wastage, note: this.receiveNote, createdAt: new Date() });
-
       const newReceived = Number(this.activeJobCard.receivedQty || 0) + qty;
+      let shrinkagePct: number | undefined;
+      if (flow.trackShrinkage && issued > 0) {
+        shrinkagePct = ((issued - newReceived) / issued) * 100;
+      }
+      await addDoc(ref, {
+        qty,
+        wastage,
+        note: this.receiveNote,
+        receiveUnit: flow.receiveLabel,
+        shrinkagePct,
+        createdAt: new Date()
+      });
+
       const newWastage = Number(this.activeJobCard.wastageQty || 0) + wastage;
-      const status: JobStatus = newReceived >= Number(this.activeJobCard.issuedQty || 0) ? 'Completed' : 'In-Progress';
+
+      let status: JobStatus = 'In-Progress';
+      const infos: string[] = [];
+
+      if (flow.completeWhen === 'received_matches_issued' && issued <= 0) {
+        infos.push('Process issue qty is 0 — reconcile issue log if this receive is valid.');
+      }
+
+      if (flow.completeWhen === 'received_matches_issued') {
+        if (issued > 0 && newReceived >= issued) status = 'Completed';
+        if (issued > 0 && newReceived > issued) {
+          infos.push(
+            `Receive total (${newReceived}) exceeds issued (${issued}) ${flow.receiveLabel} — recorded; check splits or units.`
+          );
+        }
+      } else {
+        if (planned > 0 && newReceived >= planned) status = 'Completed';
+        if (planned > 0 && newReceived > planned) {
+          infos.push(
+            `Receive total (${newReceived}) is above planned output (${planned}) ${flow.receiveLabel} — recorded.`
+          );
+        }
+      }
+
+      if (flow.trackShrinkage && this.activeJobCard.allowedShrinkagePct != null && shrinkagePct != null) {
+        const allowed = Number(this.activeJobCard.allowedShrinkagePct);
+        if (shrinkagePct - allowed > 0.0001) {
+          infos.push(`Shrinkage ${shrinkagePct.toFixed(2)}% is above allowed ${allowed}% (after this receipt).`);
+        }
+      }
+
       await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureJobCards/${this.activeJobCard.id}`), {
         receivedQty: newReceived,
         wastageQty: newWastage,
@@ -566,7 +722,11 @@ export class ManufactureJobCardsComponent implements OnInit {
       });
 
       this.toast.show('Output received', 'success');
+      if (infos.length) {
+        this.toast.show(infos.join(' '), 'info');
+      }
       this.closeReceiveModal();
+      await this.loadJobCards();
     } catch (e) {
       console.error(e);
       this.toast.show('Failed to receive output', 'error');

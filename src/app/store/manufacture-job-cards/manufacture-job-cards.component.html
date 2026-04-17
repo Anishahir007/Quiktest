@@ -73,20 +73,30 @@
 
             <div class="mjc-metrics">
               <div class="mjc-metric">
-                <div class="lbl">Qty Issued</div>
-                <div class="val">{{ j.issuedQty | number }} <span class="unit">{{ j.uom }}</span></div>
+                <div class="lbl">Issued (process · {{ getProcessFlowMeta(j.jobStage).issueLabel }})</div>
+                <div class="val">{{ j.issuedQty | number }}</div>
               </div>
               <div class="mjc-metric good">
-                <div class="lbl">Qty Received</div>
-                <div class="val">{{ j.receivedQty | number }} <span class="unit">{{ j.uom }}</span></div>
+                <div class="lbl">Received ({{ getProcessFlowMeta(j.jobStage).receiveLabel }})</div>
+                <div class="val">{{ j.receivedQty | number }}</div>
               </div>
               <div class="mjc-metric bad">
-                <div class="lbl">Shortage</div>
-                <div class="val">{{ pendingQty(j) | number }} <span class="unit">{{ j.uom }}</span></div>
+                <div class="lbl">{{ flowShortage(j).title }}</div>
+                <div class="val">{{ flowShortage(j).value | number }} <span class="unit">{{ flowShortage(j).unit }}</span></div>
               </div>
+              @if (dyeingShrinkagePct(j) != null) {
+                <div class="mjc-metric">
+                  <div class="lbl">Shrinkage (cumulative)</div>
+                  <div class="val">{{ dyeingShrinkagePct(j) | number:'1.0-2' }}%</div>
+                  @if (j.allowedShrinkagePct != null) {
+                    <div class="mjc-hint">Allowed {{ j.allowedShrinkagePct | number:'1.0-2' }}%</div>
+                  }
+                </div>
+              }
               <div class="mjc-metric">
                 <div class="lbl">Est. Labour Cost</div>
                 <div class="val">₹{{ j.estLabourCost | number }}</div>
+                <div class="mjc-hint">Card UOM: {{ j.uom }}</div>
               </div>
             </div>
           </div>
@@ -226,7 +236,7 @@
             </div>
           </div>
 
-          <div class=" tion">
+          <div class="mjc-section">
             <div class="mjc-section-head">
               <div class="mjc-section-title">Material issue (fabrics &amp; trims)</div>
               <button type="button" class="mjc-btn-outline" (click)="addIssueRow('raise')">
@@ -284,10 +294,15 @@
               <label>Date of issue *</label>
               <input type="date" class="mjc-input" [(ngModel)]="issueDate" />
             </div>
+            <div class="mjc-field mjc-span-2">
+              <label>Process issue qty * ({{ getProcessFlowMeta(activeJobCard.jobStage).issueLabel }})</label>
+              <input type="number" class="mjc-input" [(ngModel)]="issueProcessQty" min="0" placeholder="e.g. rolls / lots / pieces sent to this process" />
+              <div class="mjc-hint">This drives production flow totals. Material lines below are optional inventory detail.</div>
+            </div>
           </div>
           <div class="mjc-section">
             <div class="mjc-section-head">
-              <div class="mjc-section-title">Material items</div>
+              <div class="mjc-section-title">Material items (optional)</div>
               <button type="button" class="mjc-btn-outline" (click)="addIssueRow('issue')">+ Add material item</button>
             </div>
             <div class="mjc-issue-head">
@@ -336,18 +351,33 @@
         <div class="mjc-modal-body">
           <div class="mjc-recv-metrics">
             <div class="mjc-mini-card">
-              <div class="lbl">Total issued</div>
-              <div class="val">{{ activeJobCard.issuedQty }} {{ activeJobCard.uom }}</div>
+              <div class="lbl">Issued to process ({{ getProcessFlowMeta(activeJobCard.jobStage).issueLabel }})</div>
+              <div class="val">{{ activeJobCard.issuedQty | number }}</div>
             </div>
             <div class="mjc-mini-card good">
-              <div class="lbl">Already received</div>
-              <div class="val">{{ activeJobCard.receivedQty }} {{ activeJobCard.uom }}</div>
+              <div class="lbl">Received so far ({{ getProcessFlowMeta(activeJobCard.jobStage).receiveLabel }})</div>
+              <div class="val">{{ activeJobCard.receivedQty | number }}</div>
             </div>
+            @if (getProcessFlowMeta(activeJobCard.jobStage).completeWhen === 'received_meets_planned') {
+              <div class="mjc-mini-card">
+                <div class="lbl">Planned output</div>
+                <div class="val">{{ activeJobCard.plannedQty | number }} {{ getProcessFlowMeta(activeJobCard.jobStage).receiveLabel }}</div>
+              </div>
+            }
           </div>
+
+          @if (getProcessFlowMeta(activeJobCard.jobStage).trackShrinkage && activeJobCard.allowedShrinkagePct != null) {
+            <div class="mjc-hint mjc-block-hint">
+              Allowed shrinkage: {{ activeJobCard.allowedShrinkagePct | number:'1.0-2' }}%
+              @if (previewDyeingShrinkage(activeJobCard, receiveQty) != null) {
+                · After this receipt: {{ previewDyeingShrinkage(activeJobCard, receiveQty) | number:'1.0-2' }}%
+              }
+            </div>
+          }
 
           <div class="mjc-form-grid">
             <div class="mjc-field mjc-span-2">
-              <label>Quantity received (good units) *</label>
+              <label>Quantity received ({{ getProcessFlowMeta(activeJobCard.jobStage).receiveLabel }}) *</label>
               <input type="number" class="mjc-input" [(ngModel)]="receiveQty" placeholder="Enter quantity" />
             </div>
             <div class="mjc-field mjc-span-2">

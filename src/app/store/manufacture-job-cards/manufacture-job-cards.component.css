@@ -182,9 +182,27 @@
 .mjc-metrics {
   margin-top: 12px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
   gap: 10px;
 }
+.mjc-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  color: #64748b;
+  line-height: 1.35;
+}
+.mjc-block-hint {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  font-weight: 650;
+  color: #475569;
+}
+
 .mjc-metric {
   border: 1px solid #eef2f7;
   border-radius: 14px;

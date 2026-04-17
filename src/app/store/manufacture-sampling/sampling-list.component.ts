@@ -1,7 +1,7 @@
 import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   collection,
@@ -70,6 +70,12 @@ export interface SampleRecord {
   totalQty: number;
   timeline: TimelineEvent[];
   createdAt?: Date;
+  /** Optional fields from create wizard / extended form */
+  category?: string;
+  season?: string;
+  targetPrice?: number;
+  samplingEntryStatus?: string;
+  productComponents?: { name: string; colour: string }[];
 }
 
 interface FabricMasterEntry {
@@ -163,6 +169,7 @@ export class SamplingListComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private storage: Storage,
     private toast: ToastService
@@ -319,9 +326,29 @@ export class SamplingListComponent implements OnInit {
       totalQty,
       timeline: [],
       createdAt: created ? new Date(created) : undefined,
+      category: d['category'] != null ? String(d['category']) : undefined,
+      season: d['season'] != null ? String(d['season']) : undefined,
+      targetPrice: d['targetPrice'] != null ? Number(d['targetPrice']) : undefined,
+      samplingEntryStatus: d['samplingEntryStatus'] != null ? String(d['samplingEntryStatus']) : undefined,
+      productComponents: Array.isArray(d['productComponents'])
+        ? (d['productComponents'] as any[]).map((p) => ({
+            name: String(p['name'] ?? ''),
+            colour: String(p['colour'] ?? ''),
+          }))
+        : undefined,
     };
     sample.timeline = deriveTimeline(sample);
     return sample;
+  }
+
+  goToCreateWizard(): void {
+    if (!this.storeId) return;
+    this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'create']);
+  }
+
+  goToUpdateWizard(sample: SampleRecord): void {
+    if (!this.storeId || !sample?.id) return;
+    this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'update', sample.id]);
   }
 
   async loadSizeCharts(): Promise<void> {
