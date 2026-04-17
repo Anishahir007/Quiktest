@@ -27,7 +27,7 @@
     }
   </div>
 
-  <div class="wiz-panel">
+  <div class="wiz-panel" #stepPrintArea>
     <!-- Step 1: Request -->
     @if (currentStep === 1) {
       <div class="wiz-grid">
@@ -279,7 +279,7 @@
                 ₹{{ getRawMaterialTotal(r).toFixed(2) }}
               </div>
               @if (rawMaterialRows.length > 1) {
-                <button type="button" class="mat-remove" (click)="removeRawMaterialRow(r.id)">✕</button>
+                <button type="button" class="raw-cancel-icon" title="Remove row" (click)="removeRawMaterialRow(r.id)">✕</button>
               }
             </div>
           }
@@ -389,12 +389,22 @@
                   <label class="form-label">Process details & observations</label>
                   <textarea class="form-input" rows="3" [(ngModel)]="patternDetails" placeholder="Describe the pattern details, specific cuts, or deviations..."></textarea>
                 </div>
+                <div class="custom-style-actions">
+                  <button type="button" class="section-add" (click)="addProcessCustomDetail()">+ Add custom style detail</button>
+                </div>
+                @for (d of processCustomDetails; track d.id) {
+                  <div class="comp-row">
+                    <input type="text" class="form-input" [(ngModel)]="d.label" placeholder="Detail name" />
+                    <input type="text" class="form-input" [(ngModel)]="d.value" placeholder="Detail value" />
+                    <button type="button" class="mat-remove" (click)="removeProcessCustomDetail(d.id)">✕</button>
+                  </div>
+                }
                 <div class="approval-card">
                   <label class="form-label">Production manager approval</label>
                   <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
+                    <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
                   </div>
                 </div>
               </div>
@@ -429,9 +439,9 @@
                 <div class="approval-card">
                   <label class="form-label">Production manager approval</label>
                   <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
+                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
                   </div>
                 </div>
               </div>
@@ -466,9 +476,9 @@
                 <div class="approval-card">
                   <label class="form-label">Production manager approval</label>
                   <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
+                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
+                    <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
+                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
                   </div>
                 </div>
               </div>
@@ -587,27 +597,60 @@
           <div class="status-row">
             <div class="form-block">
               <label class="form-label">Feasibility</label>
-              <select class="form-input" [(ngModel)]="feasibility">
-                <option value="Under Review">Under Review</option>
-                <option value="Feasible">Feasible</option>
-                <option value="Not Feasible">Not Feasible</option>
-              </select>
+              <div class="select-clear-wrap">
+                <select class="form-input" [(ngModel)]="feasibility" [disabled]="!isUpdateMode">
+                  <option value="Under Review">Under Review</option>
+                  <option value="Feasible">Feasible</option>
+                  <option value="Not Feasible">Not Feasible</option>
+                </select>
+                <button
+                  type="button"
+                  class="select-clear-btn"
+                  [disabled]="!isUpdateMode"
+                  title="Clear to default"
+                  (click)="clearFinishSelection('feasibility')"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div class="form-block">
               <label class="form-label">Final QC Status</label>
-              <select class="form-input" [(ngModel)]="internalQC">
-                <option value="Recheck">Recheck</option>
-                <option value="Pass">Pass</option>
-                <option value="Fail">Fail</option>
-              </select>
+              <div class="select-clear-wrap">
+                <select class="form-input" [(ngModel)]="internalQC" [disabled]="!isUpdateMode">
+                  <option value="Recheck">Recheck</option>
+                  <option value="Pass">Pass</option>
+                  <option value="Fail">Fail</option>
+                </select>
+                <button
+                  type="button"
+                  class="select-clear-btn"
+                  [disabled]="!isUpdateMode"
+                  title="Clear to default"
+                  (click)="clearFinishSelection('internalQC')"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div class="form-block">
               <label class="form-label">Design approval</label>
-              <select class="form-input" [(ngModel)]="designApproval">
-                <option value="Pending">Pending</option>
-                <option value="Approved">Approved</option>
-                <option value="Rejected">Rejected</option>
-              </select>
+              <div class="select-clear-wrap">
+                <select class="form-input" [(ngModel)]="designApproval" [disabled]="!isUpdateMode">
+                  <option value="Pending">Pending</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+                <button
+                  type="button"
+                  class="select-clear-btn"
+                  [disabled]="!isUpdateMode"
+                  title="Clear to default"
+                  (click)="clearFinishSelection('designApproval')"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             <div class="form-block">
               <label class="form-label accent">Aggregated pc cost</label>
@@ -626,6 +669,7 @@
   <div class="wiz-footer">
     <button type="button" class="btn btn-cancel" (click)="goBackToList()" [disabled]="saving">Cancel</button>
     <div class="wiz-footer-right">
+      <button type="button" class="btn btn-ghost" (click)="exportCurrentStepPdf()" [disabled]="saving">Print Step PDF</button>
       @if (currentStep > 1) {
         <button type="button" class="btn btn-ghost" (click)="prevStep()" [disabled]="saving">Previous Stage</button>
       }

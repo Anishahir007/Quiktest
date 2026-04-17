@@ -8,10 +8,6 @@
     <button type="button" class="btn btn-create" (click)="goToCreateWizard()">
       <span class="btn-icon">+</span> Create Sampling Entry
     </button>
-    <button type="button" class="btn btn-edit" (click)="selectedSample && goToUpdateWizard(selectedSample)">
-      <svg class="btn-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-      Quick Edit Status
-    </button>
     <button type="button" class="btn btn-cost" [class.disabled]="!selectedSample" [disabled]="!selectedSample" (click)="openCostSheet()">
       <span class="btn-dollar">₹</span> Generate Cost Sheet
     </button>
@@ -20,73 +16,62 @@
   @if (loading) {
     <p class="loading">Loading samples…</p>
   } @else {
-    <div class="grid-2">
-      @for (sample of samples; track sample.id) {
-        <div
-          class="card"
-          [class.selected]="selectedSample?.id === sample.id"
-          (click)="selectSample(sample)"
-        >
-          <div class="card-body">
-            <div class="card-top">
-              <div>
-                <h3 class="card-style">{{ sample.styleNo || '—' }}</h3>
-                <p class="card-initiated">Initiated by: {{ sample.initiatedBy || '—' }}</p>
-              </div>
-              <div class="card-tags">
-                <span class="tag" [class.feasible]="sample.feasibilityStatus === 'feasible'" [class.empty]="!sample.feasibilityStatus || sample.feasibilityStatus === 'pending'">{{ (sample.feasibilityStatus && sample.feasibilityStatus !== 'pending') ? sample.feasibilityStatus : '—' }}</span>
-                <span class="tag" [class.approved]="sample.designApproval === 'Approved'" [class.empty]="sample.designApproval !== 'Approved'">{{ sample.designApproval || 'Pending' }}</span>
-              </div>
-            </div>
-            <div class="card-block">
-              <p class="card-label">Pattern Input:</p>
-              <p class="card-text">{{ sample.patternInput?.trim() ? sample.patternInput : '—' }}</p>
-            </div>
-            <div class="card-block">
-              <p class="card-label">QC Result:</p>
-              <p class="card-text" [class.pass]="sample.internalQC === 'Pass'">{{ getQcResultDisplay(sample) }}</p>
-            </div>
-          </div>
-          <div class="card-footer" (click)="$event.stopPropagation(); goToUpdateWizard(sample)">
-            <span class="footer-btn">Update & Full Details</span>
-          </div>
-        </div>
-      }
-    </div>
-
-    @if (selectedSample) {
-      <div class="timeline-wrap">
-        <div class="timeline-header">
-          <h3 class="timeline-title">Sampling Stage Timeline - {{ selectedSample.styleNo }}</h3>
-          <div class="timeline-legend">
-            <span><i class="dot completed"></i> Completed</span>
-            <span><i class="dot in-progress"></i> In Progress</span>
-            <span><i class="dot pending"></i> Pending</span>
-          </div>
-        </div>
-        <div class="timeline-list">
-          @for (event of getTimelineEvents(); track event.step) {
-            <div class="timeline-item">
-              <div class="timeline-node" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'" [class.pending]="event.status === 'pending'">
-                {{ event.step }}
-              </div>
-              @if (!$last) {
-                <div class="timeline-connector" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'"></div>
-              }
-              <div class="timeline-card" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'" [class.pending]="event.status === 'pending'">
-                <div>
-                  <h4 class="timeline-card-title">{{ event.title }}</h4>
-                  <p class="timeline-meta">Date: {{ event.date || 'TBD' }}</p>
-                  <p class="timeline-meta">Owner: {{ event.owner }}</p>
-                  <p class="timeline-desc">{{ event.description }}</p>
-                </div>
-                <span class="timeline-badge" [class.completed]="event.status === 'completed'" [class.in-progress]="event.status === 'in-progress'">{{ event.status.replace('-', ' ') }}</span>
-              </div>
-            </div>
+    <div class="table-wrap">
+      <table class="sampling-table">
+        <thead>
+          <tr>
+            <th class="check-col"><input type="checkbox" disabled /></th>
+            <th>Photo</th>
+            <th>Style Code</th>
+            <th>Design Name</th>
+            <th>Designer</th>
+            <th>Buyer</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Date</th>
+            <th class="actions-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (!samples.length) {
+            <tr>
+              <td colspan="10" class="table-empty">No samples found.</td>
+            </tr>
+          } @else {
+            @for (sample of samples; track sample.id) {
+              <tr [class.row-selected]="selectedSample?.id === sample.id" (click)="selectSample(sample)">
+                <td class="check-col"><input type="checkbox" disabled /></td>
+                <td>
+                  <div class="thumb-wrap">
+                    @if (sample.image) {
+                      <img [src]="sample.image" alt="sample image" class="thumb" />
+                    } @else {
+                      <span class="thumb-placeholder">🖼</span>
+                    }
+                  </div>
+                </td>
+                <td class="style-cell">{{ sample.styleNo || '—' }}</td>
+                <td>{{ sample.sampleName || '—' }}</td>
+                <td>{{ sample.initiatedBy || '—' }}</td>
+                <td>{{ sample.buyer || '—' }}</td>
+                <td>{{ sample.category || '—' }}</td>
+                <td>
+                  <span class="status-pill" [class.done]="sample.designApproval === 'Approved'" [class.progress]="sample.designApproval !== 'Approved'">
+                    {{ sample.samplingEntryStatus || (sample.designApproval === 'Approved' ? 'Completed' : 'In Progress') }}
+                  </span>
+                </td>
+                <td>{{ sample.date || '—' }}</td>
+                <td class="actions-col" (click)="$event.stopPropagation()">
+                  <button type="button" class="icon-btn" title="View timeline" (click)="selectSample(sample)">👁</button>
+                  <button type="button" class="icon-btn" title="Update details" (click)="goToUpdateWizard(sample)">✏️</button>
+                  <button type="button" class="icon-btn" title="Generate cost sheet" (click)="selectSample(sample); openCostSheet()">₹</button>
+                </td>
+              </tr>
+            }
           }
-        </div>
-      </div>
-    }
+        </tbody>
+      </table>
+    </div>
   }
 
   <!-- Create/Edit Modal -->

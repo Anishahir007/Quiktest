@@ -16,6 +16,8 @@ import {
 } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { ToastService } from '../../services/toast.service';
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
 
 /** Mirrors sampling list material row shape for Firestore compatibility. */
 export interface MaterialEntry {
@@ -93,6 +95,12 @@ interface MaterialsIssuedRow {
   uom: string;
 }
 
+interface ProcessCustomDetailRow {
+  id: string;
+  label: string;
+  value: string;
+}
+
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
@@ -132,6 +140,7 @@ export class SamplingCreateWizardComponent implements OnInit {
   @ViewChild('patternImageInput') patternImageInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('embroideryImageInput') embroideryImageInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('mockPunchImageInput') mockPunchImageInputRef?: ElementRef<HTMLInputElement>;
+  @ViewChild('stepPrintArea') stepPrintAreaRef?: ElementRef<HTMLElement>;
 
   sizeCharts: { id: string; brandName: string; category: string; rows: { label: string; measurement: string }[] }[] =
     [];
@@ -216,6 +225,7 @@ export class SamplingCreateWizardComponent implements OnInit {
   jobEstLabourCost: number | null = 0;
   materialsIssuedRows: MaterialsIssuedRow[] = [];
   jobSpecialInstructions = '';
+  processCustomDetails: ProcessCustomDetailRow[] = [];
 
   fabrics: MaterialEntry[] = [
     { id: genId(), name: '', details: '', uom: 'Meters', unitPrice: 0, fabricMasterId: '' },
@@ -296,6 +306,12 @@ export class SamplingCreateWizardComponent implements OnInit {
       this.sizeChartId = d['sizeChartId'] ?? this.sizeChartId;
       this.sizeBreakdown = Array.isArray(d['sizeBreakdown']) ? d['sizeBreakdown'] : this.sizeBreakdown;
       this.totalQty = Number(d['totalQty'] || this.totalQty);
+      const processCustomDetails = Array.isArray(d['processCustomDetails']) ? d['processCustomDetails'] : [];
+      this.processCustomDetails = processCustomDetails.map((x: any) => ({
+        id: genId(),
+        label: String(x['label'] ?? ''),
+        value: String(x['value'] ?? ''),
+      }));
       this.jobCardStatus = String(d['jobCardStatus'] ?? this.jobCardStatus);
       this.jobSlipNumber = String(d['jobSlipNumber'] ?? this.jobSlipNumber);
       this.jobSlipDate = String(d['jobSlipDate'] ?? this.jobSlipDate);
@@ -795,9 +811,17 @@ export class SamplingCreateWizardComponent implements OnInit {
     target: 'pattern' | 'embroidery' | 'mockPunch',
     value: ApprovalState
   ): void {
+    if (!this.isUpdateMode) return;
     if (target === 'pattern') this.patternApproval = value;
     if (target === 'embroidery') this.embroideryApproval = value;
     if (target === 'mockPunch') this.mockPunchApproval = value;
+  }
+
+  clearFinishSelection(field: 'feasibility' | 'internalQC' | 'designApproval'): void {
+    if (!this.isUpdateMode) return;
+    if (field === 'feasibility') this.feasibility = 'Under Review';
+    if (field === 'internalQC') this.internalQC = 'Recheck';
+    if (field === 'designApproval') this.designApproval = 'Pending';
   }
 
   addMaterialsIssuedRow(): void {
@@ -809,6 +833,49 @@ export class SamplingCreateWizardComponent implements OnInit {
 
   removeMaterialsIssuedRow(id: string): void {
     this.materialsIssuedRows = this.materialsIssuedRows.filter((x) => x.id !== id);
+  }
+
+  addProcessCustomDetail(): void {
+    this.processCustomDetails = [...this.processCustomDetails, { id: genId(), label: '', value: '' }];
+  }
+
+  removeProcessCustomDetail(id: string): void {
+    this.processCustomDetails = this.processCustomDetails.filter((x) => x.id !== id);
+  }
+
+  async exportCurrentStepPdf(): Promise<void> {
+    if (!this.stepPrintAreaRef?.nativeElement) return;
+    try {
+      const el = this.stepPrintAreaRef.nativeElement;
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      });
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const imgW = pageW;
+      const imgH = (canvas.height * imgW) / canvas.width;
+
+      let y = 0;
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, y, imgW, imgH);
+      while (y + imgH > pageH) {
+        y -= pageH;
+        pdf.addPage();
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, y, imgW, imgH);
+      }
+
+      const stepLabel = this.steps.find((s) => s.n === this.currentStep)?.label || `step-${this.currentStep}`;
+      const safe = stepLabel.replace(/\s+/g, '-').toLowerCase();
+      const fileName = `sampling-${safe}-${Date.now()}.pdf`;
+      pdf.save(fileName);
+      this.toast.show('Step PDF exported', 'success');
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to export step PDF', 'error');
+    }
   }
 
   addCustomStyleDetail(): void {
@@ -1013,6 +1080,10 @@ export class SamplingCreateWizardComponent implements OnInit {
               processName: (p.processName || '').trim(),
               costPerPc: Number(p.costPerPc || 0),
             })),
+            processCustomDetails: this.processCustomDetails.map((x) => ({
+              label: (x.label || '').trim(),
+              value: (x.value || '').trim(),
+            })),
             priceList: this.priceListRows.map((p) => ({
               grade: (p.grade || '').trim(),
               size: (p.size || '').trim(),
@@ -1133,6 +1204,10 @@ export class SamplingCreateWizardComponent implements OnInit {
       processCosting: this.processCostRows.map((p) => ({
         processName: (p.processName || '').trim(),
         costPerPc: Number(p.costPerPc || 0),
+      })),
+      processCustomDetails: this.processCustomDetails.map((x) => ({
+        label: (x.label || '').trim(),
+        value: (x.value || '').trim(),
       })),
       priceList: this.priceListRows.map((p) => ({
         grade: (p.grade || '').trim(),

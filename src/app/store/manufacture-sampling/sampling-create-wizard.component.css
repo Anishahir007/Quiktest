@@ -154,7 +154,7 @@
 }
 
 .wiz-single {
-  max-width: 900px;
+  max-width: 1000px;
 }
 
 .design-step-grid {
@@ -436,6 +436,7 @@ textarea.form-input {
   margin-top: 1.25rem;
   padding: 0.25rem 0 1rem;
   border-bottom: 1px solid #f1f5f9;
+  overflow-x: hidden;
 }
 .material-sec:first-child {
   margin-top: 0.5rem;
@@ -445,27 +446,45 @@ textarea.form-input {
 }
 .rm-grid-row {
   display: grid;
-  grid-template-columns: 120px 160px minmax(220px, 1.8fr) 110px 100px 110px 105px 130px 30px;
-  column-gap: 0.65rem;
-  row-gap: 0.55rem;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr)
+    minmax(0, 1fr);
+  column-gap: 0.7rem;
+  row-gap: 0.5rem;
   align-items: end;
-  padding: 0.9rem 1rem;
+  padding: 0.9rem 0.95rem;
   background: #f8fafc;
   border: 1px solid #f1f5f9;
   border-radius: 0.8rem;
   margin-bottom: 0.8rem;
-}
-@media (max-width: 1150px) {
-  .rm-grid-row {
-    grid-template-columns: repeat(2, minmax(240px, 1fr));
-  }
+  width: 100%;
+  min-width: 0;
+  position: relative;
 }
 .rm-grid-row .form-input {
-  min-height: 42px;
+  min-height: 34px;
+  padding: 0.48rem 0.68rem;
+  font-size: 0.82rem;
+  width: 100%;
+  min-width: 0;
+}
+.rm-grid-row .mat-cell.wide {
+  min-width: 0;
+}
+.rm-grid-row .mat-cell.wide .form-input {
+  width: 100%;
+  max-width: none;
 }
 .rm-grid-row .mat-label {
-  margin-bottom: 0.35rem;
-  letter-spacing: 0.04em;
+  margin-bottom: 0.3rem;
+  letter-spacing: 0.03em;
+  font-size: 0.56rem;
 }
 .empty-inline {
   padding: 0.8rem 0.95rem;
@@ -569,7 +588,7 @@ textarea.form-input {
 }
 .mat-cell {
   flex: 1;
-  min-width: 130px;
+  min-width: 115px;
 }
 .mat-cell.wide {
   flex: 2;
@@ -580,14 +599,14 @@ textarea.form-input {
   flex: 0 0 5.5rem;
 }
 .mat-cell.total {
-  min-width: 130px;
-  min-height: 42px;
-  padding: 0.55rem 0.7rem;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0.44rem 0.55rem;
   background: #eef2f7;
   border: 1px solid #dfe7f1;
   border-radius: 0.5rem;
   font-weight: 800;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   text-align: right;
   line-height: 1.35;
 }
@@ -620,12 +639,34 @@ textarea.form-input {
 .mat-remove:hover {
   background: #ffe4e6;
 }
+.raw-cancel-icon {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  border-radius: 50%;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.raw-cancel-icon:hover {
+  background: #ffe4e6;
+}
 .form-input.center {
   text-align: center;
 }
 .rm-grid-row .mat-cell.total .mat-label {
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.1rem;
   text-align: right;
+  font-size: 0.54rem;
 }
 .form-input.indigo {
   background: rgba(0, 128, 0, 0.06);
@@ -638,6 +679,48 @@ textarea.form-input {
 .form-input.emerald {
   background: rgba(0, 128, 0, 0.06);
   border-color: #b7dbb7;
+}
+.select-clear-wrap {
+  position: relative;
+}
+.select-clear-wrap .form-input {
+  padding-right: 2rem;
+}
+.select-clear-btn {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 1px solid #fecdd3;
+  border-radius: 50%;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.select-clear-wrap:hover .select-clear-btn {
+  opacity: 1;
+}
+.select-clear-btn:hover:not(:disabled) {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+  transform: translateY(-50%) scale(1.03);
+}
+.select-clear-btn:active:not(:disabled) {
+  background: #be123c;
+  border-color: #be123c;
+  color: #ffffff;
+  transform: translateY(-50%) scale(0.98);
+}
+.select-clear-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0;
 }
 
 .status-row {
@@ -806,6 +889,10 @@ textarea.form-input {
   border-color: #b7dbb7;
   background: var(--brand-green-soft);
   color: var(--brand-green);
+}
+.approval-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 .approval-btn.reject.active {
   border-color: #fda4af;
