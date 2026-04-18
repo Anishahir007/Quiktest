@@ -211,10 +211,11 @@
     [buttonRoute]="'/stores/' + storeId + '/manufacture-purchase/agent/add'"
     [showAddButton]="canOpenAddAgentForm"
     [rowRouteBase]="'/stores/' + storeId + '/manufacture-purchase/agent'"
+    [rowRouteSuffix]="agentRowRouteSuffix"
     [rowIdField]="'id'">
   </app-dynamic-table>
   @if (!canOpenAddAgentForm && !canApproveAgentRequests) {
-    <p class="text-muted small mt-2 mb-0">Only Admin can approve requests. Other users can submit request for approval.</p>
+    <p class="text-muted small mt-2 mb-0">Add/request needs <strong>Manufacture Agents — Add / Request</strong> (or Edit) in the role. Approvals are for store admin / owner.</p>
   }
 }
 

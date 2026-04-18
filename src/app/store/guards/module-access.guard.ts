@@ -10,6 +10,9 @@ import { expandLegacyRoleModules } from '../../services/role-modules.config';
  * Usage:
  *   canActivate: [moduleAccessGuard],
  *   data: { moduleKey: 'products.edit' }
+ *
+ * Or require any one of several keys (e.g. manufacture agents list: view OR edit):
+ *   data: { moduleKeysAnyOf: ['manufacture-purchase.agents.view', 'manufacture-purchase.agents.edit'] }
  */
 export const moduleAccessGuard: CanActivateFn = async (route) => {
   const auth = inject(Auth);
@@ -17,6 +20,8 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
   const router = inject(Router);
 
   const requiredKey = (route.data?.['moduleKey'] as string | undefined) || '';
+  const keysAnyRaw = route.data?.['moduleKeysAnyOf'] as string[] | undefined;
+  const keysAnyOf = Array.isArray(keysAnyRaw) ? keysAnyRaw.filter((k) => String(k || '').trim()) : [];
 
   try {
     await auth.authStateReady();
@@ -48,8 +53,11 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
       return true;
     }
 
-    // If route doesn't declare required module, allow
-    if (!requiredKey) {
+    const keysToCheck =
+      keysAnyOf.length > 0 ? keysAnyOf : requiredKey ? [requiredKey] : [];
+
+    // If route doesn't declare required module(s), allow
+    if (keysToCheck.length === 0) {
       return true;
     }
 
@@ -84,10 +92,6 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
     ]);
     const hasLegacyManufacturePurchase = moduleList.includes('manufacture-purchase');
     const hasLegacyManufactureVendor = moduleList.includes('manufacture-purchase.vendor');
-    const manufactureVendorLegacyMapped = new Set([
-      'manufacture-purchase.vendors',
-      'manufacture-purchase.agents'
-    ]);
     const hasLegacyCrm = moduleList.includes('crm');
     /** Legacy manufacture PO module keys → `/purchase` routes (same Firestore as retail). */
     const legacyManufactureGrantsRetailPurchase = (key: string): boolean => {
@@ -102,16 +106,20 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
       const legacy = granular[key];
       return legacy ? moduleList.includes(legacy) : false;
     };
-    const allowed =
-      expanded.has(requiredKey) ||
-      (hasLegacyProductsEdit && productsLegacyMapped.has(requiredKey)) ||
-      (hasLegacyPurchaseCreate && purchaseCreateLegacyMapped.has(requiredKey)) ||
-      (hasLegacyKarigarKhata && requiredKey.startsWith('karigar-khata.')) ||
-      (hasLegacyJobSlips && requiredKey.startsWith('job-slips.')) ||
-      (hasLegacyPurchaseEdit && purchaseLegacyMapped.has(requiredKey)) ||
-      legacyManufactureGrantsRetailPurchase(requiredKey) ||
-      (hasLegacyManufactureVendor && manufactureVendorLegacyMapped.has(requiredKey)) ||
-      (hasLegacyCrm && requiredKey.startsWith('crm.'));
+
+    const keyAllowed = (key: string): boolean =>
+      expanded.has(key) ||
+      (hasLegacyProductsEdit && productsLegacyMapped.has(key)) ||
+      (hasLegacyPurchaseCreate && purchaseCreateLegacyMapped.has(key)) ||
+      (hasLegacyKarigarKhata && key.startsWith('karigar-khata.')) ||
+      (hasLegacyJobSlips && key.startsWith('job-slips.')) ||
+      (hasLegacyPurchaseEdit && purchaseLegacyMapped.has(key)) ||
+      legacyManufactureGrantsRetailPurchase(key) ||
+      (hasLegacyManufactureVendor &&
+        (key === 'manufacture-purchase.vendors' || key.startsWith('manufacture-purchase.agents'))) ||
+      (hasLegacyCrm && key.startsWith('crm.'));
+
+    const allowed = keysToCheck.some(keyAllowed);
     if (!allowed) {
       router.navigate(['/stores', storeSlug, 'no-access']);
       return false;

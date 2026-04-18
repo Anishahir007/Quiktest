@@ -9,9 +9,22 @@ import { ProfitLossComponent } from './profit-loss.component';
 import { CompletePaymentsComponent } from './complete-payments.component';
 import { PaymentHistoryComponent } from './payment-history.component';
 import { AgentPaymentLedgerComponent } from './agent-payment-ledger.component';
+import { DebitNotesComponent } from './debit-notes.component';
+import { DeliveryChallansComponent } from './delivery-challans.component';
+import { PayoutReceiptComponent } from './payout-receipt.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
+  {
+    path: 'payout-receipt',
+    component: PayoutReceiptComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.vendorLedger',
+      title: 'Payout receipt',
+      breadcrumb: [{ label: 'Payout receipt', link: '' }]
+    }
+  },
   {
     path: 'tax-invoices',
     component: OrderTaxInvoicesComponent,
@@ -90,6 +103,26 @@ export const paymentLedgersRoutes: Routes = [
       moduleKey: 'accounts.vendorLedger',
       title: 'Agent payment ledger',
       breadcrumb: [{ label: 'Agent payment ledger', link: '' }]
+    }
+  },
+  {
+    path: 'debit-notes',
+    component: DebitNotesComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.receivable',
+      title: 'Debit notes (receivable)',
+      breadcrumb: [{ label: 'Debit notes (receivable)', link: '' }]
+    }
+  },
+  {
+    path: 'delivery-challans',
+    component: DeliveryChallansComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.orderTaxInvoices',
+      title: 'Delivery challans',
+      breadcrumb: [{ label: 'Delivery challans', link: '' }]
     }
   },
   {

@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { DynamicTableComponent } from '../../dynamic-table/dynamic-table.component';
 import { AuthService } from '../../../services/auth.service';
+import { RoleService } from '../../../services/role.service';
 import { normalizeStoreUserRole } from '../../payment-approvals/payment-approvals-role.guard';
 
 @Component({
@@ -34,6 +35,8 @@ export class ManufactureAgentComponent implements OnInit {
   dateFrom = '';
   dateTo = '';
   activeKpi: 'total' | 'active' | 'inactive' | 'orders' | 'qty' | 'revenue' | 'buyers' | '' = '';
+  /** From dynamic role; `null` = unrestricted (store-admin / legacy). */
+  effectiveModules: Set<string> | null = null;
   
   // CSV bulk modal state
   csvPreview: Record<string, string>[] = [];
@@ -123,7 +126,8 @@ export class ManufactureAgentComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private toast: ToastService,
-    private authService: AuthService
+    private authService: AuthService,
+    private roleService: RoleService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -167,8 +171,12 @@ export class ManufactureAgentComponent implements OnInit {
     }
   }
 
-  get canCreateAgentRequest(): boolean {
-    return !!this.currentUserId;
+  private hasMfgAgentCreateModule(): boolean {
+    if (this.effectiveModules === null) return true;
+    return (
+      this.effectiveModules.has('manufacture-purchase.agents.create') ||
+      this.effectiveModules.has('manufacture-purchase.agents.edit')
+    );
   }
 
   get canCreateAgentDirectly(): boolean {
@@ -177,7 +185,7 @@ export class ManufactureAgentComponent implements OnInit {
   }
 
   get canOpenAddAgentForm(): boolean {
-    return this.canCreateAgentDirectly || this.canCreateAgentRequest;
+    return this.hasMfgAgentCreateModule() && !!this.currentUserId;
   }
 
   get addAgentButtonLabel(): string {
@@ -190,7 +198,14 @@ export class ManufactureAgentComponent implements OnInit {
   }
 
   get canUseBulkUpload(): boolean {
-    return this.canCreateAgentDirectly || this.canCreateAgentRequest;
+    return this.hasMfgAgentCreateModule() && !!this.currentUserId;
+  }
+
+  /** Row click: edit screen vs view-only. */
+  get agentRowRouteSuffix(): string {
+    if (this.effectiveModules === null) return '';
+    if (this.effectiveModules.has('manufacture-purchase.agents.edit')) return '';
+    return '/view';
   }
 
   async loadAgents(): Promise<void> {

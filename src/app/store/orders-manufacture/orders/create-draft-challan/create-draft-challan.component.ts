@@ -24,6 +24,10 @@ import {
   totalInventoryFromColorVariants,
   variantStockKey,
 } from '../../../products-manufacture/product-color-variant.util';
+import {
+  CrmTransportMasterRow,
+  fetchTransportMastersForStore,
+} from '../../../crm-manufacture/crm-transport-masters.util';
 
 type ChallanLine = {
   productId: string;
@@ -74,6 +78,11 @@ export class CreateDraftChallanComponent implements OnInit, OnDestroy {
   createdChallan: any = null;
   /** CRM customer (`stores/.../customers/{id}`) — transport + GST same as POS / view-order. */
   private challanCustomer: any | null = null;
+  transportMastersList: CrmTransportMasterRow[] = [];
+  selectedTransportMasterId = '';
+  transporterName = '';
+  transporterGstNo = '';
+  lrNo = '';
   private productColorById: Record<string, string> = {};
   private productHsnById: Record<string, string> = {};
   /** Full product docs for stock caps (same location rules as inventory deduction). */
@@ -128,6 +137,8 @@ export class CreateDraftChallanComponent implements OnInit, OnDestroy {
       }
       this.draft = { id: snap.id, ...(snap.data() as any) };
       await this.loadChallanCustomerForDraft();
+      await this.loadTransportMasters();
+      this.initializeTransportDetails();
       await this.loadProductMetaForDraftItems();
       const dispatchedMap = await this.loadAlreadyDispatchedMap();
       this.lines = (Array.isArray(this.draft.items) ? this.draft.items : []).map((it: any) => {
@@ -180,6 +191,50 @@ export class CreateDraftChallanComponent implements OnInit, OnDestroy {
     } catch (e) {
       console.error('loadChallanCustomerForDraft', e);
     }
+  }
+
+  private async loadTransportMasters(): Promise<void> {
+    if (!this.storeId) {
+      this.transportMastersList = [];
+      return;
+    }
+    try {
+      this.transportMastersList = await fetchTransportMastersForStore(this.firestore, this.storeId);
+    } catch (e) {
+      console.error('loadTransportMasters', e);
+      this.transportMastersList = [];
+    }
+  }
+
+  private initializeTransportDetails(): void {
+    const draftTransportMasterId = String(this.draft?.transportMasterId || '').trim();
+    const customerTransportMasterId = String(this.challanCustomer?.transportMasterId || '').trim();
+    this.selectedTransportMasterId = draftTransportMasterId || customerTransportMasterId;
+
+    this.transporterName = String(
+      this.draft?.transporterName || this.challanCustomer?.transporterName || ''
+    ).trim();
+    this.transporterGstNo = String(
+      this.draft?.transporterGstNo ||
+        this.draft?.transportGstin ||
+        this.challanCustomer?.transporterGstin ||
+        ''
+    ).trim();
+    this.lrNo = String(this.draft?.lrNo || '').trim();
+
+    if (this.selectedTransportMasterId) {
+      this.onTransportMasterChange(this.selectedTransportMasterId);
+    }
+  }
+
+  onTransportMasterChange(masterId: string): void {
+    const id = String(masterId || '').trim();
+    this.selectedTransportMasterId = id;
+    if (!id) return;
+    const m = this.transportMastersList.find((t) => t.id === id);
+    if (!m) return;
+    this.transporterName = String(m.name || '').trim();
+    this.transporterGstNo = String(m.gstNumber || '').trim();
   }
 
   private itemSize(it: any): string {
@@ -848,6 +903,11 @@ export class CreateDraftChallanComponent implements OnInit, OnDestroy {
         customerName: `${this.draft.firstName || ''} ${this.draft.lastName || ''}`.trim() || '—',
         createdAt,
         parcelCount: Number(this.parcelCount),
+        transportMasterId: String(this.selectedTransportMasterId || '').trim(),
+        transporterName: String(this.transporterName || '').trim(),
+        transporterGstNo: String(this.transporterGstNo || '').trim(),
+        transportGstin: String(this.transporterGstNo || '').trim(),
+        lrNo: String(this.lrNo || '').trim(),
         totalScannedQty: lines.reduce((s, l) => s + l.scannedQty, 0),
         totalOrderedQty: this.orderedTotal,
         lines: lines.map((l) => ({
@@ -898,6 +958,11 @@ export class CreateDraftChallanComponent implements OnInit, OnDestroy {
               totalScannedQty: payload.totalScannedQty,
             },
           ],
+          transportMasterId: payload.transportMasterId,
+          transporterName: payload.transporterName,
+          transporterGstNo: payload.transporterGstNo,
+          transportGstin: payload.transportGstin,
+          lrNo: payload.lrNo,
           updatedAt: Timestamp.now(),
         } as any);
 

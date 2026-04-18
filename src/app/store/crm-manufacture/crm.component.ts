@@ -1150,7 +1150,10 @@ export class CrmComponent implements OnInit, OnDestroy {
       this.toast.show('You do not have permission to access transport master', 'error');
       return;
     }
-    this.router.navigate([`/stores/${this.storeId}/crm/transport-master`]);
+    const url = this.router.serializeUrl(
+      this.router.createUrlTree(['/stores', this.storeId, 'crm', 'transport-master'])
+    );
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   openEditLead(lead: any) {

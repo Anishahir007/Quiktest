@@ -42,6 +42,7 @@ export interface OrderTaxInvoiceRow {
 })
 export class OrderTaxInvoicesComponent implements OnInit {
   storeId = '';
+  rowRouteBase = '';
   loading = true;
   /** All tax invoice rows from every order */
   rows: OrderTaxInvoiceRow[] = [];
@@ -98,6 +99,7 @@ export class OrderTaxInvoicesComponent implements OnInit {
       return;
     }
     this.storeId = slug;
+    this.rowRouteBase = `stores/${this.storeId}/orders/view`;
     void this.load();
   }
 

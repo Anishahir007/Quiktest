@@ -76,16 +76,32 @@ export class AgentPaymentLedgerComponent implements OnInit {
   private async load(): Promise<void> {
     this.loading = true;
     try {
-      const agents = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'agents');
+      const [agents, draftOrders] = await Promise.all([
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'agents'),
+        fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
+      ]);
+      const extraByAgent = new Map<string, number>();
+      for (const d of draftOrders || []) {
+        const isPoSalesDraft = String(d?.posKind || '').trim() === 'po_sales_order';
+        const convertedOrderId = String(d?.convertedOrderId || '').trim();
+        if (!isPoSalesDraft || convertedOrderId) continue;
+        const aid = String(d?.agentId || '').trim();
+        if (!aid) continue;
+        const amt = money(Number(d?.agentCommissionAmount || 0));
+        if (amt <= 0.009) continue;
+        extraByAgent.set(aid, money((extraByAgent.get(aid) || 0) + amt));
+      }
       this.agentById.clear();
       for (const a of agents || []) this.agentById.set(String(a?.id || ''), a);
       this.rows = (agents || []).map((a: any) => {
-        const earned = money(Number(a?.totalCommissionEarned || 0));
+        const aid = String(a?.id || '');
+        const draftExtra = money(extraByAgent.get(aid) || 0);
+        const earned = money(Number(a?.totalCommissionEarned || 0) + draftExtra);
         const paid = money(Number(a?.totalCommissionPaid || 0));
         const pending = money(Math.max(0, earned - paid));
         const paymentCount = Array.isArray(a?.commissionPayments) ? a.commissionPayments.length : 0;
         return {
-          id: String(a?.id || ''),
+          id: aid,
           name: String(a?.name || '—'),
           phone: String(a?.phone || ''),
           earned,

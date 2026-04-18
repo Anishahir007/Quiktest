@@ -9,9 +9,11 @@
         <h4 class="mb-0">{{ agent.name || 'Agent' }}</h4>
         <small class="text-muted">Agent profile & commission ledger</small>
       </div>
-      <a class="btn btn-outline-primary btn-sm" [routerLink]="['/stores', storeId, 'manufacture-purchase', 'agent', agentId]">
-        Edit Agent
-      </a>
+      @if (canEditAgentProfile) {
+        <a class="btn btn-outline-primary btn-sm" [routerLink]="['/stores', storeId, 'manufacture-purchase', 'agent', agentId]">
+          Edit Agent
+        </a>
+      }
     </div>
 
     <div class="row g-3 mb-3">
@@ -64,56 +66,58 @@
         </div>
       </div>
 
-      <h6 class="mb-2">Record Commission Payment (Optional)</h6>
-      <div class="row g-2 align-items-end mb-3">
-        <div class="col-md-2">
-          <label class="form-label">Amount</label>
-          <input type="number" min="0.01" step="0.01" class="form-control form-control-sm"
-                 [(ngModel)]="newCommissionPayment.amount" name="newCommissionAmount" />
+      @if (canEditAgentProfile) {
+        <h6 class="mb-2">Record Commission Payment (Optional)</h6>
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-md-2">
+            <label class="form-label">Amount</label>
+            <input type="number" min="0.01" step="0.01" class="form-control form-control-sm"
+                   [(ngModel)]="newCommissionPayment.amount" name="newCommissionAmount" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Date</label>
+            <input type="date" class="form-control form-control-sm"
+                   [(ngModel)]="newCommissionPayment.paymentDate" name="newCommissionDate" />
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Mode</label>
+            <select class="form-select form-select-sm"
+                    [(ngModel)]="newCommissionPayment.mode" name="newCommissionMode">
+              <option value="bank">Bank</option>
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="cheque">Cheque</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Bank Account</label>
+            <select class="form-select form-select-sm"
+                    [(ngModel)]="newCommissionPayment.bankAccountId" name="newCommissionBankAccountId">
+              <option value="">Select bank account</option>
+              @for (b of bankAccounts; track b.id) {
+                <option [value]="b.id">{{ bankLabelById(b.id) }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Reference</label>
+            <input type="text" class="form-control form-control-sm"
+                   [(ngModel)]="newCommissionPayment.reference" name="newCommissionRef" />
+          </div>
+          <div class="col-md-7">
+            <label class="form-label">Note</label>
+            <input type="text" class="form-control form-control-sm"
+                   [(ngModel)]="newCommissionPayment.notes" name="newCommissionNote" />
+          </div>
+          <div class="col-12 d-flex justify-content-end">
+            <button type="button" class="btn btn-sm btn-success"
+                    [disabled]="paymentSaving" (click)="recordCommissionPayment()">
+              {{ paymentSaving ? 'Saving...' : 'Record Payment' }}
+            </button>
+          </div>
         </div>
-        <div class="col-md-2">
-          <label class="form-label">Date</label>
-          <input type="date" class="form-control form-control-sm"
-                 [(ngModel)]="newCommissionPayment.paymentDate" name="newCommissionDate" />
-        </div>
-        <div class="col-md-2">
-          <label class="form-label">Mode</label>
-          <select class="form-select form-select-sm"
-                  [(ngModel)]="newCommissionPayment.mode" name="newCommissionMode">
-            <option value="bank">Bank</option>
-            <option value="upi">UPI</option>
-            <option value="cash">Cash</option>
-            <option value="cheque">Cheque</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="form-label">Bank Account</label>
-          <select class="form-select form-select-sm"
-                  [(ngModel)]="newCommissionPayment.bankAccountId" name="newCommissionBankAccountId">
-            <option value="">Select bank account</option>
-            @for (b of bankAccounts; track b.id) {
-              <option [value]="b.id">{{ bankLabelById(b.id) }}</option>
-            }
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="form-label">Reference</label>
-          <input type="text" class="form-control form-control-sm"
-                 [(ngModel)]="newCommissionPayment.reference" name="newCommissionRef" />
-        </div>
-        <div class="col-md-7">
-          <label class="form-label">Note</label>
-          <input type="text" class="form-control form-control-sm"
-                 [(ngModel)]="newCommissionPayment.notes" name="newCommissionNote" />
-        </div>
-        <div class="col-12 d-flex justify-content-end">
-          <button type="button" class="btn btn-sm btn-success"
-                  [disabled]="paymentSaving" (click)="recordCommissionPayment()">
-            {{ paymentSaving ? 'Saving...' : 'Record Payment' }}
-          </button>
-        </div>
-      </div>
+      }
 
       <div class="table-responsive">
         <table class="table table-sm table-bordered align-middle mb-0">

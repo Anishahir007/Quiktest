@@ -15,6 +15,8 @@ export interface RoleModuleDef {
   manufacturerOnly?: boolean;
   /** Only show for wholesaler stores */
   wholesalerOnly?: boolean;
+  /** Wholesaler or manufacturer only (e.g. Credit Management) */
+  wholesaleOrManufacturerOnly?: boolean;
   /** For retailer/wholesaler only (e.g. Karigar Khata, Job Slips on Pro) */
   retailerWholesalerOnly?: boolean;
   /** Optional group for UI (e.g. "Products", "Orders") */
@@ -74,7 +76,9 @@ export const ACCOUNTS_WORKSPACE_EXPAND_KEYS: readonly string[] = [
   'accounts.completePayments',
   'accounts.vendorLedger',
   'manufacture-purchase.vendors',
-  'manufacture-purchase.agents',
+  'manufacture-purchase.agents.view',
+  'manufacture-purchase.agents.create',
+  'manufacture-purchase.agents.edit',
   'manufacture-purchase.banks',
   'expenses.view',
   'expenses.edit',
@@ -127,6 +131,17 @@ export function expandLegacyRoleModules(mods: string[] | undefined): Set<string>
     s.add('purchase.edit');
   }
   if (s.has('manufacture-purchase.returns')) s.add('purchase.returns');
+  /** Legacy single checkbox: grant full manufacture agent access. */
+  if (s.has('manufacture-purchase.agents')) {
+    s.add('manufacture-purchase.agents.view');
+    s.add('manufacture-purchase.agents.create');
+    s.add('manufacture-purchase.agents.edit');
+  }
+  /** Edit implies view + add (full agent maintenance). */
+  if (s.has('manufacture-purchase.agents.edit')) {
+    s.add('manufacture-purchase.agents.view');
+    s.add('manufacture-purchase.agents.create');
+  }
   if (s.has('products.collections')) {
     s.add('products.collections.view');
     s.add('products.collections.create');
@@ -219,7 +234,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   },
 
   { key: 'boutique', label: 'Boutique (POS & Orders)', group: 'Boutique', minPlan: 'pro', retailerWholesalerOnly: true },
-  { key: 'customise', label: 'Customise (Designer & Saved Designs)', group: 'Customise', minPlan: 'starter' },
+  { key: 'customise', label: 'Customise (Designer & Saved Designs)', group: 'Customise', minPlan: 'starter', retailerWholesalerOnly: true },
 
   { key: 'purchase.view', label: 'View Purchases', group: 'Purchases', minPlan: 'starter' },
   { key: 'purchase.create', label: 'Create Purchases', group: 'Purchases', minPlan: 'starter' },
@@ -231,7 +246,9 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'accounts.completePayments', label: 'Complete Payments', group: 'Accounts', minPlan: 'starter' },
 
   { key: 'manufacture-purchase.vendors', label: 'Manufacture Vendors', group: 'Manufacture', manufacturerOnly: true },
-  { key: 'manufacture-purchase.agents', label: 'Manufacture Agents', group: 'Manufacture', manufacturerOnly: true },
+  { key: 'manufacture-purchase.agents.view', label: 'Manufacture Agents — View', group: 'Manufacture', manufacturerOnly: true },
+  { key: 'manufacture-purchase.agents.create', label: 'Manufacture Agents — Add / Request', group: 'Manufacture', manufacturerOnly: true },
+  { key: 'manufacture-purchase.agents.edit', label: 'Manufacture Agents — Edit', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-purchase.banks', label: 'Manufacture Bank Master', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-inventory', label: 'Manufacture Inventory', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-size-master', label: 'Manufacture Size Master', group: 'Manufacture', manufacturerOnly: true },
@@ -255,7 +272,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'crm.bulkUpload', label: 'CRM - Bulk Upload/Export', group: 'Sales', minPlan: 'classic' },
   { key: 'crm.reports', label: 'CRM - Intelligence & Reports', group: 'Sales', minPlan: 'classic' },
   { key: 'crm.transportMaster', label: 'CRM - Transport Master', group: 'Sales', minPlan: 'classic', manufacturerOnly: true },
-  { key: 'credit-management', label: 'Credit Management', group: 'Sales', wholesalerOnly: true },
+  { key: 'credit-management', label: 'Credit Management', group: 'Sales', wholesaleOrManufacturerOnly: true },
   { key: 'expenses.view', label: 'Expenses - View', group: 'Expenses', minPlan: 'starter' },
   { key: 'expenses.edit', label: 'Expenses - Add/Edit', group: 'Expenses', minPlan: 'starter' },
   { key: 'expenses.delete', label: 'Expenses - Delete', group: 'Expenses', minPlan: 'starter' },
@@ -294,6 +311,7 @@ export function getModulesForStore(
     if (m.minPlan && planNum < planOrder[m.minPlan]) return false;
     if (m.manufacturerOnly && !isManufacturer) return false;
     if (m.wholesalerOnly && !isWholesaler) return false;
+    if (m.wholesaleOrManufacturerOnly && !isWholesaler && !isManufacturer) return false;
     if (m.retailerWholesalerOnly && isManufacturer) return false;
     if (m.retailerWholesalerOnly && (isRetailer || isWholesaler) && planNum < planOrder['pro']) return false;
     return true;

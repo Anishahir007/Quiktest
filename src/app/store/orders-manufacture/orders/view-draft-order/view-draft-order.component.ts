@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, updateDoc } from '@angular/fire/firestore';
+import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, increment, updateDoc } from '@angular/fire/firestore';
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
 import { AuthService } from '../../../../services/auth.service';
 import { ChallanInvoiceService } from '../../services/challan-invoice.service';
@@ -118,6 +118,45 @@ export class ViewDraftOrderComponent implements OnInit {
 
   private money(n: any): number {
     return Math.round(Number(n || 0) * 100) / 100;
+  }
+
+  /** Keep agent ledger earned commission in sync with converted order values. */
+  private async syncAgentCommissionEarnedPosting(
+    oldAgentIdRaw: any,
+    oldPostedRaw: any,
+    newAgentIdRaw: any,
+    newPostedRaw: any
+  ): Promise<void> {
+    const oldAgentId = String(oldAgentIdRaw || '').trim();
+    const newAgentId = String(newAgentIdRaw || '').trim();
+    const oldPosted = Math.max(0, this.money(oldPostedRaw || 0));
+    const newPosted = Math.max(0, this.money(newPostedRaw || 0));
+    try {
+      if (oldAgentId && oldAgentId === newAgentId) {
+        const delta = this.money(newPosted - oldPosted);
+        if (Math.abs(delta) > 0.009) {
+          await updateDoc(doc(this.firestore, `stores/${this.storeId}/agents/${newAgentId}`), {
+            totalCommissionEarned: increment(delta),
+            updatedAt: Timestamp.now(),
+          } as any);
+        }
+        return;
+      }
+      if (oldAgentId && oldPosted > 0) {
+        await updateDoc(doc(this.firestore, `stores/${this.storeId}/agents/${oldAgentId}`), {
+          totalCommissionEarned: increment(-oldPosted),
+          updatedAt: Timestamp.now(),
+        } as any);
+      }
+      if (newAgentId && newPosted > 0) {
+        await updateDoc(doc(this.firestore, `stores/${this.storeId}/agents/${newAgentId}`), {
+          totalCommissionEarned: increment(newPosted),
+          updatedAt: Timestamp.now(),
+        } as any);
+      }
+    } catch (e) {
+      console.warn('syncAgentCommissionEarnedPosting failed', e);
+    }
   }
 
   /**
@@ -780,6 +819,11 @@ export class ViewDraftOrderComponent implements OnInit {
       const transporterGstNo = this.resolveTransportGstin();
       const agentName = this.resolveAgentName();
       const agentPhone = this.resolveAgentPhone();
+      const salesPersonId = String(this.draft?.salesPersonId || '').trim() || null;
+      const salesPersonName = String(this.draft?.salesPersonName || '').trim();
+      const salesPersonCommissionAmount = this.money(Number(this.draft?.salesPersonCommissionAmount || 0));
+      const agentId = String(this.draft?.agentId || '').trim() || null;
+      const agentCommissionAmount = this.money(Number(this.draft?.agentCommissionAmount || 0));
 
       let targetOrderId = String(this.draft?.convertedOrderId || '').trim();
       if (targetOrderId) {
@@ -789,6 +833,9 @@ export class ViewDraftOrderComponent implements OnInit {
           targetOrderId = '';
         } else {
           const orderData: any = orderSnap.data() || {};
+          const oldAgentId = String(orderData?.agentId || '').trim() || null;
+          const oldAgentPosted = this.money(Number(orderData?.agentCommissionEarnedPosted || 0));
+          const newAgentPosted = agentId ? agentCommissionAmount : 0;
           const existingDispatches = Array.isArray(orderData.dispatches) ? orderData.dispatches : [];
           const existingIds = new Set(
             existingDispatches
@@ -853,12 +900,19 @@ export class ViewDraftOrderComponent implements OnInit {
             transporterName: transporterName || '',
             transporterGstNo: transporterGstNo || '',
             transportGstin: transporterGstNo || '',
+            salesPersonId,
+            salesPersonName: salesPersonName || '',
+            salesPersonCommissionAmount: salesPersonId ? salesPersonCommissionAmount : null,
+            agentId,
             agentName: agentName || '',
+            agentCommissionAmount: agentId ? agentCommissionAmount : null,
+            agentCommissionEarnedPosted: newAgentPosted,
             agentPhone: agentPhone || '',
             agencyName: agentName || '',
             timeline: [...(Array.isArray(orderData?.timeline) ? orderData.timeline : []), ...conversionTimeline],
             updatedAt: now,
           } as any);
+          await this.syncAgentCommissionEarnedPosting(oldAgentId, oldAgentPosted, agentId, newAgentPosted);
 
           const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
           await updateDoc(draftRef, {
@@ -896,7 +950,13 @@ export class ViewDraftOrderComponent implements OnInit {
         transporterName: transporterName || '',
         transporterGstNo: transporterGstNo || '',
         transportGstin: transporterGstNo || '',
+        salesPersonId,
+        salesPersonName: salesPersonName || '',
+        salesPersonCommissionAmount: salesPersonId ? salesPersonCommissionAmount : null,
+        agentId,
         agentName: agentName || '',
+        agentCommissionAmount: agentId ? agentCommissionAmount : null,
+        agentCommissionEarnedPosted: agentId ? agentCommissionAmount : 0,
         agentPhone: agentPhone || '',
         agencyName: agentName || '',
         customer: {
@@ -950,6 +1010,7 @@ export class ViewDraftOrderComponent implements OnInit {
         convertedStatus: newStatus,
         updatedAt: now
       } as any);
+      await this.syncAgentCommissionEarnedPosting(null, 0, agentId, agentId ? agentCommissionAmount : 0);
 
       alert(
         isFull

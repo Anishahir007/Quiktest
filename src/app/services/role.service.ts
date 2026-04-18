@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { Auth } from '@angular/fire/auth';
 import {
   Firestore,
   collection,
@@ -14,7 +15,12 @@ import {
 import { Observable, from } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { PlanService } from './plan.service';
-import { getModulesForStore, groupModulesForForm, type RoleModuleDef } from './role-modules.config';
+import {
+  expandLegacyRoleModules,
+  getModulesForStore,
+  groupModulesForForm,
+  type RoleModuleDef
+} from './role-modules.config';
 
 export interface RoleDoc {
   id?: string;
@@ -32,6 +38,7 @@ export interface RoleWithId extends RoleDoc {
 export class RoleService {
   private firestore = inject(Firestore);
   private planService = inject(PlanService);
+  private auth = inject(Auth);
 
   private rolesPath(storeSlug: string) {
     return `stores/${storeSlug}/roles`;
@@ -128,5 +135,34 @@ export class RoleService {
       if (storeSnap.exists()) storeType = (storeSnap.data() as Record<string, unknown>)?.['type'] as string || '';
     } catch {}
     return getModulesForStore(plan, storeType);
+  }
+
+  /**
+   * Expanded module keys for the current user in a store (matches layout + route guards).
+   * Returns `null` when no role-based module filter applies (store-admin, or no role profile).
+   */
+  async getExpandedModulesForStoreUser(storeSlug: string): Promise<Set<string> | null> {
+    try {
+      await this.auth.authStateReady();
+    } catch {
+      return new Set();
+    }
+    const user = this.auth.currentUser;
+    if (!user) return new Set();
+    try {
+      const userSnap = await getDoc(doc(this.firestore, 'Users', user.uid));
+      if (!userSnap.exists()) return new Set();
+      const userData = userSnap.data() as any;
+      const userRole = (userData?.userRole || '').toLowerCase();
+      if (userRole === 'store-admin') return null;
+      const roleProfileId = String(userData?.roleProfileId || '').trim();
+      if (!roleProfileId || !storeSlug) return null;
+      const roleSnap = await getDoc(doc(this.firestore, `stores/${storeSlug}/roles/${roleProfileId}`));
+      if (!roleSnap.exists()) return new Set();
+      const modules = (roleSnap.data() as any)?.modules as string[] | undefined;
+      return expandLegacyRoleModules(Array.isArray(modules) ? modules : []);
+    } catch {
+      return new Set();
+    }
   }
 }

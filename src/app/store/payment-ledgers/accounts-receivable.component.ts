@@ -69,7 +69,7 @@ export class AccountsReceivableComponent implements OnInit {
     { label: 'Phone', field: 'phone' },
     { label: 'Customer ID', field: 'customerId' },
     { label: 'Orders', field: 'orderCountDisplay' },
-    { label: 'Payable', field: 'totalPayableDisplay' },
+    { label: 'Receivable', field: 'totalPayableDisplay' },
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Net / A-R', field: 'netBalanceDisplay' },
     { label: 'Bucket', field: 'bucketLabel' }

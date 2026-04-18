@@ -748,6 +748,15 @@
   color: var(--pa-muted);
 }
 
+.pa-txn-wrap {
+  vertical-align: top;
+  min-width: 148px;
+}
+
+.pa-txn-input {
+  font-size: 0.78rem;
+}
+
 .pa-chip {
   display: inline-block;
   padding: 0.2rem 0.5rem;

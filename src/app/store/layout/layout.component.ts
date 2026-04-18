@@ -62,6 +62,8 @@ interface NavItem {
   retailerWholesalerOnly?: boolean;
   /** Show only when store type is wholesaler */
   wholesalerOnly?: boolean;
+  /** Show for wholesaler or manufacturer store types (e.g. Credit Management) */
+  wholesaleOrManufacturerOnly?: boolean;
   /** Optional: minimum plan required (starter/classic/pro); used for CRM, AI etc. */
   minPlan?: 'starter' | 'classic' | 'pro';
 }
@@ -183,7 +185,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     {
       label: 'Orders', icon: 'bi-bag-check', isOpen: false, allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], children: [
         { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
-        { label: 'Draft Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
+        { label: 'Sales Orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
         { label: 'Credit Notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','inventory-manager','sales-person','store-owner'] },
         { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true }
       ]
@@ -193,6 +195,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       icon: 'bi-scissors',
       isOpen: false,
       moduleKey: 'boutique',
+      retailerWholesalerOnly: true,
       allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
       minPlan: 'pro',
       children: [
@@ -205,6 +208,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       icon: 'bi-palette',
       isOpen: false,
       moduleKey: 'customise',
+      retailerWholesalerOnly: true,
       allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'],
       children: [
         { label: 'T-Shirt Designer', route: '/customise/designer', moduleKey: 'customise', allowedRoles: ['store-admin','sales-person','store-owner','inventory-manager'] },
@@ -233,9 +237,11 @@ export class LayoutComponent implements OnInit, OnDestroy {
           isOpen: false,
           allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
           children: [
-            { label: 'Sales orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-            { label: 'Draft orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'All Orders', route: '/orders', moduleKey: 'orders.view', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Sales orders', route: '/orders/draft-orders', moduleKey: 'orders.draft', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'Tax invoices', route: '/accounts/tax-invoices', moduleKey: 'accounts.orderTaxInvoices', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Delivery challans', route: '/accounts/delivery-challans', moduleKey: 'accounts.orderTaxInvoices', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'Debit notes (A/R)', route: '/accounts/debit-notes', moduleKey: 'accounts.receivable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'Debit & credit notes', route: '/orders/credit-notes', moduleKey: 'orders.creditNotes', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'Payment receipts', route: '/accounts/total-payments', moduleKey: 'accounts.totalPayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'Complete payments', route: '/accounts/complete-payments', moduleKey: 'accounts.completePayments', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
@@ -243,21 +249,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
             { label: 'Payment approvals', route: '/payment-approvals', moduleKey: 'orders.paymentApprovals', allowedRoles: ['store-admin','store-owner','accounts-manager','accounts-executive','account-manager','accounts'], manufacturerOnly: true }
           ]
         },
-        { label: 'All Products', route: '/products', moduleKey: 'products.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Collections', route: '/products/collections', moduleKey: 'products.collections.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'All Categories', route: '/products/categories', moduleKey: 'products.categories.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        { label: 'Size Charts', route: '/products/size-charts', moduleKey: 'products.sizeCharts', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
-        {
-          label: 'Rack & Row Position',
-          route: '/products/rack-row-position',
-          moduleKey: 'products.rackRow',
-          allowedRoles: ['store-admin','inventory-manager','store-owner'],
-          minPlan: 'classic'
-        },
-        { label: 'All Purchases', route: '/purchase', moduleKey: 'purchase.view', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Add Purchase', route: '/purchase/add', moduleKey: 'purchase.create', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Purchase Returns', route: '/purchase/returns', moduleKey: 'purchase.returns', allowedRoles: ['store-admin','inventory-manager','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
-        { label: 'Payout receipt', route: '/accounts/vendor-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Payout receipt', route: '/accounts/payout-receipt', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         {
           label: 'Banking & payable',
           isOpen: false,
@@ -279,11 +271,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
             { label: 'Agent payment ledger', route: '/accounts/agent-payments', moduleKey: 'accounts.vendorLedger', allowedRoles: ['store-admin','store-owner','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], manufacturerOnly: true }
           ]
         },
+        { label: 'Sales commission tracker', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Agent commission tracker', route: '/agent-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'], manufacturerOnly: true },
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents.view', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Add / request agent', route: '/manufacture-purchase/agent/add', moduleKey: 'manufacture-purchase.agents.create', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Expenses', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
         { label: 'Job Cards', route: '/manufacture-job-cards', moduleKey: 'manufacture-job-cards', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Commission Tracker', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
+        
       ]
     },
     {
@@ -294,7 +289,8 @@ export class LayoutComponent implements OnInit, OnDestroy {
       manufacturerOnly: true,
       children: [
         { label: 'Vendors', route: '/manufacture-purchase/vendor', moduleKey: 'manufacture-purchase.vendors', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
-        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Agents', route: '/manufacture-purchase/agent', moduleKey: 'manufacture-purchase.agents.view', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+        { label: 'Add / request agent', route: '/manufacture-purchase/agent/add', moduleKey: 'manufacture-purchase.agents.create', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
         { label: 'Bank Master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true }
       ]
     },
@@ -310,10 +306,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Expenses', icon: 'bi-wallet2', route: '/expenses', moduleKey: 'expenses.view', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
     { label: 'Karigar Khata', icon: 'bi-person-badge', route: '/karigar-khata', moduleKey: 'karigar-khata.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
-    { label: 'Commission Tracker', icon: 'bi-cash-stack', route: '/sales-person-commission-tracker', moduleKey: 'sales-person-commission-tracker', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
+    
     { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm.view', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
     { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm.transportMaster', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
-    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesalerOnly: true },
+    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesaleOrManufacturerOnly: true },
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Reports', route: '/reports', moduleKey: 'reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },
@@ -830,6 +826,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (it.manufacturerOnly && !this.isManufacturer) {
         return false;
       }
+      if (it.wholesaleOrManufacturerOnly) {
+        const isWholesaler = this.storeType.includes('wholesal');
+        if (!isWholesaler && !this.isManufacturer) {
+          return false;
+        }
+      }
       if (it.wholesalerOnly && !this.storeType.includes('wholesal')) {
         return false;
       }
@@ -876,7 +878,22 @@ export class LayoutComponent implements OnInit, OnDestroy {
           }
           if (
             this.allowedModules.has('manufacture-purchase.vendor') &&
-            ['manufacture-purchase.vendors', 'manufacture-purchase.agents'].includes(it.moduleKey)
+            (it.moduleKey === 'manufacture-purchase.vendors' ||
+              String(it.moduleKey || '').startsWith('manufacture-purchase.agents'))
+          ) {
+            return true;
+          }
+          const mfgAgentViewKeys = ['manufacture-purchase.agents.view', 'manufacture-purchase.agents.edit'];
+          if (
+            it.moduleKey === 'manufacture-purchase.agents.view' &&
+            mfgAgentViewKeys.some((k) => this.allowedModules!.has(k))
+          ) {
+            return true;
+          }
+          const mfgAgentCreateKeys = ['manufacture-purchase.agents.create', 'manufacture-purchase.agents.edit'];
+          if (
+            it.moduleKey === 'manufacture-purchase.agents.create' &&
+            mfgAgentCreateKeys.some((k) => this.allowedModules!.has(k))
           ) {
             return true;
           }
@@ -928,6 +945,23 @@ export class LayoutComponent implements OnInit, OnDestroy {
       if (moduleKey.startsWith('crm.') && this.allowedModules.has('crm')) return true;
       if (moduleKey.startsWith('karigar-khata.') && this.allowedModules.has('karigar-khata')) return true;
       if (moduleKey.startsWith('job-slips.') && this.allowedModules.has('job-slips')) return true;
+      if (
+        moduleKey === 'manufacture-purchase.agents.view' &&
+        (this.allowedModules.has('manufacture-purchase.agents.view') ||
+          this.allowedModules.has('manufacture-purchase.agents.edit'))
+      ) {
+        return true;
+      }
+      if (
+        moduleKey === 'manufacture-purchase.agents.create' &&
+        (this.allowedModules.has('manufacture-purchase.agents.create') ||
+          this.allowedModules.has('manufacture-purchase.agents.edit'))
+      ) {
+        return true;
+      }
+      if (moduleKey === 'manufacture-purchase.agents.edit' && this.allowedModules.has('manufacture-purchase.agents.edit')) {
+        return true;
+      }
       return false;
     }
     return true; // legacy mode: keep existing behavior

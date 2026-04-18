@@ -164,7 +164,7 @@ export class CompletePaymentsComponent implements OnInit {
           bank,
           amount,
           amountDisplay: this.formatMoney(amount),
-          reference: String(p?.reference || p?.txnId || '').trim() || '—'
+          reference: String(p?.reference || p?.txnId || p?.transactionId || '').trim() || '—'
         });
       }
     }
@@ -208,7 +208,7 @@ export class CompletePaymentsComponent implements OnInit {
           bank,
           amount,
           amountDisplay: this.formatMoney(amount),
-          reference: String(p?.reference || p?.txnId || '').trim() || '—'
+          reference: String(p?.reference || p?.txnId || p?.transactionId || '').trim() || '—'
         });
       }
     }

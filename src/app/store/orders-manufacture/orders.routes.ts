@@ -94,10 +94,10 @@ export const orderRoutes: Routes = [
     canActivate: [moduleAccessGuard],
     data: {
       moduleKey: 'orders.draft',
-      title: 'Draft Orders',
+      title: 'Sales Orders',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
-        { label: 'Draft Orders', link: '' }
+        { label: 'Sales Orders', link: '' }
       ]
     }
   },
@@ -107,10 +107,10 @@ export const orderRoutes: Routes = [
     canActivate: [moduleAccessGuard],
     data: {
       moduleKey: 'orders.draft',
-      title: 'Draft Order Details',
+      title: 'Sales Order Details',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
-        { label: 'Draft Orders', link: '/orders/draft-orders' },
+        { label: 'Sales Orders', link: '/orders/draft-orders' },
         { label: 'View', link: '' }
       ]
     }
@@ -124,7 +124,7 @@ export const orderRoutes: Routes = [
       title: 'Create Sales Challan',
       breadcrumb: [
         { label: 'Orders', link: '/orders' },
-        { label: 'Draft Orders', link: '/orders/draft-orders' },
+        { label: 'Sales Orders', link: '/orders/draft-orders' },
         { label: 'Create Challan', link: '' }
       ]
     }

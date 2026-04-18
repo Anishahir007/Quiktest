@@ -39,6 +39,7 @@ import {
   fetchTransportMastersForStore
 } from '../crm/crm-transport-masters.util';
 import { RouterModule } from '@angular/router';
+import { SuppressNumberWheelDirective } from './suppress-number-wheel.directive';
 
 interface SizeOption {
   id: string;
@@ -104,7 +105,7 @@ export interface AgentEntry {
 @Component({
   selector: 'app-pos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, SuppressNumberWheelDirective],
   templateUrl: './pos.component.html',
   styleUrls: ['./pos.component.css'],
   encapsulation: ViewEncapsulation.None
@@ -1343,7 +1344,7 @@ export class PosComponent implements OnInit, OnDestroy {
   }
 
   async saveNewCustomer(): Promise<void> {
-    if (!this.newCustomer.firstName || !this.newCustomer.phone || !this.newCustomer.email) {
+    if (!this.newCustomer.firstName || !this.newCustomer.phone) {
       this.toast.show('Please fill all required fields', 'error');
       return;
     }
@@ -1355,7 +1356,7 @@ export class PosComponent implements OnInit, OnDestroy {
         firstName: this.newCustomer.firstName,
         lastName: this.newCustomer.lastName || '',
         phone: this.newCustomer.phone,
-        email: this.newCustomer.email,
+        email: String(this.newCustomer.email || '').trim(),
         address: this.newCustomer.address || '',
         city: this.newCustomer.city || '',
         state: this.newCustomer.state || '',
@@ -2160,6 +2161,37 @@ export class PosComponent implements OnInit, OnDestroy {
   getSelectedSizeLabel(item: OrderItem): string {
     const option = this.getSelectedOption(item);
     return option?.label ?? '—';
+  }
+
+  /**
+   * For set lines: total piece count = sets × sizes in set (no per-size breakdown in UI).
+   */
+  getSetTotalsSummary(item: OrderItem): { sets: number; piecesPerSet: number; totalPieces: number } | null {
+    const option = this.getSelectedOption(item);
+    if (!option || option.type !== 'set' || !Array.isArray(option.sizes) || option.sizes.length === 0) {
+      return null;
+    }
+    const sets = Math.max(0, Number(item.qty || 0));
+    const piecesPerSet = option.sizes.length;
+    return {
+      sets,
+      piecesPerSet,
+      totalPieces: sets * piecesPerSet
+    };
+  }
+
+  hasSetLineItems(): boolean {
+    return this.orderItems.some((item) => this.getSetTotalsSummary(item) !== null);
+  }
+
+  /** Sum of (sets × sizes in set) across every set line in the cart — one figure for all complete sets. */
+  getGrandTotalPiecesForAllSetLines(): number {
+    let sum = 0;
+    for (const item of this.orderItems) {
+      const s = this.getSetTotalsSummary(item);
+      if (s) sum += s.totalPieces;
+    }
+    return sum;
   }
 
   onSizeOptionChange(item: OrderItem): void {

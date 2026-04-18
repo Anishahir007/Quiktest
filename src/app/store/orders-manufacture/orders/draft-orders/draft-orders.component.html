@@ -4,18 +4,18 @@
     <span class="sep">›</span>
     <a [routerLink]="['/stores', storeId, 'orders']">Orders</a>
     <span class="sep">›</span>
-    <span>Draft Orders</span>
+    <span>Sales Orders</span>
   </nav>
 
   <div class="draft-header">
     <div>
-      <h1 class="draft-title">Draft Orders</h1>
+      <h1 class="draft-title">Sales Orders</h1>
       <p class="draft-subtitle">Sales Orders from POS (unpaid or partial). Paid and balance are shown per row. Dispatch and tax invoice are done from Orders when you convert/process the draft.</p>
     </div>
   </div>
 
   @if (!loading) {
-    <div class="draft-kpi-grid" aria-label="Draft orders summary">
+    <div class="draft-kpi-grid" aria-label="Sales orders summary">
       <div
         class="draft-kpi-card draft-kpi-card--clickable"
         [class.draft-kpi-card--active]="kpiFilter === 'all'"
@@ -25,7 +25,7 @@
         (keydown.enter)="setKpiFilter('all')"
         (keydown.space)="$event.preventDefault(); setKpiFilter('all')"
       >
-        <span class="draft-kpi-card__label">Draft orders</span>
+        <span class="draft-kpi-card__label">Sales orders</span>
         <span class="draft-kpi-card__value">{{ drafts.length }}</span>
         <span class="draft-kpi-card__hint">{{ kpiTotalItemLines }} line items</span>
       </div>

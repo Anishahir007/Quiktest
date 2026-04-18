@@ -11,6 +11,7 @@ import {
   doc,
   getDoc,
   deleteDoc,
+  updateDoc,
 } from '@angular/fire/firestore';
 import { InvoiceService, InvoiceData } from '../../../pos-manufacture/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
@@ -41,6 +42,10 @@ export class DraftOrdersComponent implements OnInit {
     itemCount: number;
     /** True when some line still has qty to ship but on-hand stock is below that (partial / no dispatch). */
     pendingStock: boolean;
+    /** True when stock is currently short at order location. */
+    pendingStockLive: boolean;
+    /** True when order had pending stock earlier but stock is now available. */
+    pendingStockRecovered: boolean;
   }> = [];
   loading = true;
   deletingId: string | null = null;
@@ -132,12 +137,12 @@ export class DraftOrdersComponent implements OnInit {
     this.allDraftTableRows = this.drafts.map((d) => ({
       ...d,
       soNumber: d.salesOrderNumber != null ? String(d.salesOrderNumber) : '—',
-      stockStatus: d.pendingStock ? 'Pending stock' : 'OK',
+      stockStatus: d.pendingStockLive ? 'Pending stock' : d.pendingStockRecovered ? 'Stock available' : 'OK',
       totalDisplay: this.formatDraftMoney(d.total),
       paidDisplay: this.formatDraftMoney(d.paidAmount),
       balanceDisplay: this.formatDraftMoney(d.balance),
       dateDisplay: this.formatDate(d.createdAt),
-      rowHighlightClass: d.pendingStock ? 'table-warning' : '',
+      rowHighlightClass: d.pendingStockLive ? 'table-warning' : d.pendingStockRecovered ? 'table-success' : '',
     }));
     this.applyKpiFilter();
   }
@@ -249,6 +254,7 @@ export class DraftOrdersComponent implements OnInit {
           }
         })
       );
+      const stickyUpdates: Array<Promise<void>> = [];
       this.drafts = await Promise.all(
         snap.docs.map(async (d) => {
           const data = d.data() as any;
@@ -265,7 +271,18 @@ export class DraftOrdersComponent implements OnInit {
           const bal = Number(data.balance);
           const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
           const so = Number(data.salesOrderNumber);
-          const pendingStock = await this.computeDraftPendingStock(d.id, data, productById);
+          const pendingStockLive = await this.computeDraftPendingStock(d.id, data, productById);
+          const pendingStockStickySaved = !!data.pendingStockSticky;
+          const pendingStockLegacy = !!data.pendingStock;
+          const pendingStock = pendingStockLive || pendingStockStickySaved || pendingStockLegacy;
+          const pendingStockRecovered = pendingStock && !pendingStockLive;
+          if (pendingStockLive && !pendingStockStickySaved) {
+            stickyUpdates.push(
+              updateDoc(doc(this.firestore, `stores/${this.storeId}/draftOrders/${d.id}`), {
+                pendingStockSticky: true,
+              }).catch(() => void 0)
+            );
+          }
           return {
             id: d.id,
             orderNumber: data.orderNumber || d.id.slice(0, 8),
@@ -278,9 +295,14 @@ export class DraftOrdersComponent implements OnInit {
             createdAt: data.createdAt,
             itemCount: items.length,
             pendingStock,
+            pendingStockLive,
+            pendingStockRecovered,
           };
         })
       );
+      if (stickyUpdates.length > 0) {
+        await Promise.all(stickyUpdates);
+      }
       this.rebuildDraftTableRows();
     } catch (e) {
       console.error(e);

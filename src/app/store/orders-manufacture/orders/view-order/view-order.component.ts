@@ -1,12 +1,12 @@
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Firestore, doc, getDoc, updateDoc, Timestamp, collection, query, where, getDocs, orderBy, limit } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc, updateDoc, setDoc, Timestamp, collection, query, where, getDocs, orderBy, limit } from '@angular/fire/firestore';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
-import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
+import { ReturnInvoiceService, CreditNoteData, DebitNoteData } from '../../services/return-invoice.service';
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
@@ -297,6 +297,7 @@ export class ViewOrderComponent implements OnInit {
       this.order.returnStatus ??= 'none';
       this.order.returnTotal ??= 0;
       this.order.creditNotes ??= [];
+      this.order.debitNotes ??= [];
       this.order.attachments ??= [];
       
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
@@ -914,6 +915,11 @@ export class ViewOrderComponent implements OnInit {
   getRemainingBalance(): number {
     const remainingRaw = this.getTotal() - this.getTotalPaid();
     return this.money(remainingRaw);
+  }
+
+  /** Invoice-based balance due — used for Record Payment max / validation so it matches the modal summary. */
+  getAmountDueForPayment(): number {
+    return this.money(Math.max(0, this.getInvoiceBalance()));
   }
 
   get isManufacturerPosOrder(): boolean {
@@ -2770,7 +2776,7 @@ export class ViewOrderComponent implements OnInit {
   }
 
   async submitPaymentEntry() {
-    const pending = this.getRemainingBalance();
+    const pending = this.getAmountDueForPayment();
     const { amount, mode, transactionId } = this.newPayment;
 
     if (!amount || !mode) return alert('Please fill amount and mode');
@@ -3368,5 +3374,101 @@ export class ViewOrderComponent implements OnInit {
     };
 
     await this.returnInvoiceService.downloadCreditNote(creditNoteData);
+  }
+
+  getDebitNoteMaxAmount(): number {
+    const total = this.money(Number(this.getInvoiceTotal() || this.order?.total || 0));
+    const paid = this.money(Number(this.getInvoicePaid() || 0));
+    const existingDebit = Array.isArray(this.order?.debitNotes)
+      ? this.order.debitNotes.reduce((s: number, n: any) => s + Number(n?.amount || 0), 0)
+      : 0;
+    // Keep debit notes bounded to outstanding amount on this order.
+    return this.money(Math.max(0, total - paid - existingDebit));
+  }
+
+  async raiseDebitNote(): Promise<void> {
+    if (!this.order || !this.storeId || !this.orderId) return;
+    const maxAmount = this.getDebitNoteMaxAmount();
+    if (maxAmount <= 0) {
+      alert('No outstanding amount available for debit note.');
+      return;
+    }
+    const amountRaw = prompt(`Enter debit note amount (max ₹${maxAmount.toFixed(2)}):`, `${maxAmount.toFixed(2)}`);
+    if (amountRaw == null) return;
+    const amount = this.money(Number(amountRaw));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      alert('Please enter a valid debit note amount.');
+      return;
+    }
+    if (amount > maxAmount) {
+      alert(`Amount exceeds allowed debit note limit (₹${maxAmount.toFixed(2)}).`);
+      return;
+    }
+    const reason = prompt('Enter debit note reason:', 'Pending amount against tax invoice') || '';
+    const notes = prompt('Notes (optional):', '') || '';
+    const debitNoteId = `DN-${Date.now()}`;
+    const createdAt = Timestamp.now();
+    const customerName =
+      this.order.customerName || `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || 'Customer';
+    const debitNote = {
+      id: debitNoteId,
+      orderId: this.orderId,
+      orderNumber: this.order.orderNumber || this.orderId,
+      customerName,
+      customerPhone: String(this.order.phone || ''),
+      customerEmail: String(this.order.email || ''),
+      amount,
+      status: 'issued',
+      reason: String(reason || '').trim() || 'Pending amount against invoice',
+      notes: String(notes || '').trim(),
+      createdAt,
+      issuedByUserId: this.currentUserId || '',
+      issuedByRole: this.currentUserRole || '',
+    };
+    const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    const debitRef = doc(this.firestore, `stores/${this.storeId}/debitNotes/${debitNoteId}`);
+    const updatedNotes = [...(Array.isArray(this.order.debitNotes) ? this.order.debitNotes : []), debitNote];
+    const timelineEntry = {
+      type: 'debit-note',
+      message: `Debit note issued (${debitNoteId}) for ₹${amount.toFixed(2)}`,
+      createdAt,
+    };
+    await updateDoc(orderRef, {
+      debitNotes: updatedNotes,
+      timeline: [...(Array.isArray(this.order.timeline) ? this.order.timeline : []), timelineEntry],
+      updatedAt: Timestamp.now(),
+    } as any);
+    await setDoc(debitRef, debitNote as any);
+    this.order.debitNotes = updatedNotes;
+    this.order.timeline = [...(Array.isArray(this.order.timeline) ? this.order.timeline : []), timelineEntry];
+    alert(`Debit note created: ${debitNoteId}`);
+  }
+
+  async downloadDebitNote(note: any): Promise<void> {
+    if (!note || !this.order) return;
+    const createdAt: Date = note.createdAt?.toDate ? note.createdAt.toDate() : new Date();
+    const debitNoteData: DebitNoteData = {
+      debitNoteId: String(note.id || ''),
+      orderId: this.orderId,
+      orderNumber: this.order.orderNumber || this.orderId,
+      date: createdAt,
+      customer: {
+        name: this.order.customerName || `${this.order.firstName || ''} ${this.order.lastName || ''}`.trim() || 'Customer',
+        phone: this.order.phone || '',
+        email: this.order.email || '',
+        address: this.order.address || '',
+        city: this.order.city || '',
+        state: this.order.state || '',
+        pin: this.order.pin || '',
+      },
+      amount: Number(note.amount || 0),
+      reason: String(note.reason || 'Pending amount against invoice'),
+      notes: String(note.notes || ''),
+      storeName: this.storeProfile?.brandName || this.storeCustomisation?.storeName || 'Store',
+      storeAddress: this.storeProfile?.address || '',
+      storePhone: this.storeProfile?.contactNo || '',
+      storeEmail: this.storeProfile?.email || '',
+    };
+    await this.returnInvoiceService.downloadDebitNote(debitNoteData);
   }
 }

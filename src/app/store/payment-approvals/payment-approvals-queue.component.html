@@ -147,12 +147,13 @@
                 <tr>
                   <th>Type</th>
                   <th>Order</th>
-                  <th>Customer</th>
-                  <th class="text-end">Order total</th>
+                  <th>Customer / Party</th>
+                  <th class="text-end">Order total / Request</th>
                   <th class="text-end">Amount</th>
                   <th>Proof</th>
                   <th>Mode</th>
-                  <th>Txn ID</th>
+                  <th>Bank</th>
+                  <th>Txn ID / UTR</th>
                   <th>Status</th>
                   <th>Requested</th>
                   <th>By</th>
@@ -163,8 +164,16 @@
                 @for (row of filteredRows(); track row.rowKey; let idx = $index) {
                   <tr class="pa-row" [style.--pa-i]="idx">
                     <td>
-                      <span class="pa-chip" [class.pa-chip--draft]="row.source === 'draft'">
-                        {{ row.source === 'draft' ? 'Draft PO' : 'Order' }}
+                      <span class="pa-chip" [class.pa-chip--draft]="row.source === 'draft' || row.source === 'commission-sales' || row.source === 'commission-agent'">
+                        {{
+                          row.source === 'draft'
+                            ? 'Draft PO'
+                            : row.source === 'commission-sales'
+                              ? 'Sales Comm.'
+                              : row.source === 'commission-agent'
+                                ? 'Agent Comm.'
+                                : 'Order'
+                        }}
                       </span>
                     </td>
                     <td>
@@ -197,7 +206,39 @@
                       }
                     </td>
                     <td><span class="pa-chip pa-chip--mode">{{ row.request.mode || '—' }}</span></td>
-                    <td class="pa-mono pa-txn">{{ row.request.transactionId || '—' }}</td>
+                    <td>
+                      @if (row.request.status === 'pending' && canApprove) {
+                        <select
+                          class="form-select form-select-sm"
+                          [ngModel]="selectedBankByRowKey[row.rowKey] || ''"
+                          (ngModelChange)="selectedBankByRowKey[row.rowKey] = $event"
+                        >
+                          <option value="">Select bank</option>
+                          @for (bank of bankMasterOptions; track bank.id) {
+                            <option [value]="bank.id">{{ formatBankLabel(bank) }}</option>
+                          }
+                        </select>
+                      } @else {
+                        <span class="pa-muted">{{ resolveBankDisplay(row) }}</span>
+                      }
+                    </td>
+                    <td class="pa-txn-wrap">
+                      @if (row.request.status === 'pending' && canApprove) {
+                        <input
+                          type="text"
+                          class="form-control form-control-sm pa-txn-input"
+                          placeholder="Enter UTR / Txn ID"
+                          [ngModel]="approvalTxnIdByRowKey[row.rowKey]"
+                          (ngModelChange)="approvalTxnIdByRowKey[row.rowKey] = $event"
+                          autocomplete="off"
+                        />
+                        @if (row.request.transactionId) {
+                          <small class="pa-muted d-block mt-1">POS submitted: {{ row.request.transactionId }}</small>
+                        }
+                      } @else {
+                        <span class="pa-mono pa-txn">{{ displayTxnId(row) || '—' }}</span>
+                      }
+                    </td>
                     <td>
                       <span class="pa-status" [ngClass]="statusPillClass(row.request.status || 'pending')">
                         {{ (row.request.status || 'pending') | titlecase }}

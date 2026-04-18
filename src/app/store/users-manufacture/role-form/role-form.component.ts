@@ -50,7 +50,18 @@ export class RoleFormComponent implements OnInit {
     {
       name: 'Sales Person',
       mainAccess: ['Lead handling', 'Order creation', 'Counter billing (POS)'],
-      modules: ['dashboard', 'pos', 'crm.view', 'crm.create', 'crm.edit', 'orders.view', 'orders.create', 'orders.modify', 'orders.return']
+      modules: [
+        'dashboard',
+        'pos',
+        'crm.view',
+        'crm.create',
+        'crm.edit',
+        'orders.view',
+        'orders.create',
+        'orders.modify',
+        'orders.return',
+        'manufacture-purchase.agents.create'
+      ]
     },
     {
       name: 'Account Manager',

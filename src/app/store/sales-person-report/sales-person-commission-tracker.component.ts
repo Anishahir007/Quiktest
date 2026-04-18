@@ -135,6 +135,7 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
       const hasValidDates = Number.isFinite(startMs) && Number.isFinite(endMs);
 
       const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
       let ordersSnap;
       try {
         ordersSnap = await getDocs(query(ordersRef, orderBy('createdAt', 'desc'), limit(3000)));
@@ -142,10 +143,51 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
         // Fallback: if ordered query fails for any reason, still load raw orders.
         ordersSnap = await getDocs(ordersRef);
       }
+      let draftsSnap;
+      try {
+        draftsSnap = await getDocs(query(draftsRef, orderBy('createdAt', 'desc'), limit(3000)));
+      } catch {
+        draftsSnap = await getDocs(draftsRef);
+      }
 
       const map = new Map<string, CommissionTrackerRow>();
       ordersSnap.docs.forEach((d) => {
         const data = d.data();
+        const created = data['createdAt'] || data['updatedAt'] || data['orderDate'];
+        const createdMs = this.extractMs(created);
+        if (hasValidDates && !this.inDateRange(createdMs, startMs, endMs)) return;
+
+        const salesPersonId = data['salesPersonId'] ?? null;
+        const salesPersonName = (data['salesPersonName'] || '').trim() || (salesPersonId ? 'Unknown' : 'Unassigned');
+        const rowKey = this.keyOf(salesPersonId, salesPersonName);
+        const commissionAmount = this.money(data['salesPersonCommissionAmount']);
+        const orderNumber = String(data['orderNumber'] || d.id);
+        const createdAt = created?.toDate?.() ?? new Date(createdMs);
+
+        if (!map.has(rowKey)) {
+          map.set(rowKey, {
+            salesPersonId,
+            salesPersonName,
+            totalCommission: 0,
+            paidCommission: 0,
+            pendingCommission: 0,
+            orders: []
+          });
+        }
+        const row = map.get(rowKey)!;
+        row.totalCommission = this.money(row.totalCommission + commissionAmount);
+        row.orders.push({
+          orderId: d.id,
+          orderNumber,
+          createdAt,
+          commissionAmount
+        });
+      });
+      draftsSnap.docs.forEach((d) => {
+        const data = d.data();
+        const isPoSalesDraft = String(data['posKind'] || '').trim() === 'po_sales_order';
+        const convertedOrderId = String(data['convertedOrderId'] || '').trim();
+        if (!isPoSalesDraft || convertedOrderId) return;
         const created = data['createdAt'] || data['updatedAt'] || data['orderDate'];
         const createdMs = this.extractMs(created);
         if (hasValidDates && !this.inDateRange(createdMs, startMs, endMs)) return;
@@ -239,16 +281,18 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
 
     this.savingSalesPersonKey = key;
     try {
-      const payoutRef = collection(this.firestore, `stores/${this.storeId}/salesPersonCommissionPayments`);
-      await addDoc(payoutRef, {
+      const approvalRef = collection(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals`);
+      await addDoc(approvalRef, {
+        type: 'sales-person-commission',
         salesPersonId: row.salesPersonId,
         salesPersonName: row.salesPersonName,
         amount,
         note,
+        status: 'pending',
         createdAt: Timestamp.now()
       });
       this.payoutDraft[key] = { amount: null, note: '' };
-      await this.loadTracker();
+      alert('Commission payout request sent for approval.');
       this.commissionUpdated.emit();
     } catch (err) {
       console.error('Commission payout save failed', err);

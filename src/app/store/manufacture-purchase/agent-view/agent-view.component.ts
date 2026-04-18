@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Firestore, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, updateDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
+import { RoleService } from '../../../services/role.service';
 
 type AgentCommissionPayment = {
   amount: number;
@@ -43,10 +44,14 @@ export class ManufactureAgentViewComponent implements OnInit {
     notes: ''
   };
 
+  /** Dynamic role: edit agent + record commission payments. */
+  canEditAgentProfile = true;
+
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    private roleService: RoleService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -58,6 +63,9 @@ export class ManufactureAgentViewComponent implements OnInit {
     }
     this.storeId = slug;
     this.agentId = id;
+    const mod = await this.roleService.getExpandedModulesForStoreUser(this.storeId);
+    this.canEditAgentProfile =
+      mod === null || mod.has('manufacture-purchase.agents.edit');
     await this.loadBankAccounts();
     await this.loadAgent();
   }
@@ -150,6 +158,10 @@ export class ManufactureAgentViewComponent implements OnInit {
   }
 
   async recordCommissionPayment(): Promise<void> {
+    if (!this.canEditAgentProfile) {
+      this.toast.show('You do not have permission to record commission payments.', 'error');
+      return;
+    }
     if (!this.agentId || !this.storeId || !this.agent) return;
     const amount = Number(this.newCommissionPayment.amount || 0);
     if (!Number.isFinite(amount) || amount <= 0) {

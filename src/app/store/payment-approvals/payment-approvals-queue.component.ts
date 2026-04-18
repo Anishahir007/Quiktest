@@ -12,7 +12,10 @@ import {
   orderBy,
   limit,
   getDocs,
-  runTransaction
+  runTransaction,
+  addDoc,
+  arrayUnion,
+  increment
 } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { AuthService } from '../../services/auth.service';
@@ -23,7 +26,7 @@ export type PaymentApprovalFilter = 'all' | 'pending' | 'approved' | 'rejected';
 export interface PaymentRequestRow {
   rowKey: string;
   /** `orders` vs manufacturer `draftOrders` */
-  source: 'order' | 'draft';
+  source: 'order' | 'draft' | 'commission-sales' | 'commission-agent';
   orderId: string;
   orderNumber: string;
   /** Draft PO sales order # when source is draft */
@@ -31,7 +34,16 @@ export interface PaymentRequestRow {
   customerName: string;
   orderTotal: number;
   request: any;
+  requestDocId?: string;
 }
+
+type BankMasterOption = {
+  id: string;
+  accountName: string;
+  bankName: string;
+  accountNumberMasked: string;
+  status: string;
+};
 
 @Component({
   standalone: true,
@@ -50,6 +62,10 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   currentUserId = '';
   currentUserRole = '';
   readonly queuePageSize = 10;
+  bankMasterOptions: BankMasterOption[] = [];
+  selectedBankByRowKey: Record<string, string> = {};
+  /** Approver-entered settlement / bank transaction ID (shown on posted payments). */
+  approvalTxnIdByRowKey: Record<string, string> = {};
 
   constructor(
     private route: ActivatedRoute,
@@ -73,7 +89,36 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
   private async bootstrap(): Promise<void> {
     await this.resolveUser();
+    await this.loadBankMasters();
     await this.loadOrders();
+  }
+
+  private async loadBankMasters(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/bankMasters`);
+      const snap = await getDocs(ref);
+      const rows = snap.docs.map((d: any) => ({ id: d.id, ...(d.data() || {}) }));
+      this.bankMasterOptions = rows
+        .map((x: any) => {
+          const accountNumber = String(x?.accountNumber || '').trim();
+          const masked =
+            accountNumber.length <= 4
+              ? accountNumber
+              : `${'*'.repeat(Math.max(0, accountNumber.length - 4))}${accountNumber.slice(-4)}`;
+          return {
+            id: String(x?.id || '').trim(),
+            accountName: String(x?.accountName || '').trim(),
+            bankName: String(x?.bankName || '').trim(),
+            accountNumberMasked: masked || '',
+            status: String(x?.status || 'active').trim().toLowerCase()
+          } as BankMasterOption;
+        })
+        .filter((x) => !!x.id)
+        .sort((a, b) => a.accountName.localeCompare(b.accountName));
+    } catch (e) {
+      console.error('[PaymentApprovals] bank masters load failed', e);
+      this.bankMasterOptions = [];
+    }
   }
 
   private normalizeRole(r: string): string {
@@ -137,11 +182,20 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     const orderQuery = query(orderRef, orderBy('createdAt', 'desc'), limit(this.queuePageSize));
     const draftCol = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
     const draftQuery = query(draftCol, orderBy('updatedAt', 'desc'), limit(this.queuePageSize));
+    const commissionCol = collection(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals`);
+    const commissionQuery = query(commissionCol, orderBy('createdAt', 'desc'), limit(this.queuePageSize));
     try {
+      let commissionSnap: any = null;
       const [ordersSnap, draftsSnap] = await Promise.all([getDocs(orderQuery), getDocs(draftQuery)]);
+      try {
+        commissionSnap = await getDocs(commissionQuery);
+      } catch {
+        commissionSnap = await getDocs(commissionCol);
+      }
       const orders = ordersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const drafts = draftsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      this.rebuildRows(orders, drafts);
+      const commissionReqs = commissionSnap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+      this.rebuildRows(orders, drafts, commissionReqs);
     } catch (e) {
       console.error('[PaymentApprovals] queue load failed', e);
       this.rows = [];
@@ -150,7 +204,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     }
   }
 
-  private rebuildRows(orders: any[], drafts: any[]): void {
+  private rebuildRows(orders: any[], drafts: any[], commissionReqs: any[]): void {
     const out: PaymentRequestRow[] = [];
     const dedup = new Map<string, PaymentRequestRow>();
     const upsert = (row: PaymentRequestRow) => {
@@ -203,6 +257,37 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         });
       }
     }
+    for (const req of commissionReqs || []) {
+      const type = String(req?.type || '').trim();
+      if (type !== 'sales-person-commission' && type !== 'agent-commission') continue;
+      const source: PaymentRequestRow['source'] =
+        type === 'sales-person-commission' ? 'commission-sales' : 'commission-agent';
+      upsert({
+        rowKey: `commission-${req.id}`,
+        source,
+        orderId: '',
+        orderNumber: source === 'commission-sales'
+          ? String(req.salesPersonId || req.salesPersonName || '-')
+          : String(req.agentId || req.agentName || '-'),
+        customerName: source === 'commission-sales'
+          ? String(req.salesPersonName || 'Sales Person')
+          : String(req.agentName || 'Agent'),
+        orderTotal: this.money(Number(req.amount || 0)),
+        request: {
+          id: req.id,
+          amount: this.money(Number(req.amount || 0)),
+          mode: 'commission',
+          transactionId: String(req.transactionId || '').trim(),
+          approvedTransactionId: String(req.approvedTransactionId || '').trim(),
+          status: String(req.status || 'pending'),
+          createdAt: req.createdAt || null,
+          requestedByRole: req.requestedByRole || '',
+          requestedByUserId: req.requestedByUserId || '',
+          note: req.note || ''
+        },
+        requestDocId: String(req.id || ''),
+      });
+    }
     out.push(...dedup.values());
     out.sort((a, b) => {
       const ta = a.request?.createdAt?.toMillis?.() ?? a.request?.createdAt?.seconds ?? 0;
@@ -210,6 +295,30 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       return tb - ta;
     });
     this.rows = out;
+    const nextSelected: Record<string, string> = {};
+    const nextTxn: Record<string, string> = {};
+    for (const r of this.rows) {
+      const preselected =
+        String(
+          r?.request?.approvedBankMasterId ||
+            r?.request?.bankMasterId ||
+            this.selectedBankByRowKey[r.rowKey] ||
+            ''
+        ).trim();
+      if (preselected) nextSelected[r.rowKey] = preselected;
+
+      const st = String(r.request?.status || 'pending');
+      const approvedTxn = String(r.request?.approvedTransactionId || '').trim();
+      const requestedTxn = String(r.request?.transactionId || '').trim();
+      const draftTxn = String(this.approvalTxnIdByRowKey[r.rowKey] ?? '').trim();
+      if (st === 'pending') {
+        nextTxn[r.rowKey] = draftTxn || requestedTxn;
+      } else {
+        nextTxn[r.rowKey] = approvedTxn || requestedTxn || draftTxn;
+      }
+    }
+    this.selectedBankByRowKey = nextSelected;
+    this.approvalTxnIdByRowKey = nextTxn;
   }
 
   private requestDedupKey(row: PaymentRequestRow): string {
@@ -241,6 +350,14 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   }
 
   openOrder(row: PaymentRequestRow): void {
+    if (row.source === 'commission-sales') {
+      this.router.navigate(['/stores', this.storeId, 'sales-person-commission-tracker']);
+      return;
+    }
+    if (row.source === 'commission-agent') {
+      this.router.navigate(['/stores', this.storeId, 'agent-commission-tracker']);
+      return;
+    }
     if (row.source === 'draft') {
       this.router.navigate(['/stores', this.storeId, 'pos'], { queryParams: { draftId: row.orderId } });
       return;
@@ -249,6 +366,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   }
 
   orderLabel(row: PaymentRequestRow): string {
+    if (row.source === 'commission-sales') return `Sales Commission`;
+    if (row.source === 'commission-agent') return `Agent Commission`;
     if (row.source === 'draft' && row.salesOrderNumber != null && row.salesOrderNumber > 0) {
       return `SO #${row.salesOrderNumber}`;
     }
@@ -282,10 +401,75 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     return '—';
   }
 
+  resolveBankDisplay(row: PaymentRequestRow): string {
+    const req = row?.request || {};
+    const bankName = String(
+      req?.approvedBankAccountName ||
+        req?.approvedBankName ||
+        req?.bankAccountName ||
+        req?.bankName ||
+        ''
+    ).trim();
+    if (bankName) return bankName;
+    const selectedId = String(this.selectedBankByRowKey[row.rowKey] || '').trim();
+    if (selectedId) {
+      const selected = this.bankMasterOptions.find((b) => b.id === selectedId);
+      if (selected) return this.formatBankLabel(selected);
+    }
+    return '—';
+  }
+
+  formatBankLabel(bank: BankMasterOption): string {
+    const name = String(bank?.accountName || bank?.bankName || '').trim();
+    const masked = String(bank?.accountNumberMasked || '').trim();
+    return masked ? `${name} (${masked})` : name || '—';
+  }
+
+  private resolveApprovalBank(row: PaymentRequestRow): BankMasterOption | null {
+    const selectedId = String(this.selectedBankByRowKey[row.rowKey] || '').trim();
+    if (!selectedId) {
+      alert('Approve karne se pehle bank select karein.');
+      return null;
+    }
+    const selected = this.bankMasterOptions.find((x) => x.id === selectedId) || null;
+    if (!selected) {
+      alert('Selected bank account not found. Please reselect.');
+      return null;
+    }
+    return selected;
+  }
+
+  private resolveApprovalTxnId(row: PaymentRequestRow): string | null {
+    const raw = String(this.approvalTxnIdByRowKey[row.rowKey] ?? '').trim();
+    if (!raw) {
+      alert('Settlement / transaction ID enter karein (bank transfer / UTR / reference).');
+      return null;
+    }
+    return raw;
+  }
+
+  /** Shown in queue: customer-submitted vs approver-posted txn id. */
+  displayTxnId(row: PaymentRequestRow): string {
+    const r = row.request || {};
+    const approved = String(r.approvedTransactionId || '').trim();
+    const requested = String(r.transactionId || '').trim();
+    if (approved) return approved;
+    if (requested) return requested;
+    return '';
+  }
+
   async approve(row: PaymentRequestRow): Promise<void> {
     if (!this.canApprove || row.request?.status !== 'pending') return;
+    const approvedBank = this.resolveApprovalBank(row);
+    if (!approvedBank) return;
+    const txnId = this.resolveApprovalTxnId(row);
+    if (txnId === null) return;
+    if (row.source === 'commission-sales' || row.source === 'commission-agent') {
+      await this.approveCommissionRequest(row, approvedBank, txnId);
+      return;
+    }
     if (row.source === 'draft') {
-      await this.approveDraft(row);
+      await this.approveDraft(row, approvedBank, txnId);
       return;
     }
     this.processingRowKey = row.rowKey;
@@ -308,7 +492,12 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       const approvedPayment = {
         amount,
         mode: request.mode || '',
-        transactionId: request.transactionId || '',
+        transactionId: txnId,
+        approvedTransactionId: txnId,
+        bankMasterId: approvedBank.id,
+        bankAccountName: approvedBank.accountName,
+        bankName: approvedBank.bankName,
+        bankAccountMasked: approvedBank.accountNumberMasked || '',
         createdAt: Timestamp.now(),
         approvedFromPendingId: String(request.id || ''),
         approvedByUserId: this.currentUserId || '',
@@ -326,6 +515,11 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...r,
               status: 'approved',
               approvedAt: Timestamp.now(),
+              approvedBankMasterId: approvedBank.id,
+              approvedBankAccountName: approvedBank.accountName,
+              approvedBankName: approvedBank.bankName,
+              approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
+              approvedTransactionId: txnId,
               approvedByUserId: this.currentUserId || '',
               approvedByRole: this.currentUserRole || ''
             }
@@ -348,7 +542,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           ...(order.timeline || []),
           {
             type: 'payment-approval',
-            message: `Payment approved: ₹${amount} via ${request.mode || ''}`,
+            message: `Payment approved: ₹${amount} via ${request.mode || ''} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
             createdAt: Timestamp.now()
           }
         ]
@@ -376,7 +570,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...(Array.isArray(d.timeline) ? d.timeline : []),
               {
                 type: 'payment-approval',
-                message: `Payment approved from order: ₹${amount} via ${request.mode || ''}`,
+                message: `Payment approved from order: ₹${amount} via ${request.mode || ''} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
                 createdAt: Timestamp.now()
               }
             ],
@@ -395,7 +589,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     }
   }
 
-  private async approveDraft(row: PaymentRequestRow): Promise<void> {
+  private async approveDraft(row: PaymentRequestRow, approvedBank: BankMasterOption, txnId: string): Promise<void> {
     this.processingRowKey = row.rowKey;
     try {
       const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${row.orderId}`);
@@ -496,6 +690,12 @@ export class PaymentApprovalsQueueComponent implements OnInit {
             amount: this.money(Number(cn.amount || 0)),
             mode: 'credit-note',
             creditNoteId: cn.id,
+            transactionId: txnId,
+            approvedTransactionId: txnId,
+            bankMasterId: approvedBank.id,
+            bankAccountName: approvedBank.accountName,
+            bankName: approvedBank.bankName,
+            bankAccountMasked: approvedBank.accountNumberMasked || '',
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -504,6 +704,12 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           newApprovedLines.push({
             amount: this.money(Number(ml.amount || 0)),
             mode: ml.mode || '',
+            transactionId: txnId,
+            approvedTransactionId: txnId,
+            bankMasterId: approvedBank.id,
+            bankAccountName: approvedBank.accountName,
+            bankName: approvedBank.bankName,
+            bankAccountMasked: approvedBank.accountNumberMasked || '',
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -515,7 +721,12 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           newApprovedLines.push({
             amount: this.money(Number(req.amount || amount || 0)),
             mode: req.mode || '',
-            transactionId: req.transactionId || '',
+            transactionId: txnId,
+            approvedTransactionId: txnId,
+            bankMasterId: approvedBank.id,
+            bankAccountName: approvedBank.accountName,
+            bankName: approvedBank.bankName,
+            bankAccountMasked: approvedBank.accountNumberMasked || '',
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -528,6 +739,11 @@ export class PaymentApprovalsQueueComponent implements OnInit {
                 ...r,
                 status: 'approved',
                 approvedAt: Timestamp.now(),
+                approvedBankMasterId: approvedBank.id,
+                approvedBankAccountName: approvedBank.accountName,
+                approvedBankName: approvedBank.bankName,
+                approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
+                approvedTransactionId: txnId,
                 approvedByUserId: this.currentUserId || '',
                 approvedByRole: this.currentUserRole || ''
               }
@@ -563,7 +779,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
             ...(d.timeline || []),
             {
               type: 'payment-approval',
-              message: `Payment approved: ₹${amount}`,
+              message: `Payment approved: ₹${amount} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
               createdAt: Timestamp.now()
             }
           ]
@@ -585,7 +801,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...(Array.isArray(o.timeline) ? o.timeline : []),
               {
                 type: 'payment-approval',
-                message: `Payment approved from draft: ₹${amount}`,
+                message: `Payment approved from draft: ₹${amount} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
                 createdAt: Timestamp.now()
               }
             ];
@@ -629,6 +845,10 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   async reject(row: PaymentRequestRow): Promise<void> {
     if (!this.canApprove || row.request?.status !== 'pending') return;
     if (!confirm('Reject this payment request?')) return;
+    if (row.source === 'commission-sales' || row.source === 'commission-agent') {
+      await this.rejectCommissionRequest(row);
+      return;
+    }
     if (row.source === 'draft') {
       await this.rejectDraft(row);
       return;
@@ -762,6 +982,134 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     } catch (e) {
       console.error(e);
       alert('Failed to reject. Try again.');
+    } finally {
+      this.processingRowKey = null;
+    }
+  }
+
+  private async approveCommissionRequest(
+    row: PaymentRequestRow,
+    approvedBank: BankMasterOption,
+    txnId: string
+  ): Promise<void> {
+    this.processingRowKey = row.rowKey;
+    try {
+      const reqId = String(row.requestDocId || row.request?.id || '').trim();
+      if (!reqId) {
+        alert('Commission request id missing.');
+        return;
+      }
+      const reqRef = doc(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals/${reqId}`);
+      const reqSnap = await getDoc(reqRef);
+      if (!reqSnap.exists()) {
+        alert('Request not found.');
+        return;
+      }
+      const req: any = reqSnap.data() || {};
+      if (String(req.status || 'pending') !== 'pending') {
+        alert('This request is no longer pending.');
+        return;
+      }
+      const amount = this.money(Number(req.amount || 0));
+      if (amount <= 0) return;
+
+      if (String(req.type || '') === 'sales-person-commission') {
+        const payoutRef = collection(this.firestore, `stores/${this.storeId}/salesPersonCommissionPayments`);
+        await addDoc(payoutRef, {
+          salesPersonId: req.salesPersonId || null,
+          salesPersonName: req.salesPersonName || '',
+          amount,
+          note: req.note || '',
+          transactionId: txnId,
+          reference: txnId,
+          bankMasterId: approvedBank.id,
+          bankAccountName: approvedBank.accountName,
+          bankName: approvedBank.bankName,
+          bankAccountMasked: approvedBank.accountNumberMasked || '',
+          createdAt: Timestamp.now()
+        });
+      } else if (String(req.type || '') === 'agent-commission') {
+        const aid = String(req.agentId || '').trim();
+        if (!aid) {
+          alert('Agent id missing.');
+          return;
+        }
+        const entry = {
+          amount,
+          note: req.note || '',
+          mode: 'bank',
+          transactionId: txnId,
+          reference: txnId,
+          bankMasterId: approvedBank.id,
+          bankAccountName: approvedBank.accountName,
+          bankName: approvedBank.bankName,
+          bankAccountMasked: approvedBank.accountNumberMasked || '',
+          paymentDate: new Date().toISOString().slice(0, 10),
+          createdAt: Timestamp.now(),
+          source: 'payment-approval'
+        };
+        await updateDoc(doc(this.firestore, `stores/${this.storeId}/agents/${aid}`), {
+          commissionPayments: arrayUnion(entry as any),
+          totalCommissionPaid: increment(amount),
+          updatedAt: Timestamp.now()
+        } as any);
+      } else {
+        alert('Unsupported commission request type.');
+        return;
+      }
+
+      await updateDoc(reqRef, {
+        status: 'approved',
+        approvedTransactionId: txnId,
+        approvedBankMasterId: approvedBank.id,
+        approvedBankAccountName: approvedBank.accountName,
+        approvedBankName: approvedBank.bankName,
+        approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
+        approvedAt: Timestamp.now(),
+        approvedByUserId: this.currentUserId || '',
+        approvedByRole: this.currentUserRole || ''
+      } as any);
+
+      await this.loadOrders();
+      alert('Commission payout approved and posted.');
+    } catch (e) {
+      console.error(e);
+      alert('Failed to approve commission payout.');
+    } finally {
+      this.processingRowKey = null;
+    }
+  }
+
+  private async rejectCommissionRequest(row: PaymentRequestRow): Promise<void> {
+    this.processingRowKey = row.rowKey;
+    try {
+      const reqId = String(row.requestDocId || row.request?.id || '').trim();
+      if (!reqId) {
+        alert('Commission request id missing.');
+        return;
+      }
+      const reqRef = doc(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals/${reqId}`);
+      const reqSnap = await getDoc(reqRef);
+      if (!reqSnap.exists()) {
+        alert('Request not found.');
+        return;
+      }
+      const req: any = reqSnap.data() || {};
+      if (String(req.status || 'pending') !== 'pending') {
+        alert('This request is no longer pending.');
+        return;
+      }
+      await updateDoc(reqRef, {
+        status: 'rejected',
+        rejectedAt: Timestamp.now(),
+        rejectedByUserId: this.currentUserId || '',
+        rejectedByRole: this.currentUserRole || ''
+      } as any);
+      await this.loadOrders();
+      alert('Commission payout request rejected.');
+    } catch (e) {
+      console.error(e);
+      alert('Failed to reject commission payout.');
     } finally {
       this.processingRowKey = null;
     }

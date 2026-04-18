@@ -145,3 +145,8 @@
 :host ::ng-deep .draft-dynamic-table-wrap tr.table-warning {
   --bs-table-bg: #fffbeb;
 }
+
+/* Sticky pending rows where stock is now available: show green without hover. */
+:host ::ng-deep .draft-dynamic-table-wrap tr.table-success {
+  --bs-table-bg: #ecfdf3;
+}

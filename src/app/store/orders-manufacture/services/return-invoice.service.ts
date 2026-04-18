@@ -64,6 +64,29 @@ export interface CreditNoteData {
   storeEmail?: string;
 }
 
+export interface DebitNoteData {
+  debitNoteId: string;
+  orderId: string;
+  orderNumber?: string;
+  date: Date;
+  customer: {
+    name: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pin?: string;
+  };
+  amount: number;
+  reason?: string;
+  notes?: string;
+  storeName?: string;
+  storeAddress?: string;
+  storePhone?: string;
+  storeEmail?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ReturnInvoiceService {
   
@@ -75,6 +98,11 @@ export class ReturnInvoiceService {
   async downloadCreditNote(data: CreditNoteData): Promise<void> {
     const template = this.getCreditNoteTemplate(data);
     await this.renderPdf(template, `credit-note-${data.creditNoteId}.pdf`);
+  }
+
+  async downloadDebitNote(data: DebitNoteData): Promise<void> {
+    const template = this.getDebitNoteTemplate(data);
+    await this.renderPdf(template, `debit-note-${data.debitNoteId}.pdf`);
   }
 
   private getReturnInvoiceTemplate(data: ReturnInvoiceData): string {
@@ -277,6 +305,59 @@ export class ReturnInvoiceService {
         <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #dee2e6; text-align: center; font-size: 11px; color: #999;">
           <div>This credit note can be redeemed against future purchases.</div>
           <div style="margin-top: 8px;">Thank you!</div>
+        </div>
+      </div>
+    `;
+  }
+
+  private getDebitNoteTemplate(data: DebitNoteData): string {
+    return `
+      <div style="max-width: 800px; margin: 0 auto; padding: 24px; font-family: Arial, sans-serif;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; border-bottom: 2px solid #333; padding-bottom: 16px;">
+          <div>
+            <h2 style="margin: 0; font-size: 24px; color: #333;">${data.storeName || 'Store'}</h2>
+            <div style="font-size: 12px; color: #666; margin-top: 8px;">
+              ${data.storeAddress || ''}<br />
+              Phone: ${data.storePhone || 'N/A'} · Email: ${data.storeEmail || 'N/A'}
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <h3 style="margin: 0; font-size: 28px; color: #dc3545;">DEBIT NOTE</h3>
+            <div style="font-size: 12px; color: #666; margin-top: 8px;">
+              Debit Note #: ${data.debitNoteId}<br />
+              Order #: ${data.orderNumber || data.orderId}<br />
+              Date: ${data.date.toLocaleDateString('en-IN')}
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 24px;">
+          <h4 style="margin-bottom: 8px; font-size: 14px; color: #333;">Customer:</h4>
+          <div style="font-size: 13px; color: #555;">
+            ${data.customer.name}<br />
+            ${data.customer.address || ''}<br />
+            ${data.customer.city || ''}, ${data.customer.state || ''} - ${data.customer.pin || ''}<br />
+            Phone: ${data.customer.phone || 'N/A'}<br />
+            Email: ${data.customer.email || 'N/A'}
+          </div>
+        </div>
+
+        <div style="margin-left: auto; width: 320px; font-size: 13px; margin-bottom: 24px;">
+          <div style="display: flex; justify-content: space-between; padding: 12px 0; border-top: 2px solid #333; border-bottom: 2px solid #333;">
+            <span style="font-weight: 600; font-size: 15px;">Debit Amount:</span>
+            <span style="font-weight: 600; font-size: 15px; color: #dc3545;">₹${Number(data.amount || 0).toFixed(2)}</span>
+          </div>
+        </div>
+
+        <div style="margin-top: 16px; padding: 16px; background: #fff5f5; border: 1px solid #fecaca; border-radius: 4px;">
+          <div style="font-size: 13px; font-weight: 600;">Reason:</div>
+          <div style="font-size: 13px; color: #333;">${data.reason || 'Amount due against tax invoice.'}</div>
+          ${data.notes ? `<div style="font-size: 12px; color: #666; margin-top: 8px;">${data.notes}</div>` : ''}
+        </div>
+
+        <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #dee2e6; text-align: center; font-size: 11px; color: #999;">
+          <div>This is a system-generated debit note.</div>
+          <div style="margin-top: 8px;">Please settle the due amount as per terms.</div>
         </div>
       </div>
     `;

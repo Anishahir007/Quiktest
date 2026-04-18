@@ -40,6 +40,7 @@ export class SalesPersonReportComponent implements OnInit {
   grandTotalAmount = 0;
   expandedRowKey: string | null = null;
   private cachedOrders: any[] = [];
+  private cachedDraftOrders: any[] = [];
   private cachedPayouts: any[] = [];
 
   constructor(
@@ -71,11 +72,16 @@ export class SalesPersonReportComponent implements OnInit {
   private async bindLiveData(): Promise<void> {
     if (!this.storeId) return;
     const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+    const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
     const payoutRef = collection(this.firestore, `stores/${this.storeId}/salesPersonCommissionPayments`);
     try {
       const snap = await getDocs(ordersRef);
       this.cachedOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
     } catch(e) { console.error(e); this.cachedOrders = []; }
+    try {
+      const snap = await getDocs(draftsRef);
+      this.cachedDraftOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
+    } catch(e) { console.error(e); this.cachedDraftOrders = []; }
     try {
       const snap = await getDocs(payoutRef);
       this.cachedPayouts = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
@@ -101,6 +107,45 @@ export class SalesPersonReportComponent implements OnInit {
         const dId = String(order?.id || '');
         const data = order || {};
         const created = data['createdAt'];
+        const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
+        if (createdMs < startMs || createdMs > endMs) return;
+        const total = Number(data['total']) || 0;
+        const commission = Number(data['salesPersonCommissionAmount']) || 0;
+        const id = data['salesPersonId'] ?? null;
+        const name = (data['salesPersonName'] || '').trim() || (id ? 'Unknown' : 'Unassigned');
+        const key = id ?? '__unassigned__';
+        if (!map.has(key)) {
+          map.set(key, {
+            name: key === '__unassigned__' ? 'Unassigned' : name,
+            count: 0,
+            total: 0,
+            commission: 0,
+            paidCommission: 0,
+            orders: []
+          });
+        }
+        const row = map.get(key)!;
+        row.count += 1;
+        row.total += total;
+        row.commission += commission;
+        const orderNumber = data['orderNumber'] || dId;
+        const createdAt = created?.toDate?.() ?? new Date(createdMs);
+        const customerName = [data['firstName'], data['lastName']].filter(Boolean).join(' ').trim() || undefined;
+        row.orders.push({
+          orderId: dId,
+          orderNumber: String(orderNumber),
+          createdAt,
+          total: Math.round(total * 100) / 100,
+          customerName
+        });
+      });
+      (this.cachedDraftOrders || []).forEach((order) => {
+        const dId = String(order?.id || '');
+        const data = order || {};
+        const isPoSalesDraft = String(data['posKind'] || '').trim() === 'po_sales_order';
+        const convertedOrderId = String(data['convertedOrderId'] || '').trim();
+        if (!isPoSalesDraft || convertedOrderId) return;
+        const created = data['createdAt'] || data['updatedAt'] || data['orderDate'];
         const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
         if (createdMs < startMs || createdMs > endMs) return;
         const total = Number(data['total']) || 0;

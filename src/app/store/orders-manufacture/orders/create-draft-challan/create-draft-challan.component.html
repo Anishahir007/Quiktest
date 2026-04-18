@@ -38,6 +38,41 @@
       </div>
     </div>
 
+    <div class="card p-3 mb-3">
+      <h6 class="mb-2">Transport Master Details</h6>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+          <label class="form-label">Transporter</label>
+          <select
+            class="form-select form-select-sm"
+            [ngModel]="selectedTransportMasterId"
+            (ngModelChange)="onTransportMasterChange($event)"
+            name="challanTransportMasterId"
+          >
+            <option value="">— Select transporter —</option>
+            @for (t of transportMastersList; track t.id) {
+              <option [value]="t.id">{{ t.name }}</option>
+            }
+          </select>
+          <small class="text-muted"
+            ><a [routerLink]="['/stores', storeId, 'crm', 'transport-master']">Manage transport master</a></small
+          >
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Transport Name </label>
+          <input type="text" class="form-control form-control-sm" [(ngModel)]="transporterName" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Transport GST No</label>
+          <input type="text" class="form-control form-control-sm" [(ngModel)]="transporterGstNo" />
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">LR/Bilty No</label>
+          <input type="text" class="form-control form-control-sm" [(ngModel)]="lrNo" />
+        </div>
+      </div>
+    </div>
+
     @if (anyStockBlocked) {
       <div class="alert alert-warning py-2 mb-3">
         Some lines still have order quantity but <strong>no inventory</strong> at this location — challan cannot include them until stock is added or the order is reduced.

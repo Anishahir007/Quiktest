@@ -26,7 +26,10 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() buttonLabel: string = '';
   @Input() buttonRoute: string = '';
   @Input() rowRouteBase: string = '';
+  @Input() rowRouteSuffix: string = '';
   @Input() rowIdField: string = 'id';
+  /** Optional: use different field for row navigation id. */
+  @Input() rowRouteIdField: string = '';
   @Input() rememberState = false;
   @Input() defaultVisibleColumns: string[] = [];
 
@@ -473,9 +476,15 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   }
 
   onRowClick(row: any): void {
-    if (this.rowRouteBase && this.rowIdField && row[this.rowIdField]) {
+    const routeIdField = this.rowRouteIdField || this.rowIdField;
+    if (this.rowRouteBase && routeIdField && row[routeIdField]) {
       const base = this.rowRouteBase.startsWith('/') ? this.rowRouteBase : `/${this.rowRouteBase}`;
-      const path = `${base}/${row[this.rowIdField]}`.replace(/\/+/g, '/');
+      let path = `${base}/${row[routeIdField]}`.replace(/\/+/g, '/');
+      const suf = String(this.rowRouteSuffix || '').trim();
+      if (suf) {
+        const normalized = suf.startsWith('/') ? suf : `/${suf}`;
+        path = `${path}${normalized}`.replace(/\/+/g, '/');
+      }
       this.router.navigateByUrl(path);
     } else {
       this.rowClick.emit(row);
