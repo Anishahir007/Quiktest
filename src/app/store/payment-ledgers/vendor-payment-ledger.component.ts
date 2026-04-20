@@ -12,7 +12,7 @@ import {
   purchaseGrandTotal,
   purchasePaidAmount
 } from './ledger-helpers';
-import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
+import { isDateInYmdRange } from './ledger-filters.util';
 
 export interface VendorLedgerLine {
   purchaseId: string;
@@ -56,10 +56,6 @@ export class VendorPaymentLedgerComponent implements OnInit {
       totalPendingDisplay: string;
     }
   > = [];
-  dateFrom = '';
-  dateTo = '';
-  /** '' | 'pending' | 'clear' */
-  payStatusFilter = '';
   tableColumns = [
     { label: 'Vendor', field: 'vendorName' },
     { label: 'Vendor ID', field: 'vendorId' },
@@ -67,6 +63,10 @@ export class VendorPaymentLedgerComponent implements OnInit {
     { label: 'Billed total', field: 'totalPayableDisplay' },
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Pending to pay', field: 'totalPendingDisplay' }
+  ];
+  tableFilters = [
+    { field: 'invoiceDate', label: 'Bill date', type: 'dateRange' as const },
+    { field: 'payStatus', label: 'Pay status', type: 'select' as const, options: ['Pending', 'Clear'] }
   ];
 
   /** Total we still owe all vendors */
@@ -115,7 +115,7 @@ export class VendorPaymentLedgerComponent implements OnInit {
         this.selectedVendorKey = '';
         this.selectedPurchaseId = '';
       }
-      this.applyFilter();
+      this.applyFilterFromTable();
     } catch (e) {
       console.error('vendor-payment-ledger load', e);
     } finally {
@@ -195,10 +195,6 @@ export class VendorPaymentLedgerComponent implements OnInit {
     return [...map.values()].sort((a, b) => b.totalPending - a.totalPending);
   }
 
-  onFilterChange(): void {
-    this.applyFilter();
-  }
-
   onVendorChange(): void {
     const row = this.selectedVendorRow;
     if (!row) {
@@ -209,20 +205,37 @@ export class VendorPaymentLedgerComponent implements OnInit {
     this.selectedPurchaseId = firstPending?.purchaseId || row.lines[0]?.purchaseId || '';
   }
 
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.payStatusFilter = '';
-    this.applyFilter();
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFilterFromTable(query || undefined);
   }
 
-  private applyFilter(): void {
-    let list: VendorLedgerRow[] = this.rows.map((r) => this.rowForDateRange(r)).filter((x): x is VendorLedgerRow => x != null);
+  private applyFilterFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    const payStatus = String(query?.columnFilters?.['payStatus'] || '')
+      .trim()
+      .toLowerCase();
+    const searchText = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
 
-    if (this.payStatusFilter === 'pending') {
+    let list: VendorLedgerRow[] = this.rows
+      .map((r) => this.rowForDateRange(r, fromDate, toDate))
+      .filter((x): x is VendorLedgerRow => x != null);
+
+    if (payStatus === 'pending') {
       list = list.filter((r) => r.totalPending > 0.01);
-    } else if (this.payStatusFilter === 'clear') {
+    } else if (payStatus === 'clear') {
       list = list.filter((r) => r.totalPending <= 0.01);
+    }
+
+    if (searchText) {
+      list = list.filter((r) => this.rowSearchBlob(r).includes(searchText));
     }
 
     this.filteredRows = list.map((r) => ({
@@ -230,16 +243,18 @@ export class VendorPaymentLedgerComponent implements OnInit {
       billCountDisplay: String(r.billCount || 0),
       totalPayableDisplay: this.formatMoney(r.totalPayable),
       totalPaidDisplay: this.formatMoney(r.totalPaid),
-      totalPendingDisplay: this.formatMoney(r.totalPending)
+      totalPendingDisplay: this.formatMoney(r.totalPending),
+      invoiceDate: this.rowLatestInvoiceDate(r),
+      payStatus: r.totalPending > 0.01 ? 'Pending' : 'Clear'
     }));
     this.computeTotalsFrom(list);
   }
 
-  private rowForDateRange(r: VendorLedgerRow): VendorLedgerRow | null {
-    if (!dateRangeActive(this.dateFrom, this.dateTo)) {
+  private rowForDateRange(r: VendorLedgerRow, fromDate: string, toDate: string): VendorLedgerRow | null {
+    if (!fromDate && !toDate) {
       return r;
     }
-    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.invoiceDate, this.dateFrom, this.dateTo));
+    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.invoiceDate, fromDate, toDate));
     if (lines.length === 0) return null;
     const totalPayable = money(lines.reduce((s, l) => s + l.total, 0));
     const totalPaid = money(lines.reduce((s, l) => s + l.paid, 0));
@@ -252,6 +267,24 @@ export class VendorPaymentLedgerComponent implements OnInit {
       totalPaid,
       totalPending
     };
+  }
+
+  private rowLatestInvoiceDate(r: VendorLedgerRow): Date | null {
+    let latest: Date | null = null;
+    for (const ln of r.lines || []) {
+      const d = ln.invoiceDate;
+      if (!d) continue;
+      if (!latest || d.getTime() > latest.getTime()) latest = d;
+    }
+    return latest;
+  }
+
+  private rowSearchBlob(r: VendorLedgerRow): string {
+    const lineTokens = (r.lines || [])
+      .flatMap((ln) => [ln.invoiceNo, ln.purchaseId, ln.receiveStatus])
+      .map((v) => String(v || '').trim())
+      .join(' ');
+    return [r.vendorName, r.vendorId, lineTokens].join(' ').toLowerCase();
   }
 
   private computeTotalsFrom(source: VendorLedgerRow[]): void {

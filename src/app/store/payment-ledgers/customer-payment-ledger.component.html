@@ -1,16 +1,6 @@
 <section class="ledger-page container-fluid py-3">
   <div class="ledger-inner">
-    <header class="ledger-hero">
-      <div>
-        <div class="ledger-hero__eyebrow">Accounts</div>
-        <h1 class="ledger-hero__title">Customer payment ledger</h1>
-        <p class="ledger-hero__sub">
-          Outstanding and advance balances by customer, rolled from all orders and manufacturer draft POs (approved payments).
-          Positive <strong>net balance</strong> means amount due from the customer; negative means
-          advance / overpayment. Expand a row to see each order.
-        </p>
-      </div>
-    </header>
+
 
     @if (loading) {
       <div class="text-muted py-5">
@@ -19,9 +9,7 @@
       </div>
     } @else {
       <div class="ledger-stats">
-        <div class="ledger-stat w-100 border-0 bg-transparent shadow-none mb-0 pb-0">
-          <span class="ledger-stat__label small">Totals for current filter</span>
-        </div>
+       
         <div class="ledger-stat ledger-stat--due">
           <span class="ledger-stat__label">Total receivable</span>
           <span class="ledger-stat__value">{{ formatMoney(totalReceivable) }}</span>
@@ -40,43 +28,14 @@
         </div>
       </div>
 
-      <div class="ledger-toolbar flex-wrap align-items-end gap-2">
-        <div>
-          <label class="form-label small text-muted mb-0">Order date from</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateFrom"
-            (ngModelChange)="onFilterChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Order date to</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateTo"
-            (ngModelChange)="onFilterChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Balance</label>
-          <select class="form-select form-select-sm" [(ngModel)]="balanceFilter" (ngModelChange)="onFilterChange()">
-            <option value="">All</option>
-            <option value="due">Due from customer</option>
-            <option value="advance">Advance / credit</option>
-            <option value="settled">Settled (±0)</option>
-          </select>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
-      </div>
-
       <app-dynamic-table
         [data]="filteredRows"
         [columns]="tableColumns"
+        [filters]="tableFilters"
         [pageSize]="ledgerPageSize"
         [hasActions]="false"
         [showAddButton]="false"
+        (filterChange)="onTableFilterChange($event)"
         [rowIdField]="'key'">
       </app-dynamic-table>
 

@@ -4,6 +4,7 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
 import { CreditManagementService, CreditAccount } from './credit-management.service';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 
 const WARNING_THRESHOLD = 85; // above 85% = warning zone
 const BREACH_THRESHOLD = 100;
@@ -11,7 +12,7 @@ const BREACH_THRESHOLD = 100;
 @Component({
   selector: 'app-credit-management-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule],
+  imports: [CommonModule, RouterModule, FormsModule, DynamicTableComponent],
   templateUrl: './credit-management-list.component.html',
   styleUrls: ['./credit-management-list.component.css'],
 })
@@ -20,7 +21,23 @@ export class CreditManagementListComponent implements OnInit {
   loading = true;
   accounts: CreditAccount[] = [];
   filteredAccounts: CreditAccount[] = [];
-  searchText = '';
+  tableColumns = [
+    { label: 'Customer Details', field: 'customerDetails' },
+    { label: 'Limit', field: 'limitDisplay' },
+    { label: 'Utilization', field: 'utilizationDisplay' },
+    { label: 'Available', field: 'availableDisplay' },
+    { label: 'Status', field: 'statusLabel' }
+  ];
+  tableFilters = [{ field: 'statusLabel', label: 'Status', type: 'select' as const, options: ['BREACHED', 'WARNING', 'HEALTHY'] }];
+  tableActions = [{ label: 'View', icon: 'bi bi-arrow-right', click: (row: any) => this.goToDetail(row), class: 'text-primary' }];
+  get allocateCreditTableButton() {
+    return {
+      label: 'Allocate New Credit',
+      icon: 'bi bi-plus-lg',
+      class: 'btn btn-primary',
+      click: () => this.openAllocateModal()
+    };
+  }
   showAllocateModal = false;
   allocateLoading = false;
 
@@ -63,7 +80,7 @@ export class CreditManagementListComponent implements OnInit {
     this.loading = true;
     try {
       this.accounts = await this.creditService.getCreditAccounts(this.storeId);
-      this.applyFilter();
+      this.filteredAccounts = [...this.accounts];
     } finally {
       this.loading = false;
     }
@@ -96,19 +113,26 @@ export class CreditManagementListComponent implements OnInit {
     }
   }
 
-  applyFilter(): void {
-    const q = this.searchText.trim().toLowerCase();
-    if (!q) {
-      this.filteredAccounts = [...this.accounts];
-      return;
-    }
-    this.filteredAccounts = this.accounts.filter(
-      (a) =>
-        a.customerName.toLowerCase().includes(q) ||
-        (a.customerIdDisplay || '').toLowerCase().includes(q) ||
-        (a.customerPhone || '').replace(/\s/g, '').includes(q.replace(/\s/g, '')) ||
-        (a.customerEmail || '').toLowerCase().includes(q)
-    );
+  get tableRows(): Array<CreditAccount & {
+    customerDetails: string;
+    limitDisplay: string;
+    utilizationDisplay: string;
+    availableDisplay: string;
+    statusLabel: string;
+  }> {
+    return this.filteredAccounts.map((account) => ({
+      ...account,
+      customerDetails: `${account.customerName} (ID: ${account.customerIdDisplay || account.customerId})`,
+      limitDisplay: `₹${account.limitInr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
+      utilizationDisplay: `₹${account.outstandingAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })} (${this.getUtilizationPercent(account)}%)`,
+      availableDisplay: `₹${this.getAvailableCredit(account).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
+      statusLabel:
+        this.getStatus(account) === 'breached'
+          ? 'BREACHED'
+          : this.getStatus(account) === 'warning'
+            ? 'WARNING'
+            : 'HEALTHY'
+    }));
   }
 
   get totalCreditDeployed(): number {

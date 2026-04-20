@@ -14,7 +14,6 @@ import {
   money
 } from './ledger-helpers';
 import { paymentAmountBucket, type PaymentModeBucket } from './ledger-payment-modes.util';
-import { isDateInYmdRange } from './ledger-filters.util';
 
 type PaymentSource = 'orders' | 'purchases' | 'draft_po';
 
@@ -59,9 +58,6 @@ type BankSummaryRow = {
 export class CompletePaymentsComponent implements OnInit {
   storeId = '';
   loading = true;
-  dateFrom = '';
-  dateTo = '';
-  sourceFilter: '' | PaymentSource = '';
 
   private allTxns: PaymentTxnRow[] = [];
   txnRows: PaymentTxnRow[] = [];
@@ -81,6 +77,10 @@ export class CompletePaymentsComponent implements OnInit {
     { label: 'Bank', field: 'bank' },
     { label: 'Reference', field: 'reference' },
     { label: 'Amount', field: 'amountDisplay' }
+  ];
+  txnTableFilters = [
+    { field: 'paymentDate', label: 'Date', type: 'dateRange' as const },
+    { field: 'sourceDisplay', label: 'Source', type: 'select' as const, options: ['Order', 'Draft PO', 'Purchase'] }
   ];
 
   bankColumns = [
@@ -126,7 +126,7 @@ export class CompletePaymentsComponent implements OnInit {
       this.allTxns = [...fromOrders, ...fromPurchases, ...fromDraftPo].sort(
         (a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0)
       );
-      this.applyFilter();
+      this.applyFilterFromTable();
     } catch (e) {
       console.error('complete-payments load', e);
     } finally {
@@ -310,26 +310,72 @@ export class CompletePaymentsComponent implements OnInit {
     return isNaN(d.getTime()) ? null : d;
   }
 
-  onFilterChange(): void {
-    this.applyFilter();
+  onTxnTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFilterFromTable(query || undefined);
   }
 
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.sourceFilter = '';
-    this.applyFilter();
-  }
-
-  private applyFilter(): void {
+  private applyFilterFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
     let list = [...this.allTxns];
-    if (this.sourceFilter) {
-      list = list.filter((r) => r.source === this.sourceFilter);
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    const sourceFilter = String(query?.columnFilters?.['sourceDisplay'] || '')
+      .trim()
+      .toLowerCase();
+    const searchText = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
+
+    if (sourceFilter) {
+      list = list.filter((r) => String(r.sourceDisplay || '').toLowerCase() === sourceFilter);
     }
-    list = list.filter((r) => isDateInYmdRange(r.paymentDate, this.dateFrom, this.dateTo));
+
+    if (fromDate || toDate) {
+      list = list.filter((r) => this.isInDateRange(r.paymentDate, fromDate, toDate));
+    }
+
+    if (searchText) {
+      list = list.filter((row) => {
+        const haystack = [
+          row.paymentDateDisplay,
+          row.sourceDisplay,
+          row.docId,
+          row.party,
+          row.modeDisplay,
+          row.bank,
+          row.reference,
+          row.amountDisplay
+        ]
+          .map((v) => String(v || '').toLowerCase())
+          .join(' ');
+        return haystack.includes(searchText);
+      });
+    }
+
     this.txnRows = list;
     this.computeTotals(list);
     this.bankRows = this.buildBankSummary(list);
+  }
+
+  private isInDateRange(date: Date | null, fromYmd: string, toYmd: string): boolean {
+    if (!date) return false;
+    const t = date.getTime();
+    if (fromYmd) {
+      const from = new Date(fromYmd);
+      if (!isNaN(from.getTime()) && t < from.getTime()) return false;
+    }
+    if (toYmd) {
+      const to = new Date(toYmd);
+      if (!isNaN(to.getTime())) {
+        to.setHours(23, 59, 59, 999);
+        if (t > to.getTime()) return false;
+      }
+    }
+    return true;
   }
 
   private computeTotals(list: PaymentTxnRow[]): void {

@@ -113,85 +113,10 @@
     </button>
   </div>
 
-  <div class="shopify-card mb-3 agent-filter-card">
-    <div class="filter-head">
-      <div class="filter-title-wrap">
-        <i class="bi bi-funnel-fill"></i>
-        <div>
-          <h6 class="mb-0">Smart Filters</h6>
-          <small class="text-muted">Filters below also recalculate KPI cards instantly.</small>
-        </div>
-      </div>
-      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="resetFilters()">Reset Filters</button>
-    </div>
-    <div class="row g-2 align-items-end">
-      <div class="col-lg-3 col-md-6">
-        <label class="form-label small">Search</label>
-        <input class="form-control form-control-sm" [(ngModel)]="searchTerm" (ngModelChange)="onFiltersChange()" placeholder="Name, email, phone" />
-      </div>
-      <div class="col-lg-2 col-md-6">
-        <label class="form-label small">Agent Name</label>
-        <select class="form-select form-select-sm" [(ngModel)]="selectedAgentNameFilter" (ngModelChange)="onFiltersChange()">
-          <option value="">All Agents</option>
-          @for (name of agentNameOptions; track name) {
-            <option [value]="name">{{ name }}</option>
-          }
-        </select>
-      </div>
-      <div class="col-lg-2 col-md-4">
-        <label class="form-label small">Status</label>
-        <select class="form-select form-select-sm" [(ngModel)]="statusFilter" (ngModelChange)="onFiltersChange()">
-          <option value="all">All</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-      </div>
-      <div class="col-lg-2 col-md-4">
-        <label class="form-label small">Commission</label>
-        <select class="form-select form-select-sm" [(ngModel)]="commissionTypeFilter" (ngModelChange)="onFiltersChange()">
-          <option value="all">All</option>
-          <option value="percentage">Percentage</option>
-          <option value="fixed">Fixed</option>
-          <option value="tiered">Tiered</option>
-          <option value="category">Category</option>
-        </select>
-      </div>
-      <div class="col-lg-1 col-md-4">
-        <label class="form-label small">City</label>
-        <input class="form-control form-control-sm" [(ngModel)]="cityFilter" (ngModelChange)="onFiltersChange()" placeholder="City" />
-      </div>
-      <div class="col-lg-1 col-md-6">
-        <label class="form-label small">From</label>
-        <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFiltersChange()" />
-      </div>
-      <div class="col-lg-1 col-md-6">
-        <label class="form-label small">To</label>
-        <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFiltersChange()" />
-      </div>
-    </div>
-    <div class="d-flex justify-content-between align-items-center mt-2">
-      @if (activeFilterCount > 0) {
-        <small class="text-muted">{{ activeFilterCount }} filter(s) applied</small>
-      } @else {
-        <small class="text-muted">Use KPI cards or filters to drill down</small>
-      }
-      <span class="filter-sync-badge"><i class="bi bi-lightning-charge-fill me-1"></i>KPI Sync: ON</span>
-    </div>
-  </div>
-
   @if (canUseBulkUpload) {
     <div class="shopify-card mb-3">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-          <h6 class="mb-1">Bulk Upload Agents (CSV)</h6>
-          <small class="text-muted">
-            @if (canCreateAgentDirectly) {
-              Admin upload adds agents directly.
-            } @else {
-              Upload sends requests for admin approval.
-            }
-          </small>
-        </div>
+       
         <div class="d-flex gap-2">
           <input #bulkFileInput type="file" accept=".csv" class="d-none" (change)="handleBulkFile($event)" />
           <button class="btn btn-outline-secondary btn-sm" type="button" (click)="downloadBulkTemplate()">Template</button>
@@ -204,6 +129,7 @@
   <app-dynamic-table
     [data]="filteredAgents"
     [columns]="tableColumns"
+    [filters]="tableFilters"
     [pageSize]="10"
     [hasActions]="true"
     [customActions]="customTableActions"
@@ -212,6 +138,7 @@
     [showAddButton]="canOpenAddAgentForm"
     [rowRouteBase]="'/stores/' + storeId + '/manufacture-purchase/agent'"
     [rowRouteSuffix]="agentRowRouteSuffix"
+    (filterChange)="onTableFilterChange($event)"
     [rowIdField]="'id'">
   </app-dynamic-table>
   @if (!canOpenAddAgentForm && !canApproveAgentRequests) {

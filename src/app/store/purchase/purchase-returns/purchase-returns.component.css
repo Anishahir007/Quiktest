@@ -11,6 +11,13 @@
   transition: all 0.3s ease;
   border: none;
 }
+.card-body{
+  padding: 0;
+}
+
+.card-body-kpi{
+  padding: 1rem;
+}
 
 .card:hover {
   transform: translateY(-4px);

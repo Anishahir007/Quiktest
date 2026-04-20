@@ -1,16 +1,70 @@
+@import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css');
+
 .cp-page .card {
   border: 1px solid #e9ecef;
   border-radius: 10px;
 }
 
-.kpi-card {
-  border: 1px solid #e9ecef;
-  border-radius: 10px;
-  padding: 0.75rem;
-  background: #fff;
+.cp-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
 }
 
-.kpi-total {
-  border-color: #d7ebff;
-  background: #f5faff;
+.summary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+}
+
+.summary-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  color: #0f172a;
+  flex-shrink: 0;
+}
+
+.summary-label {
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin: 0 0 0.2rem;
+}
+
+.summary-value {
+  font-size: 1.5rem;
+  margin: 0;
+  color: #0f172a;
+}
+
+.summary-card.cash-total .summary-icon {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.summary-card.online-total .summary-icon {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+
+.summary-card.other-total .summary-icon {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.summary-card.grand-total .summary-icon {
+  background: #e0f2fe;
+  color: #0369a1;
 }

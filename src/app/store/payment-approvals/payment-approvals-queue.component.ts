@@ -20,6 +20,7 @@ import {
 import { Timestamp } from 'firebase/firestore';
 import { AuthService } from '../../services/auth.service';
 import { isPaymentApprovalsViewerRole } from './payment-approvals-role.guard';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 
 export type PaymentApprovalFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
@@ -50,7 +51,7 @@ type BankMasterOption = {
   selector: 'app-payment-approvals-queue',
   templateUrl: './payment-approvals-queue.component.html',
   styleUrls: ['./payment-approvals-queue.component.scss'],
-  imports: [CommonModule, FormsModule, RouterModule]
+  imports: [CommonModule, FormsModule, RouterModule, DynamicTableComponent]
 })
 export class PaymentApprovalsQueueComponent implements OnInit {
   storeId = '';
@@ -66,6 +67,37 @@ export class PaymentApprovalsQueueComponent implements OnInit {
   selectedBankByRowKey: Record<string, string> = {};
   /** Approver-entered settlement / bank transaction ID (shown on posted payments). */
   approvalTxnIdByRowKey: Record<string, string> = {};
+  queueTableRows: any[] = [];
+
+  readonly queueColumns: Array<{ label: string; field: string; sortable?: boolean }> = [
+    { label: 'Type', field: 'typeLabel', sortable: true },
+    { label: 'Order', field: 'orderLabelDisplay', sortable: true },
+    { label: 'Customer / Party', field: 'customerName', sortable: true },
+    { label: 'Order Total', field: 'orderTotalDisplay', sortable: true },
+    { label: 'Request Amount', field: 'requestAmountDisplay', sortable: true },
+    { label: 'Mode', field: 'modeDisplay', sortable: true },
+    { label: 'Bank', field: 'bankSelector', sortable: false },
+    { label: 'Txn / UTR', field: 'txnEditor', sortable: false },
+    { label: 'Status', field: 'status', sortable: true },
+    { label: 'Requested', field: 'requestedAtDisplay', sortable: true },
+    { label: 'Requested By', field: 'requestedBy', sortable: true },
+  ];
+
+  readonly queueFilters: Array<{ field: string; label: string; type: 'select' | 'dateRange'; options?: string[] }> = [
+    { field: 'status', label: 'Status', type: 'select', options: ['pending', 'approved', 'rejected'] },
+    { field: 'requestedAt', label: 'Requested Date', type: 'dateRange' },
+  ];
+
+  readonly queueDefaultVisibleColumns: string[] = [
+    'typeLabel',
+    'orderLabelDisplay',
+    'customerName',
+    'requestAmountDisplay',
+    'modeDisplay',
+    'bankSelector',
+    'txnEditor',
+    'status',
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -199,6 +231,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     } catch (e) {
       console.error('[PaymentApprovals] queue load failed', e);
       this.rows = [];
+      this.queueTableRows = [];
     } finally {
       this.loading = false;
     }
@@ -319,6 +352,86 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     }
     this.selectedBankByRowKey = nextSelected;
     this.approvalTxnIdByRowKey = nextTxn;
+    this.rebuildQueueTableRows();
+  }
+
+  private formatMoneyDisplay(n: number): string {
+    return `₹${this.money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  setFilter(next: PaymentApprovalFilter): void {
+    this.filter = next;
+    this.rebuildQueueTableRows();
+  }
+
+  private rebuildQueueTableRows(): void {
+    const source = this.filter === 'all'
+      ? this.rows
+      : this.rows.filter((r) => (r.request?.status || 'pending') === this.filter);
+    this.queueTableRows = source.map((r) => {
+      const status = String(r.request?.status || 'pending').toLowerCase();
+      const requestedDate = r.request?.createdAt?.toDate?.() ?? null;
+      return {
+        id: r.rowKey,
+        __raw: r,
+        typeLabel:
+          r.source === 'draft'
+            ? 'Draft PO'
+            : r.source === 'commission-sales'
+              ? 'Sales Comm.'
+              : r.source === 'commission-agent'
+                ? 'Agent Comm.'
+                : 'Order',
+        orderLabelDisplay: this.orderLabel(r),
+        customerName: r.customerName || '—',
+        orderTotalDisplay: this.formatMoneyDisplay(r.orderTotal),
+        requestAmountDisplay: this.formatMoneyDisplay(Number(r.request?.amount || 0)),
+        modeDisplay: String(r.request?.mode || '—'),
+        canEditApproval: this.canApprove && status === 'pending',
+        bankOptions: this.bankMasterOptions.filter((b) => b.status !== 'inactive'),
+        bankSelector: String(this.selectedBankByRowKey[r.rowKey] || '').trim(),
+        bankDisplay: this.resolveBankDisplay(r),
+        txnEditor: String(this.approvalTxnIdByRowKey[r.rowKey] ?? '').trim(),
+        txnDisplay: this.displayTxnId(r) || '—',
+        status,
+        requestedAt: requestedDate,
+        requestedAtDisplay: this.formatTs(r.request?.createdAt),
+        requestedBy: r.request?.requestedByRole || r.request?.requestedByUserId || '—',
+        rowHighlightClass: status === 'pending' ? 'table-warning' : status === 'approved' ? 'table-success' : '',
+      };
+    });
+  }
+
+  get queueActions(): Array<{ label: string; icon?: string; click?: (row: any) => void; visible?: (row: any) => boolean; class?: string }> {
+    return [
+      {
+        label: 'Open',
+        icon: 'bi bi-box-arrow-up-right me-1',
+        click: (row: any) => this.openOrder(row.__raw),
+      },
+      {
+        label: this.processingRowKey ? 'Approving...' : 'Approve',
+        icon: 'bi bi-check-lg me-1',
+        class: 'text-success',
+        visible: (row: any) => this.canApprove && String(row?.status || '') === 'pending',
+        click: (row: any) => this.approveFromTableRow(row),
+      },
+      {
+        label: this.processingRowKey ? 'Rejecting...' : 'Reject',
+        icon: 'bi bi-x-lg me-1',
+        class: 'text-danger',
+        visible: (row: any) => this.canApprove && String(row?.status || '') === 'pending',
+        click: (row: any) => this.reject(row.__raw),
+      },
+    ];
+  }
+
+  private approveFromTableRow(row: any): void {
+    const raw: PaymentRequestRow | undefined = row?.__raw;
+    if (!raw) return;
+    this.selectedBankByRowKey[raw.rowKey] = String(row?.bankSelector || '').trim();
+    this.approvalTxnIdByRowKey[raw.rowKey] = String(row?.txnEditor || '').trim();
+    void this.approve(raw);
   }
 
   private requestDedupKey(row: PaymentRequestRow): string {

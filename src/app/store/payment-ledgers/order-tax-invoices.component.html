@@ -1,9 +1,6 @@
 <section class="tax-invoices-page container-fluid py-3">
   <div class="tax-invoices-inner">
-    <header class="page-header-row">
-      <div class="page-eyebrow">Accounts</div>
-      <h1 class="page-title">Order tax invoices</h1>
-    </header>
+
 
     @if (loading) {
       <div class="text-muted py-5">
@@ -27,15 +24,7 @@
           </div>
         </div>
 
-        <div class="summary-card amount-card">
-          <div class="summary-icon">
-            <i class="bi bi-currency-rupee"></i>
-          </div>
-          <div>
-            <p class="summary-label">Invoice amounts (sum)</p>
-            <h3 class="summary-value">{{ formatMoney(sumInvoiceTotals) }}</h3>
-          </div>
-        </div>
+      
 
         <div class="summary-card pending-orders">
           <div class="summary-icon">
@@ -70,43 +59,10 @@
         </div>
       </div>
 
-      <div class="filters-toolbar flex-wrap align-items-end gap-2">
-        <div>
-          <label class="form-label small text-muted mb-0">Invoice date from</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateFrom"
-            (ngModelChange)="onDateOrPaymentChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Invoice date to</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateTo"
-            (ngModelChange)="onDateOrPaymentChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Order payment</label>
-          <select
-            class="form-select form-select-sm"
-            [(ngModel)]="paymentFilter"
-            (ngModelChange)="onDateOrPaymentChange()"
-          >
-            <option value="">All</option>
-            <option value="pending">Pending balance</option>
-            <option value="complete">Fully paid</option>
-          </select>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
-      </div>
-
       <app-dynamic-table
         [data]="filteredRows"
         [columns]="tableColumns"
+        [filters]="taxInvoiceFilters"
         [pageSize]="ledgerPageSize"
         [hasActions]="false"
         [showAddButton]="false"

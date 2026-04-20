@@ -12,7 +12,7 @@ import {
   purchaseGrandTotal,
   purchasePaidAmount
 } from './ledger-helpers';
-import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
+import { isDateInYmdRange } from './ledger-filters.util';
 
 export interface ApBillLine {
   purchaseId: string;
@@ -54,9 +54,6 @@ export class AccountsPayableComponent implements OnInit {
       totalPendingDisplay: string;
     }
   > = [];
-  dateFrom = '';
-  dateTo = '';
-  payStatusFilter = '';
   tableColumns = [
     { label: 'Vendor', field: 'vendorName' },
     { label: 'Vendor ID', field: 'vendorId' },
@@ -64,6 +61,10 @@ export class AccountsPayableComponent implements OnInit {
     { label: 'Billed', field: 'totalPayableDisplay' },
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Due (A/P)', field: 'totalPendingDisplay' }
+  ];
+  tableFilters = [
+    { field: 'invoiceDate', label: 'Invoice date', type: 'dateRange' as const },
+    { field: 'payStatus', label: 'Status', type: 'select' as const, options: ['Pending', 'Clear'] }
   ];
 
   totalApOutstanding = 0;
@@ -102,7 +103,7 @@ export class AccountsPayableComponent implements OnInit {
     try {
       const purchases = await fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'purchases');
       this.rows = this.buildRows(purchases);
-      this.applyFilter();
+      this.applyFilterFromTable();
     } catch (e) {
       console.error('accounts-payable load', e);
     } finally {
@@ -198,26 +199,37 @@ export class AccountsPayableComponent implements OnInit {
     return [...map.values()].sort((a, b) => b.totalPending - a.totalPending);
   }
 
-  onFilterChange(): void {
-    this.applyFilter();
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFilterFromTable(query || undefined);
   }
 
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.payStatusFilter = '';
-    this.applyFilter();
-  }
+  private applyFilterFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    const status = String(query?.columnFilters?.['payStatus'] || '')
+      .trim()
+      .toLowerCase();
+    const searchText = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
 
-  private applyFilter(): void {
     let list: ApVendorRow[] = this.rows
-      .map((r) => this.rowForDateRange(r))
+      .map((r) => this.rowForDateRange(r, fromDate, toDate))
       .filter((x): x is ApVendorRow => x != null);
 
-    if (this.payStatusFilter === 'pending') {
+    if (status === 'pending') {
       list = list.filter((r) => r.totalPending > 0.01);
-    } else if (this.payStatusFilter === 'clear') {
+    } else if (status === 'clear') {
       list = list.filter((r) => r.totalPending <= 0.01);
+    }
+
+    if (searchText) {
+      list = list.filter((r) => this.rowSearchBlob(r).includes(searchText));
     }
 
     this.filteredRows = list.map((r) => ({
@@ -225,16 +237,18 @@ export class AccountsPayableComponent implements OnInit {
       billCountDisplay: String(r.billCount || 0),
       totalPayableDisplay: this.formatMoney(r.totalPayable),
       totalPaidDisplay: this.formatMoney(r.totalPaid),
-      totalPendingDisplay: this.formatMoney(r.totalPending)
+      totalPendingDisplay: this.formatMoney(r.totalPending),
+      invoiceDate: this.rowLatestInvoiceDate(r),
+      payStatus: r.totalPending > 0.01 ? 'Pending' : 'Clear'
     }));
     this.computeTotalsFrom(list);
   }
 
-  private rowForDateRange(r: ApVendorRow): ApVendorRow | null {
-    if (!dateRangeActive(this.dateFrom, this.dateTo)) {
+  private rowForDateRange(r: ApVendorRow, fromDate: string, toDate: string): ApVendorRow | null {
+    if (!fromDate && !toDate) {
       return r;
     }
-    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.invoiceDate, this.dateFrom, this.dateTo));
+    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.invoiceDate, fromDate, toDate));
     if (lines.length === 0) return null;
     const totalPayable = money(lines.reduce((s, l) => s + l.total, 0));
     const totalPaid = money(lines.reduce((s, l) => s + l.paid, 0));
@@ -247,6 +261,24 @@ export class AccountsPayableComponent implements OnInit {
       totalPaid,
       totalPending
     };
+  }
+
+  private rowLatestInvoiceDate(r: ApVendorRow): Date | null {
+    let latest: Date | null = null;
+    for (const ln of r.lines || []) {
+      const d = ln.invoiceDate;
+      if (!d) continue;
+      if (!latest || d.getTime() > latest.getTime()) latest = d;
+    }
+    return latest;
+  }
+
+  private rowSearchBlob(r: ApVendorRow): string {
+    const lineTokens = (r.lines || [])
+      .flatMap((ln) => [ln.invoiceNo, ln.purchaseId, ln.receiveStatus])
+      .map((v) => String(v || '').trim())
+      .join(' ');
+    return [r.vendorName, r.vendorId, lineTokens].join(' ').toLowerCase();
   }
 
   private computeTotalsFrom(source: ApVendorRow[]): void {

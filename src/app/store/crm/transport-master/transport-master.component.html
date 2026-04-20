@@ -4,25 +4,7 @@
       <button type="button" class="btn btn-link btn-sm tm-back" (click)="backToCrm()">
         <i class="bi bi-arrow-left"></i> CRM
       </button>
-      <div>
-        <h4 class="tm-title mb-0">Transport master</h4>
-        <p class="text-muted small mb-0">Manufacturer: save transporter name, contact, GST, mode &amp; city — reuse when dispatching / bilty.</p>
-      </div>
-    </div>
-    <div class="tm-actions">
-      <select
-        class="form-select form-select-sm tm-mode-filter"
-        [(ngModel)]="modeFilter"
-        (ngModelChange)="applyFilter()"
-      >
-        <option value="">All modes</option>
-        @for (m of modeOptions; track m) {
-          <option [value]="m">{{ m }}</option>
-        }
-      </select>
-      <button type="button" class="btn btn-success btn-sm" (click)="openAdd()">
-        <i class="bi bi-plus-lg"></i> Add transporter
-      </button>
+      
     </div>
   </div>
 
@@ -41,9 +23,12 @@
     <app-dynamic-table
       [data]="filtered"
       [columns]="tableColumns"
+      [filters]="tableFilters"
       [pageSize]="10"
       [hasActions]="true"
       [customActions]="tableActions"
+      [customBulkButton]="addTransporterTableButton"
+      [customBulkButtonAlignRight]="true"
       [showAddButton]="false"
       [rowIdField]="'id'">
     </app-dynamic-table>

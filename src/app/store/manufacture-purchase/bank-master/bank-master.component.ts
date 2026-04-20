@@ -28,6 +28,10 @@ export class ManufactureBankMasterComponent implements OnInit {
     { label: 'Opening Balance', field: 'openingBalanceDisplay' },
     { label: 'Status', field: 'status' }
   ];
+  tableFilters = [
+    { field: 'bankName', label: 'Bank name', type: 'text' as const },
+    { field: 'status', label: 'Status', type: 'select' as const, options: ['active', 'inactive'] }
+  ];
 
   constructor(
     private route: ActivatedRoute,

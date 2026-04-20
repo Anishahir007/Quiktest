@@ -16,6 +16,7 @@ type AgentRow = {
   pending: number;
   paymentCount: number;
   status: string;
+  pendingBucket: string;
   earnedDisplay: string;
   paidDisplay: string;
   pendingDisplay: string;
@@ -40,6 +41,10 @@ export class AgentPaymentLedgerComponent implements OnInit {
     { label: 'Pending', field: 'pendingDisplay' },
     { label: 'Payments', field: 'paymentCount' },
     { label: 'Status', field: 'status' }
+  ];
+  tableFilters = [
+    { field: 'status', label: 'Status', type: 'select' as const, options: ['active', 'inactive'] },
+    { field: 'pendingBucket', label: 'Pending', type: 'select' as const, options: ['Has Pending', 'Clear'] }
   ];
 
   selectedAgentId = '';
@@ -109,6 +114,7 @@ export class AgentPaymentLedgerComponent implements OnInit {
           pending,
           paymentCount,
           status: String(a?.status || 'active'),
+          pendingBucket: pending > 0.01 ? 'Has Pending' : 'Clear',
           earnedDisplay: this.formatMoney(earned),
           paidDisplay: this.formatMoney(paid),
           pendingDisplay: this.formatMoney(pending)

@@ -69,6 +69,25 @@ export class AgentComponent implements OnInit {
       field: 'status'
     }
   ];
+  tableFilters = [
+    {
+      field: 'status',
+      label: 'Status',
+      type: 'select' as const,
+      options: ['active', 'inactive']
+    },
+    {
+      field: 'commissionTypeDisplay',
+      label: 'Commission Type',
+      type: 'select' as const,
+      options: ['Percentage', 'Fixed Amount', 'Tiered', 'Category-Based']
+    },
+    {
+      field: 'city',
+      label: 'City',
+      type: 'text' as const
+    }
+  ];
 
   constructor(
     private route: ActivatedRoute,

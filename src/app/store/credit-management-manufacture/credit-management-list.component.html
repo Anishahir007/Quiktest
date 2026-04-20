@@ -1,29 +1,7 @@
 <div class="credit-mgmt-container">
-  <nav class="breadcrumb-nav">
-    <a [routerLink]="['/stores', storeId]">Home</a>
-    <span class="sep">›</span>
-    <span>Wholesale</span>
-    <span class="sep">›</span>
-    <span>Credit Risk</span>
-  </nav>
 
-  <div class="page-header">
-    <div class="header-text">
-      <h1 class="page-title">Credit Limit Management</h1>
-      <p class="page-subtitle">Monitor credit exposure, allocation, and risk across all wholesale accounts.</p>
-    </div>
-    <div class="header-actions">
-      <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Coming soon">
-        <i class="bi bi-gear"></i> Credit Rules
-      </button>
-      <button type="button" class="btn btn-primary" (click)="openAllocateModal()">
-        <i class="bi bi-plus-lg"></i> Allocate New Credit
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Coming soon">
-        Bulk Adjust
-      </button>
-    </div>
-  </div>
+
+ 
 
   @if (loading) {
     <div class="loading-state">
@@ -70,87 +48,15 @@
     <div class="table-section">
       <div class="section-header">
         <h2 class="section-title"><i class="bi bi-people"></i> Customer Credit Allocation</h2>
-        <div class="search-wrap">
-          <i class="bi bi-search"></i>
-          <input
-            type="text"
-            class="form-control"
-            placeholder="Search customers..."
-            [(ngModel)]="searchText"
-            (input)="applyFilter()"
-          />
-        </div>
       </div>
-
-      <div class="table-responsive">
-        <table class="allocation-table">
-          <thead>
-            <tr>
-              <th>Customer Details</th>
-              <th>Limit</th>
-              <th>Utilization</th>
-              <th>Available</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (account of filteredAccounts; track account.id) {
-              <tr>
-                <td>
-                  <div class="customer-cell">
-                    <span class="avatar" [attr.data-initials]="getInitials(account.customerName)"></span>
-                    <div>
-                      <div class="customer-name">{{ account.customerName }}</div>
-                      <div class="customer-id">ID: {{ account.customerIdDisplay || account.customerId }}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>₹{{ account.limitInr | number:'1.0-0' }}</td>
-                <td>
-                  <div class="util-cell">
-                    <div class="util-bar-wrap">
-                      <div
-                        class="util-bar"
-                        [class.breached]="getStatus(account) === 'breached'"
-                        [class.warning]="getStatus(account) === 'warning'"
-                        [class.healthy]="getStatus(account) === 'healthy'"
-                        [style.width.%]="getUtilizationBarWidth(account)"
-                      ></div>
-                    </div>
-                    <span class="util-text">₹{{ account.outstandingAmount | number:'1.0-0' }} ({{ getUtilizationPercent(account) }}%)</span>
-                  </div>
-                </td>
-                <td>
-                  <div class="available-cell" [class.available-zero]="getAvailableCredit(account) <= 0">
-                    <span class="available-value">₹{{ getAvailableCredit(account) | number:'1.0-0' }}</span>
-                    <span class="available-label">left</span>
-                  </div>
-                </td>
-                <td>
-                  <span
-                    class="status-badge"
-                    [class.breached]="getStatus(account) === 'breached'"
-                    [class.warning]="getStatus(account) === 'warning'"
-                    [class.healthy]="getStatus(account) === 'healthy'"
-                  >
-                    {{ getStatus(account) === 'breached' ? 'BREACHED' : getStatus(account) === 'warning' ? 'WARNING' : 'HEALTHY' }}
-                  </span>
-                </td>
-                <td>
-                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="goToDetail(account)" title="View details">
-                    <i class="bi bi-arrow-right"></i>
-                  </button>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="6" class="empty-cell">No credit accounts yet. Click “Allocate New Credit” to add one.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+      <app-dynamic-table
+        [data]="tableRows"
+        [columns]="tableColumns"
+        [filters]="tableFilters"
+        [customActions]="tableActions"
+        [customBulkButton]="allocateCreditTableButton"
+        [customBulkButtonAlignRight]="true"
+      ></app-dynamic-table>
     </div>
   }
 

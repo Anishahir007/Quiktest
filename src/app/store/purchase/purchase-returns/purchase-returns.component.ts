@@ -78,6 +78,17 @@ export class PurchaseReturnsComponent implements OnInit {
     }
   ];
 
+  get gstinFixTableButton() {
+    return {
+      label: this.migrating ? 'Migrating...' : 'Fix Returns GSTIN',
+      icon: this.migrating ? 'bi bi-arrow-repeat spin' : 'bi bi-database-fill-gear',
+      class: 'btn-warning',
+      requireSelection: false,
+      click: () => this.migrateGstinToReturns(),
+      visible: () => true,
+    };
+  }
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,

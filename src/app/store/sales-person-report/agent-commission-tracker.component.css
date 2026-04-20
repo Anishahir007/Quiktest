@@ -7,4 +7,6 @@
   background: #eff6ff;
   color: #1d4ed8;
 }
-
+.card-body{
+  padding: 0;
+}

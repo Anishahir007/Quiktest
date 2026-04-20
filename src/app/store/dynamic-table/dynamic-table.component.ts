@@ -42,7 +42,8 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   @Input() enableBulkStatusToggle: boolean = false;
   @Input() actionViewUrlBuilder?: (row: any) => string;
   @Input() showAddButton: boolean = true; // 👈 Add button toggle
-  @Input() customBulkButton?: { label: string; icon?: string; class?: string; click: () => void; visible?: () => boolean }; // 👈 Custom bulk action button
+  @Input() customBulkButton?: { label: string; icon?: string; class?: string; click: () => void; visible?: () => boolean; requireSelection?: boolean }; // 👈 Custom bulk action button
+  @Input() customBulkButtonAlignRight: boolean = false;
   @Input() customActions?: Array<{ 
     label: string; 
     icon?: string; 

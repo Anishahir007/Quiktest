@@ -1,62 +1,66 @@
 <div class="draft-orders-page">
-  <nav class="draft-breadcrumb">
-    <a [routerLink]="['/stores', storeId]">Home</a>
-    <span class="sep">›</span>
-    <a [routerLink]="['/stores', storeId, 'orders']">Orders</a>
-    <span class="sep">›</span>
-    <span>Sales Orders</span>
-  </nav>
-
-  <div class="draft-header">
-    <div>
-      <h1 class="draft-title">Sales Orders</h1>
-      <p class="draft-subtitle">Sales Orders from POS (unpaid or partial). Pending is the short qty only; click for product detail. Dispatch now sums sets and pcs shippable from stock at the branch.</p>
-    </div>
-  </div>
-
+ 
   @if (!loading) {
     <div class="draft-kpi-grid" aria-label="Sales orders summary">
       <div
-        class="draft-kpi-card draft-kpi-card--clickable"
-        [class.draft-kpi-card--active]="kpiFilter === 'all'"
+        class="summary-card sales-orders"
+        [class.summary-card--active]="kpiFilter === 'all'"
         role="button"
         tabindex="0"
         (click)="setKpiFilter('all')"
         (keydown.enter)="setKpiFilter('all')"
         (keydown.space)="$event.preventDefault(); setKpiFilter('all')"
       >
-        <span class="draft-kpi-card__label">Sales orders</span>
-        <span class="draft-kpi-card__value">{{ drafts.length }}</span>
-        <span class="draft-kpi-card__hint">{{ kpiTotalItemLines }} line items</span>
+        <div>
+          <p class="summary-label">Sales Orders</p>
+          <h3 class="summary-value">{{ drafts.length }}</h3>
+          <small class="summary-trend">{{ kpiTotalItemLines }} line items</small>
+        </div>
+        <div class="summary-icon">
+          <i class="bi bi-grid-3x3-gap"></i>
+        </div>
       </div>
+
       <div
-        class="draft-kpi-card draft-kpi-card--clickable"
-        [class.draft-kpi-card--warn]="pendingStockDraftCount > 0"
-        [class.draft-kpi-card--active]="kpiFilter === 'pendingStock'"
+        class="summary-card pending-stock"
+        [class.summary-card--warn]="pendingStockDraftCount > 0"
+        [class.summary-card--active]="kpiFilter === 'pendingStock'"
         role="button"
         tabindex="0"
         (click)="setKpiFilter('pendingStock')"
         (keydown.enter)="setKpiFilter('pendingStock')"
         (keydown.space)="$event.preventDefault(); setKpiFilter('pendingStock')"
       >
-        <span class="draft-kpi-card__label">Pending stock</span>
-        <span class="draft-kpi-card__value">{{ pendingStockDraftCount }}</span>
-        <span class="draft-kpi-card__hint">short at branch · {{ kpiPendingQtyShortTotal }} qty</span>
+        <div>
+          <p class="summary-label">Pending Stock</p>
+          <h3 class="summary-value">{{ pendingStockDraftCount }}</h3>
+          <small class="summary-trend">short at branch · {{ kpiPendingQtyShortTotal }} qty</small>
+        </div>
+        <div class="summary-icon">
+          <i class="bi bi-exclamation-triangle"></i>
+        </div>
       </div>
-      <div class="draft-kpi-card">
-        <span class="draft-kpi-card__label">Total value</span>
-        <span class="draft-kpi-card__value">₹{{ kpiSumOrderTotal | number:'1.2-2' }}</span>
-        <span class="draft-kpi-card__hint">sum of order totals</span>
+
+      <div class="summary-card paid-total">
+        <div>
+          <p class="summary-label">Paid</p>
+          <h3 class="summary-value">₹{{ kpiSumPaid | number:'1.2-2' }}</h3>
+          <small class="summary-trend">across drafts</small>
+        </div>
+        <div class="summary-icon">
+          <i class="bi bi-check2-circle"></i>
+        </div>
       </div>
-      <div class="draft-kpi-card">
-        <span class="draft-kpi-card__label">Paid</span>
-        <span class="draft-kpi-card__value">₹{{ kpiSumPaid | number:'1.2-2' }}</span>
-        <span class="draft-kpi-card__hint">across drafts</span>
-      </div>
-      <div class="draft-kpi-card">
-        <span class="draft-kpi-card__label">Balance due</span>
-        <span class="draft-kpi-card__value">₹{{ kpiSumBalance | number:'1.2-2' }}</span>
-        <span class="draft-kpi-card__hint">unpaid remainder</span>
+
+      <div class="summary-card balance-due">
+        <div>
+          <p class="summary-label">Balance Due</p>
+          <h3 class="summary-value">₹{{ kpiSumBalance | number:'1.2-2' }}</h3>
+          <small class="summary-trend">unpaid remainder</small>
+        </div>
+        <div class="summary-icon">
+          <i class="bi bi-cash-stack"></i>
+        </div>
       </div>
     </div>
   }

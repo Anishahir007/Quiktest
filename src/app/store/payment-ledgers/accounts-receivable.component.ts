@@ -16,7 +16,7 @@ import {
   orderPaidAmount,
   orderPayableAmount
 } from './ledger-helpers';
-import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
+import { isDateInYmdRange } from './ledger-filters.util';
 
 export interface ArOrderLine {
   orderId: string;
@@ -61,9 +61,6 @@ export class AccountsReceivableComponent implements OnInit {
       bucketLabel: string;
     }
   > = [];
-  dateFrom = '';
-  dateTo = '';
-  balanceFilter = '';
   tableColumns = [
     { label: 'Customer', field: 'name' },
     { label: 'Phone', field: 'phone' },
@@ -73,6 +70,10 @@ export class AccountsReceivableComponent implements OnInit {
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Net / A-R', field: 'netBalanceDisplay' },
     { label: 'Bucket', field: 'bucketLabel' }
+  ];
+  tableFilters = [
+    { field: 'createdAt', label: 'Order date', type: 'dateRange' as const },
+    { field: 'balanceBucket', label: 'Balance', type: 'select' as const, options: ['Due', 'Advance', 'Settled'] }
   ];
 
   /** KPIs — outstanding amounts customers owe you */
@@ -118,7 +119,7 @@ export class AccountsReceivableComponent implements OnInit {
         fetchStoreSubcollectionOnce(this.firestore, this.storeId, 'draftOrders'),
       ]);
       this.rows = this.buildRows(orders || [], drafts || []);
-      this.applyFilter();
+      this.applyFilterFromTable();
     } catch (e) {
       console.error('accounts-receivable load', e);
     } finally {
@@ -225,28 +226,39 @@ export class AccountsReceivableComponent implements OnInit {
     );
   }
 
-  onFilterChange(): void {
-    this.applyFilter();
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFilterFromTable(query || undefined);
   }
 
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.balanceFilter = '';
-    this.applyFilter();
-  }
+  private applyFilterFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    const balanceBucket = String(query?.columnFilters?.['balanceBucket'] || '')
+      .trim()
+      .toLowerCase();
+    const searchText = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
 
-  private applyFilter(): void {
     let list: ArCustomerRow[] = this.rows
-      .map((r) => this.rowForDateRange(r))
+      .map((r) => this.rowForDateRange(r, fromDate, toDate))
       .filter((x): x is ArCustomerRow => x != null);
 
-    if (this.balanceFilter === 'due') {
+    if (balanceBucket === 'due') {
       list = list.filter((r) => r.netBalance > 0.01);
-    } else if (this.balanceFilter === 'advance') {
+    } else if (balanceBucket === 'advance') {
       list = list.filter((r) => r.netBalance < -0.01);
-    } else if (this.balanceFilter === 'settled') {
+    } else if (balanceBucket === 'settled') {
       list = list.filter((r) => r.netBalance >= -0.01 && r.netBalance <= 0.01);
+    }
+
+    if (searchText) {
+      list = list.filter((r) => this.rowSearchBlob(r).includes(searchText));
     }
 
     this.filteredRows = list.map((r) => ({
@@ -255,16 +267,18 @@ export class AccountsReceivableComponent implements OnInit {
       totalPayableDisplay: this.formatMoney(r.totalPayable),
       totalPaidDisplay: this.formatMoney(r.totalPaid),
       netBalanceDisplay: this.formatMoney(r.netBalance),
-      bucketLabel: this.balanceLabel(r.netBalance)
+      bucketLabel: this.balanceLabel(r.netBalance),
+      createdAt: this.rowLatestCreatedAt(r),
+      balanceBucket: this.balanceLabel(r.netBalance)
     }));
     this.computeTotalsFrom(list);
   }
 
-  private rowForDateRange(r: ArCustomerRow): ArCustomerRow | null {
-    if (!dateRangeActive(this.dateFrom, this.dateTo)) {
+  private rowForDateRange(r: ArCustomerRow, fromDate: string, toDate: string): ArCustomerRow | null {
+    if (!fromDate && !toDate) {
       return r;
     }
-    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.createdAt, this.dateFrom, this.dateTo));
+    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.createdAt, fromDate, toDate));
     if (lines.length === 0) return null;
     const totalPayable = money(lines.reduce((s, l) => s + l.payable, 0));
     const totalPaid = money(lines.reduce((s, l) => s + l.paid, 0));
@@ -277,6 +291,24 @@ export class AccountsReceivableComponent implements OnInit {
       totalPaid,
       netBalance
     };
+  }
+
+  private rowLatestCreatedAt(r: ArCustomerRow): Date | null {
+    let latest: Date | null = null;
+    for (const ln of r.lines || []) {
+      const d = ln.createdAt;
+      if (!d) continue;
+      if (!latest || d.getTime() > latest.getTime()) latest = d;
+    }
+    return latest;
+  }
+
+  private rowSearchBlob(r: ArCustomerRow): string {
+    const lineTokens = (r.lines || [])
+      .flatMap((ln) => [ln.lineLabel, ln.orderId, ln.status, ln.docType])
+      .map((v) => String(v || '').trim())
+      .join(' ');
+    return [r.name, r.phone, r.customerId, lineTokens].join(' ').toLowerCase();
   }
 
   private computeTotalsFrom(source: ArCustomerRow[]): void {

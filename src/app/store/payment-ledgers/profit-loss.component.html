@@ -1,14 +1,6 @@
 <section class="accounts-report-page container-fluid py-3">
   <div class="accounts-report-inner">
-    <header class="page-header-row">
-      <div class="page-eyebrow">Accounts</div>
-      <h1 class="page-title">Profit &amp; loss</h1>
-      <p class="page-sub text-muted small mb-0 mt-1">
-        Simplified operating view for the selected period: <strong>sales</strong> use order billed totals by order date;
-        <strong>purchases</strong> use vendor bill totals by invoice date; <strong>expenses</strong> use booked amounts by
-        expense date. This is not audited statutory P&amp;L or exact COGS.
-      </p>
-    </header>
+
 
     @if (loading) {
       <div class="text-muted py-5">
@@ -62,18 +54,7 @@
       </div>
 
       <div class="tp-toolbar">
-        <div class="tp-toolbar__filters">
-          <div>
-            <label class="form-label small text-muted mb-0">Period from</label>
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onFilterChange()" />
-          </div>
-          <div>
-            <label class="form-label small text-muted mb-0">Period to</label>
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onFilterChange()" />
-          </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="useThisMonth()">This month</button>
-          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearDateFilters()">All time</button>
-        </div>
+        <div></div>
         <div>
           <button type="button" class="btn btn-sm btn-outline-success" (click)="exportCsv()">
             <i class="bi bi-filetype-csv me-1"></i> Export CSV
@@ -84,32 +65,16 @@
       <div class="tp-table-card pl-statement-card mb-3">
         <h2 class="h6 fw-semibold px-3 pt-3 mb-0">Income statement (period)</h2>
         <div class="px-3 pb-3">
-          <table class="table table-sm mb-0 pl-statement-table">
-            <tbody>
-              <tr>
-                <td>Revenue — order billed value</td>
-                <td class="num fw-semibold">{{ formatMoney(revenueSales) }}</td>
-              </tr>
-              <tr class="pl-sub">
-                <td>Less: purchase bills (inventory inward)</td>
-                <td class="num text-danger">({{ formatMoney(purchaseSpend) }})</td>
-              </tr>
-              <tr class="pl-line">
-                <td>Gross contribution</td>
-                <td class="num fw-semibold" [class.text-success]="grossContribution > 0.01" [class.text-danger]="grossContribution < -0.01">
-                  {{ formatMoney(grossContribution) }}
-                </td>
-              </tr>
-              <tr class="pl-sub">
-                <td>Less: operating expenses</td>
-                <td class="num text-danger">({{ formatMoney(operatingExpenses) }})</td>
-              </tr>
-              <tr class="pl-total">
-                <td>Net operating result</td>
-                <td class="num fw-bold" [ngClass]="netClass()">{{ formatMoney(netOperating) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <app-dynamic-table
+            [data]="statementRows"
+            [columns]="statementColumns"
+            [filters]="statementFilters"
+            [pageSize]="10"
+            [hasActions]="false"
+            [showAddButton]="false"
+            (filterChange)="onStatementFilterChange($event)"
+            [rowIdField]="'id'">
+          </app-dynamic-table>
         </div>
       </div>
 

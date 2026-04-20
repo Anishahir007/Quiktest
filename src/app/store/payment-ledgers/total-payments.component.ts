@@ -11,13 +11,13 @@ import {
   mergeCreditNotePayments,
   money
 } from './ledger-helpers';
-import { isDateInYmdRange } from './ledger-filters.util';
 import { paymentAmountBucket, type PaymentModeBucket } from './ledger-payment-modes.util';
 
 export interface TotalPaymentsCustomerRow {
   rowTrackId: string;
   customerName: string;
   phone: string;
+  lastOrderDate: Date | null;
   cash: number;
   online: number;
   creditNote: number;
@@ -36,8 +36,6 @@ export interface TotalPaymentsCustomerRow {
 export class TotalPaymentsComponent implements OnInit {
   storeId = '';
   loading = true;
-  dateFrom = '';
-  dateTo = '';
 
   private allOrders: any[] = [];
   tableRows: Array<TotalPaymentsCustomerRow & {
@@ -65,6 +63,9 @@ export class TotalPaymentsComponent implements OnInit {
     { label: 'Other', field: 'otherDisplay' },
     { label: 'Total', field: 'totalDisplay' },
     { label: 'Orders', field: 'orderLineCount' }
+  ];
+  tableFilters = [
+    { field: 'lastOrderDate', label: 'Order date', type: 'dateRange' as const }
   ];
 
   readonly ledgerPageSize = LEDGER_PAGE_SIZE;
@@ -146,6 +147,7 @@ export class TotalPaymentsComponent implements OnInit {
     type Agg = {
       customerName: string;
       phone: string;
+      lastOrderDate: Date | null;
       cash: number;
       online: number;
       creditNote: number;
@@ -159,7 +161,6 @@ export class TotalPaymentsComponent implements OnInit {
     for (const o of orders) {
       if (isAbandonedOrder(o) || isDraftLikeOrder(o)) continue;
       const created = this.toDate(o.createdAt);
-      if (!isDateInYmdRange(created, this.dateFrom, this.dateTo)) continue;
 
       const payments = mergeCreditNotePayments(o);
       let orderPaidSum = 0;
@@ -174,6 +175,7 @@ export class TotalPaymentsComponent implements OnInit {
         map.set(key, {
           customerName: name,
           phone: phone || '—',
+          lastOrderDate: created,
           cash: 0,
           online: 0,
           creditNote: 0,
@@ -184,6 +186,9 @@ export class TotalPaymentsComponent implements OnInit {
       }
       const row = map.get(key)!;
       row.orderLineCount += 1;
+      if (created && (!row.lastOrderDate || created.getTime() > row.lastOrderDate.getTime())) {
+        row.lastOrderDate = created;
+      }
 
       for (const p of payments) {
         const amt = money(Number(p?.amount || 0));
@@ -223,6 +228,7 @@ export class TotalPaymentsComponent implements OnInit {
         rowTrackId: k,
         customerName: v.customerName,
         phone: v.phone,
+        lastOrderDate: v.lastOrderDate,
         cash: v.cash,
         online: v.online,
         creditNote: v.creditNote,
@@ -245,16 +251,6 @@ export class TotalPaymentsComponent implements OnInit {
     this.totalOther = money(tu);
     this.grandTotal = money(tg);
     this.customersWithPayments = list.length;
-  }
-
-  onDateChange(): void {
-    this.rebuild();
-  }
-
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.rebuild();
   }
 
   formatMoney(n: number): string {

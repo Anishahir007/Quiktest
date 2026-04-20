@@ -346,8 +346,8 @@
 /* ========== Stat cards (quick filter) ========== */
 .pa-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
   margin-bottom: 1.25rem;
 }
 
@@ -365,15 +365,15 @@
 
 .pa-stat {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding: 1rem 1.1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
   text-align: left;
-  border: 1px solid var(--pa-border);
-  border-radius: var(--pa-radius-sm);
-  background: var(--pa-surface);
-  backdrop-filter: blur(8px);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
   cursor: pointer;
   transition:
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -382,61 +382,58 @@
 }
 
 .pa-stat:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--pa-shadow-hover);
-  border-color: rgba(13, 148, 136, 0.25);
+  transform: translateY(-1px);
+  box-shadow: 0 16px 28px rgba(15, 23, 42, 0.12);
+  border-color: #93c5fd;
 }
 
 .pa-stat--active {
-  border-color: var(--pa-teal);
-  box-shadow:
-    0 0 0 1px var(--pa-teal),
-    0 12px 32px rgba(13, 148, 136, 0.18);
-  background: linear-gradient(180deg, rgba(13, 148, 136, 0.08), var(--pa-surface));
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.2), 0 16px 28px rgba(2, 132, 199, 0.14);
 }
 
 .pa-stat__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1rem;
-  margin-bottom: 0.25rem;
+  font-size: 1.2rem;
+  color: #0f172a;
+  flex-shrink: 0;
 }
 
-.pa-stat__icon--pending {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
+.pa-stat--pending .pa-stat__icon {
+  background: #fff7ed;
+  color: #c2410c;
 }
-.pa-stat__icon--ok {
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
+.pa-stat--approved .pa-stat__icon {
+  background: #ecfccb;
+  color: #4d7c0f;
 }
-.pa-stat__icon--no {
-  background: rgba(239, 68, 68, 0.12);
-  color: #dc2626;
+.pa-stat--rejected .pa-stat__icon {
+  background: #fee2e2;
+  color: #b91c1c;
 }
-.pa-stat__icon--all {
-  background: var(--pa-violet-soft);
-  color: var(--pa-violet);
+.pa-stat--all .pa-stat__icon {
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .pa-stat__value {
-  font-size: 1.5rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--pa-text);
-  line-height: 1;
+  font-size: 1.6rem;
+  margin: 0;
+  color: #0f172a;
 }
 
 .pa-stat__label {
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  color: var(--pa-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  color: #64748b;
+  text-transform: capitalize;
+  letter-spacing: 0.05em;
+  margin: 0 0 0.2rem;
 }
 
 /* ========== Toolbar & pills ========== */

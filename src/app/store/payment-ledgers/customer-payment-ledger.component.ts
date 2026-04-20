@@ -16,7 +16,7 @@ import {
   orderPaidAmount,
   orderPayableAmount
 } from './ledger-helpers';
-import { dateRangeActive, isDateInYmdRange } from './ledger-filters.util';
+import { isDateInYmdRange } from './ledger-filters.util';
 
 export interface CustomerLedgerLine {
   orderId: string;
@@ -68,10 +68,6 @@ export class CustomerPaymentLedgerComponent implements OnInit {
       statusBucket: string;
     }
   > = [];
-  dateFrom = '';
-  dateTo = '';
-  /** '' | 'due' | 'advance' | 'settled' */
-  balanceFilter = '';
   tableColumns = [
     { label: 'Customer', field: 'name' },
     { label: 'Phone', field: 'phone' },
@@ -82,6 +78,10 @@ export class CustomerPaymentLedgerComponent implements OnInit {
     { label: 'Paid', field: 'totalPaidDisplay' },
     { label: 'Net balance', field: 'netBalanceDisplay' },
     { label: 'Status', field: 'statusBucket' }
+  ];
+  tableFilters = [
+    { field: 'createdAt', label: 'Order date', type: 'dateRange' as const },
+    { field: 'statusBucket', label: 'Balance', type: 'select' as const, options: ['Due', 'Advance', 'Settled'] }
   ];
 
   totalReceivable = 0;
@@ -138,7 +138,7 @@ export class CustomerPaymentLedgerComponent implements OnInit {
         this.selectedCustomerKey = '';
         this.selectedOrderId = '';
       }
-      this.applyFilter();
+      this.applyFilterFromTable();
     } catch (e) {
       console.error('customer-payment-ledger load', e);
     } finally {
@@ -234,10 +234,6 @@ export class CustomerPaymentLedgerComponent implements OnInit {
     return null;
   }
 
-  onFilterChange(): void {
-    this.applyFilter();
-  }
-
   onCustomerChange(): void {
     const row = this.selectedCustomerRow;
     if (!row) {
@@ -248,22 +244,39 @@ export class CustomerPaymentLedgerComponent implements OnInit {
     this.selectedOrderId = firstDue?.orderId || row.lines[0]?.orderId || '';
   }
 
-  clearFilters(): void {
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.balanceFilter = '';
-    this.applyFilter();
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFilterFromTable(query || undefined);
   }
 
-  private applyFilter(): void {
-    let list: CustomerLedgerRow[] = this.rows.map((r) => this.rowForDateRange(r)).filter((x): x is CustomerLedgerRow => x != null);
+  private applyFilterFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    const balanceFilter = String(query?.columnFilters?.['statusBucket'] || '')
+      .trim()
+      .toLowerCase();
+    const searchText = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
 
-    if (this.balanceFilter === 'due') {
+    let list: CustomerLedgerRow[] = this.rows
+      .map((r) => this.rowForDateRange(r, fromDate, toDate))
+      .filter((x): x is CustomerLedgerRow => x != null);
+
+    if (balanceFilter === 'due') {
       list = list.filter((r) => r.netBalance > 0.01);
-    } else if (this.balanceFilter === 'advance') {
+    } else if (balanceFilter === 'advance') {
       list = list.filter((r) => r.netBalance < -0.01);
-    } else if (this.balanceFilter === 'settled') {
+    } else if (balanceFilter === 'settled') {
       list = list.filter((r) => r.netBalance >= -0.01 && r.netBalance <= 0.01);
+    }
+
+    if (searchText) {
+      list = list.filter((r) => this.rowSearchBlob(r).includes(searchText));
     }
 
     this.filteredRows = list.map((r) => ({
@@ -273,17 +286,18 @@ export class CustomerPaymentLedgerComponent implements OnInit {
       totalPayableDisplay: this.formatMoney(r.totalPayable),
       totalPaidDisplay: this.formatMoney(r.totalPaid),
       netBalanceDisplay: this.formatMoney(r.netBalance),
-      statusBucket: this.balanceLabel(r.netBalance)
+      statusBucket: this.balanceLabel(r.netBalance),
+      createdAt: this.rowLatestCreatedAt(r)
     }));
     this.computeTotalsFrom(list);
   }
 
   /** When date range set: only orders whose date falls in range; re-aggregate customer row. */
-  private rowForDateRange(r: CustomerLedgerRow): CustomerLedgerRow | null {
-    if (!dateRangeActive(this.dateFrom, this.dateTo)) {
+  private rowForDateRange(r: CustomerLedgerRow, fromDate: string, toDate: string): CustomerLedgerRow | null {
+    if (!fromDate && !toDate) {
       return r;
     }
-    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.createdAt, this.dateFrom, this.dateTo));
+    const lines = r.lines.filter((ln) => isDateInYmdRange(ln.createdAt, fromDate, toDate));
     if (lines.length === 0) return null;
     const totalPayable = money(lines.reduce((s, l) => s + l.payable, 0));
     const totalDiscount = money(lines.reduce((s, l) => s + l.discount, 0));
@@ -298,6 +312,24 @@ export class CustomerPaymentLedgerComponent implements OnInit {
       totalPaid,
       netBalance
     };
+  }
+
+  private rowLatestCreatedAt(r: CustomerLedgerRow): Date | null {
+    let latest: Date | null = null;
+    for (const ln of r.lines || []) {
+      const d = ln.createdAt;
+      if (!d) continue;
+      if (!latest || d.getTime() > latest.getTime()) latest = d;
+    }
+    return latest;
+  }
+
+  private rowSearchBlob(r: CustomerLedgerRow): string {
+    const lineTokens = (r.lines || [])
+      .flatMap((ln) => [ln.lineLabel, ln.orderId, ln.status])
+      .map((v) => String(v || '').trim())
+      .join(' ');
+    return [r.name, r.phone, r.customerId, lineTokens].join(' ').toLowerCase();
   }
 
   private computeTotalsFrom(source: CustomerLedgerRow[]): void {

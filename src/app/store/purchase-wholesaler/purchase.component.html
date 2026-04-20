@@ -37,21 +37,7 @@
     </div>
   </div>
 
-  <!-- Migration Button -->
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div class="alert alert-info mb-0 me-3 flex-grow-1" role="alert" style="font-size: 0.9rem;">
-      <i class="bi bi-info-circle"></i> 
-      <strong>GSTR-2A Fix:</strong> If old purchases don't appear in GSTR-2A report, click "Fix GSTIN Migration" to add vendor GSTIN to existing purchases.
-    </div>
-    <button 
-      class="btn btn-warning btn-sm" 
-      (click)="migrateGstinToPurchases()" 
-      [disabled]="migrating || loading"
-      style="white-space: nowrap;">
-      <i class="bi" [ngClass]="migrating ? 'bi-arrow-repeat spin' : 'bi-database-fill-gear'"></i>
-      {{ migrating ? 'Migrating...' : 'Fix GSTIN Migration' }}
-    </button>
-  </div>
+
 
   <app-dynamic-table
     [data]="purchases"
@@ -59,6 +45,7 @@
     [pageSize]="10"
     [hasActions]="true"
     [customActions]="customActions"
+    [customBulkButton]="gstinMigrationTableButton"
     [buttonLabel]="'Add Purchase'"
     [buttonRoute]="'/stores/' + storeId + '/purchase/add'"
     [rowRouteBase]="'/stores/' + storeId + '/purchase/add'"

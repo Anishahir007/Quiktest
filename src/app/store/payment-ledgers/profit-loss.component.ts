@@ -69,6 +69,14 @@ export class ProfitLossComponent implements OnInit {
   orderRows: Array<PlOrderLine & { createdAtDisplay: string; payableDisplay: string }> = [];
   purchaseRows: Array<PlPurchaseLine & { invoiceDateDisplay: string; totalDisplay: string }> = [];
   expenseRows: Array<PlExpenseLine & { dateDisplay: string; totalAmountDisplay: string }> = [];
+  statementRows: Array<{ id: string; particular: string; amountDisplay: string }> = [];
+  statementColumns = [
+    { label: 'Particular', field: 'particular' },
+    { label: 'Amount', field: 'amountDisplay' }
+  ];
+  statementFilters = [
+    { field: 'periodDate', label: 'Period', type: 'dateRange' as const }
+  ];
   orderTableColumns = [
     { label: 'Order', field: 'orderId' },
     { label: 'Date', field: 'createdAtDisplay' },
@@ -159,6 +167,15 @@ export class ProfitLossComponent implements OnInit {
 
   useThisMonth(): void {
     this.applyDefaultMonthRange();
+    this.recomputeFromCache();
+  }
+
+  onStatementFilterChange(query: { fromDate?: string; toDate?: string } | null): void {
+    const fromDate = String(query?.fromDate || '').trim();
+    const toDate = String(query?.toDate || '').trim();
+    if (fromDate === this.dateFrom && toDate === this.dateTo) return;
+    this.dateFrom = fromDate;
+    this.dateTo = toDate;
     this.recomputeFromCache();
   }
 
@@ -282,6 +299,33 @@ export class ProfitLossComponent implements OnInit {
     this.operatingExpenses = money(el.reduce((s, x) => s + x.totalAmount, 0));
     this.grossContribution = money(this.revenueSales - this.purchaseSpend);
     this.netOperating = money(this.grossContribution - this.operatingExpenses);
+    this.statementRows = [
+      {
+        id: 'revenue',
+        particular: 'Revenue — order billed value',
+        amountDisplay: this.formatMoney(this.revenueSales)
+      },
+      {
+        id: 'purchase-less',
+        particular: 'Less: purchase bills (inventory inward)',
+        amountDisplay: `(${this.formatMoney(this.purchaseSpend)})`
+      },
+      {
+        id: 'gross',
+        particular: 'Gross contribution',
+        amountDisplay: this.formatMoney(this.grossContribution)
+      },
+      {
+        id: 'expense-less',
+        particular: 'Less: operating expenses',
+        amountDisplay: `(${this.formatMoney(this.operatingExpenses)})`
+      },
+      {
+        id: 'net',
+        particular: 'Net operating result',
+        amountDisplay: this.formatMoney(this.netOperating)
+      }
+    ];
   }
 
   formatMoney(n: number): string {

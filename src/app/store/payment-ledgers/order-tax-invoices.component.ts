@@ -72,6 +72,10 @@ export class OrderTaxInvoicesComponent implements OnInit {
     { label: 'Payment', field: 'paymentStatus' },
     { label: 'Status', field: 'orderStatus' }
   ];
+  taxInvoiceFilters = [
+    { field: 'invoiceDate', label: 'Invoice date', type: 'dateRange' as const },
+    { field: 'paymentStatus', label: 'Order payment', type: 'select' as const, options: ['Pending', 'Complete'] }
+  ];
 
   /** KPIs (primary = distinct orders; invoiceLineCount = table rows incl. multi-dispatch) */
   invoiceLineCount = 0;

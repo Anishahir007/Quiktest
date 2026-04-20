@@ -120,6 +120,38 @@ export class ManufactureAgentComponent implements OnInit {
       field: 'status'
     }
   ];
+  get tableFilters() {
+    return [
+      {
+        field: 'name',
+        label: 'Agent Name',
+        type: 'select' as const,
+        options: this.agentNameOptions
+      },
+      {
+        field: 'status',
+        label: 'Status',
+        type: 'select' as const,
+        options: ['active', 'inactive']
+      },
+      {
+        field: 'commissionType',
+        label: 'Commission',
+        type: 'select' as const,
+        options: ['percentage', 'fixed', 'tiered', 'category']
+      },
+      {
+        field: 'city',
+        label: 'City',
+        type: 'text' as const
+      },
+      {
+        field: 'createdAtDate',
+        label: 'Date',
+        type: 'dateRange' as const
+      }
+    ];
+  }
   customTableActions: Array<{ label: string; icon?: string; route?: (row: any) => string; class?: string }> = [];
 
   constructor(
@@ -393,6 +425,20 @@ export class ManufactureAgentComponent implements OnInit {
   }
 
   onFiltersChange(): void {
+    this.applyFilters();
+  }
+
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    const q = query || {};
+    const filters = q.columnFilters || {};
+    this.searchTerm = String(q.searchText || '');
+    this.selectedAgentNameFilter = String(filters['name'] || '');
+    this.statusFilter = (String(filters['status'] || '').toLowerCase() as any) || 'all';
+    this.commissionTypeFilter = (String(filters['commissionType'] || '').toLowerCase() as any) || 'all';
+    this.cityFilter = String(filters['city'] || '');
+    this.dateFrom = String(q.fromDate || '');
+    this.dateTo = String(q.toDate || '');
+    this.activeKpi = '';
     this.applyFilters();
   }
 

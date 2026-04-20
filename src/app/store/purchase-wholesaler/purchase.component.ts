@@ -114,6 +114,17 @@ export class PurchaseComponent implements OnInit {
     }
   ];
 
+  get gstinMigrationTableButton() {
+    return {
+      label: this.migrating ? 'Migrating...' : 'Fix GSTIN Migration',
+      icon: this.migrating ? 'bi bi-arrow-repeat spin' : 'bi bi-database-fill-gear',
+      class: 'btn-warning',
+      requireSelection: false,
+      click: () => this.migrateGstinToPurchases(),
+      visible: () => true,
+    };
+  }
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,

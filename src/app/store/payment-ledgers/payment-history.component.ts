@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Firestore } from '@angular/fire/firestore';
 import { fetchStoreSubcollectionOnce, LEDGER_PAGE_SIZE } from './ledger-firestore-once.util';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import {
   isAbandonedOrder,
   isConvertedDraftForLedger,
@@ -12,7 +13,6 @@ import {
   mergeCreditNotePayments,
   money
 } from './ledger-helpers';
-import { isDateInYmdRange } from './ledger-filters.util';
 
 export interface PaymentHistoryRow {
   rowTrackId: string;
@@ -36,38 +36,38 @@ export interface PaymentHistoryRow {
   searchBlob: string;
 }
 
-export interface PaymentHistoryDayGroup {
-  ymd: string;
-  heading: string;
-  rowCount: number;
-  dayTotal: number;
-  rows: PaymentHistoryRow[];
-}
-
 @Component({
   standalone: true,
   selector: 'app-payment-history',
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, DynamicTableComponent],
   templateUrl: './payment-history.component.html',
   styleUrls: ['./payment-history.component.scss']
 })
 export class PaymentHistoryComponent implements OnInit {
   storeId = '';
   loading = true;
-  /** Free text: customer name, phone, order / draft id, reference #, SO #, mode */
-  searchQuery = '';
-  dateFrom = '';
-  dateTo = '';
-  sourceFilter: '' | 'order' | 'draft_po' = '';
 
   allRows: PaymentHistoryRow[] = [];
-  dayGroups: PaymentHistoryDayGroup[] = [];
+  filteredRows: PaymentHistoryRow[] = [];
   filteredCount = 0;
   filteredTotal = 0;
-
-  /** Paginate by calendar day sections (10 days per page). */
-  historyDayPage = 1;
-  readonly historyDayPageSize = LEDGER_PAGE_SIZE;
+  filteredOrderCount = 0;
+  filteredDraftPoCount = 0;
+  readonly ledgerPageSize = LEDGER_PAGE_SIZE;
+  tableColumns = [
+    { label: 'Date & time', field: 'dateTimeDisplay' },
+    { label: 'Customer', field: 'customerName' },
+    { label: 'Phone', field: 'customerPhone' },
+    { label: 'Document', field: 'documentLabel' },
+    { label: 'Type', field: 'sourceLabel' },
+    { label: 'Mode', field: 'modeDisplay' },
+    { label: 'Reference', field: 'reference' },
+    { label: 'Amount', field: 'amountDisplay' }
+  ];
+  tableFilters = [
+    { field: 'paymentDate', label: 'Payment date', type: 'dateRange' as const },
+    { field: 'sourceLabel', label: 'Source', type: 'select' as const, options: ['Order', 'Draft PO'] }
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -108,27 +108,12 @@ export class PaymentHistoryComponent implements OnInit {
       const deduped = this.dedupeMirrorRows(rows);
       deduped.sort((a, b) => (b.paymentDate?.getTime() || 0) - (a.paymentDate?.getTime() || 0));
       this.allRows = deduped;
-      this.applyFilters();
+      this.applyFiltersFromTable();
     } catch (e) {
       console.error('payment-history load', e);
     } finally {
       this.loading = false;
     }
-  }
-
-  get visibleDayGroups(): PaymentHistoryDayGroup[] {
-    const start = (this.historyDayPage - 1) * this.historyDayPageSize;
-    return this.dayGroups.slice(start, start + this.historyDayPageSize);
-  }
-
-  get totalHistoryDayPages(): number {
-    return Math.max(1, Math.ceil(this.dayGroups.length / this.historyDayPageSize));
-  }
-
-  changeHistoryDayPage(delta: number): void {
-    const next = this.historyDayPage + delta;
-    if (next < 1 || next > this.totalHistoryDayPages) return;
-    this.historyDayPage = next;
   }
 
   private historyRowsFromDoc(docData: any, source: 'order' | 'draft_po'): PaymentHistoryRow[] {
@@ -280,67 +265,52 @@ export class PaymentHistoryComponent implements OnInit {
     return m.charAt(0).toUpperCase() + m.slice(1);
   }
 
-  onFilterChange(): void {
-    this.applyFilters();
+  onTableFilterChange(query: { searchText?: string; columnFilters?: Record<string, any>; fromDate?: string; toDate?: string } | null): void {
+    this.applyFiltersFromTable(query || undefined);
   }
 
-  clearFilters(): void {
-    this.searchQuery = '';
-    this.dateFrom = '';
-    this.dateTo = '';
-    this.sourceFilter = '';
-    this.applyFilters();
-  }
-
-  private applyFilters(): void {
-    this.historyDayPage = 1;
+  private applyFiltersFromTable(query?: {
+    searchText?: string;
+    columnFilters?: Record<string, any>;
+    fromDate?: string;
+    toDate?: string;
+  }): void {
     let list = [...this.allRows];
-    const q = this.searchQuery.trim().toLowerCase();
+    const q = String(query?.searchText || '')
+      .trim()
+      .toLowerCase();
     if (q) {
       list = list.filter((r) => r.searchBlob.includes(q));
     }
-    if (this.sourceFilter) {
-      list = list.filter((r) => r.source === this.sourceFilter);
+    const sourceFilter = String(query?.columnFilters?.['sourceLabel'] || '')
+      .trim()
+      .toLowerCase();
+    if (sourceFilter) {
+      list = list.filter((r) => String(r.sourceLabel || '').toLowerCase() === sourceFilter);
     }
-    list = list.filter((r) => isDateInYmdRange(r.paymentDate, this.dateFrom, this.dateTo));
+    list = list.filter((r) => this.isInDateRange(r.paymentDate, String(query?.fromDate || ''), String(query?.toDate || '')));
+    this.filteredRows = list;
     this.filteredCount = list.length;
     this.filteredTotal = money(list.reduce((s, r) => s + r.amount, 0));
-    this.dayGroups = this.groupByCalendarDay(list);
+    this.filteredOrderCount = list.filter((r) => r.source === 'order').length;
+    this.filteredDraftPoCount = list.filter((r) => r.source === 'draft_po').length;
   }
 
-  private groupByCalendarDay(rows: PaymentHistoryRow[]): PaymentHistoryDayGroup[] {
-    if (rows.length === 0) return [];
-    const groups: PaymentHistoryDayGroup[] = [];
-    let currentYmd = '';
-    let bucket: PaymentHistoryDayGroup | null = null;
-    for (const r of rows) {
-      const d = r.paymentDate;
-      const ymd = d
-        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        : 'unknown';
-      if (ymd !== currentYmd) {
-        currentYmd = ymd;
-        bucket = {
-          ymd,
-          heading: d
-            ? d.toLocaleDateString('en-IN', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric'
-              })
-            : 'Unknown date',
-          rowCount: 0,
-          dayTotal: 0,
-          rows: []
-        };
-        groups.push(bucket);
-      }
-      bucket!.rows.push(r);
-      bucket!.rowCount++;
-      bucket!.dayTotal = money(bucket!.dayTotal + r.amount);
+  private isInDateRange(date: Date | null, fromYmd: string, toYmd: string): boolean {
+    if (!date) return false;
+    const t = date.getTime();
+    if (fromYmd) {
+      const from = new Date(fromYmd);
+      if (!isNaN(from.getTime()) && t < from.getTime()) return false;
     }
-    return groups;
+    if (toYmd) {
+      const to = new Date(toYmd);
+      if (!isNaN(to.getTime())) {
+        to.setHours(23, 59, 59, 999);
+        if (t > to.getTime()) return false;
+      }
+    }
+    return true;
   }
 
   formatMoney(n: number): string {

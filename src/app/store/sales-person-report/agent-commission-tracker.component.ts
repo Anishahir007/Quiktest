@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, addDoc, getDocs, limit, orderBy, query } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 
 interface CommissionOrderRow {
   orderId: string;
@@ -24,7 +25,7 @@ interface AgentTrackerRow {
 @Component({
   selector: 'app-agent-commission-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './agent-commission-tracker.component.html',
   styleUrls: ['./agent-commission-tracker.component.css'],
 })
@@ -34,6 +35,27 @@ export class AgentCommissionTrackerComponent implements OnInit {
   endDate = '';
   loading = false;
   rows: AgentTrackerRow[] = [];
+  tableRows: Array<{
+    agentKey: string;
+    agentName: string;
+    rangeDate: Date | null;
+    earnedDisplay: string;
+    paidDisplay: string;
+    pendingDisplay: string;
+    payoutStatus: string;
+    pendingBucket: string;
+  }> = [];
+  tableColumns = [
+    { label: 'Agent', field: 'agentName' },
+    { label: 'Earned (₹)', field: 'earnedDisplay' },
+    { label: 'Paid (₹)', field: 'paidDisplay' },
+    { label: 'Pending (₹)', field: 'pendingDisplay' },
+    { label: 'Payout', field: 'payoutStatus' }
+  ];
+  tableFilters = [
+    { field: 'rangeDate', label: 'Date range', type: 'dateRange' as const },
+    { field: 'pendingBucket', label: 'Pending', type: 'select' as const, options: ['Has Pending', 'Settled'] }
+  ];
   expandedKey: string | null = null;
   savingAgentKey: string | null = null;
   payoutDraft: Record<string, { amount: number | null; note: string }> = {};
@@ -89,6 +111,11 @@ export class AgentCommissionTrackerComponent implements OnInit {
 
   rowKey(row: AgentTrackerRow): string {
     return this.keyOf(row.agentId, row.agentName);
+  }
+
+  get selectedRow(): AgentTrackerRow | null {
+    if (!this.expandedKey) return null;
+    return this.rows.find((r) => this.rowKey(r) === this.expandedKey) || null;
   }
 
   getPayoutDraft(key: string): { amount: number | null; note: string } {
@@ -219,9 +246,20 @@ export class AgentCommissionTrackerComponent implements OnInit {
           orders: r.orders.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
         }))
         .sort((a, b) => b.totalCommission - a.totalCommission);
+      this.tableRows = this.rows.map((r) => ({
+        agentKey: this.rowKey(r),
+        agentName: r.agentName,
+        rangeDate: null,
+        earnedDisplay: `₹${r.totalCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        paidDisplay: `₹${r.paidCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        pendingDisplay: `₹${r.pendingCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        payoutStatus: r.pendingCommission > 0.01 ? 'Pending payout' : 'Settled',
+        pendingBucket: r.pendingCommission > 0.01 ? 'Has Pending' : 'Settled'
+      }));
     } catch (err) {
       console.error('Agent commission tracker load error', err);
       this.rows = [];
+      this.tableRows = [];
     } finally {
       this.loading = false;
     }
@@ -266,6 +304,21 @@ export class AgentCommissionTrackerComponent implements OnInit {
     } finally {
       this.savingAgentKey = null;
     }
+  }
+
+  onRowClick(row: any): void {
+    const key = String(row?.agentKey || '').trim();
+    if (!key) return;
+    this.expandedKey = key;
+  }
+
+  onTableFilterChange(query: { fromDate?: string; toDate?: string } | null): void {
+    const nextFrom = String(query?.fromDate || '').trim();
+    const nextTo = String(query?.toDate || '').trim();
+    if (nextFrom === this.startDate && nextTo === this.endDate) return;
+    this.startDate = nextFrom;
+    this.endDate = nextTo;
+    void this.loadTracker();
   }
 }
 

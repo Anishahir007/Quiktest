@@ -1,18 +1,4 @@
 <div class="draft-orders-page">
-  <nav class="draft-breadcrumb">
-    <a [routerLink]="['/stores', storeId]">Home</a>
-    <span class="sep">›</span>
-    <a [routerLink]="['/stores', storeId, 'orders']">Orders</a>
-    <span class="sep">›</span>
-    <span>Draft Orders</span>
-  </nav>
-
-  <div class="draft-header">
-    <div>
-      <h1 class="draft-title">Draft Orders</h1>
-      <p class="draft-subtitle">POS carts saved as draft. No payment or inventory change.</p>
-    </div>
-  </div>
 
   @if (loading) {
     <div class="draft-loading">

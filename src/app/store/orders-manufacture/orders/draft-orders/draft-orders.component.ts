@@ -96,15 +96,11 @@ export class DraftOrdersComponent implements OnInit {
 
   readonly defaultDraftTableColumns: string[] = [
     'soNumber',
-    'orderNumber',
     'customerName',
     'itemCount',
-    'pendingBakiCell',
-    'readyDispatchCell',
     'stockStatus',
     'totalDisplay',
     'paidDisplay',
-    'balanceDisplay',
     'dateDisplay',
   ];
 

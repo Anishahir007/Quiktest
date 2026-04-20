@@ -1,125 +1,103 @@
 <div class="commission-tracker card mb-3">
   <div class="card-body">
-    <div class="row g-2 align-items-end mb-3">
-      <div class="col-12 col-md-2">
-        <label class="form-label small mb-1">From</label>
-        <input type="date" class="form-control form-control-sm" [(ngModel)]="startDate" />
-      </div>
-      <div class="col-12 col-md-2">
-        <label class="form-label small mb-1">To</label>
-        <input type="date" class="form-control form-control-sm" [(ngModel)]="endDate" />
-      </div>
-      <div class="col-12 col-md-2">
-        <button class="btn btn-primary btn-sm" (click)="loadTracker()" [disabled]="loading">
-          {{ loading ? 'Loading…' : 'Apply' }}
-        </button>
-      </div>
-    </div>
-
-    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-      <div>
-        <h6 class="mb-1">Sales Person Commission Tracker</h6>
-        <p class="text-muted small mb-0">Order-wise commission earned, manual payout entry, and paid/pending tracking.</p>
-      </div>
-      <button class="btn btn-outline-secondary btn-sm" (click)="loadTracker()" [disabled]="loading">
-        {{ loading ? 'Loading…' : 'Refresh' }}
-      </button>
-    </div>
+  
 
     @if (loading) {
       <div class="text-muted py-3">Loading commission tracker…</div>
     } @else if (rows.length === 0) {
       <div class="text-muted py-3">No commission data in selected date range.</div>
     } @else {
-      <div class="table-responsive mt-3">
-        <table class="table table-sm align-middle mb-0">
-          <thead>
-            <tr>
-              <th style="width: 2rem;"></th>
-              <th>Sales Person</th>
-              <th class="text-end">Earned (₹)</th>
-              <th class="text-end">Paid (₹)</th>
-              <th class="text-end">Pending (₹)</th>
-              <th style="width: 24rem;">Payout Entry</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of rows; track $index) {
-              <tr>
-                <td>
-                  <button type="button" class="btn btn-sm btn-outline-secondary p-0 px-1" (click)="toggleRow(r)">
-                    {{ isExpanded(r) ? '−' : '+' }}
-                  </button>
-                </td>
-                <td>{{ r.salesPersonName }}</td>
-                <td class="text-end fw-semibold">₹{{ r.totalCommission | number:'1.2-2' }}</td>
-                <td class="text-end text-success">₹{{ r.paidCommission | number:'1.2-2' }}</td>
-                <td class="text-end" [class.text-danger]="r.pendingCommission > 0">₹{{ r.pendingCommission | number:'1.2-2' }}</td>
-                <td>
-                  @if (r.pendingCommission > 0.01) {
-                    <div class="row g-2">
-                      <div class="col-4">
-                        <input
-                          type="number"
-                          class="form-control form-control-sm"
-                          placeholder="Amount"
-                          [ngModel]="getPayoutDraft(rowKey(r)).amount"
-                          (ngModelChange)="getPayoutDraft(rowKey(r)).amount = $event"
-                        />
-                      </div>
-                      <div class="col-5">
-                        <input
-                          type="text"
-                          class="form-control form-control-sm"
-                          placeholder="Note (optional)"
-                          [ngModel]="getPayoutDraft(rowKey(r)).note"
-                          (ngModelChange)="getPayoutDraft(rowKey(r)).note = $event"
-                        />
-                      </div>
-                      <div class="col-3">
-                        <button
-                          class="btn btn-success btn-sm w-100"
-                          (click)="saveCommissionPayout(r)"
-                          [disabled]="savingSalesPersonKey === rowKey(r)"
-                        >
-                          {{ savingSalesPersonKey === rowKey(r) ? 'Saving…' : 'Record' }}
-                        </button>
-                      </div>
-                    </div>
-                  } @else {
-                    <span class="badge text-bg-success">Settled</span>
-                  }
-                </td>
-              </tr>
-              @if (isExpanded(r)) {
-                <tr>
-                  <td colspan="6" class="bg-light">
-                    <div class="small fw-semibold mb-1">Order-wise commission</div>
-                    <table class="table table-bordered table-sm mb-0">
-                      <thead>
-                        <tr>
-                          <th>Order #</th>
-                          <th>Date</th>
-                          <th class="text-end">Commission (₹)</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (o of r.orders; track o.orderId) {
-                          <tr>
-                            <td>{{ o.orderNumber }}</td>
-                            <td>{{ o.createdAt | date:'short' }}</td>
-                            <td class="text-end">₹{{ o.commissionAmount | number:'1.2-2' }}</td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </td>
-                </tr>
-              }
-            }
-          </tbody>
-        </table>
+      <div class="mt-3">
+        <app-dynamic-table
+          [data]="tableRows"
+          [columns]="tableColumns"
+          [filters]="tableFilters"
+          [pageSize]="10"
+          [hasActions]="false"
+          [showAddButton]="false"
+          [rowIdField]="'salesPersonKey'"
+          (filterChange)="onTableFilterChange($event)"
+          (rowClick)="onRowClick($event)">
+        </app-dynamic-table>
       </div>
+
+      @if (selectedRow) {
+        <div class="card mt-3">
+          <div class="card-body">
+            <h6 class="mb-2">Payout Entry — {{ selectedRow.salesPersonName }}</h6>
+            @if (selectedRow.pendingCommission > 0.01) {
+              <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                  <label class="form-label">Amount</label>
+                  <input
+                    type="number"
+                    class="form-control form-control-sm"
+                    placeholder="Amount"
+                    [ngModel]="getPayoutDraft(rowKey(selectedRow)).amount"
+                    (ngModelChange)="getPayoutDraft(rowKey(selectedRow)).amount = $event"
+                  />
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Note (optional)</label>
+                  <input
+                    type="text"
+                    class="form-control form-control-sm"
+                    placeholder="Note (optional)"
+                    [ngModel]="getPayoutDraft(rowKey(selectedRow)).note"
+                    (ngModelChange)="getPayoutDraft(rowKey(selectedRow)).note = $event"
+                  />
+                </div>
+                <div class="col-md-3">
+                  <button
+                    class="btn btn-success btn-sm w-100"
+                    (click)="saveCommissionPayout(selectedRow)"
+                    [disabled]="savingSalesPersonKey === rowKey(selectedRow)"
+                  >
+                    {{ savingSalesPersonKey === rowKey(selectedRow) ? 'Saving…' : 'Record' }}
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <span class="badge text-bg-success">Settled</span>
+            }
+          </div>
+        </div>
+
+        <div class="card mt-3">
+          <div class="card-body">
+            <h6 class="mb-2">Order-wise commission — {{ selectedRow.salesPersonName }}</h6>
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm mb-0">
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Date</th>
+                    <th class="text-end">Commission (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (o of paginatedSelectedOrders; track o.orderId) {
+                    <tr>
+                      <td>{{ o.orderNumber }}</td>
+                      <td>{{ o.createdAt | date:'short' }}</td>
+                      <td class="text-end">₹{{ o.commissionAmount | number:'1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (selectedRow.orders.length > detailPageSize) {
+              <div class="d-flex justify-content-between align-items-center mt-2">
+                <small class="text-muted">Page {{ detailPage }} of {{ detailTotalPages }}</small>
+                <div class="d-flex gap-2">
+                  <button class="btn btn-sm btn-outline-secondary" (click)="prevDetailPage()" [disabled]="detailPage <= 1">Previous</button>
+                  <button class="btn btn-sm btn-outline-secondary" (click)="nextDetailPage()" [disabled]="detailPage >= detailTotalPages">Next</button>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      }
     }
   </div>
 </div>

@@ -1,16 +1,6 @@
 @if (storeId) {
   <div class="rack-row-page">
-    <div class="page-header-row">
-      <div>
-        <h4 class="mb-1">Rack & Row Position</h4>
-        <p class="text-muted small mb-0">Assign location, floor, room, rack and row when adding or editing products. View products by location below.</p>
-      </div>
-      <a [routerLink]="addProductRoute" class="btn btn-success">
-        <i class="bi bi-plus-lg"></i> Add Product
-      </a>
-    </div>
-
-    <h6 class="mb-2">Products by Location</h6>
+ 
     @if (loading) {
       <div class="text-center py-5">
         <div class="spinner-border text-primary" role="status"></div>

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, addDoc, collection, getDocs, limit, orderBy, query } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 
 interface CommissionOrderRow {
   orderId: string;
@@ -24,7 +25,7 @@ interface CommissionTrackerRow {
 @Component({
   selector: 'app-sales-person-commission-tracker',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, DynamicTableComponent],
   templateUrl: './sales-person-commission-tracker.component.html',
   styleUrls: ['./sales-person-commission-tracker.component.css']
 })
@@ -36,7 +37,30 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
 
   loading = false;
   rows: CommissionTrackerRow[] = [];
+  tableRows: Array<{
+    salesPersonKey: string;
+    salesPersonName: string;
+    rangeDate: Date | null;
+    earnedDisplay: string;
+    paidDisplay: string;
+    pendingDisplay: string;
+    payoutStatus: string;
+    pendingBucket: string;
+  }> = [];
+  tableColumns = [
+    { label: 'Sales Person', field: 'salesPersonName' },
+    { label: 'Earned (₹)', field: 'earnedDisplay' },
+    { label: 'Paid (₹)', field: 'paidDisplay' },
+    { label: 'Pending (₹)', field: 'pendingDisplay' },
+    { label: 'Payout', field: 'payoutStatus' }
+  ];
+  tableFilters = [
+    { field: 'rangeDate', label: 'Date range', type: 'dateRange' as const },
+    { field: 'pendingBucket', label: 'Pending', type: 'select' as const, options: ['Has Pending', 'Settled'] }
+  ];
   expandedKey: string | null = null;
+  detailPage = 1;
+  readonly detailPageSize = 10;
   savingSalesPersonKey: string | null = null;
   payoutDraft: Record<string, { amount: number | null; note: string }> = {};
 
@@ -107,20 +131,37 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
     return this.keyOf(row.salesPersonId, row.salesPersonName);
   }
 
+  get selectedRow(): CommissionTrackerRow | null {
+    if (!this.expandedKey) return null;
+    return this.rows.find((r) => this.rowKey(r) === this.expandedKey) || null;
+  }
+
+  get paginatedSelectedOrders(): CommissionOrderRow[] {
+    const row = this.selectedRow;
+    if (!row) return [];
+    const start = (this.detailPage - 1) * this.detailPageSize;
+    return row.orders.slice(start, start + this.detailPageSize);
+  }
+
+  get detailTotalPages(): number {
+    const row = this.selectedRow;
+    if (!row) return 1;
+    return Math.max(1, Math.ceil(row.orders.length / this.detailPageSize));
+  }
+
+  prevDetailPage(): void {
+    if (this.detailPage > 1) this.detailPage--;
+  }
+
+  nextDetailPage(): void {
+    if (this.detailPage < this.detailTotalPages) this.detailPage++;
+  }
+
   getPayoutDraft(key: string): { amount: number | null; note: string } {
     if (!this.payoutDraft[key]) {
       this.payoutDraft[key] = { amount: null, note: '' };
     }
     return this.payoutDraft[key];
-  }
-
-  toggleRow(row: CommissionTrackerRow): void {
-    const key = this.keyOf(row.salesPersonId, row.salesPersonName);
-    this.expandedKey = this.expandedKey === key ? null : key;
-  }
-
-  isExpanded(row: CommissionTrackerRow): boolean {
-    return this.expandedKey === this.keyOf(row.salesPersonId, row.salesPersonName);
   }
 
   async loadTracker(): Promise<void> {
@@ -256,9 +297,20 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
           orders: r.orders.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         }))
         .sort((a, b) => b.totalCommission - a.totalCommission);
+      this.tableRows = this.rows.map((r) => ({
+        salesPersonKey: this.rowKey(r),
+        salesPersonName: r.salesPersonName,
+        rangeDate: null,
+        earnedDisplay: `₹${r.totalCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        paidDisplay: `₹${r.paidCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        pendingDisplay: `₹${r.pendingCommission.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        payoutStatus: r.pendingCommission > 0.01 ? 'Pending payout' : 'Settled',
+        pendingBucket: r.pendingCommission > 0.01 ? 'Has Pending' : 'Settled'
+      }));
     } catch (err) {
       console.error('Commission tracker load error', err);
       this.rows = [];
+      this.tableRows = [];
     } finally {
       this.loading = false;
     }
@@ -300,5 +352,21 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
     } finally {
       this.savingSalesPersonKey = null;
     }
+  }
+
+  onRowClick(row: any): void {
+    const key = String(row?.salesPersonKey || '').trim();
+    if (!key) return;
+    this.expandedKey = key;
+    this.detailPage = 1;
+  }
+
+  onTableFilterChange(query: { fromDate?: string; toDate?: string } | null): void {
+    const nextFrom = String(query?.fromDate || '').trim();
+    const nextTo = String(query?.toDate || '').trim();
+    if (nextFrom === this.startDate && nextTo === this.endDate) return;
+    this.startDate = nextFrom;
+    this.endDate = nextTo;
+    void this.loadTracker();
   }
 }

@@ -39,8 +39,6 @@ export class TransportMasterComponent implements OnInit {
   storeId = '';
   loading = true;
   saving = false;
-  searchTerm = '';
-  modeFilter: '' | TransportMode = '';
 
   rows: TransportMasterRow[] = [];
   filtered: Array<TransportMasterRow & { activeLabel: string }> = [];
@@ -57,6 +55,9 @@ export class TransportMasterComponent implements OnInit {
     { label: 'Edit', click: (row: TransportMasterRow) => this.openEdit(row), class: 'text-primary' },
     { label: 'Delete', click: (row: TransportMasterRow) => this.remove(row), class: 'text-danger' }
   ];
+  get tableFilters() {
+    return [{ field: 'mode', label: 'Mode', type: 'select' as const, options: this.modeOptions }];
+  }
 
   showModal = false;
   editingId: string | null = null;
@@ -144,21 +145,21 @@ export class TransportMasterComponent implements OnInit {
   }
 
   applyFilter(): void {
-    const q = this.searchTerm.trim().toLowerCase();
-    const list = this.rows.filter((r) => {
-      if (this.modeFilter && r.mode !== this.modeFilter) {
-        return false;
-      }
-      if (!q) return true;
-      const blob = [r.name, r.phone, r.gstNumber, r.city, r.state, r.mode, r.address]
-        .join(' ')
-        .toLowerCase();
-      return blob.includes(q);
-    });
-    this.filtered = list.map((r) => ({
+    this.filtered = this.rows.map((r) => ({
       ...r,
       activeLabel: r.active ? 'Yes' : 'No'
     }));
+  }
+
+  get addTransporterTableButton() {
+    return {
+      label: 'Add transporter',
+      icon: 'bi bi-plus-lg',
+      class: 'btn btn-success btn-sm',
+      requireSelection: false,
+      click: () => this.openAdd(),
+      visible: () => true
+    };
   }
 
   openAdd(): void {

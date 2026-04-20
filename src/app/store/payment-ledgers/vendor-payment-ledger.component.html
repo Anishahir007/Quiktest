@@ -1,15 +1,6 @@
 <section class="ledger-page container-fluid py-3">
   <div class="ledger-inner">
-    <header class="ledger-hero">
-      <div>
-        <div class="ledger-hero__eyebrow">Accounts</div>
-        <h1 class="ledger-hero__title">Vendor payment ledger</h1>
-        <p class="ledger-hero__sub">
-          Payables by vendor from purchase bills: billed total, paid so far, and balance pending.
-          <strong>Pending</strong> is what you still owe on that bill. Open a purchase for payment history and GRN.
-        </p>
-      </div>
-    </header>
+
 
     @if (loading) {
       <div class="text-muted py-5">
@@ -18,9 +9,7 @@
       </div>
     } @else {
       <div class="ledger-stats">
-        <div class="ledger-stat w-100 border-0 bg-transparent shadow-none mb-0 pb-0">
-          <span class="ledger-stat__label small">Totals for current filter</span>
-        </div>
+      
         <div class="ledger-stat ledger-stat--due">
           <span class="ledger-stat__label">Total payable (pending)</span>
           <span class="ledger-stat__value">{{ formatMoney(totalPayableToVendors) }}</span>
@@ -35,42 +24,14 @@
         </div>
       </div>
 
-      <div class="ledger-toolbar flex-wrap align-items-end gap-2">
-        <div>
-          <label class="form-label small text-muted mb-0">Bill / invoice date from</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateFrom"
-            (ngModelChange)="onFilterChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Bill / invoice date to</label>
-          <input
-            type="date"
-            class="form-control form-control-sm"
-            [(ngModel)]="dateTo"
-            (ngModelChange)="onFilterChange()"
-          />
-        </div>
-        <div>
-          <label class="form-label small text-muted mb-0">Pay status</label>
-          <select class="form-select form-select-sm" [(ngModel)]="payStatusFilter" (ngModelChange)="onFilterChange()">
-            <option value="">All</option>
-            <option value="pending">Has balance due</option>
-            <option value="clear">Fully paid bill(s) only</option>
-          </select>
-        </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearFilters()">Clear filters</button>
-      </div>
-
       <app-dynamic-table
         [data]="filteredRows"
         [columns]="tableColumns"
+        [filters]="tableFilters"
         [pageSize]="ledgerPageSize"
         [hasActions]="false"
         [showAddButton]="false"
+        (filterChange)="onTableFilterChange($event)"
         [rowIdField]="'key'">
       </app-dynamic-table>
 

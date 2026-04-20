@@ -1,12 +1,6 @@
 <section class="total-payments-page container-fluid py-3">
   <div class="total-payments-inner">
-    <header class="page-header-row">
-      <div class="page-eyebrow">Accounts</div>
-      <h1 class="page-title">Total payments</h1>
-      <p class="page-sub text-muted small mb-0 mt-1">
-        Cash, online (card / UPI / wallet), credit note, and other — grouped by customer. Filter by order date.
-      </p>
-    </header>
+
 
     @if (loading) {
       <div class="text-muted py-5">
@@ -44,32 +38,13 @@
             <h3 class="summary-value">{{ formatMoney(totalCreditNote) }}</h3>
           </div>
         </div>
-        <div class="summary-card other-card">
-          <div class="summary-icon"><i class="bi bi-three-dots"></i></div>
-          <div>
-            <p class="summary-label">Other</p>
-            <h3 class="summary-value">{{ formatMoney(totalOther) }}</h3>
-          </div>
-        </div>
-      </div>
-
-      <div class="tp-toolbar">
-        <div class="tp-toolbar__filters">
-          <div>
-            <label class="form-label small text-muted mb-0">Order date from</label>
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateFrom" (ngModelChange)="onDateChange()" />
-          </div>
-          <div>
-            <label class="form-label small text-muted mb-0">Order date to</label>
-            <input type="date" class="form-control form-control-sm" [(ngModel)]="dateTo" (ngModelChange)="onDateChange()" />
-          </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary align-self-end" (click)="clearFilters()">Clear</button>
-        </div>
+       
       </div>
 
       <app-dynamic-table
         [data]="tableRows"
         [columns]="tableColumns"
+        [filters]="tableFilters"
         [pageSize]="ledgerPageSize"
         [hasActions]="false"
         [showAddButton]="false"
