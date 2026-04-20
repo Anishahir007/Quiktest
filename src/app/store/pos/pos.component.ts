@@ -2599,6 +2599,35 @@ export class PosComponent implements OnInit {
     return Math.max(0, this.totals.total - this.creditNoteDeduction);
   }
 
+  private roundMoney(value: number): number {
+    return Math.round((Number(value) || 0) * 100) / 100;
+  }
+
+  private parseMoney(value: any): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  private getCreditNoteRemainingAmount(note: any): number {
+    const total = this.parseMoney(note?.amount);
+    const redeemed = this.parseMoney(note?.redeemedAmount);
+    return this.roundMoney(Math.max(0, total - redeemed));
+  }
+
+  onCreditNoteUseAmountChange(note: any): void {
+    if (!note) return;
+    const maxUsable = this.roundMoney(
+      Math.max(
+        0,
+        this.parseMoney(note.maxUsableAmount ?? this.getCreditNoteRemainingAmount(note))
+      )
+    );
+    const requested = Math.max(0, this.parseMoney(note.manualUseAmount));
+    note.manualUseAmount = this.roundMoney(Math.min(requested, maxUsable));
+    this.recalculateCreditNoteAdjustment();
+    this.calculateChange();
+  }
+
   private recalculateCreditNoteAdjustment(): void {
     if (this.appliedCreditNotes.length === 0) {
       this.creditNoteDeduction = 0;
@@ -2608,19 +2637,26 @@ export class PosComponent implements OnInit {
     let remainingTotal = this.totals.total;
     let totalDeduction = 0;
     
-    // Calculate deduction for each credit note, respecting order
+    // Calculate deduction for each credit note, respecting order and manual usage amount.
     for (const note of this.appliedCreditNotes) {
-      const availableAmount = Number(note.amount || 0);
-      const noteDeduction = Math.min(availableAmount, remainingTotal);
+      const maxUsable = this.roundMoney(
+        Math.max(
+          0,
+          this.parseMoney(note.maxUsableAmount ?? this.getCreditNoteRemainingAmount(note))
+        )
+      );
+      const manualRequested = note.manualUseAmount == null
+        ? maxUsable
+        : Math.max(0, this.parseMoney(note.manualUseAmount));
+      const usableForThisOrder = Math.min(maxUsable, manualRequested);
+      note.manualUseAmount = this.roundMoney(usableForThisOrder);
+      const noteDeduction = this.roundMoney(Math.min(usableForThisOrder, remainingTotal));
       note.deductionAmount = noteDeduction;
       totalDeduction += noteDeduction;
       remainingTotal = Math.max(0, remainingTotal - noteDeduction);
     }
     
-    this.creditNoteDeduction = totalDeduction;
-    
-    // Remove notes with zero deduction
-    this.appliedCreditNotes = this.appliedCreditNotes.filter(note => note.deductionAmount > 0);
+    this.creditNoteDeduction = this.roundMoney(totalDeduction);
   }
 
   async applyCreditNote(): Promise<void> {
@@ -2649,12 +2685,19 @@ export class PosComponent implements OnInit {
         return;
       }
       const { noteData, noteRef } = noteResult;
+      const availableAmount = this.getCreditNoteRemainingAmount(noteData);
+      if (availableAmount <= 0) {
+        this.creditNoteError = 'Credit note has no available balance';
+        return;
+      }
 
       const newNote = {
         id: noteId,
         refPath: noteRef.path,
         deductionAmount: 0,
-        ...noteData
+        ...noteData,
+        maxUsableAmount: availableAmount,
+        manualUseAmount: availableAmount
       };
       
       this.appliedCreditNotes.push(newNote);
@@ -2715,7 +2758,8 @@ export class PosComponent implements OnInit {
     }
 
     const noteData = noteSnap.data() as any;
-    if (noteData.status && noteData.status !== 'issued') {
+    const status = String(noteData.status || '').toLowerCase();
+    if (status && !['issued', 'pending', 'partially_complete'].includes(status)) {
       this.creditNoteError = 'Credit note already used or invalid';
       return null;
     }
@@ -2838,11 +2882,14 @@ export class PosComponent implements OnInit {
   }
 
   private getPayableAfterCreditNotes(): number {
-    return Math.max(0, this.getPayableTotal() - this.creditNoteDeduction);
+    // `getPayableTotal()` already accounts for credit note deduction.
+    return this.getPayableTotal();
   }
 
   isPaymentAllocationComplete(): boolean {
-    return this.calculateSelectedPaymentTotal() >= (this.getPayableAfterCreditNotes() - 0.01);
+    const payableAfterCredits = this.getPayableAfterCreditNotes();
+    if (payableAfterCredits <= 0.01) return false;
+    return this.calculateSelectedPaymentTotal() >= (payableAfterCredits - 0.01);
   }
 
   shouldShowPaymentMode(payment: { enabled: boolean }): boolean {
@@ -2915,7 +2962,7 @@ export class PosComponent implements OnInit {
     let totalPaid = 0;
     
     totalPaid = this.calculateSelectedPaymentTotal();
-    if (totalPaid <= 0) {
+    if ((totalPaid + this.creditNoteDeduction) <= 0) {
       this.toast.show('Please select at least one payment mode and amount', 'error');
       return;
     }
@@ -2950,8 +2997,10 @@ export class PosComponent implements OnInit {
     }
 
     this.loading = true;
-    const appliedCreditNotes = this.appliedCreditNotes;
-    const creditNoteDeduction = this.creditNoteDeduction;
+    const appliedCreditNotes = this.appliedCreditNotes.filter(note => Number(note.deductionAmount || 0) > 0);
+    const creditNoteDeduction = this.roundMoney(
+      appliedCreditNotes.reduce((sum, note) => sum + Number(note.deductionAmount || 0), 0)
+    );
 
     try {
       this.calculateTotals(); // Ensure CGST/SGST/IGST use current store + customer state before order and invoice
@@ -3111,8 +3160,15 @@ export class PosComponent implements OnInit {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} not found`);
           }
           const creditNoteData = creditNoteSnap.data() as any;
-          if (creditNoteData['status'] && creditNoteData['status'] !== 'issued') {
+          const noteStatus = String(creditNoteData['status'] || '').toLowerCase();
+          if (noteStatus && !['issued', 'pending', 'partially_complete'].includes(noteStatus)) {
             throw new Error(`Credit note ${appliedCreditNotes[i].id} already used or void`);
+          }
+          const remainingAmount = this.roundMoney(
+            Math.max(0, Number(creditNoteData['amount'] || 0) - Number(creditNoteData['redeemedAmount'] || 0))
+          );
+          if (remainingAmount <= 0) {
+            throw new Error(`Credit note ${appliedCreditNotes[i].id} has no available balance`);
           }
           const noteCustomerId = creditNoteData['customerId'] || creditNoteData['customer']?.id || null;
           if (noteCustomerId && noteCustomerId !== this.selectedCustomer.id) {
@@ -3218,13 +3274,25 @@ export class PosComponent implements OnInit {
           const creditNoteRef = creditNoteRefs[i];
           const note = appliedCreditNotes[i];
           const noteDeduction = note.deductionAmount || 0;
+          const currentNoteData = creditNoteSnaps[i].data() as any;
+          const currentRedeemedAmount = this.roundMoney(Number(currentNoteData['redeemedAmount'] || 0));
+          const noteTotalAmount = this.roundMoney(Number(currentNoteData['amount'] || 0));
+          const nextRedeemedAmount = this.roundMoney(currentRedeemedAmount + noteDeduction);
+          const remainingAmount = this.roundMoney(Math.max(0, noteTotalAmount - nextRedeemedAmount));
+          const nextStatus =
+            nextRedeemedAmount <= 0
+              ? 'pending'
+              : remainingAmount <= 0
+                ? 'complete'
+                : 'partially_complete';
           
           t.update(creditNoteRef, {
-            status: 'redeemed',
+            status: nextStatus,
             redeemedAt: redemptionTimestamp,
             redeemedOrderId: savedOrderId,
             redeemedOrderNumber: orderNumber,
-            redeemedAmount: noteDeduction,
+            redeemedAmount: nextRedeemedAmount,
+            remainingAmount,
             redeemedBy: userId
           });
 
@@ -3234,11 +3302,12 @@ export class PosComponent implements OnInit {
               if (cn.id === note.id) {
                 return {
                   ...cn,
-                  status: 'redeemed',
+                  status: nextStatus,
                   redeemedAt: redemptionTimestamp,
                   redeemedOrderId: savedOrderId,
                   redeemedOrderNumber: orderNumber,
-                  redeemedAmount: noteDeduction,
+                  redeemedAmount: nextRedeemedAmount,
+                  remainingAmount,
                   redeemedBy: userId
                 };
               }
