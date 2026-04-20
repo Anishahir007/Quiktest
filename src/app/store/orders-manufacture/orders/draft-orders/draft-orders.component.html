@@ -10,7 +10,7 @@
   <div class="draft-header">
     <div>
       <h1 class="draft-title">Sales Orders</h1>
-      <p class="draft-subtitle">Sales Orders from POS (unpaid or partial). Paid and balance are shown per row. Dispatch and tax invoice are done from Orders when you convert/process the draft.</p>
+      <p class="draft-subtitle">Sales Orders from POS (unpaid or partial). Pending is the short qty only; click for product detail. Dispatch now sums sets and pcs shippable from stock at the branch.</p>
     </div>
   </div>
 
@@ -41,7 +41,7 @@
       >
         <span class="draft-kpi-card__label">Pending stock</span>
         <span class="draft-kpi-card__value">{{ pendingStockDraftCount }}</span>
-        <span class="draft-kpi-card__hint">short at order location</span>
+        <span class="draft-kpi-card__hint">short at branch · {{ kpiPendingQtyShortTotal }} qty</span>
       </div>
       <div class="draft-kpi-card">
         <span class="draft-kpi-card__label">Total value</span>
@@ -83,7 +83,53 @@
         [showAddButton]="false"
         [rowRouteBase]="draftTableRowRouteBase"
         [rowIdField]="'id'"
+        (pendingBakiCellClick)="openPendingBreakdown($event)"
       />
+    </div>
+  }
+
+  @if (pendingBreakdownVisible) {
+    <div class="draft-pending-modal-backdrop" (click)="closePendingBreakdown()" role="presentation">
+      <div class="draft-pending-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+        <div class="draft-pending-modal__head">
+          <h3 class="draft-pending-modal__title">{{ pendingBreakdownTitle }}</h3>
+          <button type="button" class="btn-close" aria-label="Close" (click)="closePendingBreakdown()"></button>
+        </div>
+        <p class="small text-muted mb-2">
+          Remaining = still to ship; Can dispatch = stock at order location covers this much now; Short = still blocked (same units as POS — sets or pcs).
+        </p>
+        <div class="table-responsive draft-pending-modal__table-wrap">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Product</th>
+                <th>SKU</th>
+                <th>Line</th>
+                <th class="text-end">Remaining</th>
+                <th class="text-end">Can dispatch</th>
+                <th class="text-end">Short</th>
+                <th>Unit</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of pendingBreakdownRows; track $index) {
+                <tr>
+                  <td>{{ r.productName }}</td>
+                  <td class="text-muted small">{{ r.sku || '—' }}</td>
+                  <td class="small">{{ r.lineLabel }}</td>
+                  <td class="text-end">{{ r.remaining }}</td>
+                  <td class="text-end">{{ r.canShipNow }}</td>
+                  <td class="text-end fw-semibold text-danger">{{ r.short }}</td>
+                  <td class="small">{{ r.unitLabel }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="draft-pending-modal__foot">
+          <button type="button" class="btn btn-primary btn-sm" (click)="closePendingBreakdown()">Close</button>
+        </div>
+      </div>
     </div>
   }
 </div>

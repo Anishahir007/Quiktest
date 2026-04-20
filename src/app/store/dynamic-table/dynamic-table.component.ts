@@ -67,6 +67,8 @@ export class DynamicTableComponent implements OnInit, OnChanges {
   }>();
   @Output() bulkSetActive = new EventEmitter<{ rows: any[]; active: boolean }>(); 
   @Output() selectionChange = new EventEmitter<any[]>();
+  /** Draft orders: clickable "N baki hai" pending-qty cell (stops row navigation). */
+  @Output() pendingBakiCellClick = new EventEmitter<any>();
 
   searchText: string = '';
   columnFilters: { [key: string]: any } = {};
@@ -392,7 +394,14 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     };
 
     this.filteredData.sort((a, b) => {
-      const sortKey = f === 'dispatchProgress' ? 'dispatchProgressPct' : f;
+      const sortKey =
+        f === 'dispatchProgress'
+          ? 'dispatchProgressPct'
+          : f === 'pendingBakiCell'
+            ? 'pendingBakiQty'
+            : f === 'readyDispatchCell'
+              ? 'dispatchNowSort'
+              : f;
       const A = normalize(a[sortKey]);
       const B = normalize(b[sortKey]);
       if (A < B) return -1 * dir;
@@ -473,6 +482,12 @@ export class DynamicTableComponent implements OnInit, OnChanges {
     this.selectedRows = [];
     this.allSelected = false;
     this.emitSelection();
+  }
+
+  onPendingBakiCellClick(event: MouseEvent, row: any): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.pendingBakiCellClick.emit(row);
   }
 
   onRowClick(row: any): void {

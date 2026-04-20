@@ -93,6 +93,77 @@
   color: #9a3412;
 }
 
+/* Pending stock detail modal */
+.draft-pending-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+
+.draft-pending-modal {
+  background: #fff;
+  border-radius: 0.5rem;
+  max-width: min(920px, 100%);
+  width: 100%;
+  max-height: min(90vh, 720px);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 18px 46px rgb(15 23 42 / 18%);
+  border: 1px solid #e2e8f0;
+}
+
+.draft-pending-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0;
+}
+
+.draft-pending-modal__title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.draft-pending-modal > .small {
+  padding: 0 1rem;
+}
+
+.draft-pending-modal__table-wrap {
+  padding: 0 1rem;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.draft-pending-modal__foot {
+  padding: 1rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: flex-end;
+}
+
+:host ::ng-deep button.draft-pending-baki-btn {
+  font-weight: 600;
+  color: #b45309;
+  white-space: normal;
+  text-align: left;
+  max-width: 14rem;
+  line-height: 1.25;
+}
+
+:host ::ng-deep button.draft-pending-baki-btn:hover {
+  color: #92400e;
+}
+
 .draft-kpi-card__hint {
   font-size: 0.6875rem;
   color: #94a3b8;

@@ -20,6 +20,16 @@ import { getGstRate } from '../../../../utils/gst-slab.util';
 import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
 import { DynamicTableComponent } from '../../../dynamic-table/dynamic-table.component';
 
+export interface DraftPendingBreakdownRow {
+  productName: string;
+  sku: string;
+  lineLabel: string;
+  remaining: number;
+  canShipNow: number;
+  short: number;
+  unitLabel: string;
+}
+
 @Component({
   selector: 'app-draft-orders',
   standalone: true,
@@ -40,6 +50,17 @@ export class DraftOrdersComponent implements OnInit {
     paymentStatus: string;
     createdAt: any;
     itemCount: number;
+    /** Total qty still short on stock (sets or pcs — see unit per line in breakdown). */
+    pendingQtyShort: number;
+    stockPendingLines: number;
+    stockReadyLines: number;
+    /** Σ remaining qty (sets/pcs per line) for open lines — “kul”. */
+    remainTotalQty: number;
+    /** Σ stock cap for set lines (dispatchable sets now). */
+    dispatchNowSets: number;
+    /** Σ stock cap for piece lines (dispatchable pcs now). */
+    dispatchNowPcs: number;
+    pendingBreakdown: DraftPendingBreakdownRow[];
     /** True when some line still has qty to ship but on-hand stock is below that (partial / no dispatch). */
     pendingStock: boolean;
     /** True when stock is currently short at order location. */
@@ -55,11 +76,17 @@ export class DraftOrdersComponent implements OnInit {
   allDraftTableRows: any[] = [];
   draftTableRows: any[] = [];
 
+  pendingBreakdownVisible = false;
+  pendingBreakdownTitle = '';
+  pendingBreakdownRows: DraftPendingBreakdownRow[] = [];
+
   readonly draftTableColumns: Array<{ field: string; label: string; sortable?: boolean }> = [
     { field: 'soNumber', label: 'SO #', sortable: true },
     { field: 'orderNumber', label: 'Order #', sortable: true },
     { field: 'customerName', label: 'Customer', sortable: true },
     { field: 'itemCount', label: 'Items', sortable: true },
+    { field: 'pendingBakiCell', label: 'Pending', sortable: true },
+    { field: 'readyDispatchCell', label: 'Dispatch now', sortable: true },
     { field: 'stockStatus', label: 'Stock', sortable: true },
     { field: 'totalDisplay', label: 'Total', sortable: false },
     { field: 'paidDisplay', label: 'Paid', sortable: false },
@@ -72,6 +99,8 @@ export class DraftOrdersComponent implements OnInit {
     'orderNumber',
     'customerName',
     'itemCount',
+    'pendingBakiCell',
+    'readyDispatchCell',
     'stockStatus',
     'totalDisplay',
     'paidDisplay',
@@ -111,6 +140,11 @@ export class DraftOrdersComponent implements OnInit {
     return this.drafts.filter((d) => d.pendingStock).length;
   }
 
+  /** Sum of qty still blocked by stock across all drafts (mixed sets/pcs — see popup per order). */
+  get kpiPendingQtyShortTotal(): number {
+    return this.drafts.reduce((s, d) => s + (Number(d.pendingQtyShort) || 0), 0);
+  }
+
   get kpiTotalItemLines(): number {
     return this.drafts.reduce((s, d) => s + (Number(d.itemCount) || 0), 0);
   }
@@ -134,17 +168,64 @@ export class DraftOrdersComponent implements OnInit {
 
   /** Stable rows for `app-dynamic-table` so pagination does not reset on each CD cycle. */
   private rebuildDraftTableRows(): void {
-    this.allDraftTableRows = this.drafts.map((d) => ({
-      ...d,
-      soNumber: d.salesOrderNumber != null ? String(d.salesOrderNumber) : '—',
-      stockStatus: d.pendingStockLive ? 'Pending stock' : d.pendingStockRecovered ? 'Stock available' : 'OK',
-      totalDisplay: this.formatDraftMoney(d.total),
-      paidDisplay: this.formatDraftMoney(d.paidAmount),
-      balanceDisplay: this.formatDraftMoney(d.balance),
-      dateDisplay: this.formatDate(d.createdAt),
-      rowHighlightClass: d.pendingStockLive ? 'table-warning' : d.pendingStockRecovered ? 'table-success' : '',
-    }));
+    this.allDraftTableRows = this.drafts.map((d) => {
+      const qShort = Number(d.pendingQtyShort) || 0;
+      const dSets = Number(d.dispatchNowSets) || 0;
+      const dPcs = Number(d.dispatchNowPcs) || 0;
+      return {
+        ...d,
+        soNumber: d.salesOrderNumber != null ? String(d.salesOrderNumber) : '—',
+        pendingBakiQty: qShort,
+        pendingBakiLabel: qShort > 0 ? this.formatDraftQty(qShort) : '—',
+        pendingHint:
+          qShort > 0
+            ? `Short: ${this.formatDraftQty(qShort)} · Total left to ship: ${this.formatDraftQty(Number(d.remainTotalQty) || 0)} (click for line detail)`
+            : '',
+        dispatchNowSort: dSets + dPcs,
+        readyDispatchCell: this.formatReadyDispatchTotals(dSets, dPcs),
+        stockStatus: d.pendingStockLive ? 'Pending stock' : d.pendingStockRecovered ? 'Stock available' : 'OK',
+        totalDisplay: this.formatDraftMoney(d.total),
+        paidDisplay: this.formatDraftMoney(d.paidAmount),
+        balanceDisplay: this.formatDraftMoney(d.balance),
+        dateDisplay: this.formatDate(d.createdAt),
+        rowHighlightClass: d.pendingStockLive ? 'table-warning' : d.pendingStockRecovered ? 'table-success' : '',
+      };
+    });
     this.applyKpiFilter();
+  }
+
+  /** Integer sets/pcs counts in table labels. */
+  private formatDraftQty(n: number): string {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    return String(v);
+  }
+
+  /** Total dispatchable qty at branch now: all set lines + all piece lines (stock cap sum). */
+  private formatReadyDispatchTotals(sets: number, pcs: number): string {
+    const s = Math.max(0, Math.round(Number(sets) || 0));
+    const p = Math.max(0, Math.round(Number(pcs) || 0));
+    if (s <= 0 && p <= 0) return '—';
+    const parts: string[] = [];
+    if (s > 0) parts.push(`${s} sets`);
+    if (p > 0) parts.push(`${p} pcs`);
+    return parts.join(' · ');
+  }
+
+  openPendingBreakdown(row: any): void {
+    const id = String(row?.id || '').trim();
+    const draft = this.drafts.find((x) => x.id === id);
+    const rows = draft?.pendingBreakdown?.length ? draft.pendingBreakdown : [];
+    if (!rows.length) return;
+    const so = row?.salesOrderNumber != null ? `#${row.salesOrderNumber}` : row?.orderNumber || id;
+    this.pendingBreakdownTitle = `Pending stock — SO ${so}`;
+    this.pendingBreakdownRows = rows;
+    this.pendingBreakdownVisible = true;
+  }
+
+  closePendingBreakdown(): void {
+    this.pendingBreakdownVisible = false;
+    this.pendingBreakdownRows = [];
+    this.pendingBreakdownTitle = '';
   }
 
   private applyKpiFilter(): void {
@@ -271,7 +352,8 @@ export class DraftOrdersComponent implements OnInit {
           const bal = Number(data.balance);
           const balance = Number.isFinite(bal) ? bal : Math.max(0, total - paidAmount);
           const so = Number(data.salesOrderNumber);
-          const pendingStockLive = await this.computeDraftPendingStock(d.id, data, productById);
+          const analysis = await this.analyzeDraftStock(d.id, data, productById);
+          const pendingStockLive = analysis.pendingStockLive;
           const pendingStockStickySaved = !!data.pendingStockSticky;
           const pendingStockLegacy = !!data.pendingStock;
           const pendingStock = pendingStockLive || pendingStockStickySaved || pendingStockLegacy;
@@ -294,6 +376,13 @@ export class DraftOrdersComponent implements OnInit {
             paymentStatus: String(data.paymentStatus || 'draft'),
             createdAt: data.createdAt,
             itemCount: items.length,
+            pendingQtyShort: analysis.pendingQtyShort,
+            stockPendingLines: analysis.pendingLines,
+            stockReadyLines: analysis.readyLines,
+            remainTotalQty: analysis.remainTotalQty,
+            dispatchNowSets: analysis.dispatchNowSets,
+            dispatchNowPcs: analysis.dispatchNowPcs,
+            pendingBreakdown: analysis.breakdown,
             pendingStock,
             pendingStockLive,
             pendingStockRecovered,
@@ -523,14 +612,36 @@ export class DraftOrdersComponent implements OnInit {
     return Math.min(orderRemaining, inv);
   }
 
-  private async computeDraftPendingStock(
+  /**
+   * Stock snapshot per draft: boolean flag, qty still short (sum), line counts, and per-product breakdown.
+   * Units: sets for set lines, pieces for singles (see unitLabel).
+   */
+  private async analyzeDraftStock(
     draftId: string,
     data: any,
     productById: Record<string, any>
-  ): Promise<boolean> {
+  ): Promise<{
+    pendingStockLive: boolean;
+    pendingLines: number;
+    readyLines: number;
+    pendingQtyShort: number;
+    remainTotalQty: number;
+    dispatchNowSets: number;
+    dispatchNowPcs: number;
+    breakdown: DraftPendingBreakdownRow[];
+  }> {
     const dispatched = await this.loadDraftDispatchedMap(draftId);
     const locId = String(data?.location?.id || 'primary').trim() || 'primary';
     const items = Array.isArray(data?.items) ? data.items : [];
+    let pendingStockLive = false;
+    let pendingLines = 0;
+    let readyLines = 0;
+    let pendingQtyShort = 0;
+    let remainTotalQty = 0;
+    let dispatchNowSets = 0;
+    let dispatchNowPcs = 0;
+    const breakdown: DraftPendingBreakdownRow[] = [];
+
     for (const it of items) {
       const productId = String(it?.productId || it?.id || '').trim();
       const sku = String(it?.sku || '').trim();
@@ -540,11 +651,54 @@ export class DraftOrdersComponent implements OnInit {
       const already = this.getDraftDispatchedQty(dispatched, productId, sku, color, size);
       const remaining = Math.max(0, ordered - already);
       if (remaining <= 0) continue;
+
       const product = productById[productId];
       const cap = this.stockCapForDraftItem(it, product, remaining, locId);
-      if (remaining > cap) return true;
+      remainTotalQty += remaining;
+      const lineLabel =
+        size ||
+        String(it?.selectedSize || '').trim() ||
+        (Array.isArray(it?.selectedSizes) ? it.selectedSizes.filter(Boolean).join(', ') : '') ||
+        '—';
+      const setCfg = this.extractSetCfgDraft(it);
+      const isSetLine = !!it?.isSet || setCfg.selectedSizes.length > 1;
+      const unitLabel = isSetLine ? 'sets' : 'pcs';
+
+      if (isSetLine) {
+        dispatchNowSets += cap;
+      } else {
+        dispatchNowPcs += cap;
+      }
+
+      if (remaining > cap) {
+        pendingStockLive = true;
+        pendingLines++;
+        const short = Math.max(0, remaining - cap);
+        pendingQtyShort += short;
+        breakdown.push({
+          productName: String(it?.name || 'Product').trim() || '—',
+          sku,
+          lineLabel,
+          remaining,
+          canShipNow: cap,
+          short,
+          unitLabel,
+        });
+      } else {
+        readyLines++;
+      }
     }
-    return false;
+
+    return {
+      pendingStockLive,
+      pendingLines,
+      readyLines,
+      pendingQtyShort,
+      remainTotalQty,
+      dispatchNowSets,
+      dispatchNowPcs,
+      breakdown,
+    };
   }
 
   formatDate(createdAt: any): string {

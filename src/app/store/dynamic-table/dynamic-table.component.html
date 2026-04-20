@@ -331,6 +331,18 @@
                             [attr.title]="row[col.field]">
                             {{ row[col.field] }}
                           </span>
+                        } @else if (col.field === 'pendingBakiCell') {
+                          @if ((row['pendingBakiQty'] ?? 0) > 0) {
+                            <button
+                              type="button"
+                              class="btn btn-link p-0 align-baseline text-decoration-underline draft-pending-baki-btn"
+                              [attr.title]="row['pendingHint'] || null"
+                              (click)="onPendingBakiCellClick($event, row)">
+                              {{ row['pendingBakiLabel'] }}
+                            </button>
+                          } @else {
+                            <span class="text-muted">—</span>
+                          }
                         } @else if (col.field === 'dispatchProgress') {
                           @if ((row['dispatchQtyTotal'] ?? 0) > 0) {
                             <div
