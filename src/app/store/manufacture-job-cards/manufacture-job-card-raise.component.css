@@ -1,12 +1,13 @@
 /* Full-page raise form — green-forward theme, compact type */
 .mjc-raise-page {
-  min-height: 100%;
-  background: #ecfdf5;
-  padding: 16px 14px 32px;
+  min-height: calc(100vh - 56px);
+  background: #f8fafc;
+  padding: 18px 16px 32px;
 }
 
 .mjc-raise-inner {
-  max-width: 1100px;
+  width: 100%;
+  max-width: 1280px;
   margin: 0 auto;
 }
 
@@ -49,10 +50,10 @@
 
 .mjc-raise-form-card {
   background: #fff;
-  border: 1px solid #bbf7d0;
-  border-radius: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
   padding: 18px 18px 16px;
-  box-shadow: 0 8px 24px rgba(20, 83, 45, 0.08);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .mjc-raise-field label {
@@ -83,9 +84,10 @@
 }
 
 .mjc-raise-slip {
-  color: #1d4ed8;
+  color: #047857;
   font-weight: 700;
-  background: #f8fafc;
+  background: #ecfdf5;
+  border-color: #86efac;
 }
 
 .mjc-raise-textarea {
@@ -128,11 +130,31 @@
   background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 55%);
 }
 
+.mjc-raise-panel-size-allocation {
+  padding: 14px 14px 12px;
+  border-radius: 10px;
+  border: 1px solid #bfdbfe;
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 65%);
+}
+
+.mjc-raise-size-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mjc-raise-size-total {
+  margin-top: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
 .mjc-raise-est {
-  background: #d1fae5 !important;
-  border-color: #6ee7b7 !important;
-  color: #047857 !important;
-  font-weight: 800 !important;
+  background: #fff !important;
+  border-color: #d1d5db !important;
+  color: #111827 !important;
+  font-weight: 600 !important;
 }
 
 .mjc-raise-material-head {
@@ -257,6 +279,10 @@
 
   .mjc-raise-grid-3 {
     grid-template-columns: 1fr;
+  }
+
+  .mjc-raise-size-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .mjc-raise-issue-head,

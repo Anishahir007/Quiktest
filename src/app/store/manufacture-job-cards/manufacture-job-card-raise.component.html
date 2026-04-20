@@ -1,14 +1,5 @@
 <div class="mjc-raise-page">
   <div class="mjc-raise-inner">
-    <header class="mjc-raise-top">
-      <button type="button" class="mjc-raise-back" (click)="cancel()">
-        <i class="bi bi-arrow-left"></i>
-        Back to job cards
-      </button>
-      <h1 class="mjc-raise-title">Raise Job Card</h1>
-      <p class="mjc-raise-sub">Create a new production job card</p>
-    </header>
-
     <div class="mjc-raise-form-card">
       <div class="mjc-raise-grid mjc-raise-grid-4">
         <div class="mjc-raise-field">
@@ -50,7 +41,7 @@
         </div>
         <div class="mjc-raise-field">
           <label>Job stage / process</label>
-          <select class="mjc-raise-input" [(ngModel)]="jobStage">
+          <select class="mjc-raise-input" [(ngModel)]="jobStage" (ngModelChange)="onJobStageChange()">
             @for (s of stages; track s) {
               <option [value]="s">{{ s }}</option>
             }
@@ -94,18 +85,20 @@
         </div>
       </div>
 
-      <div class="mjc-raise-panel mjc-raise-panel-fabric mjc-raise-gap-t">
-        <div class="mjc-raise-grid mjc-raise-grid-2">
-          <div class="mjc-raise-field">
-            <label>Extra fabric issued (%)</label>
-            <input type="number" class="mjc-raise-input" [(ngModel)]="extraFabricIssuedPct" />
-          </div>
-          <div class="mjc-raise-field">
-            <label>Allowed fabric shrinkage (%)</label>
-            <input type="number" class="mjc-raise-input" [(ngModel)]="allowedShrinkagePct" placeholder="e.g. 5" />
+      @if (!isSublimationStage) {
+        <div class="mjc-raise-panel mjc-raise-panel-fabric mjc-raise-gap-t">
+          <div class="mjc-raise-grid mjc-raise-grid-2">
+            <div class="mjc-raise-field">
+              <label>Extra fabric issued (%)</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="extraFabricIssuedPct" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>Allowed fabric shrinkage (%)</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="allowedShrinkagePct" placeholder="e.g. 5" />
+            </div>
           </div>
         </div>
-      </div>
+      }
 
       <section class="mjc-raise-material mjc-raise-gap-t">
         <div class="mjc-raise-material-head">
@@ -136,11 +129,53 @@
             </select>
             <input class="mjc-raise-input" [(ngModel)]="row.processColour" placeholder="Colour" />
             <input type="number" class="mjc-raise-input" [(ngModel)]="row.quantity" min="0" />
-            <input class="mjc-raise-input" [(ngModel)]="row.uom" placeholder="UOM" />
+            <select class="mjc-raise-input" [(ngModel)]="row.uom">
+              <option value="Meters">Meters</option>
+              <option value="Yards">Yards</option>
+              <option value="Kgs">Kgs</option>
+              <option value="Pcs">Pcs</option>
+            </select>
             <button type="button" class="mjc-raise-row-remove" (click)="removeIssueRow($index)" title="Remove row">✕</button>
           </div>
         }
       </section>
+
+      @if (showSizeAllocationTable) {
+        <section class="mjc-raise-panel mjc-raise-panel-size-allocation mjc-raise-gap-t">
+          <div class="mjc-raise-material-head">
+            <h2 class="mjc-raise-section-title">Size allocation table</h2>
+          </div>
+          <div class="mjc-raise-size-grid">
+            <div class="mjc-raise-field">
+              <label>XS</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.xs" min="0" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>S</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.s" min="0" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>M</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.m" min="0" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>L</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.l" min="0" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>XL</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.xl" min="0" />
+            </div>
+            <div class="mjc-raise-field">
+              <label>XXL</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="sublimationSizeAllocation.xxl" min="0" />
+            </div>
+          </div>
+          <div class="mjc-raise-size-total">
+            Total allocated: {{ sublimationTotalQty }}
+          </div>
+        </section>
+      }
 
       <div class="mjc-raise-panel mjc-raise-panel-cost mjc-raise-gap-t">
         <div class="mjc-raise-grid mjc-raise-grid-4">
@@ -160,9 +195,9 @@
             <label>UOM</label>
             <select class="mjc-raise-input" [(ngModel)]="uom">
               <option value="Meters">Meters</option>
-              <option value="Pcs">Pcs</option>
-              <option value="Cones">Cones</option>
+              <option value="Yards">Yards</option>
               <option value="Kgs">Kgs</option>
+              <option value="Pcs">Pcs</option>
             </select>
           </div>
         </div>

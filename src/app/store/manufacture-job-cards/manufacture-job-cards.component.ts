@@ -336,6 +336,11 @@ export class ManufactureJobCardsComponent implements OnInit {
   }
 
   goToRaisePage(): void {
+    // Use absolute navigation so Raise always opens as a dedicated routed page.
+    if (this.storeId) {
+      void this.router.navigate(['/stores', this.storeId, 'manufacture-job-cards', 'raise']);
+      return;
+    }
     void this.router.navigate(['raise'], { relativeTo: this.route });
   }
 

@@ -41,6 +41,15 @@ interface RaiseIssueItemRow {
   uom: string;
 }
 
+interface SublimationSizeAllocation {
+  xs: number | null;
+  s: number | null;
+  m: number | null;
+  l: number | null;
+  xl: number | null;
+  xxl: number | null;
+}
+
 @Component({
   selector: 'app-manufacture-job-card-raise',
   standalone: true,
@@ -77,6 +86,14 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
   effectiveStartDate = new Date().toISOString().split('T')[0];
   deliveryDeadline = '';
   instructions = '';
+  sublimationSizeAllocation: SublimationSizeAllocation = {
+    xs: 0,
+    s: 0,
+    m: 0,
+    l: 0,
+    xl: 0,
+    xxl: 0
+  };
   issueRows: RaiseIssueItemRow[] = [
     {
       materialId: '',
@@ -88,7 +105,7 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
     }
   ];
 
-  readonly stages: JobStage[] = ['Cutting', 'Dyeing', 'Sublimation', 'Embroidery', 'Stitching', 'Finishing', 'Packing'];
+  readonly stages: JobStage[] = ['Cutting', 'Dyeing', 'Sublimation', 'Embroidery', 'Stitching', 'Finishing'];
   readonly priorities: Priority[] = ['Low', 'Medium', 'High'];
 
   constructor(
@@ -225,6 +242,36 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
     }
   }
 
+  onJobStageChange(): void {
+    if (this.jobStage !== 'Sublimation') {
+      this.resetSublimationSizeAllocation();
+    }
+  }
+
+  get isSublimationStage(): boolean {
+    return this.jobStage === 'Sublimation';
+  }
+
+  get showSizeAllocationTable(): boolean {
+    return this.jobStage === 'Sublimation' || this.jobStage === 'Stitching';
+  }
+
+  get sublimationTotalQty(): number {
+    const a = this.sublimationSizeAllocation;
+    return Number(a.xs || 0) + Number(a.s || 0) + Number(a.m || 0) + Number(a.l || 0) + Number(a.xl || 0) + Number(a.xxl || 0);
+  }
+
+  private resetSublimationSizeAllocation(): void {
+    this.sublimationSizeAllocation = {
+      xs: 0,
+      s: 0,
+      m: 0,
+      l: 0,
+      xl: 0,
+      xxl: 0
+    };
+  }
+
   get estLabourCost(): number {
     return (Number(this.plannedQty || 0) * Number(this.ratePerPiece || 0)) || 0;
   }
@@ -292,6 +339,17 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
       effectiveStartDate: this.effectiveStartDate,
       deliveryDeadline: this.deliveryDeadline || undefined,
       instructions: this.instructions || undefined,
+      sublimationSizeAllocation: this.jobStage === 'Sublimation'
+        ? this.stripUndefined({
+            xs: Number(this.sublimationSizeAllocation.xs || 0),
+            s: Number(this.sublimationSizeAllocation.s || 0),
+            m: Number(this.sublimationSizeAllocation.m || 0),
+            l: Number(this.sublimationSizeAllocation.l || 0),
+            xl: Number(this.sublimationSizeAllocation.xl || 0),
+            xxl: Number(this.sublimationSizeAllocation.xxl || 0),
+            total: this.sublimationTotalQty
+          })
+        : undefined,
       issuedQty: 0,
       receivedQty: 0,
       wastageQty: 0,
