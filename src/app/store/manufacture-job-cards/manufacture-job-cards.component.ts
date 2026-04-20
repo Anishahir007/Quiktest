@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   addDoc,
@@ -11,8 +11,7 @@ import {
   orderBy,
   query,
   limit,
-  updateDoc,
-  where
+  updateDoc
 } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 
@@ -30,21 +29,6 @@ interface ProcessFlowMeta {
   sameUnit: boolean;
   trackShrinkage: boolean;
   completeWhen: FlowCompleteMode;
-}
-
-interface SalesOrderStyle {
-  sampleId: string;
-  styleNo: string;
-  sampleName?: string;
-  totalQty: number;
-}
-
-interface SalesOrderRow {
-  id: string;
-  soNumber: string;
-  buyerName: string;
-  orderQty: number;
-  styles: SalesOrderStyle[];
 }
 
 interface MaterialRow {
@@ -109,14 +93,9 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   // Data
   jobCards: JobCardDoc[] = [];
-  salesOrders: SalesOrderRow[] = [];
   materials: MaterialRow[] = [];
-  agents: any[] = [];
-  karigars: any[] = [];
-  locations: string[] = ['Main store'];
 
   // UI state
-  showRaiseModal = false;
   showIssueModal = false;
   showReceiveModal = false;
   activeJobCard: JobCardDoc | null = null;
@@ -125,29 +104,6 @@ export class ManufactureJobCardsComponent implements OnInit {
   filterStage: 'All' | JobStage = 'All';
   filterStatus: 'All' | JobStatus = 'All';
   filterQuery = '';
-
-  // Raise Job Card form
-  slipNumber = '';
-  slipDate = new Date().toISOString().split('T')[0];
-  selectedSalesOrderId = '';
-  selectedStyleId = '';
-  priority: Priority = 'Medium';
-  jobStage: JobStage = 'Dyeing';
-  location = 'Main store';
-  agentType: AgentType = 'Internal Unit';
-  agentId = '';
-  karigarId = '';
-  extraFabricIssuedPct: number | null = 0;
-  allowedShrinkagePct: number | null = 0;
-  plannedQty: number | null = 0;
-  ratePerPiece: number | null = 0;
-  uom = 'Meters';
-  effectiveStartDate = new Date().toISOString().split('T')[0];
-  deliveryDeadline = '';
-  instructions = '';
-  issueRows: IssueItemRow[] = [
-    { materialId: '', materialName: '', partOf: 'N/A', quantity: null, uom: '-- UNIT --' }
-  ];
 
   // Issue modal
   issueDate = new Date().toISOString().split('T')[0];
@@ -164,7 +120,6 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   readonly stages: JobStage[] = ['Cutting', 'Dyeing', 'Sublimation', 'Embroidery', 'Stitching', 'Finishing', 'Packing'];
   readonly statuses: JobStatus[] = ['Issued', 'In-Progress', 'Completed'];
-  readonly priorities: Priority[] = ['Low', 'Medium', 'High'];
 
   /** Per-stage Issue → Receive tracking (QC/Packing mapped to Packing). */
   getProcessFlowMeta(stage: JobStage): ProcessFlowMeta {
@@ -258,6 +213,7 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private toast: ToastService
   ) {}
@@ -276,15 +232,8 @@ export class ManufactureJobCardsComponent implements OnInit {
   }
 
   private bootstrap(): void {
-    this.loadSalesOrders();
     this.loadMaterials();
-    this.loadAgentsAndKarigars();
     this.loadJobCards();
-    this.generateSlipNumber();
-  }
-
-  private stripUndefined<T extends Record<string, any>>(obj: T): Partial<T> {
-    return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
   }
 
   private async loadJobCards(): Promise<void> {
@@ -336,30 +285,6 @@ export class ManufactureJobCardsComponent implements OnInit {
     };
   }
 
-  private async loadSalesOrders(): Promise<void> {
-    try {
-      const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
-      const snap = await getDocs(query(ref, limit(500)));
-      this.salesOrders = snap.docs.map(d => {
-        const data = d.data() as any;
-        return {
-          id: d.id,
-          soNumber: String(data['soNumber'] ?? ''),
-          buyerName: String(data['buyerName'] ?? data['buyerEntity'] ?? ''),
-          orderQty: Number(data['orderQty'] || 0),
-          styles: (data['styles'] || []).map((s: any) => ({
-            sampleId: String(s['sampleId'] ?? ''),
-            styleNo: String(s['styleNo'] ?? ''),
-            sampleName: String(s['sampleName'] ?? ''),
-            totalQty: Number(s['totalQty'] || 0)
-          }))
-        };
-      });
-    } catch (e) {
-      console.error(e);
-    }
-  }
-
   private async loadMaterials(): Promise<void> {
     try {
       // Manufacturer flow: prefer manufacture inventory items as material source.
@@ -399,35 +324,6 @@ export class ManufactureJobCardsComponent implements OnInit {
     }
   }
 
-  private async loadAgentsAndKarigars(): Promise<void> {
-    try {
-      const agentsRef = collection(this.firestore, `stores/${this.storeId}/agents`);
-      const karigarsRef = collection(this.firestore, `stores/${this.storeId}/karigars`);
-      const [aSnap, kSnap] = await Promise.all([getDocs(query(agentsRef, limit(100))), getDocs(query(karigarsRef, limit(100)))]);
-      this.agents = aSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      this.karigars = kSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (e) {
-      console.error(e);
-    }
-  }
-
-  private async generateSlipNumber(): Promise<void> {
-    try {
-      const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards`);
-      const q = query(ref, orderBy('slipNumber', 'desc'), limit(1));
-      const snap = await getDocs(q);
-      let nextNum = 9001;
-      if (!snap.empty) {
-        const last = String(snap.docs[0].data()['slipNumber'] ?? '');
-        const m = last.match(/SLIP-(\d+)/);
-        if (m) nextNum = Number(m[1]) + 1;
-      }
-      this.slipNumber = `SLIP-${nextNum}`;
-    } catch {
-      this.slipNumber = `SLIP-${Date.now()}`;
-    }
-  }
-
   get filteredJobCards(): JobCardDoc[] {
     let list = [...this.jobCards];
     if (this.filterStage !== 'All') list = list.filter((j) => j.jobStage === this.filterStage);
@@ -439,154 +335,30 @@ export class ManufactureJobCardsComponent implements OnInit {
     return list;
   }
 
-  openRaiseModal(): void {
-    this.showRaiseModal = true;
-    this.resetRaiseForm();
+  goToRaisePage(): void {
+    void this.router.navigate(['raise'], { relativeTo: this.route });
   }
 
-  closeRaiseModal(): void {
-    this.showRaiseModal = false;
+  addIssueModalRow(): void {
+    this.issueModalRows.push({
+      materialId: '',
+      materialName: '',
+      partOf: 'N/A',
+      quantity: null,
+      uom: '-- UNIT --'
+    });
   }
 
-  private resetRaiseForm(): void {
-    this.slipDate = new Date().toISOString().split('T')[0];
-    this.selectedSalesOrderId = '';
-    this.selectedStyleId = '';
-    this.priority = 'Medium';
-    this.jobStage = 'Dyeing';
-    this.location = 'Main store';
-    this.agentType = 'Internal Unit';
-    this.agentId = '';
-    this.karigarId = '';
-    this.extraFabricIssuedPct = 0;
-    this.allowedShrinkagePct = 0;
-    this.plannedQty = 0;
-    this.ratePerPiece = 0;
-    this.uom = 'Meters';
-    this.effectiveStartDate = new Date().toISOString().split('T')[0];
-    this.deliveryDeadline = '';
-    this.instructions = '';
-    this.issueRows = [{ materialId: '', materialName: '', partOf: 'N/A', quantity: null, uom: '-- UNIT --' }];
-    this.generateSlipNumber();
+  removeIssueModalRow(idx: number): void {
+    if (this.issueModalRows.length <= 1) return;
+    this.issueModalRows.splice(idx, 1);
   }
 
-  get selectedSalesOrder(): SalesOrderRow | null {
-    return this.salesOrders.find((s) => s.id === this.selectedSalesOrderId) ?? null;
-  }
-
-  onSalesOrderSelect(): void {
-    this.selectedStyleId = '';
-  }
-
-  onStyleSelect(): void {
-    const st = this.selectedSalesOrder?.styles.find((x) => x.sampleId === this.selectedStyleId);
-    if (st) {
-      this.plannedQty = st.totalQty;
-    }
-    this.calculateEstLabour();
-  }
-
-  calculateEstLabour(): void {
-    const qty = Number(this.plannedQty || 0);
-    const rate = Number(this.ratePerPiece || 0);
-    // keep in sync with screenshots: est labour cost = qty * rate
-    // store as number
-  }
-
-  get estLabourCost(): number {
-    return (Number(this.plannedQty || 0) * Number(this.ratePerPiece || 0)) || 0;
-  }
-
-  addIssueRow(target: 'raise' | 'issue'): void {
-    const row: IssueItemRow = { materialId: '', materialName: '', partOf: 'N/A', quantity: null, uom: '-- UNIT --' };
-    if (target === 'raise') this.issueRows.push(row);
-    else this.issueModalRows.push(row);
-  }
-
-  removeIssueRow(target: 'raise' | 'issue', idx: number): void {
-    const list = target === 'raise' ? this.issueRows : this.issueModalRows;
-    if (list.length <= 1) return;
-    list.splice(idx, 1);
-  }
-
-  onMaterialPick(target: 'raise' | 'issue', idx: number): void {
-    const list = target === 'raise' ? this.issueRows : this.issueModalRows;
-    const row = list[idx];
+  onIssueModalMaterialPick(idx: number): void {
+    const row = this.issueModalRows[idx];
     const m = this.materials.find((x) => x.id === row.materialId);
     row.materialName = m?.materialName || '';
     row.uom = m?.unit || row.uom;
-  }
-
-  async confirmRaiseJobCard(): Promise<void> {
-    if (!this.storeId) return;
-    if (!this.selectedSalesOrderId) return this.toast.show('Select sales order', 'error');
-    if (!this.selectedStyleId) return this.toast.show('Select style', 'error');
-    if (!this.plannedQty || Number(this.plannedQty) <= 0) return this.toast.show('Enter planned qty', 'error');
-
-    const so = this.selectedSalesOrder;
-    const st = so?.styles.find((x) => x.sampleId === this.selectedStyleId);
-    const agent = this.agents.find((a) => a.id === this.agentId);
-    const karigar = this.karigars.find((k) => k.id === this.karigarId);
-
-    const payload = this.stripUndefined({
-      slipNumber: this.slipNumber,
-      slipDate: this.slipDate,
-      salesOrderId: this.selectedSalesOrderId,
-      salesOrderNumber: so?.soNumber || '',
-      styleId: this.selectedStyleId,
-      styleNo: st?.styleNo || '',
-      styleName: st?.sampleName || '',
-      jobStage: this.jobStage,
-      location: this.location,
-      priority: this.priority,
-      agentType: this.agentType,
-      agentId: this.agentId || undefined,
-      agentName: agent ? (agent.name || agent.fullName || '') : undefined,
-      karigarId: this.karigarId || undefined,
-      karigarName: karigar ? (karigar.fullName || karigar.name || '') : undefined,
-      extraFabricIssuedPct: Number(this.extraFabricIssuedPct || 0),
-      allowedShrinkagePct: Number(this.allowedShrinkagePct || 0),
-      plannedQty: Number(this.plannedQty || 0),
-      ratePerPiece: Number(this.ratePerPiece || 0),
-      estLabourCost: this.estLabourCost,
-      uom: this.uom,
-      effectiveStartDate: this.effectiveStartDate,
-      deliveryDeadline: this.deliveryDeadline || undefined,
-      instructions: this.instructions || undefined,
-      issuedQty: 0,
-      receivedQty: 0,
-      wastageQty: 0,
-      status: 'Issued' as JobStatus,
-      createdAt: new Date()
-    });
-
-    try {
-      const ref = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards`);
-      const docRef = await addDoc(ref, payload);
-
-      // Save initial material plan as subcollection (optional)
-      const planned = this.issueRows
-        .filter((r) => r.materialId && Number(r.quantity || 0) > 0)
-        .map((r) => ({
-          materialId: r.materialId,
-          materialName: r.materialName,
-          partOf: r.partOf,
-          quantity: Number(r.quantity || 0),
-          uom: r.uom,
-          createdAt: new Date()
-        }));
-      if (planned.length) {
-        const subRef = collection(this.firestore, `stores/${this.storeId}/manufactureJobCards/${docRef.id}/plannedMaterials`);
-        await Promise.all(planned.map((p) => addDoc(subRef, p)));
-      }
-
-      this.toast.show('Job card raised', 'success');
-      this.showRaiseModal = false;
-      await this.loadJobCards();
-    } catch (e) {
-      console.error(e);
-      this.toast.show('Failed to raise job card', 'error');
-    }
   }
 
   openIssueModal(j: JobCardDoc): void {
@@ -731,6 +503,70 @@ export class ManufactureJobCardsComponent implements OnInit {
       console.error(e);
       this.toast.show('Failed to receive output', 'error');
     }
+  }
+
+  /** Hide production actions once the card is completed; Issued jobs still need Issue Material first. */
+  showIssueReceiveActions(j: JobCardDoc): boolean {
+    return j.status !== 'Completed';
+  }
+
+  jobStageLabel(stage: JobStage): string {
+    return String(stage || '').toUpperCase();
+  }
+
+  statusDisplay(s: JobStatus): string {
+    switch (s) {
+      case 'Completed':
+        return 'COMPLETED';
+      case 'In-Progress':
+        return 'IN-PROGRESS';
+      default:
+        return 'ISSUED';
+    }
+  }
+
+  statusPillClass(s: JobStatus): string {
+    if (s === 'Completed') return 'is-done';
+    if (s === 'In-Progress') return 'is-active';
+    return 'is-issued';
+  }
+
+  priorityDisplay(p: Priority): string {
+    return `${String(p || '').toUpperCase()} PRIORITY`;
+  }
+
+  priorityPillClass(p: Priority): string {
+    if (p === 'High') return 'is-high';
+    if (p === 'Medium') return 'is-medium';
+    return 'is-low';
+  }
+
+  locationDisplay(loc: string): string {
+    return (loc || '—').toUpperCase();
+  }
+
+  agentMetaLine(j: JobCardDoc): string {
+    const tag = j.agentType === 'External Vendor' ? 'EXTERNAL' : 'INTERNAL';
+    const name = (j.agentName || '').trim();
+    if (!name) return `— (${tag})`;
+    return `${name} (${tag})`;
+  }
+
+  /** Primary UOM label for metric tiles (matches card UOM). */
+  metricUomDisplay(j: JobCardDoc): string {
+    const u = String(j.uom || '').trim();
+    if (!u) return '—';
+    if (/^meters?$/i.test(u)) return 'METERS';
+    if (/^pcs?$/i.test(u)) return 'PCS';
+    return u.toUpperCase();
+  }
+
+  onEditJobCard(j: JobCardDoc): void {
+    this.toast.show(`Edit ${j.slipNumber} — coming soon`, 'info');
+  }
+
+  onViewJobCard(j: JobCardDoc): void {
+    this.toast.show(`View ${j.slipNumber} — coming soon`, 'info');
   }
 }
 
