@@ -452,7 +452,7 @@ export class InvoiceService {
         const qty = Number(item.quantity || 0);
         const rate = Number(item.unitPrice || 0);
         const amount = Number(item.total || 0);
-        const desc = `${item.name}${item.size ? ` (${item.size})` : ""}${item.sku ? ` [${item.sku}]` : ""}`;
+        const desc = `${item.sku || "-"}`;
         return `
           <tr>
             <td class="c">${index + 1}</td>
@@ -1354,7 +1354,7 @@ export class InvoiceService {
             (item, index) => `
           <tr>
             <td class="text-center">${index + 1}</td>
-            <td>${item.name}${item.size ? ` (${item.size})` : ""}${item.sku ? ` [${item.sku}]` : ""}<br><small style="color: #666; font-size: 9px;">HSN: ${item.hsn || "621142"}</small></td>
+            <td>${item.sku || "-"}<br><small style="color: #666; font-size: 9px;">HSN: ${item.hsn || "621142"}</small></td>
             <td class="text-center">${item.quantity}</td>
             <td class="text-right">₹${item.unitPrice.toFixed(2)}</td>
             <td class="text-right"><strong>₹${item.total.toFixed(2)}</strong></td>

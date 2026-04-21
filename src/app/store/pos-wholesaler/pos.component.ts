@@ -150,6 +150,7 @@ export class PosComponent implements OnInit {
 
   // Order Items
   orderItems: OrderItem[] = [];
+  editingPriceItemKey: string | null = null;
 
   // Totals
   totals: Totals = {
@@ -1980,6 +1981,40 @@ export class PosComponent implements OnInit {
     }
   }
 
+  onPriceChange(item: OrderItem, newPriceStr: string): void {
+    const parsed = Number(newPriceStr);
+    if (!Number.isFinite(parsed)) return;
+    item.price = Math.max(0, parsed);
+    item.total = item.price * item.qty;
+    this.calculateTotals();
+  }
+
+  onPriceBlur(item: OrderItem, event?: Event): void {
+    if (!Number.isFinite(item.price) || item.price < 0) {
+      item.price = 0;
+    }
+    item.price = Math.round(item.price * 100) / 100;
+    item.total = item.price * item.qty;
+    this.calculateTotals();
+    if (event) {
+      const inputElement = event.target as HTMLInputElement;
+      if (inputElement) inputElement.value = item.price.toFixed(2);
+    }
+    this.editingPriceItemKey = null;
+  }
+
+  getOrderItemKey(item: OrderItem): string {
+    return `${item.productId}__${item.selectedOptionId}`;
+  }
+
+  isEditingPrice(item: OrderItem): boolean {
+    return this.editingPriceItemKey === this.getOrderItemKey(item);
+  }
+
+  startPriceEdit(item: OrderItem): void {
+    this.editingPriceItemKey = this.getOrderItemKey(item);
+  }
+
   /**
    * Check if any item in the order has quantity exceeding available inventory
    */
@@ -2991,7 +3026,7 @@ export class PosComponent implements OnInit {
                 }
                 const newSizes = aggregateSizesFromColorVariants(colorVariants as any);
                 const totalInventory = totalInventoryFromColorVariants(colorVariants as any);
-                t.update(productRef, { colorVariants, sizes: newSizes, totalInventory });
+                t.update(productRef, { colorVariants, sizes: newSizes, totalInventory, price: Number(item.price || 0) });
               } else {
                 const locationStock: Record<string, Record<string, number>> =
                   (product?.['locationStock'] && typeof product?.['locationStock'] === 'object')
@@ -3006,7 +3041,7 @@ export class PosComponent implements OnInit {
                   branch[key] = Math.max(0, current - item.qty);
                 }
                 locationStock[locId] = branch;
-                t.update(productRef, { locationStock });
+                t.update(productRef, { locationStock, price: Number(item.price || 0) });
               }
             } else {
               const sizes = product?.['sizes'] || [];
@@ -3017,7 +3052,7 @@ export class PosComponent implements OnInit {
                   }
                   return s;
                 });
-                t.update(productRef, { sizes: updatedSizes });
+                t.update(productRef, { sizes: updatedSizes, price: Number(item.price || 0) });
               } else {
                 const locationStock: Record<string, Record<string, number>> =
                   (product?.['locationStock'] && typeof product?.['locationStock'] === 'object') ? { ...product['locationStock'] } : {};
@@ -3027,7 +3062,7 @@ export class PosComponent implements OnInit {
                   branch[sizeLabel] = Math.max(0, current - item.qty);
                 }
                 locationStock[locId] = branch;
-                t.update(productRef, { locationStock });
+                t.update(productRef, { locationStock, price: Number(item.price || 0) });
               }
             }
           }

@@ -231,12 +231,12 @@
                   <td>
                     <div class="quantity-wrapper">
                       <div class="quantity-controls">
-                        <button 
+                        <!-- <button 
                           type="button"
                           class="quantity-btn" 
                           (click)="updateQuantity(item, -1)"
                           [disabled]="item.qty <= 1"
-                        >-</button>
+                        >-</button> -->
                         <input 
                           type="number" 
                           class="quantity-input" 
@@ -249,12 +249,12 @@
                           (keydown.enter)="$any($event.target).blur()"
                           [title]="item.availableInventory !== undefined && item.qty > item.availableInventory ? 'Out of quantity - Only ' + item.availableInventory + ' available' : ''"
                         />
-                        <button 
+                        <!-- <button 
                           type="button"
                           class="quantity-btn" 
                           (click)="updateQuantity(item, 1)"
                           [disabled]="item.availableInventory !== undefined && item.qty >= item.availableInventory"
-                        >+</button>
+                        >+</button> -->
                       </div>
                       @if (item.availableInventory !== undefined) {
                         <div class="inventory-info" [class.out-of-stock]="item.qty > item.availableInventory">
@@ -266,7 +266,33 @@
                       }
                     </div>
                   </td>
-                  <td>₹{{ item.price | number:'1.2-2' }}</td>
+                  <td>
+                    @if (isEditingPrice(item)) {
+                      <div class="input-group input-group-sm price-edit-group">
+                        <span class="input-group-text">₹</span>
+                        <input
+                          type="number"
+                          class="form-control text-end"
+                          [value]="item.price"
+                          min="0"
+                          step="0.01"
+                          autofocus
+                          (input)="onPriceChange(item, $any($event.target).value)"
+                          (blur)="onPriceBlur(item, $event)"
+                          (keydown.enter)="$any($event.target).blur()"
+                        />
+                      </div>
+                    } @else {
+                      <button
+                        type="button"
+                        class="price-display-btn"
+                        (click)="startPriceEdit(item)"
+                        title="Click to edit price"
+                      >
+                        ₹{{ item.price | number:'1.2-2' }}
+                      </button>
+                    }
+                  </td>
                   <td>₹{{ item.total | number:'1.2-2' }}</td>
                   <td>
                     <button class="btn btn-sm btn-danger" (click)="removeItem(item)">
@@ -341,8 +367,6 @@
               style="width: auto; min-width: 100px;"
               [(ngModel)]="discountType"
               (ngModelChange)="calculateTotals()"
-              [disabled]="!!selectedCustomer"
-              [title]="selectedCustomer ? 'Discount auto-applied from selected customer profile' : ''"
             >
               <option [ngValue]="null">None</option>
               <option value="percentage">Percentage %</option>
@@ -355,7 +379,6 @@
               style="width: 90px;"
               [(ngModel)]="discountValue"
               (ngModelChange)="calculateTotals()"
-              [disabled]="!!selectedCustomer"
               [min]="0"
               [max]="discountType === 'percentage' ? 100 : 999999"
               [step]="discountType === 'percentage' ? 1 : 0.01"
@@ -364,7 +387,7 @@
           </div>
           @if (selectedCustomer) {
             <small class="text-muted d-block mt-1">
-              Customer discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (auto-applied, locked)
+              Customer default discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (you can edit in POS)
             </small>
           }
         </div>

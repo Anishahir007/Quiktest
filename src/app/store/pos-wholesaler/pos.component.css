@@ -2,7 +2,7 @@
   height: calc(100vh - 60px);
   min-height: 320px;
   background: #f5f5f5;
-  padding: 1rem;
+  /* padding: 1rem; */
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -11,7 +11,7 @@
 .pos-layout {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  /* gap: 1rem; */
   flex: 1;
   min-height: 0;
 }
@@ -19,7 +19,7 @@
 @media (min-width: 1201px) {
   .pos-layout {
     display: grid;
-    grid-template-columns: 1.5fr 1fr;
+    grid-template-columns: 1.7fr 1fr;
     grid-template-rows: 1fr;
     flex-direction: initial;
     min-height: 0;
@@ -553,6 +553,26 @@
 .quantity-input.out-of-stock:focus {
   border-color: #dc3545;
   box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.25);
+}
+
+.price-edit-group {
+  width: 88px;
+}
+
+.price-display-btn {
+  width: 90px;
+  border: 1px solid #d7dce2;
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.275rem 0.5rem;
+  text-align: right;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.price-display-btn:hover {
+  border-color: #9ca3af;
+  background: #f9fafb;
 }
 
 .inventory-info {
