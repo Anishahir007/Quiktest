@@ -23,6 +23,7 @@ interface CreditNoteRow {
   createdAt: Date | null;
   redeemedAt: Date | null;
   redeemedAmount: number;
+  remainingAmount: number;
   issuedBy: string;
   rowHighlightClass?: string;
 }
@@ -70,6 +71,7 @@ export class CreditNotesComponent implements OnInit {
     { label: 'Customer', field: 'customerName' },
     { label: 'Order #', field: 'orderNumber' },
     { label: 'Amount (₹)', field: 'amount' },
+    { label: 'Remaining (₹)', field: 'remainingAmount' },
     { label: 'Status', field: 'status' },
     { label: 'Redeemed On', field: 'redeemedAt' }
   ];
@@ -131,6 +133,9 @@ export class CreditNotesComponent implements OnInit {
     const createdAt = this.toDate(note?.createdAt);
     const redeemedAt = this.toDate(note?.redeemedAt);
     const status = (note?.status || 'issued') as CreditNoteRow['status'];
+    const amount = Number(note?.amount || 0);
+    const redeemedAmount = Number(note?.redeemedAmount || 0);
+    const remainingAmount = Math.max(0, Number(note?.remainingAmount ?? (amount - redeemedAmount)));
 
     return {
       id: note?.id || note?.creditNoteId || '-',
@@ -139,11 +144,12 @@ export class CreditNotesComponent implements OnInit {
       customerName: note?.customerName || '—',
       customerPhone: note?.customerPhone || '',
       customerEmail: note?.customerEmail || '',
-      amount: Number(note?.amount || 0),
+      amount,
       status,
       createdAt,
       redeemedAt,
-      redeemedAmount: Number(note?.redeemedAmount || 0),
+      redeemedAmount,
+      remainingAmount,
       issuedBy: note?.issuedBy || '',
       rowHighlightClass: this.getRowHighlight(status)
     };
@@ -176,7 +182,7 @@ export class CreditNotesComponent implements OnInit {
 
       if (note.status === 'issued') {
         pendingCount += 1;
-        pendingAmount += note.amount;
+        pendingAmount += note.remainingAmount;
       }
     });
 
