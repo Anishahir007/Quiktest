@@ -651,6 +651,17 @@ export class GstReportComponent implements OnInit {
     this.downloadCSV(csv, filename);
   }
 
+  exportToJson(): void {
+    const payload = this.getCurrentJsonPayload();
+    if (!payload) {
+      alert('No data available to export');
+      return;
+    }
+
+    const filename = `${this.reportType}_${this.startDateStr}_${this.endDateStr}.json`;
+    this.downloadJSON(payload, filename);
+  }
+
   closeComplianceModal(): void {
     this.showComplianceModal = false;
     this.complianceResult = null;
@@ -1093,6 +1104,53 @@ export class GstReportComponent implements OnInit {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  }
+
+  private downloadJSON(payload: unknown, filename: string): void {
+    const json = JSON.stringify(payload, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  private getCurrentJsonPayload(): unknown {
+    const meta = {
+      reportType: this.reportType,
+      reportLabel: this.getReportLabel(),
+      period: {
+        startDate: this.startDateStr,
+        endDate: this.endDateStr
+      },
+      filters: this.filters,
+      summary: this.summary
+    };
+
+    if (this.reportType === 'gstr-1-summary') {
+      if (!this.gstr1Data) return null;
+      return { ...meta, data: this.gstr1Data };
+    }
+    if (this.reportType === 'gstr-2a') {
+      if (!this.gstr2aData) return null;
+      return { ...meta, data: this.gstr2aData };
+    }
+    if (this.reportType === 'gstr-2b') {
+      if (!this.gstr2bData) return null;
+      return { ...meta, data: this.gstr2bData };
+    }
+    if (this.reportType === 'gstr-3b-summary') {
+      if (!this.gstr3bData) return null;
+      return { ...meta, data: this.gstr3bData };
+    }
+
+    const rows = this.getCurrentData();
+    if (!rows || rows.length === 0) return null;
+    return { ...meta, data: rows };
   }
 
   // ==================== UTILITIES ====================

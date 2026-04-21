@@ -19,7 +19,7 @@ import {
 } from '@angular/fire/firestore';
 import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
-import { InvoiceService, InvoiceData } from './services/invoice.service';
+import { InvoiceService, InvoiceData } from './services/wholesaler.invoice.service';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
 import { CreditManagementService } from '../credit-management/credit-management.service';
@@ -692,7 +692,22 @@ export class PosComponent implements OnInit {
     return '';
   }
 
-  generateOrderNumber(): string {
+  private normalizeInvoicePrefix(raw: unknown): string {
+    const cleaned = String(raw ?? '').trim();
+    return cleaned || 'ORD-';
+  }
+
+  private normalizeInvoiceSeriesStart(raw: unknown): number {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return 1;
+    return Math.max(1, Math.floor(parsed));
+  }
+
+  generateOrderNumber(sequence?: number, prefix?: string): string {
+    if (typeof sequence === 'number' && Number.isFinite(sequence) && sequence > 0) {
+      const safePrefix = this.normalizeInvoicePrefix(prefix);
+      return `${safePrefix}${String(Math.floor(sequence)).padStart(5, '0')}`;
+    }
     const timestamp = Date.now();
     const random = Math.floor(Math.random() * 1000);
     return `ORD-${timestamp}-${random}`;
@@ -2856,9 +2871,7 @@ export class PosComponent implements OnInit {
         });
       }
 
-      // Generate order number
-      const orderNumber = this.generateOrderNumber();
-      orderData.orderNumber = orderNumber;
+      let orderNumber = '';
 
       let savedOrderId = '';
 
@@ -2922,11 +2935,28 @@ export class PosComponent implements OnInit {
           }
         }
 
+        // Read customisation to atomically reserve next wholesaler invoice sequence
+        const customRef = doc(this.firestore, `stores/${this.storeId}/settings/customisation`);
+        const customSnap = await t.get(customRef);
+        const customData = customSnap.exists() ? (customSnap.data() as any) : {};
+        const seriesPrefix = this.normalizeInvoicePrefix(customData?.wholesalerInvoicePrefix);
+        const seriesStart = this.normalizeInvoiceSeriesStart(customData?.wholesalerInvoiceSeriesStart);
+        const currentNext = Number(customData?.wholesalerInvoiceSeriesNext);
+        const reservedSequence =
+          Number.isFinite(currentNext) && currentNext > 0
+            ? Math.max(seriesStart, Math.floor(currentNext))
+            : seriesStart;
+        orderNumber = this.generateOrderNumber(reservedSequence, seriesPrefix);
+
         // STEP 2: Now do all writes (ALL WRITES AFTER READS)
+        orderData.orderNumber = orderNumber;
         // Create order
         const orderRef = doc(collection(this.firestore, `stores/${this.storeId}/orders`));
         savedOrderId = orderRef.id;
         t.set(orderRef, orderData);
+        t.set(customRef, {
+          wholesalerInvoiceSeriesNext: reservedSequence + 1
+        }, { merge: true });
 
         // Update inventory for all products
         for (const { ref: productRef, snap: productSnap, item } of productSnaps) {

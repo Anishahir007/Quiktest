@@ -46,6 +46,7 @@ export class ViewPurchaseComponent implements OnInit {
 
   /** Shown on purchase order PDF (Supplier ref, despatch, destination, etc.) */
   poPdfFields = {
+    invoiceNo: '',
     supplierRef: '',
     otherReference: '',
     despatchThrough: '',
@@ -92,6 +93,7 @@ export class ViewPurchaseComponent implements OnInit {
       const data = snap.data() as any;
       this.purchase = { id: snap.id, ...data };
       this.poPdfFields = {
+        invoiceNo: String(data?.manualInvoiceNo ?? data?.invoiceNo ?? '').trim(),
         supplierRef: String(data?.supplierRef ?? '').trim(),
         otherReference: String(data?.otherReference ?? '').trim(),
         despatchThrough: String(data?.despatchThrough ?? '').trim(),
@@ -277,6 +279,7 @@ export class ViewPurchaseComponent implements OnInit {
     try {
       const ref = doc(this.firestore, `stores/${this.storeId}/purchases/${this.purchaseId}`);
       const payload = {
+        manualInvoiceNo: this.poPdfFields.invoiceNo.trim(),
         supplierRef: this.poPdfFields.supplierRef.trim(),
         otherReference: this.poPdfFields.otherReference.trim(),
         despatchThrough: this.poPdfFields.despatchThrough.trim(),
@@ -467,48 +470,35 @@ export class ViewPurchaseComponent implements OnInit {
         const vendorSnap = await getDoc(vendorRef);
         if (vendorSnap.exists()) vendorData = vendorSnap.data();
       }
-      const hasGrn = !!this.purchase?.grn?.items?.length;
       const productCache = new Map<string, Record<string, unknown> | null>();
-      const invoiceItems: PurchaseInvoiceData['items'] = hasGrn
-        ? (
-            await Promise.all(
-              (this.purchase.grn.items || []).map(async (it: any) => {
-                const quantity = Number(it.receivedQty || 0);
-                if (quantity <= 0) return null;
-                const row = it as Record<string, unknown>;
-                const imageUrl = await this.resolveLineImageForPdf(row, productCache);
-                return {
-                  name: it.productName,
-                  sku: it.sku || '',
-                  size: it.sizeLabel || '',
-                  quantity,
-                  unitPrice: Number(it.unitCost || 0),
-                  total: quantity * Number(it.unitCost || 0),
-                  ...(imageUrl ? { imageUrl } : {})
-                };
-              })
-            )
-          ).filter((x): x is NonNullable<typeof x> => x != null)
-        : await Promise.all(
-            this.viewLines.map(async (l) => {
-              const row = {
-                productId: l.productId,
-                variantId: l.variantId || '',
-                productName: l.productName
-              } as Record<string, unknown>;
-              const imageUrl = await this.resolveLineImageForPdf(row, productCache);
-              const qty = l.receivedQty || l.orderedQty;
-              return {
-                name: l.productName,
-                sku: l.sku,
-                size: l.sizeLabel,
-                quantity: qty,
-                unitPrice: l.unitCost,
-                total: qty * l.unitCost,
-                ...(imageUrl ? { imageUrl } : {})
-              };
-            })
-          );
+      const hasAnyReceivedQty = this.viewLines.some((l) => Number(l.receivedQty || 0) > 0);
+      const invoiceItems: PurchaseInvoiceData['items'] = (
+        await Promise.all(
+          this.viewLines.map(async (l) => {
+            const qty = hasAnyReceivedQty ? Number(l.receivedQty || 0) : Number(l.orderedQty || 0);
+            if (qty <= 0) return null;
+            const row = {
+              productId: l.productId,
+              variantId: l.variantId || '',
+              productName: l.productName
+            } as Record<string, unknown>;
+            const imageUrl = await this.resolveLineImageForPdf(row, productCache);
+            return {
+              name: l.productName,
+              sku: l.sku,
+              size: l.sizeLabel,
+              quantity: qty,
+              unitPrice: l.unitCost,
+              total: qty * l.unitCost,
+              ...(imageUrl ? { imageUrl } : {})
+            };
+          })
+        )
+      ).filter((x): x is NonNullable<typeof x> => x != null);
+      if (!invoiceItems.length) {
+        this.toast.show('No quantity available for invoice', 'error');
+        return;
+      }
       const subtotal = invoiceItems.reduce((s: number, it: any) => s + it.total, 0);
       const invDate = this.purchase.invoiceDate?.toDate ? this.purchase.invoiceDate.toDate() : new Date(this.purchase.invoiceDate || Date.now());
       const expDel = this.purchase.expectedDeliveryDate?.toDate
@@ -547,10 +537,11 @@ export class ViewPurchaseComponent implements OnInit {
         Number(this.purchase.charges?.other || 0) -
         Number(this.purchase.charges?.discount || 0);
       const taxObj = this.purchase.tax || {};
+      const manualInvoiceNo = this.poPdfFields.invoiceNo.trim();
 
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: this.purchaseId,
-        invoiceNo: this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
+        invoiceNo: manualInvoiceNo || this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
         invoiceDate: invDate,
         deliveryDate: expDel,
         expectedDeliveryDate: expDel,
@@ -665,7 +656,7 @@ export class ViewPurchaseComponent implements OnInit {
 
       const invoiceData: PurchaseInvoiceData = {
         purchaseId: this.purchaseId,
-        invoiceNo: batch.invoiceNo || this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
+        invoiceNo: this.poPdfFields.invoiceNo.trim() || batch.invoiceNo || this.purchase.grn?.invoiceNo || this.purchase.invoiceNo || this.purchaseId,
         invoiceDate: invDate,
         vendor: {
           name: vendorData.name || this.purchase.vendorName,

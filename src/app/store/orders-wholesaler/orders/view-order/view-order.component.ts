@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ReturnInvoiceService, CreditNoteData } from '../../services/return-invoice.service';
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
-import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { InvoiceService, InvoiceData } from '../../../pos-wholesaler/services/wholesaler.invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 
 // --- Types copied from CheckoutComponent ---
@@ -1765,18 +1765,38 @@ export class ViewOrderComponent implements OnInit {
     }
 
     const map = new Map<string, OrderItem>();
+    const buildInvoiceLineKey = (item: any, fallbackIndex: number): string => {
+      const sizeKey = String(
+        item?.selectedSize ||
+        (Array.isArray(item?.selectedSetSizes) ? item.selectedSetSizes.join('|') : '') ||
+        item?.size ||
+        ''
+      );
+      const optionKey = String(item?.selectedOptionId || '');
+      const skuKey = String(item?.sku || '');
+      const priceKey = Number(item?.unitPrice ?? item?.price ?? 0);
+      const baseKey = String(item?.id || item?.productId || item?.name || `line-${fallbackIndex}`);
+      // Keep each visual invoice row unique by including variant/size/price context.
+      return [baseKey, optionKey, sizeKey, skuKey, priceKey].join('::');
+    };
 
     if (Array.isArray(this.order?.items)) {
-      for (const item of this.order.items) {
-        const key = item.id || item.productId || item.name;
+      this.order.items.forEach((item: any, index: number) => {
+        const key = buildInvoiceLineKey(item, index);
         const cloned: OrderItem = {
           ...item,
           quantity: Number(item.quantity || 0),
           unitPrice: Number(item.unitPrice || item.price || 0),
           total: this.money(Number(item.unitPrice || item.price || 0) * Number(item.quantity || 0))
         };
-        map.set(key, cloned);
-      }
+        const existing = map.get(key);
+        if (existing) {
+          existing.quantity = Number(existing.quantity || 0) + cloned.quantity;
+          existing.total = this.money(existing.unitPrice * existing.quantity);
+        } else {
+          map.set(key, cloned);
+        }
+      });
     }
 
     if (Array.isArray(this.order?.returnHistory)) {

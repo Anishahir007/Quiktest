@@ -301,6 +301,38 @@
           <code class="ms-1">{{ skuGenPreviewLine }}</code>
         </p>
       </div>
+      @if (isWholesalerStore) {
+        <div class="shopify-card">
+          <label class="form-label">Wholesaler Invoice Number Series</label>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Invoice Prefix</label>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="customisation.wholesalerInvoicePrefix"
+                name="wholesalerInvoicePrefix"
+                placeholder="ORD-"
+                maxlength="20"
+              />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Start From</label>
+              <input
+                type="number"
+                class="form-control"
+                min="1"
+                step="1"
+                [(ngModel)]="customisation.wholesalerInvoiceSeriesStart"
+                name="wholesalerInvoiceSeriesStart"
+              />
+            </div>
+          </div>
+          <small class="text-muted d-block mt-2">
+            Ye setting sirf wholesaler invoices ke liye hai. Next invoice isi start series se aage continue karega.
+          </small>
+        </div>
+      }
       <div class="shopify-card">
         <label class="form-label mb-2">Header Logo Size</label>
         <div class="row g-3">

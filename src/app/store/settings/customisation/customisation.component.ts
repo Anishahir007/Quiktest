@@ -28,6 +28,7 @@ type USPItem = {
 export class CustomisationComponent implements OnInit {
   storeId: string = '';
   storeName: string = 'Your Store';
+  storeTypeRaw: string = '';
   loading: boolean = false;
 
   customisation = {
@@ -80,7 +81,9 @@ export class CustomisationComponent implements OnInit {
     /** e.g. '' (legacy MOHFUS) or '-' → MOH-FUS */
     skuGenBetweenSegments: '',
     skuGenBeforeNumber: '-',
-    skuGenSequencePad: 4
+    skuGenSequencePad: 4,
+    wholesalerInvoicePrefix: 'ORD-',
+    wholesalerInvoiceSeriesStart: 1
   };
 
   currentTheme: 'classic' | 'modern' | 'minimal' = 'classic';
@@ -110,7 +113,17 @@ export class CustomisationComponent implements OnInit {
     if (snap.exists()) {
       const data = snap.data() as any;
       this.storeName = data.name || 'Your Store';
+      this.storeTypeRaw = String(data.type || data.storeType || data.businessType || '');
     }
+  }
+
+  get isWholesalerStore(): boolean {
+    const normalized = String(this.storeTypeRaw || '')
+      .toLowerCase()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return normalized.includes('wholesale');
   }
 
   async loadCurrentTheme() {
@@ -166,6 +179,8 @@ export class CustomisationComponent implements OnInit {
       this.customisation.skuGenBetweenSegments = data['skuGenBetweenSegments'] ?? this.customisation.skuGenBetweenSegments;
       this.customisation.skuGenBeforeNumber = data['skuGenBeforeNumber'] ?? this.customisation.skuGenBeforeNumber;
       this.customisation.skuGenSequencePad = data['skuGenSequencePad'] ?? this.customisation.skuGenSequencePad;
+      this.customisation.wholesalerInvoicePrefix = data['wholesalerInvoicePrefix'] ?? this.customisation.wholesalerInvoicePrefix;
+      this.customisation.wholesalerInvoiceSeriesStart = data['wholesalerInvoiceSeriesStart'] ?? this.customisation.wholesalerInvoiceSeriesStart;
     }
   }
 

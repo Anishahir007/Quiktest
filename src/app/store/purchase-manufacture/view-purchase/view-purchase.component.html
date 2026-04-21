@@ -72,6 +72,10 @@
         <div class="card-body">
           <p class="text-muted small mb-3">These values appear on the purchase order PDF. Save before download, or your latest edits are used when you download.</p>
           <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small mb-1">Invoice No.</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="poPdfFields.invoiceNo" placeholder="Manual invoice number" />
+            </div>
             <div class="col-12">
               <label class="form-label small mb-1 text-danger fw-semibold">Terms of delivery</label>
               <textarea
@@ -109,7 +113,6 @@
             class="btn btn-outline-secondary btn-sm"
             type="button"
             (click)="downloadInvoice()"
-            [disabled]="totalReceived <= 0"
             title="Download purchase invoice for received quantity"
           >
             <i class="bi bi-download me-1"></i>Download Invoice

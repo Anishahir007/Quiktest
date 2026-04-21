@@ -406,15 +406,207 @@ export class InvoiceService {
     if (this.isManufacturerStoreType(storeType)) {
       return this.getManufacturerTemplate(data, customization);
     }
+    return this.getWholesaleClassicTemplate(data, customization);
+  }
 
-    switch (format) {
-      case "format1":
-        return this.getFormat1Template(data, customization);
-      case "format3":
-        return this.getFormat3Template(data, customization);
-      default:
-        return this.getFormat1Template(data, customization);
-    }
+  /**
+   * Wholesaler classic invoice layout (same style for TAX/SALES invoice),
+   * matching the boxed template style requested by operations team.
+   */
+  private getWholesaleClassicTemplate(
+    data: InvoiceData,
+    customization: InvoiceCustomization | null
+  ): string {
+    const settings = customization || {
+      headerColor: "#111111",
+      accentColor: "#111111",
+      fontFamily: "Arial, sans-serif",
+      showLogo: true,
+      showStoreAddress: true,
+      footerText: "This is a Computer Generated Invoice",
+      showTaxBreakdown: true,
+      headerText: "TAX INVOICE",
+    };
+    const invoiceTitle = String(data.invoiceTitle || settings.headerText || "TAX INVOICE");
+    const invoiceNo = data.orderNumber || data.orderId;
+    const invoiceDate = this.formatDateShort(data.date);
+
+    const taxableAmount = Number(data.subtotal || 0);
+    const discount = Number(data.discount || 0);
+    const shipping = Number(data.shipping || 0);
+    const tax = Number(data.tax || 0);
+    const total = Number(data.total || 0);
+
+    const isSameState =
+      !!data.storeState &&
+      !!data.customer.state &&
+      String(data.storeState).toLowerCase() === String(data.customer.state).toLowerCase();
+    const useIgst = Number(data.igst || 0) > 0 || !isSameState;
+    const taxName = useIgst ? "IGST" : "CGST+SGST";
+    const taxValue = useIgst
+      ? Number(data.igst || 0)
+      : Number(data.cgst || 0) + Number(data.sgst || 0);
+
+    const rows = data.items
+      .map((item, index) => {
+        const qty = Number(item.quantity || 0);
+        const rate = Number(item.unitPrice || 0);
+        const amount = Number(item.total || 0);
+        const desc = `${item.name}${item.size ? ` (${item.size})` : ""}${item.sku ? ` [${item.sku}]` : ""}`;
+        return `
+          <tr>
+            <td class="c">${index + 1}</td>
+            <td>${desc}</td>
+            <td class="c">${item.hsn || "62114210"}</td>
+            <td class="r">${qty}</td>
+            <td class="r">${rate.toFixed(2)}</td>
+            <td class="c">Pcs</td>
+            <td class="r">0</td>
+            <td class="r">${amount.toFixed(2)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    const totalQty = data.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const billTo = data.customer.billTo || {};
+    const shipTo = data.customer.shipTo || {};
+
+    return `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Invoice - ${invoiceNo}</title>
+  <style>
+    * { box-sizing: border-box; }
+    @page { size: A4; margin: 8mm; }
+    body { margin: 0; font-family: ${settings.fontFamily}; font-size: 11px; color: #111; background: #fff; }
+    .sheet { width: 100%; border: 1px solid #111; }
+    .title { text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 1px; padding: 8px 0; border-bottom: 1px solid #111; }
+    .head { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #111; }
+    .cell { padding: 6px; border-right: 1px solid #111; min-height: 114px; }
+    .head .cell:last-child { border-right: none; }
+    .label { font-weight: 700; }
+    .small { font-size: 10px; line-height: 1.25; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #111; }
+    .meta-box { padding: 0; border-right: 1px solid #111; }
+    .meta-box:last-child { border-right: none; }
+    .meta-row { display: grid; grid-template-columns: 45% 55%; border-bottom: 1px solid #111; min-height: 24px; }
+    .meta-row:last-child { border-bottom: none; }
+    .meta-row > div { padding: 4px 6px; }
+    .meta-row > div:first-child { border-right: 1px solid #111; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; }
+    .items th, .items td { border: 1px solid #111; padding: 4px; vertical-align: top; }
+    .items th { background: #f2f2f2; font-size: 10px; }
+    .c { text-align: center; }
+    .r { text-align: right; }
+    .summary td { border: 1px solid #111; padding: 4px; font-size: 10px; }
+    .amount-words { border-top: 1px solid #111; padding: 5px 6px; font-size: 10px; }
+    .footer-grid { display: grid; grid-template-columns: 1fr 320px; border-top: 1px solid #111; min-height: 115px; }
+    .footer-left { border-right: 1px solid #111; padding: 6px; }
+    .footer-right { padding: 6px; display: flex; flex-direction: column; justify-content: space-between; }
+    .sign { text-align: center; font-weight: 700; }
+    .note { text-align: center; border-top: 1px solid #111; padding: 4px; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="title">${invoiceTitle}</div>
+
+    <div class="head">
+      <div class="cell small">
+        <div class="label">${data.storeName || "Store Name"}</div>
+        <div>${data.storeAddress || "-"}</div>
+        <div>Phone: ${data.storePhone || "-"}</div>
+        ${data.storeEmail ? `<div>Email: ${data.storeEmail}</div>` : ""}
+        <div>GSTIN/UIN: ${data.storeGstin || "-"}</div>
+        <div>State: ${data.storeState || "-"}${data.storeStateCode ? `, Code: ${data.storeStateCode}` : ""}</div>
+      </div>
+      <div class="cell small">
+        <div><span class="label">Invoice No.</span> ${invoiceNo}</div>
+        <div><span class="label">Dated</span> ${invoiceDate}</div>
+        <div><span class="label">Delivery Note</span> -</div>
+        <div><span class="label">Mode/Terms of Payment</span> ${data.paymentMethod || "-"}</div>
+        <div><span class="label">Reference No.</span> ${invoiceNo}</div>
+        <div><span class="label">Other Reference(s)</span> ${(data.customer as any)?.agentName || (data.customer as any)?.agencyName || "-"}</div>
+        <div><span class="label">Dispatch Doc No.</span> -</div>
+        <div><span class="label">Destination</span> ${shipTo.city || billTo.city || data.customer.city || "-"}</div>
+      </div>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-box small">
+        <div class="label" style="padding: 4px 6px; border-bottom: 1px solid #111;">Consignee (Ship to)</div>
+        <div style="padding: 4px 6px;">
+          <div><strong>${shipTo.name || data.customer.name}</strong></div>
+          <div>${shipTo.address || data.customer.address || "-"}</div>
+          <div>PIN: ${shipTo.pin || data.customer.pin || "-"}</div>
+          <div>MOB: ${shipTo.phone || data.customer.phone || "-"}</div>
+          <div>GSTIN/UIN: ${shipTo.gstin || "-"}</div>
+          <div>State Name: ${shipTo.state || data.customer.state || "-"}</div>
+        </div>
+      </div>
+      <div class="meta-box small">
+        <div class="label" style="padding: 4px 6px; border-bottom: 1px solid #111;">Buyer (Bill to)</div>
+        <div style="padding: 4px 6px;">
+          <div><strong>${billTo.name || data.customer.name}</strong></div>
+          <div>${billTo.address || data.customer.address || "-"}</div>
+          <div>PIN: ${billTo.pin || data.customer.pin || "-"}</div>
+          <div>MOB: ${billTo.phone || data.customer.phone || "-"}</div>
+          <div>GSTIN/UIN: ${billTo.gstin || data.customer.gstin || "-"}</div>
+          <div>State Name: ${billTo.state || data.customer.state || "-"}</div>
+        </div>
+      </div>
+    </div>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="c" style="width:42px;">Sr No.</th>
+          <th>Description of Goods/Services</th>
+          <th class="c" style="width:90px;">HSN/SAC</th>
+          <th class="r" style="width:80px;">Quantity</th>
+          <th class="r" style="width:90px;">Rate</th>
+          <th class="c" style="width:50px;">per</th>
+          <th class="r" style="width:60px;">Disc %</th>
+          <th class="r" style="width:100px;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+      </tbody>
+    </table>
+
+    <table class="summary">
+      <tr><td class="r"><strong>Sub Total</strong></td><td class="r" style="width:160px;"><strong>${taxableAmount.toFixed(2)}</strong></td></tr>
+      ${discount > 0 ? `<tr><td class="r">Discount</td><td class="r">-${discount.toFixed(2)}</td></tr>` : ""}
+      ${shipping > 0 ? `<tr><td class="r">Freight / Shipping</td><td class="r">${shipping.toFixed(2)}</td></tr>` : ""}
+      ${tax > 0 ? `<tr><td class="r">${taxName}</td><td class="r">${taxValue.toFixed(2)}</td></tr>` : ""}
+      <tr><td class="r"><strong>Total Qty</strong></td><td class="r"><strong>${totalQty}</strong></td></tr>
+      <tr><td class="r"><strong>Grand Total</strong></td><td class="r"><strong>₹ ${total.toFixed(2)}</strong></td></tr>
+    </table>
+
+    <div class="amount-words"><strong>Amount Chargeable (in words):</strong> ${this.amountInWords(total)}</div>
+
+    <div class="footer-grid">
+      <div class="footer-left small">
+        <div><strong>Company's PAN :</strong> ${String(data.storeGstin || "").slice(2, 12) || "-"}</div>
+        <div style="margin-top: 8px;">
+          Declaration<br>
+          We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
+        </div>
+      </div>
+      <div class="footer-right">
+        <div class="small"><strong>for ${data.storeName || "Store Name"}</strong></div>
+        <div class="sign">Authorised Signatory</div>
+      </div>
+    </div>
+    <div class="note">${settings.footerText || "This is a Computer Generated Invoice"}</div>
+  </div>
+</body>
+</html>
+    `;
   }
 
   private getFormat1Template(

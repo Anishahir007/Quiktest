@@ -82,6 +82,11 @@
           Export Excel
         </button>
       </div>
+      <div class="filter-group">
+        <button (click)="exportToJson()" class="btn-secondary" [disabled]="loading">
+          Export JSON
+        </button>
+      </div>
       
       <!-- Compliance Status Indicator -->
       @if (reportType === 'gstr-1-summary' || reportType === 'gstr-3b-summary' || reportType === 'sales-hsn-summary') {

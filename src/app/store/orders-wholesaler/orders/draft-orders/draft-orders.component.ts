@@ -11,7 +11,7 @@ import {
   getDoc,
   deleteDoc,
 } from '@angular/fire/firestore';
-import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { InvoiceService, InvoiceData } from '../../../pos-wholesaler/services/wholesaler.invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 

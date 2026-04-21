@@ -337,12 +337,12 @@
 
       <div class="row g-2">
         <div class="col-6">
-          <label class="form-label small">Delivery Note No. (auto)</label>
-          <input class="form-control form-control-sm" [readOnly]="true" [(ngModel)]="deliveryForm.deliveryNoteNo" />
+          <label class="form-label small">Delivery Note No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.deliveryNoteNo" placeholder="Enter delivery note number" />
         </div>
         <div class="col-6">
-          <label class="form-label small">Dispatch Doc No. (auto, editable)</label>
-          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchDocNo" />
+          <label class="form-label small">Dispatch Doc No.</label>
+          <input class="form-control form-control-sm" [(ngModel)]="deliveryForm.dispatchDocNo" placeholder="Optional (defaults to Delivery Note No.)" />
         </div>
         <div class="col-6">
           <label class="form-label small">e-Way Bill No. (GST portal)</label>
@@ -558,6 +558,30 @@
         >
           Import
         </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showLabelModeModal) {
+  <div class="modal-overlay" (click)="closeLabelModeModal()">
+    <div class="modal-dialog modal-sm" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Select Label Mode</h5>
+          <button type="button" class="btn-close" (click)="closeLabelModeModal()"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">Choose label format for download:</p>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-primary w-100" (click)="confirmLabelMode('size')">
+              Size-wise
+            </button>
+            <button type="button" class="btn btn-outline-primary w-100" (click)="confirmLabelMode('set')">
+              Set-wise
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
