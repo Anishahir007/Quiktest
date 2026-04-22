@@ -34,6 +34,23 @@ type OrderItem = {
   selectedSize: string | null;
   selectedSetSizes: string[];
 };
+type BiltyDispatchEntry = {
+  transporterName?: string;
+  transporterGstNo?: string;
+  lrNo?: string;
+  biltyUrl?: string;
+  biltyName?: string;
+  biltyTrackingNumber?: string;
+  biltyTrackingLink?: string;
+  biltyInvoiceNumber?: string;
+  biltyStatus?: string;
+  biltyDispatchMode?: string;
+  biltyDispatchStatus?: string;
+  biltyReceivedStatus?: string;
+  createdAt?: any;
+  updatedAt?: any;
+  sentAt?: any;
+};
 // --- End Types ---
 
 @Component({
@@ -96,9 +113,17 @@ export class ViewOrderComponent implements OnInit {
     biltyName: '',
     /** Shown only in bilty-only modal — separate from dispatch tracking */
     biltyTrackingNumber: '',
-    biltyTrackingLink: ''
+    biltyTrackingLink: '',
+    biltyInvoiceNumber: '',
+    biltyStatus: '',
+    biltyDispatchMode: '',
+    biltyDispatchStatus: '',
+    biltyReceivedStatus: ''
   };
   savingTracking = false;
+  uploadingBiltyFile = false;
+  biltyUploadError = '';
+  selectedBiltyDispatchIdx = -1;
 
   // Order attachments (image/PDF upload)
   uploadingAttachment = false;
@@ -2274,7 +2299,12 @@ export class ViewOrderComponent implements OnInit {
         biltyUrl: '',
         biltyName: '',
         biltyTrackingNumber: '',
-        biltyTrackingLink: ''
+        biltyTrackingLink: '',
+        biltyInvoiceNumber: '',
+        biltyStatus: '',
+        biltyDispatchMode: '',
+        biltyDispatchStatus: '',
+        biltyReceivedStatus: ''
       };
       this.showTrackingModal = true;
       // Don't update status yet - wait for tracking details
@@ -2447,25 +2477,189 @@ export class ViewOrderComponent implements OnInit {
 
   // Tracking modal functions
   /** Manufacturer: send bilty details only after order is Delivered (no status change). */
-  openBiltyOnlyModal(): void {
-    if (!this.isManufacturerStore) return;
-    if (!this.order || String(this.order.status || '') !== 'Delivered') {
-      alert('Bilty can be sent only after the order is marked Delivered.');
-      return;
-    }
-    this.dispatchModalMode = 'bilty-only';
-    this.trackingData = {
-      trackingNumber: '',
-      trackingLink: '',
+  private normalizeBiltyDispatchStatus(v: any): string {
+    return String(v || '').trim() === 'not_dispatched' ? 'not_dispatched' : 'dispatched';
+  }
+
+  private normalizeBiltyReceivedStatus(v: any): string {
+    return String(v || '').trim() === 'received' ? 'received' : 'not_received';
+  }
+
+  private normalizeBiltyStatus(v: any): string {
+    const x = String(v || '').trim();
+    if (x === 'received') return 'received';
+    if (x === 'not_received') return 'not_received';
+    if (x === 'pending') return 'pending';
+    return 'pending';
+  }
+
+  private normalizeBiltyDispatchMode(v: any): string {
+    return String(v || '').trim() === 'by_hand' ? 'by_hand' : 'courier';
+  }
+
+  private deriveBiltyStatusFromLegacy(dispatchStatus: any, receivedStatus: any): 'pending' | 'not_received' | 'received' {
+    const d = this.normalizeBiltyDispatchStatus(dispatchStatus);
+    const r = this.normalizeBiltyReceivedStatus(receivedStatus);
+    if (d === 'not_dispatched') return 'pending';
+    if (r === 'received') return 'received';
+    return 'not_received';
+  }
+
+  private toLegacyBiltyStatuses(biltyStatus: any): { dispatchStatus: 'dispatched' | 'not_dispatched'; receivedStatus: 'received' | 'not_received' } {
+    const s = this.normalizeBiltyStatus(biltyStatus);
+    if (s === 'pending') return { dispatchStatus: 'not_dispatched', receivedStatus: 'not_received' };
+    if (s === 'received') return { dispatchStatus: 'dispatched', receivedStatus: 'received' };
+    return { dispatchStatus: 'dispatched', receivedStatus: 'not_received' };
+  }
+
+  getBiltyDispatchStatusLabel(v: any): string {
+    const x = this.normalizeBiltyDispatchStatus(v);
+    return x === 'dispatched' ? 'Dispatched' : 'Not dispatched';
+  }
+
+  getBiltyReceivedStatusLabel(v: any): string {
+    const x = this.normalizeBiltyReceivedStatus(v);
+    return x === 'received' ? 'Received' : 'Not received';
+  }
+
+  getBiltyStatusLabel(v: any): string {
+    const s = this.normalizeBiltyStatus(v);
+    if (s === 'received') return 'Received';
+    if (s === 'not_received') return 'Dispatched';
+    return 'Pending';
+  }
+
+  getBiltyDispatchModeLabel(v: any): string {
+    const m = this.normalizeBiltyDispatchMode(v);
+    return m === 'by_hand' ? 'By hand' : 'Courier';
+  }
+
+  private buildLegacyBiltyEntryFromOrder(): BiltyDispatchEntry | null {
+    if (!this.order) return null;
+    const hasAny = !!(
+      this.order?.transporterName ||
+      this.order?.transporterGstNo ||
+      this.order?.lrNo ||
+      this.order?.biltyUrl ||
+      this.order?.biltyTrackingNumber ||
+      this.order?.biltyTrackingLink ||
+      this.order?.biltyInvoiceNumber ||
+      this.order?.biltyDispatchStatus ||
+      this.order?.biltyReceivedStatus
+    );
+    if (!hasAny) return null;
+    return {
       transporterName: this.order?.transporterName || '',
       transporterGstNo: this.order?.transporterGstNo || '',
       lrNo: this.order?.lrNo || '',
       biltyUrl: this.order?.biltyUrl || '',
       biltyName: this.order?.biltyName || '',
       biltyTrackingNumber: (this.order as any)?.biltyTrackingNumber || '',
-      biltyTrackingLink: (this.order as any)?.biltyTrackingLink || ''
+      biltyTrackingLink: (this.order as any)?.biltyTrackingLink || '',
+      biltyInvoiceNumber: (this.order as any)?.biltyInvoiceNumber || '',
+      biltyStatus: this.normalizeBiltyStatus(
+        (this.order as any)?.biltyStatus ||
+        this.deriveBiltyStatusFromLegacy((this.order as any)?.biltyDispatchStatus, (this.order as any)?.biltyReceivedStatus)
+      ),
+      biltyDispatchMode: this.normalizeBiltyDispatchMode((this.order as any)?.biltyDispatchMode),
+      biltyDispatchStatus: this.normalizeBiltyDispatchStatus((this.order as any)?.biltyDispatchStatus),
+      biltyReceivedStatus: this.normalizeBiltyReceivedStatus((this.order as any)?.biltyReceivedStatus),
+      sentAt: (this.order as any)?.biltySentAt || null,
+      createdAt: (this.order as any)?.biltySentAt || null,
+      updatedAt: (this.order as any)?.biltySentAt || null
     };
+  }
+
+  get biltyDispatches(): BiltyDispatchEntry[] {
+    const rows = Array.isArray((this.order as any)?.biltyDispatches)
+      ? (this.order as any).biltyDispatches
+      : [];
+    const normalized = rows.map((x: any) => ({
+      transporterName: String(x?.transporterName || '').trim(),
+      transporterGstNo: String(x?.transporterGstNo || '').trim(),
+      lrNo: String(x?.lrNo || '').trim(),
+      biltyUrl: String(x?.biltyUrl || '').trim(),
+      biltyName: String(x?.biltyName || '').trim(),
+      biltyTrackingNumber: String(x?.biltyTrackingNumber || '').trim(),
+      biltyTrackingLink: String(x?.biltyTrackingLink || '').trim(),
+      biltyInvoiceNumber: String(x?.biltyInvoiceNumber || '').trim(),
+      biltyStatus: this.normalizeBiltyStatus(
+        x?.biltyStatus || this.deriveBiltyStatusFromLegacy(x?.biltyDispatchStatus, x?.biltyReceivedStatus)
+      ),
+      biltyDispatchMode: this.normalizeBiltyDispatchMode(x?.biltyDispatchMode),
+      biltyDispatchStatus: this.normalizeBiltyDispatchStatus(x?.biltyDispatchStatus),
+      biltyReceivedStatus: this.normalizeBiltyReceivedStatus(x?.biltyReceivedStatus),
+      sentAt: x?.sentAt || x?.biltySentAt || x?.createdAt || null,
+      createdAt: x?.createdAt || null,
+      updatedAt: x?.updatedAt || null
+    }));
+    if (normalized.length) return normalized;
+    const legacy = this.buildLegacyBiltyEntryFromOrder();
+    return legacy ? [legacy] : [];
+  }
+
+  private applyBiltyEntryToTrackingData(entry: BiltyDispatchEntry | null): void {
+    const e = entry || {};
+    this.trackingData = {
+      trackingNumber: '',
+      trackingLink: '',
+      transporterName: String(e.transporterName || '').trim(),
+      transporterGstNo: String(e.transporterGstNo || '').trim(),
+      lrNo: String(e.lrNo || '').trim(),
+      biltyUrl: String(e.biltyUrl || '').trim(),
+      biltyName: String(e.biltyName || '').trim(),
+      biltyTrackingNumber: String(e.biltyTrackingNumber || '').trim(),
+      biltyTrackingLink: String(e.biltyTrackingLink || '').trim(),
+      biltyInvoiceNumber: String(e.biltyInvoiceNumber || '').trim(),
+      biltyStatus: this.normalizeBiltyStatus(
+        e.biltyStatus || this.deriveBiltyStatusFromLegacy(e.biltyDispatchStatus, e.biltyReceivedStatus)
+      ),
+      biltyDispatchMode: this.normalizeBiltyDispatchMode(e.biltyDispatchMode),
+      biltyDispatchStatus: this.normalizeBiltyDispatchStatus(e.biltyDispatchStatus),
+      biltyReceivedStatus: this.normalizeBiltyReceivedStatus(e.biltyReceivedStatus)
+    };
+  }
+
+  get canManageBiltyForCurrentStatus(): boolean {
+    if (!this.isManufacturerStore || !this.order) return false;
+    const st = String(this.order.status || '').trim();
+    return st === 'Delivered' || st === 'Partially Dispatched';
+  }
+
+  openBiltyOnlyModal(editIndex: number = -1): void {
+    if (!this.isManufacturerStore) return;
+    if (!this.canManageBiltyForCurrentStatus) {
+      alert('Bilty can be sent only when order is Partially Dispatched or Delivered.');
+      return;
+    }
+    this.dispatchModalMode = 'bilty-only';
+    const entries = this.biltyDispatches;
+    this.selectedBiltyDispatchIdx =
+      editIndex >= 0 && editIndex < entries.length
+        ? editIndex
+        : -1;
+    this.applyBiltyEntryToTrackingData(
+      this.selectedBiltyDispatchIdx >= 0 ? entries[this.selectedBiltyDispatchIdx] : null
+    );
+    this.biltyUploadError = '';
     this.showTrackingModal = true;
+  }
+
+  onBiltyEntrySelectionChange(v: any): void {
+    const idx = Number(v);
+    if (!Number.isFinite(idx) || idx < 0) {
+      this.selectedBiltyDispatchIdx = -1;
+      this.applyBiltyEntryToTrackingData(null);
+      return;
+    }
+    const entries = this.biltyDispatches;
+    if (idx >= entries.length) {
+      this.selectedBiltyDispatchIdx = -1;
+      this.applyBiltyEntryToTrackingData(null);
+      return;
+    }
+    this.selectedBiltyDispatchIdx = idx;
+    this.applyBiltyEntryToTrackingData(entries[idx]);
   }
 
   closeTrackingModal() {
@@ -2480,8 +2674,35 @@ export class ViewOrderComponent implements OnInit {
       biltyUrl: '',
       biltyName: '',
       biltyTrackingNumber: '',
-      biltyTrackingLink: ''
+      biltyTrackingLink: '',
+      biltyInvoiceNumber: '',
+      biltyStatus: '',
+      biltyDispatchMode: '',
+      biltyDispatchStatus: '',
+      biltyReceivedStatus: ''
     };
+    this.selectedBiltyDispatchIdx = -1;
+    this.biltyUploadError = '';
+  }
+
+  get biltyInvoiceOptions(): Array<{ value: string; label: string }> {
+    const opts: Array<{ value: string; label: string }> = [];
+    if (Array.isArray(this.order?.dispatches) && this.order.dispatches.length > 0) {
+      for (const d of this.order.dispatches) {
+        const inv = String(d?.invoiceNumber || '').trim();
+        if (!inv) continue;
+        opts.push({
+          value: inv,
+          label: inv
+        });
+      }
+    }
+    const dedup = new Set<string>();
+    return opts.filter((x) => {
+      if (!x.value || dedup.has(x.value)) return false;
+      dedup.add(x.value);
+      return true;
+    });
   }
 
   get biltyAttachments(): Array<{ name: string; url: string; type: string }> {
@@ -2502,6 +2723,56 @@ export class ViewOrderComponent implements OnInit {
     this.trackingData.biltyName = found?.name || '';
   }
 
+  triggerBiltyFileUpload(): void {
+    this.biltyUploadError = '';
+    const el = document.getElementById('biltyFileInput') as HTMLInputElement | null;
+    if (!el) return;
+    el.value = '';
+    el.click();
+  }
+
+  async onBiltyFileSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input?.files?.[0];
+    if (!file || !this.storeId || !this.orderId) return;
+
+    const isImage = file.type.startsWith('image/');
+    const isPdf = file.type === 'application/pdf';
+    if (!isImage && !isPdf) {
+      this.biltyUploadError = 'Only image/PDF allowed for bilty.';
+      return;
+    }
+
+    this.uploadingBiltyFile = true;
+    this.biltyUploadError = '';
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `stores/${this.storeId}/orders/${this.orderId}/attachments/bilty_${Date.now()}_${safeName}`;
+      const storageRef = ref(this.storage, path);
+      await uploadBytes(storageRef, file);
+      const url = await getDownloadURL(storageRef);
+      const type = isPdf ? 'pdf' : 'image';
+      const attachment = {
+        name: file.name,
+        url,
+        type,
+        uploadedAt: Timestamp.now()
+      };
+      const attachments = [...(this.order.attachments || []), attachment];
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+      await updateDoc(orderRef, { attachments } as any);
+      this.order.attachments = attachments;
+      this.trackingData.biltyUrl = url;
+      this.trackingData.biltyName = file.name;
+    } catch (e: any) {
+      console.error('Bilty upload failed', e);
+      this.biltyUploadError = e?.message || 'Failed to upload bilty file.';
+    } finally {
+      this.uploadingBiltyFile = false;
+      input.value = '';
+    }
+  }
+
   get canSaveDispatchDetails(): boolean {
     if (this.dispatchModalMode !== 'simple') return false;
     return !!(this.trackingData.trackingNumber || this.trackingData.trackingLink);
@@ -2515,7 +2786,12 @@ export class ViewOrderComponent implements OnInit {
       this.trackingData.lrNo?.trim() ||
       this.trackingData.biltyUrl?.trim() ||
       this.trackingData.biltyTrackingNumber?.trim() ||
-      this.trackingData.biltyTrackingLink?.trim()
+      this.trackingData.biltyTrackingLink?.trim() ||
+      this.trackingData.biltyInvoiceNumber?.trim() ||
+      this.trackingData.biltyStatus?.trim() ||
+      this.trackingData.biltyDispatchMode?.trim() ||
+      this.trackingData.biltyDispatchStatus?.trim() ||
+      this.trackingData.biltyReceivedStatus?.trim()
     );
   }
 
@@ -2587,8 +2863,8 @@ export class ViewOrderComponent implements OnInit {
   /** Save transport + bilty document + bilty tracking — does not change order status (Delivered stays). */
   async saveBiltyOnlyDetails(): Promise<void> {
     if (this.dispatchModalMode !== 'bilty-only' || !this.order) return;
-    if (String(this.order.status || '') !== 'Delivered') {
-      alert('Bilty can only be saved while the order is Delivered.');
+    if (!this.canManageBiltyForCurrentStatus) {
+      alert('Bilty can only be saved while order is Partially Dispatched or Delivered.');
       return;
     }
     if (!this.canSaveBiltyOnlyDetails) {
@@ -2599,21 +2875,73 @@ export class ViewOrderComponent implements OnInit {
     this.savingTracking = true;
     try {
       const now = Timestamp.now();
-      const timelineEntry = {
-        type: 'bilty-update',
-        message: 'Bilty / transport details saved',
-        createdAt: now
-      };
-
-      const updates: any = {
+      const biltyInvoiceNumber = String(this.trackingData.biltyInvoiceNumber || '').trim();
+      const biltyStatus = this.normalizeBiltyStatus(
+        this.trackingData.biltyStatus ||
+        this.deriveBiltyStatusFromLegacy(this.trackingData.biltyDispatchStatus, this.trackingData.biltyReceivedStatus)
+      );
+      const biltyDispatchMode = this.normalizeBiltyDispatchMode(this.trackingData.biltyDispatchMode);
+      const legacyStatus = this.toLegacyBiltyStatuses(biltyStatus);
+      const biltyDispatchStatus = legacyStatus.dispatchStatus;
+      const biltyReceivedStatus = legacyStatus.receivedStatus;
+      const existingRows = this.biltyDispatches;
+      const isEdit = this.selectedBiltyDispatchIdx >= 0 && this.selectedBiltyDispatchIdx < existingRows.length;
+      if (!isEdit && biltyInvoiceNumber) {
+        const duplicateInvoice = existingRows.some(
+          (row) => String(row?.biltyInvoiceNumber || '').trim() === biltyInvoiceNumber
+        );
+        if (duplicateInvoice) {
+          alert('This tax invoice already has a bilty entry. Please edit existing bilty instead.');
+          return;
+        }
+      }
+      const previous = isEdit ? existingRows[this.selectedBiltyDispatchIdx] : null;
+      const nextEntry: BiltyDispatchEntry = {
         transporterName: this.trackingData.transporterName || '',
         transporterGstNo: this.trackingData.transporterGstNo || '',
         lrNo: this.trackingData.lrNo || '',
-        agentName: '',
         biltyUrl: this.trackingData.biltyUrl || '',
         biltyName: this.trackingData.biltyName || '',
         biltyTrackingNumber: this.trackingData.biltyTrackingNumber || '',
         biltyTrackingLink: this.trackingData.biltyTrackingLink || '',
+        biltyInvoiceNumber,
+        biltyStatus,
+        biltyDispatchMode,
+        biltyDispatchStatus: this.normalizeBiltyDispatchStatus(biltyDispatchStatus),
+        biltyReceivedStatus: this.normalizeBiltyReceivedStatus(biltyReceivedStatus),
+        sentAt: now,
+        createdAt: previous?.createdAt || now,
+        updatedAt: now
+      };
+      const nextRows = [...existingRows];
+      if (isEdit) nextRows[this.selectedBiltyDispatchIdx] = nextEntry;
+      else nextRows.push(nextEntry);
+      const latest = nextRows[nextRows.length - 1] || nextEntry;
+      const timelineEntry = {
+        type: 'bilty-update',
+        message:
+          `${isEdit ? 'Bilty entry updated' : 'Bilty entry added'}` +
+          `${biltyInvoiceNumber ? ` for ${biltyInvoiceNumber}` : ''}` +
+          ` · mode: ${this.getBiltyDispatchModeLabel(biltyDispatchMode)}` +
+          ` · status: ${this.getBiltyStatusLabel(biltyStatus)}`,
+        createdAt: now
+      };
+
+      const updates: any = {
+        transporterName: latest.transporterName || '',
+        transporterGstNo: latest.transporterGstNo || '',
+        lrNo: latest.lrNo || '',
+        agentName: '',
+        biltyUrl: latest.biltyUrl || '',
+        biltyName: latest.biltyName || '',
+        biltyTrackingNumber: latest.biltyTrackingNumber || '',
+        biltyTrackingLink: latest.biltyTrackingLink || '',
+        biltyInvoiceNumber: latest.biltyInvoiceNumber || '',
+        biltyStatus: latest.biltyStatus || '',
+        biltyDispatchMode: latest.biltyDispatchMode || '',
+        biltyDispatchStatus: latest.biltyDispatchStatus || '',
+        biltyReceivedStatus: latest.biltyReceivedStatus || '',
+        biltyDispatches: nextRows,
         biltySentAt: now,
         timeline: [...(this.order.timeline || []), timelineEntry]
       };
@@ -2629,6 +2957,12 @@ export class ViewOrderComponent implements OnInit {
       this.order.biltyName = updates.biltyName;
       (this.order as any).biltyTrackingNumber = updates.biltyTrackingNumber;
       (this.order as any).biltyTrackingLink = updates.biltyTrackingLink;
+      (this.order as any).biltyInvoiceNumber = updates.biltyInvoiceNumber;
+      (this.order as any).biltyStatus = updates.biltyStatus;
+      (this.order as any).biltyDispatchMode = updates.biltyDispatchMode;
+      (this.order as any).biltyDispatchStatus = updates.biltyDispatchStatus;
+      (this.order as any).biltyReceivedStatus = updates.biltyReceivedStatus;
+      (this.order as any).biltyDispatches = nextRows;
       (this.order as any).biltySentAt = now;
       this.order.timeline.push(timelineEntry);
 
@@ -2701,6 +3035,15 @@ export class ViewOrderComponent implements OnInit {
       const biltyName = this.trackingData.biltyName || this.order?.biltyName || 'Bilty document';
       const biltyTrackingNumber = this.trackingData.biltyTrackingNumber || (this.order as any)?.biltyTrackingNumber || '';
       const biltyTrackingLink = this.trackingData.biltyTrackingLink || (this.order as any)?.biltyTrackingLink || '';
+      const biltyInvoiceNumber = this.trackingData.biltyInvoiceNumber || (this.order as any)?.biltyInvoiceNumber || '';
+      const biltyStatus = this.getBiltyStatusLabel(
+        this.trackingData.biltyStatus ||
+        (this.order as any)?.biltyStatus ||
+        this.deriveBiltyStatusFromLegacy((this.order as any)?.biltyDispatchStatus, (this.order as any)?.biltyReceivedStatus)
+      );
+      const biltyDispatchMode = this.getBiltyDispatchModeLabel(
+        this.trackingData.biltyDispatchMode || (this.order as any)?.biltyDispatchMode || ''
+      );
 
       const shippingBlock = this.getBiltyShippingAddressBlock();
 
@@ -2708,6 +3051,9 @@ export class ViewOrderComponent implements OnInit {
         transporterName ? `Courier / transport: ${transporterName}` : '',
         transporterGstNo ? `Transport GST: ${transporterGstNo}` : '',
         lrNo ? `LR / Bilty no.: ${lrNo}` : '',
+        biltyInvoiceNumber ? `Tax invoice: ${biltyInvoiceNumber}` : '',
+        biltyDispatchMode ? `Dispatch mode: ${biltyDispatchMode}` : '',
+        biltyStatus ? `Bilty status: ${biltyStatus}` : '',
         biltyUrl ? `Bilty file: ${biltyName} — ${biltyUrl}` : '',
         biltyTrackingNumber ? `Bilty tracking no.: ${biltyTrackingNumber}` : '',
         biltyTrackingLink ? `Bilty tracking link: ${biltyTrackingLink}` : ''

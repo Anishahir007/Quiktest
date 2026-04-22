@@ -1,0 +1,14 @@
+.approval-page {
+  padding: 12px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tiny {
+  font-size: 12px;
+}

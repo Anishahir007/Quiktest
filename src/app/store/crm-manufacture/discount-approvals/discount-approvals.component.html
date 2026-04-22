@@ -1,0 +1,30 @@
+<div class="approval-page">
+  <div class="page-head">
+    <div>
+      <h5 class="mb-1">CRM Approvals</h5>
+      <p class="text-muted mb-0 small">Admin-only queue for lead discount and credit plan approvals.</p>
+    </div>
+    <a class="btn btn-outline-secondary btn-sm" [routerLink]="['/stores', storeId, 'crm']">Back to CRM</a>
+  </div>
+
+  <div class="card mt-3">
+    <div class="card-body">
+      @if (loading) {
+        <div class="text-muted small">Loading pending approvals...</div>
+      } @else if (!filteredRows.length) {
+        <div class="text-muted small">No pending approval requests.</div>
+      } @else {
+        <app-dynamic-table
+          [data]="filteredRows"
+          [columns]="tableColumns"
+          [filters]="tableFilters"
+          [pageSize]="10"
+          [hasActions]="true"
+          [customActions]="tableActions"
+          [showAddButton]="false"
+          [rowIdField]="'customerId'">
+        </app-dynamic-table>
+      }
+    </div>
+  </div>
+</div>

@@ -309,6 +309,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Job Slips', icon: 'bi-file-earmark-text', route: '/job-slips', moduleKey: 'job-slips.view', allowedRoles: ['store-admin','store-owner'], retailerWholesalerOnly: true },
     
     { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm.view', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
+    { label: 'CRM approvals', icon: 'bi-check2-square', route: '/crm/discount-approvals', moduleKey: 'crm.discountApprovals', allowedRoles: ['store-admin','store-owner'], minPlan: 'classic' },
     { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm.transportMaster', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
     { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesaleOrManufacturerOnly: true },
     {

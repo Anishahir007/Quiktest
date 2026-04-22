@@ -29,14 +29,18 @@
             <input type="text" class="form-control" [(ngModel)]="agent.phone" name="phone" />
           </div>
           <div class="col-md-4 mb-3">
+            <label class="form-label">Owner Name</label>
+            <input type="text" class="form-control" [(ngModel)]="agent.ownerName" name="ownerName" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-4 mb-3">
             <label class="form-label">Joining Date</label>
             <input type="date" class="form-control" 
                    [value]="getDateString(agent.joiningDate)"
                    (change)="onJoiningDateChange($event)" 
                    name="joiningDate" />
           </div>
-        </div>
-        <div class="row">
           <div class="col-md-4 mb-3">
             <label class="form-label">Date of Birth</label>
             <input type="date" class="form-control" [(ngModel)]="agent.dateOfBirth" name="dateOfBirth" />

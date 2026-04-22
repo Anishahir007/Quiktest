@@ -168,6 +168,9 @@ export class OrdersComponent implements OnInit {
     const statusIdx = baseColumns.findIndex(c => c.field === 'status');
     if (statusIdx >= 0) {
       baseColumns.splice(statusIdx + 1, 0, { label: 'Dispatch', field: 'dispatchProgress' });
+      if (this.isManufacturerStore) {
+        baseColumns.splice(statusIdx + 2, 0, { label: 'Bilty', field: 'biltyStatusLabel' });
+      }
     }
     this.tableColumns = baseColumns;
   }
@@ -315,6 +318,7 @@ export class OrdersComponent implements OnInit {
     const total = this.money(order.total);
     const itemCount = this.getItemCount(order);
     const dispatch = this.computeDispatchProgress(order);
+    const biltyStatusLabel = this.getBiltyStatusLabel(order);
 
     const createdAt: Date | null =
       order.createdAt?.toDate?.()
@@ -334,6 +338,7 @@ export class OrdersComponent implements OnInit {
       total,
       itemCount,
       status: order.status || 'Pending',
+      biltyStatusLabel,
       dispatchQtyTotal: dispatch.qtyTotal,
       dispatchQtyShipped: dispatch.qtyShipped,
       dispatchProgressPct: dispatch.pct,
@@ -386,6 +391,33 @@ export class OrdersComponent implements OnInit {
     return { qtyTotal, qtyShipped, pct: Math.round((qtyShipped / qtyTotal) * 1000) / 10 };
   }
 
+  private getLatestBiltyEntry(order: any): any | null {
+    const entries = Array.isArray(order?.biltyDispatches) ? order.biltyDispatches : [];
+    if (entries.length > 0) return entries[entries.length - 1];
+    if (order?.biltyUrl || order?.biltyInvoiceNumber || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
+      return {
+        biltyUrl: order?.biltyUrl,
+        biltyInvoiceNumber: order?.biltyInvoiceNumber,
+        biltyDispatchStatus: order?.biltyDispatchStatus,
+        biltyReceivedStatus: order?.biltyReceivedStatus
+      };
+    }
+    return null;
+  }
+
+  private getBiltyStatusLabel(order: any): string {
+    if (!this.isManufacturerStore) return '—';
+    const latest = this.getLatestBiltyEntry(order);
+    if (!latest) return 'Pending';
+    const received = String(latest?.biltyReceivedStatus || '').trim().toLowerCase();
+    if (received === 'received') return 'Received';
+    if (received === 'not_received') return 'Not received';
+    const dispatch = String(latest?.biltyDispatchStatus || '').trim().toLowerCase();
+    if (dispatch === 'not_dispatched') return 'Not dispatched';
+    if (dispatch === 'dispatched') return 'Dispatched';
+    return latest?.biltyUrl ? 'Dispatched' : 'Pending';
+  }
+
   getItemCount(order: any): number {
     return order.items?.reduce((sum: number, item: any) => sum + (item.quantity || 1), 0) || 0;
   }
@@ -406,6 +438,9 @@ export class OrdersComponent implements OnInit {
         type: 'select',
         options: ['Pending', 'Partially paid', 'Paid']
       },
+      ...(this.isManufacturerStore
+        ? [{ field: 'biltyStatusLabel', label: 'Bilty status', type: 'select' as const, options: ['Pending', 'Dispatched', 'Not dispatched', 'Not received', 'Received'] }]
+        : []),
       { field: 'channel', label: 'Channel', type: 'select', options: ['Manual', 'Online', 'WhatsApp', 'Abandoned'] },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];

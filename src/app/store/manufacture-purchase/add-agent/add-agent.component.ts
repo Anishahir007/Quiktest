@@ -23,6 +23,8 @@ export type AgentReferenceEntry = {
 
 type Agent = {
   name: string;
+  /** Owner name (if different from agent profile name). */
+  ownerName?: string;
   email: string;
   phone: string;
   /** Optional DOB in YYYY-MM-DD. */
@@ -105,6 +107,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
   agent: Agent = {
     name: '',
+    ownerName: '',
     email: '',
     phone: '',
     dateOfBirth: '',
@@ -618,7 +621,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   addRowToPreview(): void {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
-        'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+        'name', 'ownerName', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
         'dateOfBirth', 'anniversaryDate', 'address', 'city', 'state', 'pin', 'gstin',
         'commissionType', 'commissionRate', 'status', 'notes'
       ];
@@ -735,12 +738,12 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
   downloadBulkTemplate(): void {
     const headers = [
-      'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
+      'name', 'ownerName', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
       'dateOfBirth', 'anniversaryDate', 'address', 'city', 'state', 'pin', 'gstin',
       'commissionType', 'commissionRate', 'status', 'notes'
     ];
     const sample = [
-      'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'Meena Patil', '9123456789', 'Amit Shah', '9988776655',
+      'Rakesh Kumar', 'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'Meena Patil', '9123456789', 'Amit Shah', '9988776655',
       '1992-01-15', '2018-11-23', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
       'percentage', '10', 'active', 'Top performer'
     ];
@@ -761,6 +764,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
 
     return {
       name: pick('name'),
+      ownerName: pick('ownerName'),
       email: pick('email'),
       phone: pick('phone'),
       dateOfBirth: pick('dateOfBirth'),

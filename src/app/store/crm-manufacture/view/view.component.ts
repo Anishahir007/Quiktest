@@ -371,6 +371,66 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // ===== Data load =====
+  private normalizeEmail(value: any): string {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  private normalizePhone(value: any): string {
+    return String(value || '').replace(/\D+/g, '');
+  }
+
+  private async fetchOrdersByField(
+    colPath: string,
+    field: string,
+    value: string,
+    channelLabel: string
+  ): Promise<any[]> {
+    const normalized = String(value || '').trim();
+    if (!normalized) return [];
+    try {
+      const ref = collection(this.firestore, colPath);
+      const snap = await getDocs(query(ref, where(field, '==', normalized)));
+      return snap.docs.map((d) => ({
+        id: d.id,
+        ...d.data(),
+        channel: d.data()['channel'] || channelLabel
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  private isOrderForCurrentCustomer(order: any): boolean {
+    const orderCustomerId = String(order?.customerId || '').trim();
+    if (orderCustomerId && this.customerId && orderCustomerId === this.customerId) return true;
+
+    const customerEmail = this.normalizeEmail(this.customer?.email);
+    const orderEmail = this.normalizeEmail(order?.email);
+    if (customerEmail && orderEmail && customerEmail === orderEmail) return true;
+
+    const customerPhone = this.normalizePhone(this.customer?.phone);
+    const orderPhone = this.normalizePhone(
+      order?.phone || order?.customerPhone || order?.mobile || order?.contactNo
+    );
+    if (customerPhone && orderPhone && customerPhone === orderPhone) return true;
+
+    return false;
+  }
+
+  private async loadOrdersForCustomer(colPath: string, channelLabel: string): Promise<any[]> {
+    const byCustomerId = await this.fetchOrdersByField(colPath, 'customerId', this.customerId, channelLabel);
+    const byEmail = await this.fetchOrdersByField(colPath, 'email', String(this.customer?.email || '').trim(), channelLabel);
+    const byPhone = await this.fetchOrdersByField(colPath, 'phone', String(this.customer?.phone || '').trim(), channelLabel);
+    const byCustomerPhone = await this.fetchOrdersByField(colPath, 'customerPhone', String(this.customer?.phone || '').trim(), channelLabel);
+
+    const dedup = new Map<string, any>();
+    for (const row of [...byCustomerId, ...byEmail, ...byPhone, ...byCustomerPhone]) {
+      if (!row?.id) continue;
+      if (this.isOrderForCurrentCustomer(row)) dedup.set(String(row.id), row);
+    }
+    return Array.from(dedup.values());
+  }
+
   async loadCustomerData() {
     this.loading = true;
 
@@ -412,19 +472,13 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
       this.creditPlanForm.advancePercent = activeAdvance ?? '';
       this.creditPlanForm.note = this.creditPlanMeta?.note || '';
 
-      // Load regular orders
-      const orderRef = collection(this.firestore, `stores/${this.storeId}/orders`);
-      const qy = query(orderRef, where('email', '==', this.customer?.email || ''));
-      const orderSnap = await getDocs(qy);
-      const regularOrders = orderSnap.docs.map(d => ({ id: d.id, ...d.data(), channel: d.data()['channel'] || 'Online' }));
+      // Load customer-specific regular orders (ID/phone/email based + de-dup)
+      const regularOrders = await this.loadOrdersForCustomer(`stores/${this.storeId}/orders`, 'Online');
       
-      // Load boutique orders
+      // Load customer-specific boutique orders (same matching strategy)
       let boutiqueOrders: any[] = [];
       try {
-        const boutiqueOrderRef = collection(this.firestore, `stores/${this.storeId}/boutiqueOrders`);
-        const boutiqueQy = query(boutiqueOrderRef, where('email', '==', this.customer?.email || ''));
-        const boutiqueOrderSnap = await getDocs(boutiqueQy);
-        boutiqueOrders = boutiqueOrderSnap.docs.map(d => ({ id: d.id, ...d.data(), channel: 'Boutique POS' }));
+        boutiqueOrders = await this.loadOrdersForCustomer(`stores/${this.storeId}/boutiqueOrders`, 'Boutique POS');
       } catch {}
       
       // Merge and sort by date (newest first)

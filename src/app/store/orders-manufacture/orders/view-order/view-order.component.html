@@ -150,6 +150,42 @@
                 <div class="mt-2 small text-muted">
                   {{ order.dispatches?.length || 0 }} shipment invoice(s) — each in GST on shipment date. Use toolbar to re-print.
                 </div>
+                @if (isManufacturerStore) {
+                  <div class="mt-2">
+                    <button
+                      type="button"
+                      class="btn btn-outline-primary btn-sm"
+                      (click)="openBiltyOnlyModal()"
+                      title="Save transport and bilty tracking for partial dispatch"
+                    >
+                      🚚 Send / update Bilty
+                    </button>
+                  </div>
+                }
+                @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
+                  <div class="mt-2 small border rounded p-2 bg-light">
+                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Bilty &amp; transport</div>
+                    @for (b of biltyDispatches; track $index) {
+                      <div class="border rounded p-2 mb-2 bg-white">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                          <strong>Bilty #{{ $index + 1 }}</strong>
+                          <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" (click)="openBiltyOnlyModal($index)">Edit</button>
+                        </div>
+                        @if (b?.lrNo) {
+                          <div><strong>LR/Bilty No:</strong> {{ b.lrNo }}</div>
+                        }
+                        @if (b?.biltyInvoiceNumber) {
+                          <div><strong>Tax invoice:</strong> {{ b.biltyInvoiceNumber }}</div>
+                        }
+                        @if (b?.biltyUrl) {
+                          <div><strong>Bilty file:</strong> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View Bilty' }}</a></div>
+                        }
+                        <div><strong>Mode:</strong> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
+                        <div><strong>Bilty status:</strong> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
+                      </div>
+                    }
+                  </div>
+                }
               } @else if (order.status === "Dispatched") {
                 <span class="badge bg-warning text-dark">🚚 Dispatched</span>
                 @if (order.trackingNumber || order.trackingLink) {
@@ -197,7 +233,7 @@
                     </button>
                   </div>
                 }
-                @if (order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink) {
+                @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
                   <div class="mt-2 small border rounded p-2 bg-light">
                     <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Bilty &amp; transport</div>
                     @if (order.address || order.city || order.state || order.pin) {
@@ -211,25 +247,38 @@
                         </div>
                       </div>
                     }
-                    @if (order.transporterName) {
-                      <div><strong>Courier:</strong> {{ order.transporterName }}</div>
-                    }
-                    @if (order.transporterGstNo) {
-                      <div><strong>Transport GST No:</strong> {{ order.transporterGstNo }}</div>
-                    }
-                    @if (order.lrNo) {
-                      <div><strong>LR/Bilty No:</strong> {{ order.lrNo }}</div>
-                    }
-                    @if (order.biltyUrl) {
-                      <div><strong>Bilty file:</strong> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View Bilty' }}</a></div>
-                    }
-                    @if (order?.biltyTrackingNumber) {
-                      <div><strong>Bilty tracking no.:</strong> {{ order.biltyTrackingNumber }}</div>
-                    }
-                    @if (order?.biltyTrackingLink) {
-                      <div>
-                        <strong>Bilty tracking link:</strong>
-                        <a [href]="order.biltyTrackingLink" target="_blank" class="text-primary">{{ order.biltyTrackingLink }}</a>
+                    @for (b of biltyDispatches; track $index) {
+                      <div class="border rounded p-2 mb-2 bg-white">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                          <strong>Bilty #{{ $index + 1 }}</strong>
+                          <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" (click)="openBiltyOnlyModal($index)">Edit</button>
+                        </div>
+                        @if (b?.transporterName) {
+                          <div><strong>Courier:</strong> {{ b.transporterName }}</div>
+                        }
+                        @if (b?.transporterGstNo) {
+                          <div><strong>Transport GST No:</strong> {{ b.transporterGstNo }}</div>
+                        }
+                        @if (b?.lrNo) {
+                          <div><strong>LR/Bilty No:</strong> {{ b.lrNo }}</div>
+                        }
+                        @if (b?.biltyInvoiceNumber) {
+                          <div><strong>Tax invoice:</strong> {{ b.biltyInvoiceNumber }}</div>
+                        }
+                        @if (b?.biltyUrl) {
+                          <div><strong>Bilty file:</strong> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View Bilty' }}</a></div>
+                        }
+                        @if (b?.biltyTrackingNumber) {
+                          <div><strong>Bilty tracking no.:</strong> {{ b.biltyTrackingNumber }}</div>
+                        }
+                        @if (b?.biltyTrackingLink) {
+                          <div>
+                            <strong>Bilty tracking link:</strong>
+                            <a [href]="b.biltyTrackingLink" target="_blank" class="text-primary">{{ b.biltyTrackingLink }}</a>
+                          </div>
+                        }
+                        <div><strong>Mode:</strong> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
+                        <div><strong>Bilty status:</strong> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
                       </div>
                     }
                   </div>
@@ -1024,6 +1073,22 @@
           <div class="modal-body small">
             @if (dispatchModalMode === 'bilty-only') {
               <div class="mb-3">
+                <label class="form-label">Bilty entry</label>
+                <select
+                  class="form-select form-select-sm"
+                  [ngModel]="selectedBiltyDispatchIdx"
+                  (ngModelChange)="onBiltyEntrySelectionChange($event)"
+                >
+                  <option [ngValue]="-1">+ Add new bilty</option>
+                  @for (b of biltyDispatches; track $index) {
+                    <option [ngValue]="$index">
+                      Bilty #{{ $index + 1 }}{{ b?.biltyInvoiceNumber ? ' - ' + b.biltyInvoiceNumber : '' }}
+                    </option>
+                  }
+                </select>
+                <div class="form-text">Existing bilty select karke received status edit kar sakte ho.</div>
+              </div>
+              <div class="mb-3">
                 <label class="form-label">Courier / Transport Name</label>
                 <input
                   type="text"
@@ -1071,7 +1136,34 @@
                 </div>
               }
               <div class="mb-3">
+                <label class="form-label">Tax Invoice (Bilty reference)</label>
+                <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyInvoiceNumber">
+                  <option value="">Select tax invoice</option>
+                  @for (inv of biltyInvoiceOptions; track inv.value) {
+                    <option [value]="inv.value">{{ inv.label }}</option>
+                  }
+                </select>
+              </div>
+              <div class="mb-3">
                 <label class="form-label">Select Bilty Document</label>
+                <input
+                  id="biltyFileInput"
+                  type="file"
+                  class="d-none"
+                  accept="image/*,application/pdf"
+                  (change)="onBiltyFileSelected($event)"
+                />
+                <div class="d-flex gap-2 mb-2">
+                  <button type="button" class="btn btn-outline-secondary btn-sm" (click)="triggerBiltyFileUpload()" [disabled]="uploadingBiltyFile">
+                    {{ uploadingBiltyFile ? 'Uploading...' : 'Upload Bilty File' }}
+                  </button>
+                  @if (trackingData.biltyUrl) {
+                    <a class="btn btn-outline-primary btn-sm" [href]="trackingData.biltyUrl" target="_blank">View selected</a>
+                  }
+                </div>
+                @if (biltyUploadError) {
+                  <div class="text-danger small mb-2">{{ biltyUploadError }}</div>
+                }
                 <select
                   class="form-select form-select-sm"
                   [ngModel]="trackingData.biltyUrl"
@@ -1082,6 +1174,23 @@
                     <option [value]="att.url">{{ att.name }}</option>
                   }
                 </select>
+              </div>
+              <div class="row g-2 mb-3">
+                <div class="col-6">
+                  <label class="form-label">Bilty status</label>
+                  <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyStatus">
+                    <option value="pending">Pending</option>
+                    <option value="not_received">Dispatched</option>
+                    <option value="received">Received</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Dispatch mode</label>
+                  <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyDispatchMode">
+                    <option value="courier">Courier</option>
+                    <option value="by_hand">By hand</option>
+                  </select>
+                </div>
               </div>
               <div class="mb-3">
                 <label class="form-label">Bilty tracking number <span class="text-muted">(optional)</span></label>
@@ -1102,7 +1211,7 @@
                 />
               </div>
               <div class="alert alert-info small mb-0">
-                <strong>Note:</strong> Order status stays <strong>Delivered</strong>. Email customer ke address par jayegi — bilty is shipping address ke liye. Courier dispatch tracking alag hai (Dispatched par).
+                <strong>Note:</strong> Bilty save karne se order status same rehta hai (<strong>{{ order?.status || 'Current status' }}</strong>). Email customer ke address par jayegi — bilty is shipping address ke liye. Courier dispatch tracking alag hai (Dispatched par).
               </div>
             } @else {
               <div class="mb-3">
