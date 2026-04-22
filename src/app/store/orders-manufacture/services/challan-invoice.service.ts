@@ -40,6 +40,14 @@ export type PackingSlipPrintContext = {
 
 @Injectable({ providedIn: 'root' })
 export class ChallanInvoiceService {
+  private firstNonEmpty(...values: any[]): string {
+    for (const v of values) {
+      const s = String(v ?? '').trim();
+      if (s) return s;
+    }
+    return '';
+  }
+
   private composeAddress(...parts: Array<any>): string {
     return parts
       .map((p) => String(p || '').trim())
@@ -332,17 +340,34 @@ export class ChallanInvoiceService {
         d.storeProfile?.gstin ||
         d.gstin ||
         '',
-      contact:
-        d.storePhone ||
-        d.store?.phone ||
-        d.storeProfile?.contactNo ||
-        d.storeProfile?.phone ||
-        '',
-      email:
-        d.storeEmail ||
-        d.store?.email ||
-        d.storeProfile?.email ||
-        '',
+      contact: this.firstNonEmpty(
+        d.storePhone,
+        d.store?.phone,
+        d.store?.contactNo,
+        d.store?.contact,
+        d.storeProfile?.contactNo,
+        d.storeProfile?.phone,
+        d.storeProfile?.mobile,
+        d.storeProfile?.contact,
+        d.storeInfo?.phone,
+        d.storeInfo?.contactNo,
+        d.location?.phone,
+        d.location?.contactNo
+      ),
+      email: this.firstNonEmpty(
+        d.storeEmail,
+        d.store?.email,
+        d.store?.eMail,
+        d.store?.emailId,
+        d.storeProfile?.email,
+        d.storeProfile?.eMail,
+        d.storeProfile?.emailId,
+        d.storeInfo?.email,
+        d.storeInfo?.eMail,
+        d.storeInfo?.emailId,
+        d.location?.email,
+        d.location?.eMail
+      ),
       customerName,
       orderNumber: c.orderNumber || d.orderNumber || p.draftId,
       challanDateText: p.challanDateText,
