@@ -21,7 +21,6 @@ import { Timestamp } from 'firebase/firestore';
 import { AuthService } from '../../services/auth.service';
 import { isPaymentApprovalsViewerRole } from './payment-approvals-role.guard';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
-import { CreditManagementService } from '../credit-management-manufacture/credit-management.service';
 
 export type PaymentApprovalFilter = 'all' | 'pending' | 'approved' | 'rejected';
 
@@ -104,8 +103,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
-    private authSvc: AuthService,
-    private creditService: CreditManagementService
+    private authSvc: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -208,33 +206,6 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     const orderTotal = this.money(Number(order?.total || 0));
     const creditNote = this.money(Number(order?.creditNoteAdjustment?.creditNoteAmount || 0));
     return this.money(Math.max(0, orderTotal - creditNote));
-  }
-
-  private async syncCreditUsageOnApprovedPayment(
-    customerId: string,
-    amount: number,
-    orderId: string,
-    orderNumber: string
-  ): Promise<void> {
-    const cid = String(customerId || '').trim();
-    const amt = this.money(Number(amount || 0));
-    if (!cid || amt <= 0) return;
-    try {
-      const account = await this.creditService.getAccountByCustomerId(this.storeId, cid);
-      if (!account?.id) return;
-      await this.creditService.addTransaction(this.storeId, {
-        creditAccountId: account.id,
-        customerId: cid,
-        type: 'payment',
-        reference: `${String(orderNumber || orderId)}-APPROVED-PAYMENT`,
-        amount: -amt,
-        orderId: String(orderId || ''),
-        status: 'settled',
-        note: 'Approved payment from payment approvals queue',
-      });
-    } catch (e) {
-      console.warn('Credit usage sync failed on payment approval', e);
-    }
   }
 
   async loadOrders(): Promise<void> {
@@ -721,15 +692,6 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         }
       }
 
-      if (!alreadyPosted) {
-        await this.syncCreditUsageOnApprovedPayment(
-          String(order?.customerId || ''),
-          amount,
-          String(row.orderId || ''),
-          String(order?.orderNumber || row.orderNumber || '')
-        );
-      }
-
       await this.loadOrders();
       alert('Payment approved and posted to the order.');
     } catch (e) {
@@ -982,13 +944,6 @@ export class PaymentApprovalsQueueComponent implements OnInit {
             } as any);
         }
       });
-
-      await this.syncCreditUsageOnApprovedPayment(
-        String(pre?.customerId || ''),
-        amount,
-        String(row.orderId || ''),
-        String(pre?.orderNumber || row.orderNumber || '')
-      );
 
       await this.loadOrders();
       alert('Payment approved and posted to the draft.');
