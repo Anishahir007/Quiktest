@@ -11,6 +11,7 @@ import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.u
 import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
+import { CreditManagementService } from '../../../credit-management-manufacture/credit-management.service';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -152,7 +153,8 @@ export class ViewOrderComponent implements OnInit {
     private router: Router,
     private invoiceService: InvoiceService,
     private functions: Functions,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private creditService: CreditManagementService
   ) {}
 
   async ngOnInit() {
@@ -2911,6 +2913,31 @@ export class ViewOrderComponent implements OnInit {
     this.order.balance = newRemainingBalance;
     await updateDoc(orderRef, updates);
     this.order.timeline = updates.timeline;
+
+    // Manufacturer credit sync: approved payment reduces used/outstanding credit.
+    if (!alreadyPosted && amount > 0) {
+      try {
+        const customerId = String(this.order?.customerId || this.order?.customer?.id || '').trim();
+        if (customerId) {
+          const account = await this.creditService.getAccountByCustomerId(this.storeId, customerId);
+          if (account?.id) {
+            await this.creditService.addTransaction(this.storeId, {
+              creditAccountId: account.id,
+              customerId,
+              type: 'payment',
+              reference: `${String(this.order?.orderNumber || this.orderId)}-ORDER-PAYMENT`,
+              amount: -amount,
+              orderId: this.orderId,
+              status: 'settled',
+              note: 'Approved payment from manufacture orders',
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('Credit outstanding sync failed after payment approval', e);
+      }
+    }
+
     await this.mirrorOrderPaymentStateToDraft({
       type: 'payment-approval',
       message: `Payment approved from order: ₹${amount} via ${request.mode || ''}`,

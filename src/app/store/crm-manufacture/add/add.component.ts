@@ -59,6 +59,8 @@ export class AddComponent implements OnInit {
     pin: '',
     source: '',
     referralDetails: '',
+    dateOfBirth: '',
+    anniversaryDate: '',
     stage: 'new',
     transporterName: '',
     /** Customer / lead GSTIN (manual). */
@@ -388,6 +390,13 @@ export class AddComponent implements OnInit {
         payload.assignedToName = this.currentUserName || 'User';
         payload.assignedAt = now;
       }
+
+      const dob = String(this.customer.dateOfBirth || '').trim();
+      const anniversary = String(this.customer.anniversaryDate || '').trim();
+      if (dob) payload.dateOfBirth = dob;
+      else delete payload.dateOfBirth;
+      if (anniversary) payload.anniversaryDate = anniversary;
+      else delete payload.anniversaryDate;
 
       // Firestore rejects `undefined`; optional fields (transporter, customer type, etc.) must be omitted.
       await setDoc(docRef, this.stripUndefinedDeep(payload));

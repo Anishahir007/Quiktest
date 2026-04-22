@@ -134,6 +134,21 @@ export class CreditManagementService {
       agentName: string;
     }
   ): Promise<string> {
+    const agentId = String(payload.agentId || '').trim();
+    if (agentId) {
+      const agentSnap = await getDoc(doc(this.firestore, `stores/${storeId}/agents/${agentId}`));
+      const agentData = agentSnap.exists() ? (agentSnap.data() as any) : {};
+      const agentTotalLimit = Math.max(0, Number(agentData?.creditLimit || 0));
+      const accountsSnap = await getDocs(
+        query(this.creditAccountsRef(storeId), where('agentId', '==', agentId))
+      );
+      const alreadyUsed = accountsSnap.docs.reduce((sum, d) => sum + Number((d.data() as any)?.limitInr || 0), 0);
+      const requested = Math.max(0, Number(payload.limitInr || 0));
+      if (alreadyUsed + requested > agentTotalLimit) {
+        throw new Error('AGENT_LIMIT_EXCEEDED');
+      }
+    }
+
     const ref = this.creditAccountsRef(storeId);
     const now = Timestamp.now();
     const docRef = await addDoc(ref, {
@@ -153,6 +168,9 @@ export class CreditManagementService {
       createdAt: now,
       updatedAt: now,
     });
+    if (payload.agentId) {
+      await this.syncAgentCreditUsage(storeId, payload.agentId);
+    }
     return docRef.id;
   }
 
@@ -167,11 +185,33 @@ export class CreditManagementService {
       status: 'active' | 'on_hold' | 'blocked';
     }>
   ): Promise<void> {
+    const currentSnap = await getDoc(doc(this.firestore, `stores/${storeId}/creditAccounts`, accountId));
+    const currentData = currentSnap.exists() ? (currentSnap.data() as any) : null;
+    const agentId = String(currentData?.agentId || '').trim();
+    if (agentId && updates.limitInr !== undefined) {
+      const nextLimit = Math.max(0, Number(updates.limitInr || 0));
+      const accountsSnap = await getDocs(
+        query(this.creditAccountsRef(storeId), where('agentId', '==', agentId))
+      );
+      const usedExcludingCurrent = accountsSnap.docs.reduce((sum, d) => {
+        if (d.id === accountId) return sum;
+        return sum + Number((d.data() as any)?.limitInr || 0);
+      }, 0);
+      const agentSnap = await getDoc(doc(this.firestore, `stores/${storeId}/agents/${agentId}`));
+      const agentData = agentSnap.exists() ? (agentSnap.data() as any) : {};
+      const agentTotalLimit = Math.max(0, Number(agentData?.creditLimit || 0));
+      if (usedExcludingCurrent + nextLimit > agentTotalLimit) {
+        throw new Error('AGENT_LIMIT_EXCEEDED');
+      }
+    }
     const ref = doc(this.firestore, `stores/${storeId}/creditAccounts`, accountId);
     await updateDoc(ref, {
       ...updates,
       updatedAt: Timestamp.now(),
     });
+    if (agentId) {
+      await this.syncAgentCreditUsage(storeId, agentId);
+    }
   }
 
   async addTransaction(
@@ -310,5 +350,28 @@ export class CreditManagementService {
     const prefix = 'VC';
     const r = Math.floor(1000 + Math.random() * 9000);
     return `${prefix}-${r}`;
+  }
+
+  /** Recompute assigned credit usage against agent-level credit limit. */
+  async syncAgentCreditUsage(storeId: string, agentId: string): Promise<void> {
+    const cleanAgentId = String(agentId || '').trim();
+    if (!storeId || !cleanAgentId) return;
+
+    const accountsSnap = await getDocs(
+      query(this.creditAccountsRef(storeId), where('agentId', '==', cleanAgentId))
+    );
+    const used = accountsSnap.docs.reduce((sum, d) => sum + Number((d.data() as any)?.limitInr || 0), 0);
+
+    const agentRef = doc(this.firestore, `stores/${storeId}/agents/${cleanAgentId}`);
+    const agentSnap = await getDoc(agentRef);
+    const agentData = agentSnap.exists() ? (agentSnap.data() as any) : {};
+    const totalLimit = Math.max(0, Number(agentData?.creditLimit || 0));
+    const available = Math.max(0, totalLimit - used);
+
+    await updateDoc(agentRef, {
+      creditLimitUsed: used,
+      creditLimitAvailable: available,
+      updatedAt: Timestamp.now(),
+    } as any);
   }
 }

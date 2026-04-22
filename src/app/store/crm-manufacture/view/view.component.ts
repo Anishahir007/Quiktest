@@ -783,7 +783,9 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
         customerGstNumber: this.customer?.customerGstNumber || '',
         gstNumber: this.customer?.gstNumber || '',
         gstPercent,
-        agencyName: this.customer?.agencyName || ''
+        agencyName: this.customer?.agencyName || '',
+        dateOfBirth: String(this.customer?.dateOfBirth || '').trim() || '',
+        anniversaryDate: String(this.customer?.anniversaryDate || '').trim() || ''
       };
 
       await updateDoc(ref, this.stripUndefined(payload));

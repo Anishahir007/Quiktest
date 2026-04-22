@@ -361,6 +361,21 @@
           <span>Tax:</span>
           <span>₹{{ totals.tax | number:'1.2-2' }}</span>
         </div>
+        @if (selectedCustomer && isManufacturerStore) {
+          <div class="summary-row">
+            <span>Credit Limit (Used / Available):</span>
+            @if (customerCreditAccountLoading) {
+              <span>Loading...</span>
+            } @else if (customerCreditAccount) {
+              <span>
+                ₹{{ (customerCreditAccount.outstandingAmount || 0) | number:'1.2-2' }} /
+                ₹{{ getCustomerAvailableCredit() | number:'1.2-2' }}
+              </span>
+            } @else {
+              <span>No credit account</span>
+            }
+          </div>
+        }
         <div class="discount-section mb-2">
           <label class="form-label small mb-1">Discount</label>
           <div class="d-flex gap-2 align-items-center flex-wrap">
@@ -466,7 +481,7 @@
         <button 
           class="btn btn-success btn-lg" 
           (click)="saveAndPrint()" 
-          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && status === 'publish')"
+          [disabled]="true"
           [title]="!isManufacturerStore && status === 'publish' ? 'Switch to Draft to save as draft' : 'Save to Draft Orders and download PO'"
         >
           <i class="bi bi-check-circle"></i> Save &amp; Print
@@ -482,7 +497,8 @@
         <button 
           class="btn btn-secondary btn-lg" 
           (click)="cashPay()" 
-          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && (status === 'draft' || isPublishRestrictedForCurrentUser))"
+          [disabled]="true"
+          
           [title]="!isManufacturerStore && isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (!isManufacturerStore && status === 'draft' ? 'Switch to Publish to pay' : 'Process cash payment')"
         >
           <i class="bi bi-cash-coin"></i> Cash
@@ -495,8 +511,8 @@
         </div>
       }
 
-      <!-- Credit limit (wholesaler only, when customer selected) -->
-      @if (selectedCustomer && storeType === 'wholesaler') {
+      <!-- Credit limit (manufacturer, when customer selected) -->
+      @if (selectedCustomer && isManufacturerStore) {
         <div class="credit-limit-section">
           <h6 class="credit-limit-title"><i class="bi bi-credit-card-2-front"></i> Credit</h6>
           @if (customerCreditAccountLoading) {
@@ -505,11 +521,7 @@
               Loading credit…
             </div>
           } @else if (customerCreditAccount) {
-            <label class="credit-limit-checkbox-wrap">
-              <input type="checkbox" [(ngModel)]="billOnCredit" />
-              <span>Bill on credit for this order</span>
-            </label>
-            <div class="credit-limit-card" [class.credit-limit-warning]="billOnCredit && ((getPayableTotal() > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) || customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')">
+            <div class="credit-limit-card" [class.credit-limit-warning]="isCreditLimitInvalidForPartial()">
               <div class="credit-limit-row">
                 <span>Limit</span>
                 <span>₹{{ (customerCreditAccount.limitInr || 0) | number:'1.2-2' }}</span>
@@ -520,12 +532,16 @@
               </div>
               <div class="credit-limit-row">
                 <span>Available</span>
-                <span>₹{{ ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0)) | number:'1.2-2' }}</span>
+                <span>₹{{ getCustomerAvailableCredit() | number:'1.2-2' }}</span>
               </div>
-              @if (billOnCredit && (customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked')) {
-                <div class="credit-limit-alert">Account {{ customerCreditAccount.status === 'blocked' ? 'blocked' : 'on hold' }}. Orders cannot be placed.</div>
-              } @else if (billOnCredit && getPayableTotal() > ((customerCreditAccount.limitInr || 0) - (customerCreditAccount.outstandingAmount || 0))) {
-                <div class="credit-limit-alert">Order total (₹{{ getPayableTotal() | number:'1.2-2' }}) exceeds available credit.</div>
+              <div class="credit-limit-row">
+                <span>Required payment now</span>
+                <span>₹{{ getRequiredImmediatePaymentForCreditLimit() | number:'1.2-2' }}</span>
+              </div>
+              @if (customerCreditAccount.status === 'on_hold' || customerCreditAccount.status === 'blocked') {
+                <div class="credit-limit-alert">Account {{ customerCreditAccount.status === 'blocked' ? 'blocked' : 'on hold' }}. Partial payment orders are blocked.</div>
+              } @else if (isCreditLimitInvalidForPartial()) {
+                <div class="credit-limit-alert">Order remaining exceeds available credit. Increase payment amount.</div>
               }
             </div>
           } @else {
@@ -904,6 +920,12 @@
                   <span>Remaining Balance:</span>
                   <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
                 </div>
+                @if (isManufacturerStore && customerCreditAccount) {
+                  <div class="summary-row">
+                    <span>Required payment now:</span>
+                    <strong>₹{{ getRequiredImmediatePaymentForCreditLimit() | number:'1.2-2' }}</strong>
+                  </div>
+                }
                 <div class="alert alert-warning mt-2 mb-0">
                   <small><i class="bi bi-info-circle"></i>
                     @if (isManufacturerStore) {
@@ -913,6 +935,11 @@
                     }
                   </small>
                 </div>
+                @if (isManufacturerStore && isCreditLimitInvalidForPartial()) {
+                  <div class="alert alert-danger mt-2 mb-0">
+                    <small><i class="bi bi-exclamation-triangle"></i> Credit limit exceeded. Increase paid amount to proceed.</small>
+                  </div>
+                }
               } @else if (cashAmount >= getPayableTotal() - creditNoteDeduction) {
                 <div class="alert alert-success mt-2 mb-0">
                   <small><i class="bi bi-check-circle"></i>
@@ -1005,6 +1032,12 @@
                   <span>Remaining Balance:</span>
                   <strong class="text-warning">₹{{ getRemainingBalance() | number:'1.2-2' }}</strong>
                 </div>
+                @if (isManufacturerStore && customerCreditAccount) {
+                  <div class="summary-row">
+                    <span>Required payment now:</span>
+                    <strong>₹{{ getRequiredImmediatePaymentForCreditLimit() | number:'1.2-2' }}</strong>
+                  </div>
+                }
                 <div class="alert alert-warning mt-2 mb-0">
                   <small><i class="bi bi-info-circle"></i>
                     @if (isManufacturerStore) {
@@ -1014,6 +1047,11 @@
                     }
                   </small>
                 </div>
+                @if (isManufacturerStore && isCreditLimitInvalidForPartial()) {
+                  <div class="alert alert-danger mt-2 mb-0">
+                    <small><i class="bi bi-exclamation-triangle"></i> Credit limit exceeded. Increase paid amount to proceed.</small>
+                  </div>
+                }
               } @else {
                 <div class="alert alert-success mt-2 mb-0">
                   <small><i class="bi bi-check-circle"></i>
@@ -1031,7 +1069,7 @@
 
         @if (isManufacturerStore) {
           <div class="mt-3 mb-2">
-            <label class="form-label">Payment proof (screenshot) <span class="text-danger">*</span></label>
+            <label class="form-label">Payment proof (screenshot)</label>
             <p class="small text-muted mb-2">
               Upload a screenshot of the payment. Accounts will review it in Payment approvals; the draft “Paid” amount updates only after approval.
             </p>
@@ -1053,10 +1091,10 @@
             class="btn btn-success btn-lg"
             (click)="processPayment()"
             [disabled]="loading || 
-                       (isManufacturerStore && !paymentProofFile) ||
                        (paymentMethod === 'cash' && (!cashAmount || cashAmount <= 0)) || 
                        (paymentMethod === 'multiple' && !isMultiplePaymentValid()) ||
-                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod)">
+                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod) ||
+                       (isManufacturerStore && isCreditLimitInvalidForPartial())">
             <i class="bi bi-check-circle"></i>
             {{ loading ? 'Processing...' : (getRemainingBalance() > 0.01 ? 'Complete Partial Payment' : 'Complete Payment') }}
           </button>

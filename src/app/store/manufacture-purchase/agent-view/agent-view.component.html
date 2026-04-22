@@ -41,6 +41,66 @@
           <strong>{{ agent.status || '—' }}</strong>
         </div>
       </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Credit Limit</small>
+          <strong>{{ formatMoney(agent.creditLimit || 0) }}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-3 mb-3">
+      <h5 class="mb-3">Customer Credit Allocation (This Agent)</h5>
+      <div class="row g-2 mb-3">
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Assigned To Customers</small>
+            <strong>{{ formatMoney(totalCustomerCreditAssigned) }}</strong>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Available Across Customers</small>
+            <strong>{{ formatMoney(totalCustomerCreditAvailable) }}</strong>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="kpi-card">
+            <small class="text-muted d-block">Customers Allocated</small>
+            <strong>{{ agentCreditAccounts.length }}</strong>
+          </div>
+        </div>
+      </div>
+      <div class="table-responsive mb-2">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Customer</th>
+              <th>Customer ID</th>
+              <th>Limit</th>
+              <th>Used</th>
+              <th>Available</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (!agentCreditAccounts.length) {
+              <tr>
+                <td colspan="5" class="text-center text-muted py-3">No customer credit allocation found for this agent.</td>
+              </tr>
+            } @else {
+              @for (row of agentCreditAccounts; track row.id) {
+                <tr>
+                  <td>{{ row.customerName }}</td>
+                  <td>{{ row.customerIdDisplay }}</td>
+                  <td>{{ formatMoney(row.limitInr) }}</td>
+                  <td>{{ formatMoney(row.outstandingAmount) }}</td>
+                  <td>{{ formatMoney(row.availableInr) }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card p-3 mb-3">

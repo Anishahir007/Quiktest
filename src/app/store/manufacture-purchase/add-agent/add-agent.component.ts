@@ -64,6 +64,8 @@ type Agent = {
   // Rules
   minTransactionValue?: number;
   maxCommissionCap?: number;      // Per month/year
+  /** Optional customer credit limit assigned to this agent. */
+  creditLimit?: number;
   applicableCategories?: string[]; // Category IDs, empty = all
   
   // Status & Metadata
@@ -124,6 +126,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     categoryRates: [],
     minTransactionValue: 0,
     maxCommissionCap: 0,
+    creditLimit: 0,
     applicableCategories: [],
     status: 'active',
     joiningDate: new Date(),
@@ -462,6 +465,10 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     if (this.agent.phone && !/^[0-9+\-\s]{7,15}$/.test(this.agent.phone)) { 
       this.toast.show('Invalid phone number', 'error'); 
       return; 
+    }
+    if (Number(this.agent.creditLimit || 0) < 0) {
+      this.toast.show('Credit limit cannot be negative', 'error');
+      return;
     }
     const gst = String(this.agent.gstin || '').trim().toUpperCase();
     if (gst) {

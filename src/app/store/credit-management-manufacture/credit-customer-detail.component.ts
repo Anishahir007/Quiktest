@@ -163,7 +163,12 @@ export class CreditCustomerDetailComponent implements OnInit {
       await this.loadAccount();
     } catch (e) {
       console.error(e);
-      alert('Failed to update limit.');
+      const msg = String((e as any)?.message || '');
+      if (msg.includes('AGENT_LIMIT_EXCEEDED')) {
+        alert('Updated limit exceeds assigned agent credit limit.');
+      } else {
+        alert('Failed to update limit.');
+      }
     } finally {
       this.saving = false;
     }

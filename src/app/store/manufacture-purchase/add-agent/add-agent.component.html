@@ -36,6 +36,20 @@
                    name="joiningDate" />
           </div>
         </div>
+        <div class="row">
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Credit Limit (₹)</label>
+            <input
+              type="number"
+              class="form-control"
+              min="0"
+              step="0.01"
+              [(ngModel)]="agent.creditLimit"
+              name="creditLimit"
+              placeholder="0 (no limit)"
+            />
+          </div>
+        </div>
 
         <!-- Google Places Autocomplete -->
         <div class="mb-3">

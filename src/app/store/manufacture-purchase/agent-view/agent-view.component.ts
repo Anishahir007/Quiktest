@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Firestore, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, updateDoc } from '@angular/fire/firestore';
+import { Firestore, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, updateDoc, where } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { RoleService } from '../../../services/role.service';
 
@@ -33,6 +33,14 @@ export class ManufactureAgentViewComponent implements OnInit {
   loading = false;
   paymentSaving = false;
   agent: any = null;
+  agentCreditAccounts: Array<{
+    id: string;
+    customerName: string;
+    customerIdDisplay: string;
+    limitInr: number;
+    outstandingAmount: number;
+    availableInr: number;
+  }> = [];
   bankAccounts: Array<{ id: string; accountName: string; bankName: string; accountNumber: string; ifscCode: string }> = [];
 
   newCommissionPayment: AgentCommissionPayment = {
@@ -68,6 +76,7 @@ export class ManufactureAgentViewComponent implements OnInit {
       mod === null || mod.has('manufacture-purchase.agents.edit');
     await this.loadBankAccounts();
     await this.loadAgent();
+    await this.loadAgentCreditAccounts();
   }
 
   private async loadBankAccounts(): Promise<void> {
@@ -143,6 +152,31 @@ export class ManufactureAgentViewComponent implements OnInit {
     }
   }
 
+  async loadAgentCreditAccounts(): Promise<void> {
+    if (!this.storeId || !this.agentId) return;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/creditAccounts`);
+      const snap = await getDocs(query(ref, where('agentId', '==', this.agentId), orderBy('customerName')));
+      this.agentCreditAccounts = snap.docs.map((d) => {
+        const data: any = d.data() || {};
+        const limitInr = Number(data.limitInr || 0);
+        const outstandingAmount = Number(data.outstandingAmount || 0);
+        return {
+          id: d.id,
+          customerName: String(data.customerName || '—'),
+          customerIdDisplay: String(data.customerIdDisplay || data.customerId || '—'),
+          limitInr,
+          outstandingAmount,
+          availableInr: Math.max(0, limitInr - outstandingAmount),
+        };
+      });
+    } catch (e) {
+      console.error(e);
+      this.agentCreditAccounts = [];
+      this.toast.show('Failed to load agent credit allocations', 'error');
+    }
+  }
+
   get totalCommissionPending(): number {
     const earned = Number(this.agent?.totalCommissionEarned || 0);
     const paid = Number(this.agent?.totalCommissionPaid || 0);
@@ -151,6 +185,14 @@ export class ManufactureAgentViewComponent implements OnInit {
 
   get commissionPaymentRows(): AgentCommissionPayment[] {
     return Array.isArray(this.agent?.commissionPayments) ? this.agent.commissionPayments : [];
+  }
+
+  get totalCustomerCreditAssigned(): number {
+    return this.agentCreditAccounts.reduce((sum, row) => sum + Number(row.limitInr || 0), 0);
+  }
+
+  get totalCustomerCreditAvailable(): number {
+    return this.agentCreditAccounts.reduce((sum, row) => sum + Number(row.availableInr || 0), 0);
   }
 
   formatMoney(value: number): string {

@@ -35,6 +35,7 @@ export class CreditManagementListComponent implements OnInit {
       label: 'Allocate New Credit',
       icon: 'bi bi-plus-lg',
       class: 'btn btn-primary',
+      requireSelection: false,
       click: () => this.openAllocateModal()
     };
   }
@@ -54,7 +55,7 @@ export class CreditManagementListComponent implements OnInit {
   customers: Array<{ id: string; fullName: string; phone?: string; email?: string }> = [];
   filteredCustomers: Array<{ id: string; fullName: string; phone?: string; email?: string }> = [];
   showCustomerDropdown = false;
-  agents: Array<{ id: string; name: string }> = [];
+  agents: Array<{ id: string; name: string; creditLimit: number; creditLimitUsed: number; creditLimitAvailable: number }> = [];
 
   constructor(
     private route: ActivatedRoute,
@@ -104,7 +105,16 @@ export class CreditManagementListComponent implements OnInit {
         .map((d) => {
           const data = d.data() as any;
           const name = (data['name'] || '').trim() || d.id;
-          return { id: d.id, name };
+          const creditLimit = Math.max(0, Number(data['creditLimit'] || 0));
+          const used = Math.max(0, Number(data['creditLimitUsed'] || 0));
+          const available = Math.max(0, Number(data['creditLimitAvailable'] ?? (creditLimit - used)));
+          return {
+            id: d.id,
+            name,
+            creditLimit,
+            creditLimitUsed: used,
+            creditLimitAvailable: available,
+          };
         })
         .filter((a) => a.name);
     } catch (e) {
@@ -229,6 +239,27 @@ export class CreditManagementListComponent implements OnInit {
     this.allocateAgentName = agent?.name ?? '';
   }
 
+  get selectedAllocateAgent() {
+    return this.agents.find((a) => a.id === this.allocateAgentId) || null;
+  }
+
+  get selectedAgentUsedLimit(): number {
+    const agent = this.selectedAllocateAgent;
+    if (!agent) return 0;
+    if (this.accounts.length) {
+      return this.accounts
+        .filter((a) => a.agentId === agent.id)
+        .reduce((sum, a) => sum + Number(a.limitInr || 0), 0);
+    }
+    return Math.max(0, Number(agent.creditLimitUsed || 0));
+  }
+
+  get selectedAgentAvailableLimit(): number {
+    const agent = this.selectedAllocateAgent;
+    if (!agent) return 0;
+    return Math.max(0, Number(agent.creditLimit || 0) - this.selectedAgentUsedLimit);
+  }
+
   onAllocateCustomerSearch(): void {
     const q = this.allocateCustomerSearch.trim().toLowerCase();
     if (!q) {
@@ -259,6 +290,21 @@ export class CreditManagementListComponent implements OnInit {
     }
     const limit = Number(this.allocateLimitInr);
     if (!limit || limit <= 0) return;
+    const selectedAgent = this.selectedAllocateAgent;
+    if (!selectedAgent) {
+      alert('Please select an agent.');
+      return;
+    }
+    const totalAgentLimit = Math.max(0, Number(selectedAgent.creditLimit || 0));
+    if (totalAgentLimit <= 0) {
+      alert('Selected agent has no credit limit set. Please set agent credit limit first.');
+      return;
+    }
+    const availableForAgent = this.selectedAgentAvailableLimit;
+    if (limit > availableForAgent) {
+      alert(`Cannot allocate ₹${limit.toLocaleString('en-IN')}. Agent has only ₹${availableForAgent.toLocaleString('en-IN')} available.`);
+      return;
+    }
     const customer = this.customers.find((c) => c.id === this.allocateCustomerId);
     const existing = this.accounts.find((a) => a.customerId === this.allocateCustomerId);
     if (existing) {
@@ -284,9 +330,15 @@ export class CreditManagementListComponent implements OnInit {
       });
       this.closeAllocateModal();
       await this.loadAccounts();
+      await this.loadAgents();
     } catch (e) {
       console.error(e);
-      alert('Failed to create credit account.');
+      const msg = String((e as any)?.message || '');
+      if (msg.includes('AGENT_LIMIT_EXCEEDED')) {
+        alert('Allocation exceeds selected agent credit limit.');
+      } else {
+        alert('Failed to create credit account.');
+      }
     } finally {
       this.allocateLoading = false;
     }

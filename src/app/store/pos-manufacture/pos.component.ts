@@ -154,10 +154,10 @@ export class PosComponent implements OnInit, OnDestroy {
   /** Last order (purchase) of selected customer for display below POS list */
   customerLastOrder: any = null;
   customerLastOrderLoading = false;
-  /** Wholesaler only: credit account for selected customer */
+  /** Customer credit account (used for manufacturer partial-payment credit checks). */
   customerCreditAccount: CreditAccount | null = null;
   customerCreditAccountLoading = false;
-  /** Wholesaler only: when true, order is billed on credit and limit is enforced */
+  /** Legacy toggle; not used in manufacturer partial-payment rule. */
   billOnCredit = false;
 
   // Status & Invoice Format
@@ -507,7 +507,7 @@ export class PosComponent implements OnInit, OnDestroy {
           this.applyCustomerDiscount(customer);
           this.applyPreferredAgentForCustomer(customer);
           this.loadCustomerLastOrder();
-          if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+          if (this.isManufacturerStore) this.loadCustomerCreditAccount();
         }
       } else {
         this.selectedCustomer = null;
@@ -904,7 +904,7 @@ export class PosComponent implements OnInit, OnDestroy {
     this.resetCreditNote(true);
     this.calculateTotals(); // Recompute CGST/SGST/IGST with customer state
     this.loadCustomerLastOrder();
-    if (this.storeType === 'wholesaler') this.loadCustomerCreditAccount();
+    if (this.isManufacturerStore) this.loadCustomerCreditAccount();
   }
 
   /**
@@ -1176,7 +1176,7 @@ export class PosComponent implements OnInit, OnDestroy {
     return 0;
   }
 
-  /** Wholesaler only: load credit account for selected customer */
+  /** Load credit account for selected customer */
   async loadCustomerCreditAccount(): Promise<void> {
     if (!this.storeId || !this.selectedCustomer?.id) {
       this.customerCreditAccount = null;
@@ -3035,6 +3035,24 @@ export class PosComponent implements OnInit, OnDestroy {
     return Math.max(0, this.getPayableTotal() - totalPaid);
   }
 
+  getCustomerAvailableCredit(): number {
+    const acc = this.customerCreditAccount;
+    if (!acc) return 0;
+    return Math.max(0, Number(acc.limitInr || 0) - Number(acc.outstandingAmount || 0));
+  }
+
+  getRequiredImmediatePaymentForCreditLimit(): number {
+    return Math.max(0, this.getPayableTotal() - this.getCustomerAvailableCredit());
+  }
+
+  isCreditLimitInvalidForPartial(remainingBalance: number = this.getRemainingBalance()): boolean {
+    if (!this.isManufacturerStore || remainingBalance <= 0.01) return false;
+    const acc = this.customerCreditAccount;
+    if (!acc) return true;
+    if (acc.status === 'on_hold' || acc.status === 'blocked') return true;
+    return remainingBalance > this.getCustomerAvailableCredit();
+  }
+
   isMultiplePaymentValid(): boolean {
     const totalPaid = this.calculateMultiplePaymentTotal();
     const atLeastOneEnabled = this.multiplePayments.some(p => p.enabled && p.amount > 0);
@@ -3079,13 +3097,29 @@ export class PosComponent implements OnInit, OnDestroy {
     const payableTotal = this.getPayableTotal();
     const remainingAfterThis = Math.max(0, payableTotal - totalPaid);
 
-    if (!this.selectedCustomer) {
-      this.toast.show('Please select a customer', 'error');
-      return;
+    if (remainingAfterThis > 0.01) {
+      const acc = this.customerCreditAccount;
+      if (!acc) {
+        this.toast.show('Partial payment is allowed only when customer has an active credit account.', 'error');
+        return;
+      }
+      if (acc.status === 'on_hold' || acc.status === 'blocked') {
+        this.toast.show('Credit account is on hold or blocked. Partial payment order cannot be placed.', 'error');
+        return;
+      }
+      const availableCredit = this.getCustomerAvailableCredit();
+      if (remainingAfterThis > availableCredit) {
+        const minNow = this.getRequiredImmediatePaymentForCreditLimit();
+        this.toast.show(
+          `Credit limit exceeded. Pay at least ₹${minNow.toFixed(2)} now. Remaining credit allowed: ₹${availableCredit.toFixed(2)}.`,
+          'error'
+        );
+        return;
+      }
     }
 
-    if (!this.paymentProofFile) {
-      this.toast.show('Please upload a payment screenshot. It will be reviewed before the amount is marked paid.', 'error');
+    if (!this.selectedCustomer) {
+      this.toast.show('Please select a customer', 'error');
       return;
     }
 
@@ -3136,7 +3170,9 @@ export class PosComponent implements OnInit, OnDestroy {
       const targetDraftId = draftRef.id;
       const pendingId = `pp_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
 
-      const screenshotUrl = await this.uploadDraftPaymentProof(targetDraftId, pendingId, this.paymentProofFile);
+      const screenshotUrl = this.paymentProofFile
+        ? await this.uploadDraftPaymentProof(targetDraftId, pendingId, this.paymentProofFile)
+        : '';
 
       const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
@@ -3231,6 +3267,8 @@ export class PosComponent implements OnInit, OnDestroy {
       const savedDraftId = targetDraftId;
       let postedPaidAmount = 0;
       let postedBalance = orderTotal;
+      let previousCreditOutstandingPosted = 0;
+      const nextCreditOutstandingPosted = roundMoney(remainingAfterThis);
 
       await runTransaction(this.firestore, async (t) => {
         for (let i = 0; i < creditNoteRefs.length; i++) {
@@ -3259,6 +3297,8 @@ export class PosComponent implements OnInit, OnDestroy {
         const merged: Record<string, unknown> = { ...baseDraft };
         merged['payments'] = prevPayments;
         merged['pendingPayments'] = [...prevPending, newPending];
+        previousCreditOutstandingPosted = Math.max(0, Number(existed?.['creditOutstandingPosted'] || 0));
+        merged['creditOutstandingPosted'] = nextCreditOutstandingPosted;
 
         postedPaidAmount = roundMoney(
           (prevPayments as { amount?: number }[]).reduce((s, p) => s + Number(p?.amount || 0), 0)
@@ -3278,6 +3318,24 @@ export class PosComponent implements OnInit, OnDestroy {
 
         t.set(draftRef, merged, { merge: true });
       });
+
+      // Sync credit utilization immediately for manufacturer partial payment.
+      if (this.selectedCustomer && this.customerCreditAccount) {
+        const delta = roundMoney(nextCreditOutstandingPosted - previousCreditOutstandingPosted);
+        if (Math.abs(delta) > 0.009) {
+          await this.creditService.addTransaction(this.storeId, {
+            creditAccountId: this.customerCreditAccount.id,
+            customerId: this.selectedCustomer.id,
+            type: delta > 0 ? 'credit_sale' : 'payment',
+            reference: `${String(baseDraft.orderNumber || savedDraftId)}-DRAFT-CREDIT`,
+            amount: delta,
+            orderId: savedDraftId,
+            status: delta > 0 ? 'pending' : 'settled',
+            note: 'POS manufacture draft credit sync',
+          });
+          this.customerCreditAccount = await this.creditService.getCreditAccount(this.storeId, this.customerCreditAccount.id);
+        }
+      }
 
       const customerData = this.getInvoiceCustomerData();
       const sel = this.selectedCustomer;

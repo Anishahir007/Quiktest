@@ -56,6 +56,7 @@
         [customActions]="tableActions"
         [customBulkButton]="allocateCreditTableButton"
         [customBulkButtonAlignRight]="true"
+        (rowClick)="goToDetail($event)"
       ></app-dynamic-table>
     </div>
   }
@@ -114,6 +115,13 @@
               }
             </select>
             <small class="text-muted">Required. Agent responsible for this allocation.</small>
+            @if (selectedAllocateAgent) {
+              <small class="d-block mt-1 text-muted">
+                Agent Limit: ₹{{ (selectedAllocateAgent.creditLimit || 0) | number:'1.0-0' }} |
+                Used: ₹{{ selectedAgentUsedLimit | number:'1.0-0' }} |
+                Available: ₹{{ selectedAgentAvailableLimit | number:'1.0-0' }}
+              </small>
+            }
           </div>
           <div class="allocate-form-group">
             <label for="alloc-limit"><i class="bi bi-currency-rupee"></i> CREDIT LIMIT (INR)</label>
@@ -157,7 +165,7 @@
         </div>
         <div class="allocate-modal-footer">
           <button type="button" class="btn btn-secondary" (click)="closeAllocateModal()">Cancel</button>
-          <button type="button" class="btn btn-primary" (click)="confirmAllocation()" [disabled]="allocateLoading || !allocateCustomerId || !allocateLimitInr || !allocateAgentId">
+          <button type="button" class="btn btn-primary" (click)="confirmAllocation()" [disabled]="allocateLoading || !allocateCustomerId || !allocateLimitInr || !allocateAgentId || (allocateLimitInr || 0) > selectedAgentAvailableLimit">
             {{ allocateLoading ? 'Saving...' : 'Confirm Allocation' }}
           </button>
         </div>
