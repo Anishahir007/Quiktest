@@ -935,7 +935,7 @@ export class InvoiceService {
         `
         )
         .join("");
-    const buildItemsTable = (rows: string[], includeTotal: boolean): string => {
+    const buildItemsTable = (rows: string[], pagePcs: number, pageAmt: number, showAmt: boolean = true): string => {
       const bodyRows = rows.length
         ? rows.join("")
         : `<tr>
@@ -948,7 +948,13 @@ export class InvoiceService {
             <td class="r">0.00</td>
             <td class="r">0.00</td>
           </tr>`;
-      const maxRowsOnPage = 16;
+      const pageTotalRowHtml = `
+        <tr>
+          <td colspan="${4 + finalSizeCols.length}" class="r"><strong>TOTAL</strong></td>
+          <td class="c"><strong>${pagePcs}</strong></td>
+          <td></td>
+          <td class="r"><strong>${showAmt ? pageAmt.toFixed(2) : ""}</strong></td>
+        </tr>`;
       return `
     <table class="items">
       <thead>
@@ -967,11 +973,75 @@ export class InvoiceService {
       </thead>
       <tbody>
         ${bodyRows}
-        ${fillerRows(maxRowsOnPage - rows.length)}
-        ${includeTotal ? totalRowHtml : ""}
+        ${fillerRows(16 - rows.length)}
+        ${pageTotalRowHtml}
       </tbody>
     </table>`;
     };
+
+    /** Compute pieces + taxable amount for a slice of items by index range. */
+    const pageSliceTotals = (startIdx: number, count: number): { pcs: number; amt: number } => {
+      const end = Math.min(startIdx + count, data.items.length);
+      let pcs = 0, amt = 0;
+      for (let i = startIdx; i < end; i++) {
+        pcs += rowTotals[i] || 0;
+        amt += rowLineNets[i] || 0;
+      }
+      return { pcs, amt };
+    };
+
+    /** Footer for non-last pages: pieces-only TOTAL row, all amount cells empty. */
+    const buildNonFinalFooter = (): string => `
+    <div class="totals">
+      <div class="notes">
+        <div class="pad"><strong>Remark :</strong></div>
+        <div class="pad amount-words">In Words :</div>
+        <div class="pad">
+          <table class="gst-summary">
+            ${useIgst ? `
+            <tr><th colspan="4">GST SUMMARY</th></tr>
+            <tr><th>TAXABLE VALUE</th><th>IGST (%)</th><th>IGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
+            <tr><td></td><td></td><td></td><td></td></tr>
+            ` : `
+            <tr><th colspan="6">GST SUMMARY</th></tr>
+            <tr><th>TAXABLE VALUE</th><th>CGST (%)</th><th>CGST AMOUNT</th><th>SGST (%)</th><th>SGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
+            <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            `}
+          </table>
+        </div>
+        <div class="pad small">
+          <div style="text-align:center; font-weight:700; margin-bottom:2px;">${termsHeading}</div>
+          ${termsHtml}
+        </div>
+      </div>
+      <div class="summary">
+        <table>
+          <tr><td class="label">Discount</td><td class="r"></td></tr>
+          ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r"></td></tr>` : ""}
+          <tr><td class="label">Total Amount Before Tax</td><td class="r"></td></tr>
+          ${useIgst
+            ? `<tr><td class="label">IGST Total</td><td class="r"></td></tr>`
+            : `<tr><td class="label">CGST Total</td><td class="r"></td></tr>
+               <tr><td class="label">SGST Total</td><td class="r"></td></tr>`}
+          <tr><td class="label">Tax Amount GST</td><td class="r"></td></tr>
+          <tr><td class="label">TCS</td><td class="r"></td></tr>
+          <tr><td class="label"><strong>Total Amount After Tax</strong></td><td class="r"><strong></strong></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="bank-row">
+      <div class="bank">
+        <div class="kv"><strong>Bank</strong><span>: ${data.bankName || "-"}</span></div>
+        <div class="kv"><strong>Account Number</strong><span>: ${data.bankAccount || "-"}</span></div>
+        <div class="kv"><strong>IFSC Code</strong><span>: ${data.bankIfsc || "-"}</span></div>
+        <div class="kv"><strong>Branch</strong><span>: ${data.bankBranch || "-"}</span></div>
+      </div>
+      <div class="sign">
+        <div class="small">Certified that the particulars given above are true and correct.</div>
+        <div><strong>For, ${data.storeName || "COMPANY NAME"}</strong></div>
+        <div style="padding-top: 16px;"><strong>Authorised Signatory</strong></div>
+      </div>
+    </div>`;
 
     const firstPageRowsCount = 16;
     const middlePageRowsCount = 16;
@@ -1049,66 +1119,13 @@ export class InvoiceService {
     </div>
     <div class="inv-title compact-title">${invoiceTitle}</div>`;
 
-    // Empty footer: same layout/borders as the real footer but blank amounts.
-    // Appears on every non-last page so every page has a consistent footer frame.
-    const emptyFooterHtml = `
-    <div class="totals">
-      <div class="notes">
-        <div class="pad"><strong>Remark :</strong></div>
-        <div class="pad amount-words">In Words :</div>
-        <div class="pad">
-          <table class="gst-summary">
-            ${useIgst ? `
-            <tr><th colspan="4">GST SUMMARY</th></tr>
-            <tr><th>TAXABLE VALUE</th><th>IGST (%)</th><th>IGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
-            <tr><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td></tr>
-            ` : `
-            <tr><th colspan="6">GST SUMMARY</th></tr>
-            <tr><th>TAXABLE VALUE</th><th>CGST (%)</th><th>CGST AMOUNT</th><th>SGST (%)</th><th>SGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
-            <tr><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td></tr>
-            `}
-          </table>
-        </div>
-        <div class="pad small">
-          <div style="text-align:center; font-weight:700; margin-bottom:2px;">${termsHeading}</div>
-          ${termsHtml}
-        </div>
-      </div>
-      <div class="summary">
-        <table>
-          <tr><td class="label">Discount</td><td class="r"></td></tr>
-          ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r"></td></tr>` : ""}
-          <tr><td class="label">Total Amount Before Tax</td><td class="r"></td></tr>
-          ${useIgst
-            ? `<tr><td class="label">IGST Total</td><td class="r"></td></tr>`
-            : `<tr><td class="label">CGST Total</td><td class="r"></td></tr>
-               <tr><td class="label">SGST Total</td><td class="r"></td></tr>`}
-          <tr><td class="label">Tax Amount GST</td><td class="r"></td></tr>
-          <tr><td class="label">TCS</td><td class="r"></td></tr>
-          <tr><td class="label"><strong>Total Amount After Tax</strong></td><td class="r"><strong></strong></td></tr>
-        </table>
-      </div>
-    </div>
-    <div class="bank-row">
-      <div class="bank">
-        <div class="kv"><strong>Bank</strong><span>: ${data.bankName || "-"}</span></div>
-        <div class="kv"><strong>Account Number</strong><span>: ${data.bankAccount || "-"}</span></div>
-        <div class="kv"><strong>IFSC Code</strong><span>: ${data.bankIfsc || "-"}</span></div>
-        <div class="kv"><strong>Branch</strong><span>: ${data.bankBranch || "-"}</span></div>
-      </div>
-      <div class="sign">
-        <div class="small">Certified that the particulars given above are true and correct.</div>
-        <div><strong>For, ${data.storeName || "COMPANY NAME"}</strong></div>
-        <div style="padding-top: 16px;"><strong>Authorised Signatory</strong></div>
-      </div>
-    </div>`;
-
     const sheetHtmlParts: string[] = [];
     if (totalRows <= firstPageRowsCount) {
+      // Single page — show grand totals directly
       sheetHtmlParts.push(`
   <div class="sheet final-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(itemRowList, true)}
+    ${buildItemsTable(itemRowList, grandTotalPcs, tableTotalWithoutTax)}
     __TOTALS_AND_BANK__
   </div>`);
     } else {
@@ -1120,26 +1137,33 @@ export class InvoiceService {
       }
       const finalRows = nonFinalChunks.pop() || [];
 
+      // Page 1 — pieces only in TOTAL row, footer empty
+      const p1 = pageSliceTotals(0, firstPageRowsCount);
       sheetHtmlParts.push(`
   <div class="sheet first-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(firstRows, false)}
-    ${emptyFooterHtml}
+    ${buildItemsTable(firstRows, p1.pcs, p1.amt, false)}
+    ${buildNonFinalFooter()}
   </div>`);
 
+      // Middle pages — pieces only in TOTAL row, footer empty
+      let midStart = firstPageRowsCount;
       for (const chunk of nonFinalChunks) {
+        const pm = pageSliceTotals(midStart, middlePageRowsCount);
         sheetHtmlParts.push(`
   <div class="sheet continuation continuation-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(chunk, false)}
-    ${emptyFooterHtml}
+    ${buildItemsTable(chunk, pm.pcs, pm.amt, false)}
+    ${buildNonFinalFooter()}
   </div>`);
+        midStart += middlePageRowsCount;
       }
 
+      // Last page — grand totals
       sheetHtmlParts.push(`
   <div class="sheet continuation final-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(finalRows, true)}
+    ${buildItemsTable(finalRows, grandTotalPcs, tableTotalWithoutTax)}
     __TOTALS_AND_BANK__
   </div>`);
     }
