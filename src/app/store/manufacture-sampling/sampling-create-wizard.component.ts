@@ -101,6 +101,8 @@ interface ProcessCustomDetailRow {
   value: string;
 }
 
+type ProcessCustomDetailTarget = 'pattern' | 'embroidery' | 'mockPunch';
+
 function genId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
@@ -225,7 +227,9 @@ export class SamplingCreateWizardComponent implements OnInit {
   jobEstLabourCost: number | null = 0;
   materialsIssuedRows: MaterialsIssuedRow[] = [];
   jobSpecialInstructions = '';
-  processCustomDetails: ProcessCustomDetailRow[] = [];
+  patternCustomDetails: ProcessCustomDetailRow[] = [];
+  embroideryCustomDetails: ProcessCustomDetailRow[] = [];
+  mockPunchCustomDetails: ProcessCustomDetailRow[] = [];
 
   fabrics: MaterialEntry[] = [
     { id: genId(), name: '', details: '', uom: 'Meters', unitPrice: 0, fabricMasterId: '' },
@@ -307,7 +311,20 @@ export class SamplingCreateWizardComponent implements OnInit {
       this.sizeBreakdown = Array.isArray(d['sizeBreakdown']) ? d['sizeBreakdown'] : this.sizeBreakdown;
       this.totalQty = Number(d['totalQty'] || this.totalQty);
       const processCustomDetails = Array.isArray(d['processCustomDetails']) ? d['processCustomDetails'] : [];
-      this.processCustomDetails = processCustomDetails.map((x: any) => ({
+      const patternCustomDetails = Array.isArray(d['patternCustomDetails']) ? d['patternCustomDetails'] : processCustomDetails;
+      const embroideryCustomDetails = Array.isArray(d['embroideryCustomDetails']) ? d['embroideryCustomDetails'] : [];
+      const mockPunchCustomDetails = Array.isArray(d['mockPunchCustomDetails']) ? d['mockPunchCustomDetails'] : [];
+      this.patternCustomDetails = patternCustomDetails.map((x: any) => ({
+        id: genId(),
+        label: String(x['label'] ?? ''),
+        value: String(x['value'] ?? ''),
+      }));
+      this.embroideryCustomDetails = embroideryCustomDetails.map((x: any) => ({
+        id: genId(),
+        label: String(x['label'] ?? ''),
+        value: String(x['value'] ?? ''),
+      }));
+      this.mockPunchCustomDetails = mockPunchCustomDetails.map((x: any) => ({
         id: genId(),
         label: String(x['label'] ?? ''),
         value: String(x['value'] ?? ''),
@@ -835,12 +852,28 @@ export class SamplingCreateWizardComponent implements OnInit {
     this.materialsIssuedRows = this.materialsIssuedRows.filter((x) => x.id !== id);
   }
 
-  addProcessCustomDetail(): void {
-    this.processCustomDetails = [...this.processCustomDetails, { id: genId(), label: '', value: '' }];
+  addProcessCustomDetail(target: ProcessCustomDetailTarget): void {
+    if (target === 'pattern') {
+      this.patternCustomDetails = [...this.patternCustomDetails, { id: genId(), label: '', value: '' }];
+      return;
+    }
+    if (target === 'embroidery') {
+      this.embroideryCustomDetails = [...this.embroideryCustomDetails, { id: genId(), label: '', value: '' }];
+      return;
+    }
+    this.mockPunchCustomDetails = [...this.mockPunchCustomDetails, { id: genId(), label: '', value: '' }];
   }
 
-  removeProcessCustomDetail(id: string): void {
-    this.processCustomDetails = this.processCustomDetails.filter((x) => x.id !== id);
+  removeProcessCustomDetail(target: ProcessCustomDetailTarget, id: string): void {
+    if (target === 'pattern') {
+      this.patternCustomDetails = this.patternCustomDetails.filter((x) => x.id !== id);
+      return;
+    }
+    if (target === 'embroidery') {
+      this.embroideryCustomDetails = this.embroideryCustomDetails.filter((x) => x.id !== id);
+      return;
+    }
+    this.mockPunchCustomDetails = this.mockPunchCustomDetails.filter((x) => x.id !== id);
   }
 
   async exportCurrentStepPdf(): Promise<void> {
@@ -1080,7 +1113,19 @@ export class SamplingCreateWizardComponent implements OnInit {
               processName: (p.processName || '').trim(),
               costPerPc: Number(p.costPerPc || 0),
             })),
-            processCustomDetails: this.processCustomDetails.map((x) => ({
+            processCustomDetails: this.patternCustomDetails.map((x) => ({
+              label: (x.label || '').trim(),
+              value: (x.value || '').trim(),
+            })),
+            patternCustomDetails: this.patternCustomDetails.map((x) => ({
+              label: (x.label || '').trim(),
+              value: (x.value || '').trim(),
+            })),
+            embroideryCustomDetails: this.embroideryCustomDetails.map((x) => ({
+              label: (x.label || '').trim(),
+              value: (x.value || '').trim(),
+            })),
+            mockPunchCustomDetails: this.mockPunchCustomDetails.map((x) => ({
               label: (x.label || '').trim(),
               value: (x.value || '').trim(),
             })),
@@ -1205,7 +1250,19 @@ export class SamplingCreateWizardComponent implements OnInit {
         processName: (p.processName || '').trim(),
         costPerPc: Number(p.costPerPc || 0),
       })),
-      processCustomDetails: this.processCustomDetails.map((x) => ({
+      processCustomDetails: this.patternCustomDetails.map((x) => ({
+        label: (x.label || '').trim(),
+        value: (x.value || '').trim(),
+      })),
+      patternCustomDetails: this.patternCustomDetails.map((x) => ({
+        label: (x.label || '').trim(),
+        value: (x.value || '').trim(),
+      })),
+      embroideryCustomDetails: this.embroideryCustomDetails.map((x) => ({
+        label: (x.label || '').trim(),
+        value: (x.value || '').trim(),
+      })),
+      mockPunchCustomDetails: this.mockPunchCustomDetails.map((x) => ({
         label: (x.label || '').trim(),
         value: (x.value || '').trim(),
       })),

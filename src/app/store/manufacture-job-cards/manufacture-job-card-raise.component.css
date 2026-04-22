@@ -226,6 +226,77 @@
   color: #b91c1c;
 }
 
+.mjc-raise-panel-lot-roll {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #d1d5db;
+  background: #f8fafc;
+}
+
+.mjc-raise-lot-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.mjc-raise-lot-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mjc-raise-lot-qty label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #065f46;
+}
+
+.mjc-raise-lot-qty .mjc-raise-input {
+  width: 96px;
+}
+
+.mjc-raise-btn-add-lot {
+  border: 1px solid #22c55e;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.mjc-raise-lot-row {
+  display: grid;
+  grid-template-columns: 34px minmax(110px, 140px) auto 110px 40px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.mjc-raise-lot-id {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mjc-raise-lot-row label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b7280;
+  margin: 0;
+}
+
 .mjc-raise-foot {
   display: flex;
   justify-content: flex-end;
@@ -292,5 +363,9 @@
 
   .mjc-raise-issue-head span:nth-child(n + 2) {
     display: none;
+  }
+
+  .mjc-raise-lot-row {
+    grid-template-columns: 1fr;
   }
 }

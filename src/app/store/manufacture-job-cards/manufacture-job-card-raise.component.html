@@ -193,15 +193,43 @@
           </div>
           <div class="mjc-raise-field">
             <label>UOM</label>
-            <select class="mjc-raise-input" [(ngModel)]="uom">
+            <select class="mjc-raise-input" [(ngModel)]="uom" (ngModelChange)="onUomChange()">
               <option value="Meters">Meters</option>
               <option value="Yards">Yards</option>
               <option value="Kgs">Kgs</option>
               <option value="Pcs">Pcs</option>
+              <option value="Lots">Lots</option>
+              <option value="Rolls">Rolls</option>
             </select>
           </div>
         </div>
       </div>
+
+      @if (isLotRollUom) {
+        <section class="mjc-raise-panel mjc-raise-panel-lot-roll mjc-raise-gap-t">
+          <div class="mjc-raise-lot-head">
+            <div class="mjc-raise-lot-qty">
+              <label>Accept qty:</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="acceptQty" min="0" />
+            </div>
+            <div class="mjc-raise-lot-qty">
+              <label>Reject qty:</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="rejectQty" min="0" />
+            </div>
+            <button type="button" class="mjc-raise-btn-add-lot" (click)="addLotRollRow()">+ Add lot</button>
+          </div>
+
+          @for (row of lotRollRows; track $index) {
+            <div class="mjc-raise-lot-row">
+              <div class="mjc-raise-lot-id">{{ row.lotNo || ('L' + ($index + 1)) }}</div>
+              <input class="mjc-raise-input" [(ngModel)]="row.lotNo" placeholder="Lot no" />
+              <label>Rolls:</label>
+              <input type="number" class="mjc-raise-input" [(ngModel)]="row.rolls" min="0" />
+              <button type="button" class="mjc-raise-row-remove" (click)="removeLotRollRow($index)" title="Remove lot">✕</button>
+            </div>
+          }
+        </section>
+      }
 
       <div class="mjc-raise-grid mjc-raise-grid-2 mjc-raise-gap-t">
         <div class="mjc-raise-field">

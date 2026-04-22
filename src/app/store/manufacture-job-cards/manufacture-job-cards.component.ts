@@ -287,6 +287,28 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   private async loadMaterials(): Promise<void> {
     try {
+      // Preferred source: Product Master -> Fabric Master (ACTIVE only).
+      const fabricsRef = collection(this.firestore, `stores/${this.storeId}/manufactureMasterFabrics`);
+      const fabricsSnap = await getDocs(query(fabricsRef, limit(300)));
+      const fromFabricMaster = fabricsSnap.docs
+        .map(d => {
+          const data = d.data() as any;
+          return {
+            id: d.id,
+            materialName: String(data['fabricName'] ?? data['itemName'] ?? data['materialName'] ?? data['name'] ?? '').trim(),
+            unit: String(data['uom'] ?? data['unit'] ?? ''),
+            stock: undefined as number | undefined,
+            status: String(data['status'] ?? 'ACTIVE').toUpperCase()
+          };
+        })
+        .filter((m) => !!m.materialName && m.status === 'ACTIVE')
+        .map(({ id, materialName, unit, stock }) => ({ id, materialName, unit, stock }));
+
+      if (fromFabricMaster.length > 0) {
+        this.materials = fromFabricMaster;
+        return;
+      }
+
       // Manufacturer flow: prefer manufacture inventory items as material source.
       const invRef = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
       const invSnap = await getDocs(query(invRef, limit(200)));

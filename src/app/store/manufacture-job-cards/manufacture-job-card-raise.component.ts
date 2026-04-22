@@ -50,6 +50,11 @@ interface SublimationSizeAllocation {
   xxl: number | null;
 }
 
+interface LotRollRow {
+  lotNo: string;
+  rolls: number | null;
+}
+
 @Component({
   selector: 'app-manufacture-job-card-raise',
   standalone: true,
@@ -83,6 +88,11 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
   plannedQty: number | null = 0;
   ratePerPiece: number | null = 0;
   uom = 'Meters';
+  acceptQty: number | null = 0;
+  rejectQty: number | null = 0;
+  lotRollRows: LotRollRow[] = [
+    { lotNo: 'L001', rolls: 0 }
+  ];
   effectiveStartDate = new Date().toISOString().split('T')[0];
   deliveryDeadline = '';
   instructions = '';
@@ -163,6 +173,28 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
 
   private async loadMaterials(): Promise<void> {
     try {
+      // Preferred source: Product Master -> Fabric Master (ACTIVE only).
+      const fabricsRef = collection(this.firestore, `stores/${this.storeId}/manufactureMasterFabrics`);
+      const fabricsSnap = await getDocs(query(fabricsRef, limit(300)));
+      const fromFabricMaster = fabricsSnap.docs
+        .map(d => {
+          const data = d.data() as any;
+          return {
+            id: d.id,
+            materialName: String(data['fabricName'] ?? data['itemName'] ?? data['materialName'] ?? data['name'] ?? '').trim(),
+            unit: String(data['uom'] ?? data['unit'] ?? ''),
+            stock: undefined as number | undefined,
+            status: String(data['status'] ?? 'ACTIVE').toUpperCase()
+          };
+        })
+        .filter((m) => !!m.materialName && m.status === 'ACTIVE')
+        .map(({ id, materialName, unit, stock }) => ({ id, materialName, unit, stock }));
+
+      if (fromFabricMaster.length > 0) {
+        this.materials = fromFabricMaster;
+        return;
+      }
+
       const invRef = collection(this.firestore, `stores/${this.storeId}/manufactureInventoryItems`);
       const invSnap = await getDocs(query(invRef, limit(200)));
       const fromInventory = invSnap.docs
@@ -256,6 +288,10 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
     return this.jobStage === 'Sublimation' || this.jobStage === 'Stitching';
   }
 
+  get isLotRollUom(): boolean {
+    return this.uom === 'Lots' || this.uom === 'Rolls';
+  }
+
   get sublimationTotalQty(): number {
     const a = this.sublimationSizeAllocation;
     return Number(a.xs || 0) + Number(a.s || 0) + Number(a.m || 0) + Number(a.l || 0) + Number(a.xl || 0) + Number(a.xxl || 0);
@@ -274,6 +310,25 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
 
   get estLabourCost(): number {
     return (Number(this.plannedQty || 0) * Number(this.ratePerPiece || 0)) || 0;
+  }
+
+  onUomChange(): void {
+    if (!this.isLotRollUom) {
+      this.acceptQty = 0;
+      this.rejectQty = 0;
+      this.lotRollRows = [{ lotNo: 'L001', rolls: 0 }];
+    }
+  }
+
+  addLotRollRow(): void {
+    const next = this.lotRollRows.length + 1;
+    const lotNo = `L${String(next).padStart(3, '0')}`;
+    this.lotRollRows.push({ lotNo, rolls: 0 });
+  }
+
+  removeLotRollRow(idx: number): void {
+    if (this.lotRollRows.length <= 1) return;
+    this.lotRollRows.splice(idx, 1);
   }
 
   addIssueRow(): void {
@@ -336,6 +391,18 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
       ratePerPiece: Number(this.ratePerPiece || 0),
       estLabourCost: this.estLabourCost,
       uom: this.uom,
+      lotRollTracking: this.isLotRollUom
+        ? {
+            acceptQty: Number(this.acceptQty || 0),
+            rejectQty: Number(this.rejectQty || 0),
+            rows: this.lotRollRows
+              .filter((x) => (x.lotNo || '').trim() || Number(x.rolls || 0) > 0)
+              .map((x) => ({
+                lotNo: (x.lotNo || '').trim(),
+                rolls: Number(x.rolls || 0)
+              }))
+          }
+        : undefined,
       effectiveStartDate: this.effectiveStartDate,
       deliveryDeadline: this.deliveryDeadline || undefined,
       instructions: this.instructions || undefined,

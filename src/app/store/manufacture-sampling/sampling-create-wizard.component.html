@@ -360,7 +360,6 @@
               <button type="button" class="proc-tab" [class.active]="activeProcessTab==='pattern'" (click)="activeProcessTab='pattern'">Pattern</button>
               <button type="button" class="proc-tab" [class.active]="activeProcessTab==='embroidery'" (click)="activeProcessTab='embroidery'">Embroidery</button>
               <button type="button" class="proc-tab" [class.active]="activeProcessTab==='mockPunch'" (click)="activeProcessTab='mockPunch'">Mock Punch</button>
-              <button type="button" class="proc-tab" [class.active]="activeProcessTab==='jobCard'" (click)="activeProcessTab='jobCard'">Job Card</button>
             </div>
           </div>
 
@@ -390,13 +389,13 @@
                   <textarea class="form-input" rows="3" [(ngModel)]="patternDetails" placeholder="Describe the pattern details, specific cuts, or deviations..."></textarea>
                 </div>
                 <div class="custom-style-actions">
-                  <button type="button" class="section-add" (click)="addProcessCustomDetail()">+ Add custom style detail</button>
+                  <button type="button" class="section-add" (click)="addProcessCustomDetail('pattern')">+ Add custom style detail</button>
                 </div>
-                @for (d of processCustomDetails; track d.id) {
+                @for (d of patternCustomDetails; track d.id) {
                   <div class="comp-row">
                     <input type="text" class="form-input" [(ngModel)]="d.label" placeholder="Detail name" />
                     <input type="text" class="form-input" [(ngModel)]="d.value" placeholder="Detail value" />
-                    <button type="button" class="mat-remove" (click)="removeProcessCustomDetail(d.id)">✕</button>
+                    <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('pattern', d.id)">✕</button>
                   </div>
                 }
                 <div class="approval-card">
@@ -436,6 +435,16 @@
                   <label class="form-label">Embroidery details (threads, techniques, etc.)</label>
                   <textarea class="form-input" rows="3" [(ngModel)]="embroideryDetails" placeholder="Mention thread colors, stitch types, beads, or sequence work..."></textarea>
                 </div>
+                <div class="custom-style-actions">
+                  <button type="button" class="section-add" (click)="addProcessCustomDetail('embroidery')">+ Add custom style detail</button>
+                </div>
+                @for (d of embroideryCustomDetails; track d.id) {
+                  <div class="comp-row">
+                    <input type="text" class="form-input" [(ngModel)]="d.label" placeholder="Detail name" />
+                    <input type="text" class="form-input" [(ngModel)]="d.value" placeholder="Detail value" />
+                    <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('embroidery', d.id)">✕</button>
+                  </div>
+                }
                 <div class="approval-card">
                   <label class="form-label">Production manager approval</label>
                   <div class="approval-row">
@@ -473,6 +482,16 @@
                   <label class="form-label">Punching details & requirements</label>
                   <textarea class="form-input" rows="3" [(ngModel)]="mockPunchDetails" placeholder="Details about mock trial, punching quality, and adjustments..."></textarea>
                 </div>
+                <div class="custom-style-actions">
+                  <button type="button" class="section-add" (click)="addProcessCustomDetail('mockPunch')">+ Add custom style detail</button>
+                </div>
+                @for (d of mockPunchCustomDetails; track d.id) {
+                  <div class="comp-row">
+                    <input type="text" class="form-input" [(ngModel)]="d.label" placeholder="Detail name" />
+                    <input type="text" class="form-input" [(ngModel)]="d.value" placeholder="Detail value" />
+                    <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('mockPunch', d.id)">✕</button>
+                  </div>
+                }
                 <div class="approval-card">
                   <label class="form-label">Production manager approval</label>
                   <div class="approval-row">
@@ -485,89 +504,6 @@
             </div>
           }
 
-          @if (activeProcessTab === 'jobCard') {
-            <div class="proc-stage-title">Stage 4: Raise Job Card</div>
-            <div class="form-grid-2">
-              <div class="form-block">
-                <label class="form-label">Job slip #</label>
-                <input class="form-input" [(ngModel)]="jobSlipNumber" placeholder="JC-10-7933" />
-              </div>
-              <div class="form-block">
-                <label class="form-label">Job slip date</label>
-                <input type="date" class="form-input" [(ngModel)]="jobSlipDate" />
-              </div>
-              <div class="form-block">
-                <label class="form-label">Priority</label>
-                <select class="form-input" [(ngModel)]="jobPriority">
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
-                </select>
-              </div>
-              <div class="form-block">
-                <label class="form-label">Assigned process</label>
-                <select class="form-input" [(ngModel)]="jobAssignedProcess">
-                  <option value="Stitching">Stitching</option>
-                  <option value="Embroidery">Embroidery</option>
-                  <option value="Mock Punch">Mock Punch</option>
-                  <option value="Finishing">Finishing</option>
-                </select>
-              </div>
-              <div class="form-block">
-                <label class="form-label">Agent type</label>
-                <select class="form-input" [(ngModel)]="jobAgentType">
-                  <option value="Internal">Internal</option>
-                  <option value="External">External</option>
-                </select>
-              </div>
-              <div class="form-block">
-                <label class="form-label">Agent name</label>
-                <input class="form-input" [(ngModel)]="jobAgentName" placeholder="Select agent" />
-              </div>
-              <div class="form-block">
-                <label class="form-label">Fabric gsm</label>
-                <input type="number" class="form-input" [(ngModel)]="fabricGsm" />
-              </div>
-              <div class="form-block">
-                <label class="form-label">Fabric width / pc</label>
-                <input type="number" class="form-input" [(ngModel)]="fabricWidth" />
-              </div>
-              <div class="form-block m-span-2">
-                <label class="form-label">Est. labour cost</label>
-                <input type="number" class="form-input" [(ngModel)]="jobEstLabourCost" />
-              </div>
-            </div>
-
-            <div class="section-head mat-top">
-              <span class="section-title bar-green">Materials Issued</span>
-              <button type="button" class="section-add" (click)="addMaterialsIssuedRow()">+ Add material</button>
-            </div>
-            @if (!materialsIssuedRows.length) {
-              <div class="empty-inline">No materials issued yet</div>
-            } @else {
-              @for (m of materialsIssuedRows; track m.id) {
-                <div class="material-row">
-                  <div class="mat-cell wide">
-                    <label class="mat-label">Material</label>
-                    <input class="form-input" [(ngModel)]="m.materialName" />
-                  </div>
-                  <div class="mat-cell">
-                    <label class="mat-label">Quantity/Pc</label>
-                    <input type="number" class="form-input center" [(ngModel)]="m.quantity" />
-                  </div>
-                  <div class="mat-cell">
-                    <label class="mat-label">UOM</label>
-                    <input class="form-input center" [(ngModel)]="m.uom" />
-                  </div>
-                  <button type="button" class="mat-remove" (click)="removeMaterialsIssuedRow(m.id)">✕</button>
-                </div>
-              }
-            }
-            <div class="form-block style-note-block">
-              <label class="form-label">Special instructions</label>
-              <textarea class="form-input" rows="3" [(ngModel)]="jobSpecialInstructions" placeholder="Add special instructions for sampling team..."></textarea>
-            </div>
-          }
         </div>
       </div>
     }
