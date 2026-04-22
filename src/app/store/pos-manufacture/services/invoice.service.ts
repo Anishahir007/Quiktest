@@ -948,9 +948,7 @@ export class InvoiceService {
             <td class="r">0.00</td>
             <td class="r">0.00</td>
           </tr>`;
-      // Keep visual grid lines extending downward on non-total pages,
-      // while still moving real items to next page after 16 rows.
-      const maxRowsOnPage = includeTotal ? 16 : 24;
+      const maxRowsOnPage = 16;
       return `
     <table class="items">
       <thead>
@@ -1051,6 +1049,60 @@ export class InvoiceService {
     </div>
     <div class="inv-title compact-title">${invoiceTitle}</div>`;
 
+    // Empty footer: same layout/borders as the real footer but blank amounts.
+    // Appears on every non-last page so every page has a consistent footer frame.
+    const emptyFooterHtml = `
+    <div class="totals">
+      <div class="notes">
+        <div class="pad"><strong>Remark :</strong></div>
+        <div class="pad amount-words">In Words :</div>
+        <div class="pad">
+          <table class="gst-summary">
+            ${useIgst ? `
+            <tr><th colspan="4">GST SUMMARY</th></tr>
+            <tr><th>TAXABLE VALUE</th><th>IGST (%)</th><th>IGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
+            <tr><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td></tr>
+            ` : `
+            <tr><th colspan="6">GST SUMMARY</th></tr>
+            <tr><th>TAXABLE VALUE</th><th>CGST (%)</th><th>CGST AMOUNT</th><th>SGST (%)</th><th>SGST AMOUNT</th><th>VALUE AFTER TAX</th></tr>
+            <tr><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td></tr>
+            `}
+          </table>
+        </div>
+        <div class="pad small">
+          <div style="text-align:center; font-weight:700; margin-bottom:2px;">${termsHeading}</div>
+          ${termsHtml}
+        </div>
+      </div>
+      <div class="summary">
+        <table>
+          <tr><td class="label">Discount</td><td class="r"></td></tr>
+          ${shipping > 0 ? `<tr><td class="label">Freight Paid</td><td class="r"></td></tr>` : ""}
+          <tr><td class="label">Total Amount Before Tax</td><td class="r"></td></tr>
+          ${useIgst
+            ? `<tr><td class="label">IGST Total</td><td class="r"></td></tr>`
+            : `<tr><td class="label">CGST Total</td><td class="r"></td></tr>
+               <tr><td class="label">SGST Total</td><td class="r"></td></tr>`}
+          <tr><td class="label">Tax Amount GST</td><td class="r"></td></tr>
+          <tr><td class="label">TCS</td><td class="r"></td></tr>
+          <tr><td class="label"><strong>Total Amount After Tax</strong></td><td class="r"><strong></strong></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="bank-row">
+      <div class="bank">
+        <div class="kv"><strong>Bank</strong><span>: ${data.bankName || "-"}</span></div>
+        <div class="kv"><strong>Account Number</strong><span>: ${data.bankAccount || "-"}</span></div>
+        <div class="kv"><strong>IFSC Code</strong><span>: ${data.bankIfsc || "-"}</span></div>
+        <div class="kv"><strong>Branch</strong><span>: ${data.bankBranch || "-"}</span></div>
+      </div>
+      <div class="sign">
+        <div class="small">Certified that the particulars given above are true and correct.</div>
+        <div><strong>For, ${data.storeName || "COMPANY NAME"}</strong></div>
+        <div style="padding-top: 16px;"><strong>Authorised Signatory</strong></div>
+      </div>
+    </div>`;
+
     const sheetHtmlParts: string[] = [];
     if (totalRows <= firstPageRowsCount) {
       sheetHtmlParts.push(`
@@ -1072,19 +1124,21 @@ export class InvoiceService {
   <div class="sheet first-sheet">
     ${headerBlockHtml}
     ${buildItemsTable(firstRows, false)}
+    ${emptyFooterHtml}
   </div>`);
 
       for (const chunk of nonFinalChunks) {
         sheetHtmlParts.push(`
   <div class="sheet continuation continuation-sheet">
-    ${compactHeaderBlockHtml}
+    ${headerBlockHtml}
     ${buildItemsTable(chunk, false)}
+    ${emptyFooterHtml}
   </div>`);
       }
 
       sheetHtmlParts.push(`
   <div class="sheet continuation final-sheet">
-    ${compactHeaderBlockHtml}
+    ${headerBlockHtml}
     ${buildItemsTable(finalRows, true)}
     __TOTALS_AND_BANK__
   </div>`);
