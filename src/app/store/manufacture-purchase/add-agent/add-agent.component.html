@@ -38,6 +38,16 @@
         </div>
         <div class="row">
           <div class="col-md-4 mb-3">
+            <label class="form-label">Date of Birth</label>
+            <input type="date" class="form-control" [(ngModel)]="agent.dateOfBirth" name="dateOfBirth" />
+          </div>
+          <div class="col-md-4 mb-3">
+            <label class="form-label">Anniversary</label>
+            <input type="date" class="form-control" [(ngModel)]="agent.anniversaryDate" name="anniversaryDate" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-4 mb-3">
             <label class="form-label">Credit Limit (₹)</label>
             <input
               type="number"

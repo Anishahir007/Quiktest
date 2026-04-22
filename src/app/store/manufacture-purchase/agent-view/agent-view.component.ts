@@ -199,6 +199,14 @@ export class ManufactureAgentViewComponent implements OnInit {
     return `₹${(Number(value || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
+  formatDateValue(value: any): string {
+    const s = String(value || '').trim();
+    if (!s) return '—';
+    const d = new Date(`${s}T00:00:00`);
+    if (Number.isNaN(d.getTime())) return s;
+    return d.toLocaleDateString('en-IN');
+  }
+
   async recordCommissionPayment(): Promise<void> {
     if (!this.canEditAgentProfile) {
       this.toast.show('You do not have permission to record commission payments.', 'error');

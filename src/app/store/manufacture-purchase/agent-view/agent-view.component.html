@@ -47,6 +47,18 @@
           <strong>{{ formatMoney(agent.creditLimit || 0) }}</strong>
         </div>
       </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Date of Birth</small>
+          <strong>{{ formatDateValue(agent.dateOfBirth) }}</strong>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="info-card">
+          <small class="text-muted d-block">Anniversary</small>
+          <strong>{{ formatDateValue(agent.anniversaryDate) }}</strong>
+        </div>
+      </div>
     </div>
 
     <div class="card p-3 mb-3">

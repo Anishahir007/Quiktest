@@ -25,6 +25,10 @@ type Agent = {
   name: string;
   email: string;
   phone: string;
+  /** Optional DOB in YYYY-MM-DD. */
+  dateOfBirth?: string;
+  /** Optional anniversary date in YYYY-MM-DD. */
+  anniversaryDate?: string;
   address: string;
   city: string;
   state: string;
@@ -103,6 +107,8 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     name: '',
     email: '',
     phone: '',
+    dateOfBirth: '',
+    anniversaryDate: '',
     address: '',
     city: '',
     state: '',
@@ -613,7 +619,7 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     if (!this.csvHeaders.length) {
       this.csvHeaders = [
         'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
-        'address', 'city', 'state', 'pin', 'gstin',
+        'dateOfBirth', 'anniversaryDate', 'address', 'city', 'state', 'pin', 'gstin',
         'commissionType', 'commissionRate', 'status', 'notes'
       ];
     }
@@ -730,12 +736,12 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   downloadBulkTemplate(): void {
     const headers = [
       'name', 'email', 'phone', 'purchaserName', 'purchaserPhone', 'accountsName', 'accountsPhone',
-      'address', 'city', 'state', 'pin', 'gstin',
+      'dateOfBirth', 'anniversaryDate', 'address', 'city', 'state', 'pin', 'gstin',
       'commissionType', 'commissionRate', 'status', 'notes'
     ];
     const sample = [
       'Rakesh Kumar', 'rakesh@example.com', '9876543210', 'Meena Patil', '9123456789', 'Amit Shah', '9988776655',
-      'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
+      '1992-01-15', '2018-11-23', 'MG Road', 'Mumbai', 'Maharashtra', '400001', '',
       'percentage', '10', 'active', 'Top performer'
     ];
     const csv = [headers.join(','), sample.map((v) => this.escapeCSV(v)).join(',')].join('\n');
@@ -757,6 +763,8 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
       name: pick('name'),
       email: pick('email'),
       phone: pick('phone'),
+      dateOfBirth: pick('dateOfBirth'),
+      anniversaryDate: pick('anniversaryDate'),
       purchaserName: pick('purchaserName'),
       purchaserPhone: pick('purchaserPhone'),
       accountsName: pick('accountsName'),

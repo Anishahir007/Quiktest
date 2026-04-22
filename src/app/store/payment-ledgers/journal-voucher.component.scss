@@ -1,0 +1,13 @@
+@import './accounts-report.shared.scss';
+
+.card {
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+}
+
+.badge.bg-success,
+.badge.bg-danger {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+}

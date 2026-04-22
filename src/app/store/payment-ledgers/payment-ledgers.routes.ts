@@ -12,9 +12,20 @@ import { AgentPaymentLedgerComponent } from './agent-payment-ledger.component';
 import { DebitNotesComponent } from './debit-notes.component';
 import { DeliveryChallansComponent } from './delivery-challans.component';
 import { PayoutReceiptComponent } from './payout-receipt.component';
+import { JournalVoucherComponent } from './journal-voucher.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
+  {
+    path: 'journal-vouchers',
+    component: JournalVoucherComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.payable',
+      title: 'Journal vouchers',
+      breadcrumb: [{ label: 'Journal vouchers', link: '' }]
+    }
+  },
   {
     path: 'payout-receipt',
     component: PayoutReceiptComponent,
