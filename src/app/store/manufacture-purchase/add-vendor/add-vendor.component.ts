@@ -9,6 +9,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ToastService } from '../../../services/toast.service';
 import { Loader } from '@googlemaps/js-api-loader';
+import { PincodeLookupService } from '../../shared/pincode-lookup/pincode-lookup.service';
 
 type Vendor = {
   vendorUniqueId?: string;
@@ -78,6 +79,8 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
   selectedExistingUrls: string[] = [];
   searchExisting = '';
   sortAsc = true;
+  pinLookupError = '';
+  private lastResolvedPin = '';
 
   // centralized storage handle (local to this component)
   private storage = getStorage();
@@ -93,7 +96,8 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
     private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
-    private ngZone: NgZone
+    private ngZone: NgZone,
+    private pincodeLookup: PincodeLookupService
   ) {}
 
   ngOnInit(): void {
@@ -171,6 +175,27 @@ export class AddManufactureVendorComponent implements OnInit, AfterViewInit {
 
   private buildVendorCodeFromId(id: string): string {
     return `VND-${String(id || '').slice(0, 8).toUpperCase()}`;
+  }
+
+  async onPinInputChange(pinValue: string): Promise<void> {
+    const pin = String(pinValue || '').replace(/\D+/g, '').slice(0, 6);
+    this.vendor.pin = pin;
+    this.pinLookupError = '';
+    if (pin.length !== 6) {
+      this.lastResolvedPin = '';
+      return;
+    }
+    if (this.lastResolvedPin === pin) return;
+    try {
+      const result = await this.pincodeLookup.lookupByPincode(pin);
+      this.vendor.state = result.state || this.vendor.state || '';
+      // District maps to city to keep existing vendor schema unchanged.
+      this.vendor.city = result.district || this.vendor.city || '';
+      this.lastResolvedPin = pin;
+    } catch {
+      this.lastResolvedPin = '';
+      this.pinLookupError = 'Wrong pincode';
+    }
   }
 
   // ---------- Load / Save ----------

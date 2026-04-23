@@ -87,7 +87,18 @@
           </div>
           <div class="col-md-4 mb-3">
             <label class="form-label">PIN</label>
-            <input type="text" class="form-control" [(ngModel)]="agent.pin" name="pin" />
+            <input
+              type="text"
+              class="form-control"
+              [(ngModel)]="agent.pin"
+              (ngModelChange)="onPinInputChange($event)"
+              name="pin"
+              maxlength="6"
+              inputmode="numeric"
+            />
+            @if (pinLookupError) {
+              <small class="text-danger d-block mt-1">{{ pinLookupError }}</small>
+            }
           </div>
         </div>
       </div>

@@ -1,0 +1,12 @@
+.pin-lookup-wrap {
+  width: 100%;
+}
+
+.pin-result {
+  font-size: 12px;
+  color: #4b5563;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px 10px;
+}

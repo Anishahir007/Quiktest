@@ -29,6 +29,7 @@ import { ToastService } from '../../services/toast.service';
 import { v4 as uuidv4 } from 'uuid';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartData, ChartOptions } from 'chart.js';
+import { PincodeLookupService } from '../shared/pincode-lookup/pincode-lookup.service';
 
 /** Persisted while the browser tab is open so returning from lead view keeps All Leads filters. */
 interface CrmListFiltersSnapshot {
@@ -153,6 +154,7 @@ export class CrmComponent implements OnInit, OnDestroy {
     anniversaryDate: '',
     city: '',
     state: '',
+    pin: '',
     source: '',
     referralDetails: '',
     stage: 'new',
@@ -167,6 +169,8 @@ export class CrmComponent implements OnInit, OnDestroy {
   };
   showFilters = false;
   showColumns = false;
+  private lastResolvedEditPin = '';
+  editPinLookupError = '';
   visibleColumns: Record<string, boolean> = {
     name: true,
     assignedToName: true,
@@ -219,7 +223,8 @@ export class CrmComponent implements OnInit, OnDestroy {
     private router: Router,
     private authSvc: AuthService,
     private toast: ToastService,
-    private firestore: Firestore
+    private firestore: Firestore,
+    private pincodeLookup: PincodeLookupService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -1180,6 +1185,7 @@ export class CrmComponent implements OnInit, OnDestroy {
       anniversaryDate: lead?.anniversaryDate ?? '',
       city: lead?.city ?? '',
       state: lead?.state ?? '',
+      pin: lead?.pin ?? '',
       source: lead?.source ?? '',
       referralDetails: lead?.referralDetails ?? '',
       stage: lead?.stage ?? lead?.pipelineStage ?? 'new',
@@ -1193,6 +1199,28 @@ export class CrmComponent implements OnInit, OnDestroy {
       agencyId
     };
     this.showEditLeadModal = true;
+    this.editPinLookupError = '';
+  }
+
+  async onEditPinInputChange(pinValue: string): Promise<void> {
+    const pin = String(pinValue || '').replace(/\D+/g, '').slice(0, 6);
+    this.editLeadForm.pin = pin;
+    this.editPinLookupError = '';
+    if (pin.length !== 6) {
+      this.lastResolvedEditPin = '';
+      return;
+    }
+    if (this.lastResolvedEditPin === pin) return;
+    try {
+      const result = await this.pincodeLookup.lookupByPincode(pin);
+      this.editLeadForm.state = result.state || this.editLeadForm.state || '';
+      // District is mapped to city to keep CRM schema stable.
+      this.editLeadForm.city = result.district || this.editLeadForm.city || '';
+      this.lastResolvedEditPin = pin;
+    } catch {
+      this.lastResolvedEditPin = '';
+      this.editPinLookupError = 'Wrong pincode';
+    }
   }
 
   onEditTransportMasterSelect(masterId: string): void {
@@ -1277,6 +1305,7 @@ export class CrmComponent implements OnInit, OnDestroy {
         anniversaryDate: String(this.editLeadForm.anniversaryDate || '').trim() || deleteField(),
         city: String(this.editLeadForm.city || '').trim() || undefined,
         state: String(this.editLeadForm.state || '').trim() || undefined,
+        pin: String(this.editLeadForm.pin || '').trim() || undefined,
         source,
         referralDetails: isReferral
           ? (String(this.editLeadForm.referralDetails || '').trim() || undefined)

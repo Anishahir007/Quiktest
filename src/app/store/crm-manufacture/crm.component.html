@@ -600,6 +600,21 @@
             <input class="form-control" [(ngModel)]="editLeadForm.state" name="editState" />
           </div>
 
+          <div class="col-md-6">
+            <label class="form-label">PIN Code</label>
+            <input
+              class="form-control"
+              [(ngModel)]="editLeadForm.pin"
+              (ngModelChange)="onEditPinInputChange($event)"
+              name="editPin"
+              maxlength="6"
+              inputmode="numeric"
+            />
+            @if (editPinLookupError) {
+              <small class="text-danger d-block mt-1">{{ editPinLookupError }}</small>
+            }
+          </div>
+
           @if (isManufacturerStore) {
             <div class="col-12">
               <label class="form-label">Transporter (Transport master)</label>

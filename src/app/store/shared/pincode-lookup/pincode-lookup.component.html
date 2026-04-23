@@ -1,0 +1,31 @@
+<div class="pin-lookup-wrap">
+  <label class="form-label">{{ label }}</label>
+  <div class="input-group input-group-sm">
+    <input
+      type="text"
+      class="form-control"
+      [placeholder]="placeholder"
+      [ngModel]="pincode"
+      (ngModelChange)="onPincodeInput($event)"
+      maxlength="6"
+      inputmode="numeric"
+      autocomplete="postal-code"
+    />
+    <button type="button" class="btn btn-outline-secondary" [disabled]="loading" (click)="lookup()">
+      {{ loading ? '...' : buttonLabel }}
+    </button>
+  </div>
+
+  @if (errorMessage) {
+    <small class="text-danger d-block mt-1">{{ errorMessage }}</small>
+  }
+
+  @if (result) {
+    <div class="pin-result mt-2">
+      <div><strong>District:</strong> {{ result.district || '—' }}</div>
+      <div><strong>State:</strong> {{ result.state || '—' }}</div>
+      <div><strong>Country:</strong> {{ result.country || '—' }}</div>
+      <div><strong>Post Office:</strong> {{ result.postOfficeName || '—' }}</div>
+    </div>
+  }
+</div>

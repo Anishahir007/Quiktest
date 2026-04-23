@@ -11,6 +11,7 @@ import { ToastService } from '../../../services/toast.service';
 import { Loader } from '@googlemaps/js-api-loader';
 import { AuthService } from '../../../services/auth.service';
 import { normalizeStoreUserRole } from '../../payment-approvals/payment-approvals-role.guard';
+import { PincodeLookupService } from '../../shared/pincode-lookup/pincode-lookup.service';
 
 export type AgentReferenceEntry = {
   date: string;
@@ -172,6 +173,8 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
   showCsvModal = false;
   importing = false;
   progress = 0;
+  pinLookupError = '';
+  private lastResolvedPin = '';
 
   // centralized storage handle
   private storage = getStorage();
@@ -182,7 +185,8 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     private firestore: Firestore,
     private toast: ToastService,
     private ngZone: NgZone,
-    private authService: AuthService
+    private authService: AuthService,
+    private pincodeLookup: PincodeLookupService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -311,6 +315,27 @@ export class AddManufactureAgentComponent implements OnInit, AfterViewInit {
     const target = event.target as HTMLInputElement;
     if (target.value) {
       this.agent.joiningDate = new Date(target.value);
+    }
+  }
+
+  async onPinInputChange(pinValue: string): Promise<void> {
+    const pin = String(pinValue || '').replace(/\D+/g, '').slice(0, 6);
+    this.agent.pin = pin;
+    this.pinLookupError = '';
+    if (pin.length !== 6) {
+      this.lastResolvedPin = '';
+      return;
+    }
+    if (this.lastResolvedPin === pin) return;
+    try {
+      const result = await this.pincodeLookup.lookupByPincode(pin);
+      this.agent.state = result.state || this.agent.state || '';
+      // District maps to city to keep existing agent schema unchanged.
+      this.agent.city = result.district || this.agent.city || '';
+      this.lastResolvedPin = pin;
+    } catch {
+      this.lastResolvedPin = '';
+      this.pinLookupError = 'Wrong pincode';
     }
   }
 

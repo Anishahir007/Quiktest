@@ -7,6 +7,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Loader } from '@googlemaps/js-api-loader';
 import { AuthService } from '../../../services/auth.service';
+import { PincodeLookupService } from '../../shared/pincode-lookup/pincode-lookup.service';
 import {
   CrmTransportMasterRow,
   fetchTransportMastersForStore
@@ -45,6 +46,8 @@ export class AddComponent implements OnInit {
   currentUserId = '';
   currentUserRole = '';
   currentUserName = '';
+  private lastResolvedPin = '';
+  pinLookupError = '';
 
   customer: any = {
     firstName: '',
@@ -89,7 +92,8 @@ export class AddComponent implements OnInit {
     private firestore: Firestore,
     private toast: ToastService,
     private ngZone: NgZone,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private pincodeLookup: PincodeLookupService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -258,6 +262,27 @@ export class AddComponent implements OnInit {
     }
     if (String(this.customer.source || '').trim().toLowerCase() !== 'referral') {
       this.customer.referralDetails = '';
+    }
+  }
+
+  async onPinInputChange(pinValue: string): Promise<void> {
+    const pin = String(pinValue || '').replace(/\D+/g, '').slice(0, 6);
+    this.customer.pin = pin;
+    this.pinLookupError = '';
+    if (pin.length !== 6) {
+      this.lastResolvedPin = '';
+      return;
+    }
+    if (this.lastResolvedPin === pin) return;
+    try {
+      const result = await this.pincodeLookup.lookupByPincode(pin);
+      this.customer.state = result.state || this.customer.state || '';
+      // District is mapped to city to keep existing CRM schema unchanged.
+      this.customer.city = result.district || this.customer.city || '';
+      this.lastResolvedPin = pin;
+    } catch {
+      this.lastResolvedPin = '';
+      this.pinLookupError = 'Wrong pincode';
     }
   }
 
