@@ -293,10 +293,10 @@ export class InvoiceService {
         allowTaint: true,
         logging: false,
         backgroundColor: "#ffffff",
-        width: sheet.scrollWidth,
-        height: sheet.scrollHeight,
-        windowWidth: sheet.scrollWidth,
-        windowHeight: sheet.scrollHeight,
+        width: sheet.clientWidth,
+        height: sheet.clientHeight,
+        windowWidth: sheet.clientWidth,
+        windowHeight: sheet.clientHeight,
       });
       if (i > 0) pdf.addPage();
       pdf.addImage(
@@ -935,7 +935,7 @@ export class InvoiceService {
         `
         )
         .join("");
-    const buildItemsTable = (rows: string[], pagePcs: number, pageAmt: number, showAmt: boolean = true): string => {
+    const buildItemsTable = (rows: string[], pagePcs: number, pageAmt: number, showAmt: boolean = true, maxRows: number = 16): string => {
       const bodyRows = rows.length
         ? rows.join("")
         : `<tr>
@@ -973,7 +973,7 @@ export class InvoiceService {
       </thead>
       <tbody>
         ${bodyRows}
-        ${fillerRows(16 - rows.length)}
+        ${fillerRows(Math.max(0, maxRows - rows.length))}
         ${pageTotalRowHtml}
       </tbody>
     </table>`;
@@ -1120,52 +1120,103 @@ export class InvoiceService {
     <div class="inv-title compact-title">${invoiceTitle}</div>`;
 
     const sheetHtmlParts: string[] = [];
-    if (totalRows <= firstPageRowsCount) {
-      // Single page — show grand totals directly
-      sheetHtmlParts.push(`
+
+    if (isPoSalesOrderDoc) {
+      // ══ SALES ORDER ══════════════════════════════════════════════════════
+      // Page 1  : full header  + items | NO footer
+      // Page 2+ : compact header + items | NO footer
+      // Last    : compact header + items | FULL footer
+      if (totalRows <= firstPageRowsCount) {
+        // Single page — full header + items + footer
+        sheetHtmlParts.push(`
+  <div class="sheet final-sheet">
+    ${headerBlockHtml}
+    ${buildItemsTable(itemRowList, grandTotalPcs, tableTotalWithoutTax, true)}
+    __TOTALS_AND_BANK__
+  </div>`);
+      } else {
+        const firstRows = itemRowList.slice(0, firstPageRowsCount);
+        const remainingRows = itemRowList.slice(firstPageRowsCount);
+        const soChunks: string[][] = [];
+        for (let i = 0; i < remainingRows.length; i += middlePageRowsCount) {
+          soChunks.push(remainingRows.slice(i, i + middlePageRowsCount));
+        }
+        const soFinalRows = soChunks.pop() || [];
+
+        // Page 1 — full header, no footer; large maxRows so filler fills entire 297mm visible area
+        const sop1 = pageSliceTotals(0, firstPageRowsCount);
+        sheetHtmlParts.push(`
+  <div class="sheet first-sheet">
+    ${headerBlockHtml}
+    ${buildItemsTable(firstRows, sop1.pcs, sop1.amt, false, 32)}
+  </div>`);
+
+        // Middle pages — compact header, no footer; large maxRows so filler fills entire 297mm visible area
+        let soMid = firstPageRowsCount;
+        for (const chunk of soChunks) {
+          const sopm = pageSliceTotals(soMid, middlePageRowsCount);
+          sheetHtmlParts.push(`
+  <div class="sheet continuation-sheet">
+    ${compactHeaderBlockHtml}
+    ${buildItemsTable(chunk, sopm.pcs, sopm.amt, false, 46)}
+  </div>`);
+          soMid += middlePageRowsCount;
+        }
+
+        // Last page — compact header + full footer; 16 rows (footer takes remaining space)
+        sheetHtmlParts.push(`
+  <div class="sheet final-sheet">
+    ${compactHeaderBlockHtml}
+    ${buildItemsTable(soFinalRows, grandTotalPcs, tableTotalWithoutTax, true, 30)}
+    __TOTALS_AND_BANK__
+  </div>`);
+      }
+
+    } else {
+      // ══ TAX INVOICE (unchanged) ══════════════════════════════════════════
+      if (totalRows <= firstPageRowsCount) {
+        sheetHtmlParts.push(`
   <div class="sheet final-sheet">
     ${headerBlockHtml}
     ${buildItemsTable(itemRowList, grandTotalPcs, tableTotalWithoutTax)}
     __TOTALS_AND_BANK__
   </div>`);
-    } else {
-      const firstRows = itemRowList.slice(0, firstPageRowsCount);
-      const remainingRows = itemRowList.slice(firstPageRowsCount);
-      const nonFinalChunks: string[][] = [];
-      for (let i = 0; i < remainingRows.length; i += middlePageRowsCount) {
-        nonFinalChunks.push(remainingRows.slice(i, i + middlePageRowsCount));
-      }
-      const finalRows = nonFinalChunks.pop() || [];
+      } else {
+        const firstRows = itemRowList.slice(0, firstPageRowsCount);
+        const remainingRows = itemRowList.slice(firstPageRowsCount);
+        const nonFinalChunks: string[][] = [];
+        for (let i = 0; i < remainingRows.length; i += middlePageRowsCount) {
+          nonFinalChunks.push(remainingRows.slice(i, i + middlePageRowsCount));
+        }
+        const finalRows = nonFinalChunks.pop() || [];
 
-      // Page 1 — pieces only in TOTAL row, footer empty
-      const p1 = pageSliceTotals(0, firstPageRowsCount);
-      sheetHtmlParts.push(`
+        const p1 = pageSliceTotals(0, firstPageRowsCount);
+        sheetHtmlParts.push(`
   <div class="sheet first-sheet">
     ${headerBlockHtml}
     ${buildItemsTable(firstRows, p1.pcs, p1.amt, false)}
     ${buildNonFinalFooter()}
   </div>`);
 
-      // Middle pages — pieces only in TOTAL row, footer empty
-      let midStart = firstPageRowsCount;
-      for (const chunk of nonFinalChunks) {
-        const pm = pageSliceTotals(midStart, middlePageRowsCount);
-        sheetHtmlParts.push(`
+        let midStart = firstPageRowsCount;
+        for (const chunk of nonFinalChunks) {
+          const pm = pageSliceTotals(midStart, middlePageRowsCount);
+          sheetHtmlParts.push(`
   <div class="sheet continuation continuation-sheet">
     ${headerBlockHtml}
     ${buildItemsTable(chunk, pm.pcs, pm.amt, false)}
     ${buildNonFinalFooter()}
   </div>`);
-        midStart += middlePageRowsCount;
-      }
+          midStart += middlePageRowsCount;
+        }
 
-      // Last page — grand totals
-      sheetHtmlParts.push(`
+        sheetHtmlParts.push(`
   <div class="sheet continuation final-sheet">
     ${headerBlockHtml}
     ${buildItemsTable(finalRows, grandTotalPcs, tableTotalWithoutTax)}
     __TOTALS_AND_BANK__
   </div>`);
+      }
     }
 
     const sheetsHtml = sheetHtmlParts.join("");
