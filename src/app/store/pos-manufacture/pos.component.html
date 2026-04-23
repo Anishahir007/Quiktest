@@ -384,7 +384,8 @@
               style="width: auto; min-width: 100px;"
               [(ngModel)]="discountType"
               (ngModelChange)="calculateTotals()"
-              [title]="selectedCustomer ? 'Customer discount is prefilled from CRM and can be edited' : ''"
+              [disabled]="isCrmDiscountLocked"
+              [title]="selectedCustomer ? 'Customer discount is locked from CRM' : ''"
             >
               <option [ngValue]="null">None</option>
               <option value="percentage">Percentage %</option>
@@ -401,12 +402,13 @@
               [min]="0"
               [max]="discountType === 'percentage' ? 100 : 999999"
               [step]="discountType === 'percentage' ? 1 : 0.01"
+              [disabled]="isCrmDiscountLocked"
               placeholder="{{ discountType === 'percentage' ? 'e.g. 10' : 'e.g. 500' }}"
             />
           </div>
           @if (selectedCustomer) {
             <small class="text-muted d-block mt-1">
-              CRM discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (prefilled; you can change it)
+              CRM discount: {{ customerAutoDiscountPct && customerAutoDiscountPct > 0 ? (customerAutoDiscountPct + '%') : 'None' }} (locked)
             </small>
           }
         </div>
@@ -481,7 +483,7 @@
         <button 
           class="btn btn-success btn-lg" 
           (click)="saveAndPrint()" 
-          [disabled]="true"
+          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && status === 'publish')"
           [title]="!isManufacturerStore && status === 'publish' ? 'Switch to Draft to save as draft' : 'Save to Draft Orders and download PO'"
         >
           <i class="bi bi-check-circle"></i> Save &amp; Print
@@ -497,7 +499,7 @@
         <button 
           class="btn btn-secondary btn-lg" 
           (click)="cashPay()" 
-          [disabled]="true"
+          [disabled]="orderItems.length === 0 || loading || (!isManufacturerStore && (status === 'draft' || isPublishRestrictedForCurrentUser))"
           
           [title]="!isManufacturerStore && isPublishRestrictedForCurrentUser ? 'Only Draft Invoice is allowed for your role' : (!isManufacturerStore && status === 'draft' ? 'Switch to Publish to pay' : 'Process cash payment')"
         >
@@ -1093,8 +1095,7 @@
             [disabled]="loading || 
                        (paymentMethod === 'cash' && (!cashAmount || cashAmount <= 0)) || 
                        (paymentMethod === 'multiple' && !isMultiplePaymentValid()) ||
-                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod) ||
-                       (isManufacturerStore && isCreditLimitInvalidForPartial())">
+                       (paymentMethod !== 'cash' && paymentMethod !== 'multiple' && !paymentMethod)">
             <i class="bi bi-check-circle"></i>
             {{ loading ? 'Processing...' : (getRemainingBalance() > 0.01 ? 'Complete Partial Payment' : 'Complete Payment') }}
           </button>

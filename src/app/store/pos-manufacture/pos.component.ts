@@ -31,8 +31,6 @@ import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { InvoiceService, InvoiceData } from './services/invoice.service';
 import { getGstRate, calculateGstComponents, normalizeState, determineGstSplit } from '../../utils/gst-slab.util';
-import { CreditManagementService } from '../credit-management/credit-management.service';
-import type { CreditAccount } from '../credit-management/credit-management.service';
 import { variantStockKey } from '../products/product-color-variant.util';
 import {
   CrmTransportMasterRow,
@@ -154,8 +152,8 @@ export class PosComponent implements OnInit, OnDestroy {
   /** Last order (purchase) of selected customer for display below POS list */
   customerLastOrder: any = null;
   customerLastOrderLoading = false;
-  /** Customer credit account (used for manufacturer partial-payment credit checks). */
-  customerCreditAccount: CreditAccount | null = null;
+  /** Credit management is temporarily disabled in manufacturer POS flow. */
+  customerCreditAccount: any | null = null;
   customerCreditAccountLoading = false;
   /** Legacy toggle; not used in manufacturer partial-payment rule. */
   billOnCredit = false;
@@ -183,6 +181,9 @@ export class PosComponent implements OnInit, OnDestroy {
   discountType: 'percentage' | 'fixed' | null = null;
   discountValue: number = 0;
   customerAutoDiscountPct: number | null = null;
+  get isCrmDiscountLocked(): boolean {
+    return !!this.selectedCustomer;
+  }
 
   // Store Locations
   locations: any[] = [];
@@ -330,7 +331,6 @@ export class PosComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private router: Router,
     private invoiceService: InvoiceService,
-    private creditService: CreditManagementService,
     private cdr: ChangeDetectorRef
   ) {}
 
@@ -1178,19 +1178,10 @@ export class PosComponent implements OnInit, OnDestroy {
 
   /** Load credit account for selected customer */
   async loadCustomerCreditAccount(): Promise<void> {
-    if (!this.storeId || !this.selectedCustomer?.id) {
-      this.customerCreditAccount = null;
-      return;
-    }
-    this.customerCreditAccountLoading = true;
+    // Temporarily disabled for manufacturer POS.
     this.customerCreditAccount = null;
-    try {
-      this.customerCreditAccount = await this.creditService.getAccountByCustomerId(this.storeId, this.selectedCustomer.id);
-    } catch (err) {
-      console.error('Error loading customer credit:', err);
-    } finally {
-      this.customerCreditAccountLoading = false;
-    }
+    this.customerCreditAccount = null;
+    this.customerCreditAccountLoading = false;
   }
 
   /** Load last order (purchase) for selected customer to show below POS list */
@@ -3046,11 +3037,7 @@ export class PosComponent implements OnInit, OnDestroy {
   }
 
   isCreditLimitInvalidForPartial(remainingBalance: number = this.getRemainingBalance()): boolean {
-    if (!this.isManufacturerStore || remainingBalance <= 0.01) return false;
-    const acc = this.customerCreditAccount;
-    if (!acc) return true;
-    if (acc.status === 'on_hold' || acc.status === 'blocked') return true;
-    return remainingBalance > this.getCustomerAvailableCredit();
+    return false;
   }
 
   isMultiplePaymentValid(): boolean {
@@ -3096,27 +3083,6 @@ export class PosComponent implements OnInit, OnDestroy {
 
     const payableTotal = this.getPayableTotal();
     const remainingAfterThis = Math.max(0, payableTotal - totalPaid);
-
-    if (remainingAfterThis > 0.01) {
-      const acc = this.customerCreditAccount;
-      if (!acc) {
-        this.toast.show('Partial payment is allowed only when customer has an active credit account.', 'error');
-        return;
-      }
-      if (acc.status === 'on_hold' || acc.status === 'blocked') {
-        this.toast.show('Credit account is on hold or blocked. Partial payment order cannot be placed.', 'error');
-        return;
-      }
-      const availableCredit = this.getCustomerAvailableCredit();
-      if (remainingAfterThis > availableCredit) {
-        const minNow = this.getRequiredImmediatePaymentForCreditLimit();
-        this.toast.show(
-          `Credit limit exceeded. Pay at least ₹${minNow.toFixed(2)} now. Remaining credit allowed: ₹${availableCredit.toFixed(2)}.`,
-          'error'
-        );
-        return;
-      }
-    }
 
     if (!this.selectedCustomer) {
       this.toast.show('Please select a customer', 'error');
@@ -3267,7 +3233,6 @@ export class PosComponent implements OnInit, OnDestroy {
       const savedDraftId = targetDraftId;
       let postedPaidAmount = 0;
       let postedBalance = orderTotal;
-      let previousCreditOutstandingPosted = 0;
       const nextCreditOutstandingPosted = roundMoney(remainingAfterThis);
 
       await runTransaction(this.firestore, async (t) => {
@@ -3297,7 +3262,6 @@ export class PosComponent implements OnInit, OnDestroy {
         const merged: Record<string, unknown> = { ...baseDraft };
         merged['payments'] = prevPayments;
         merged['pendingPayments'] = [...prevPending, newPending];
-        previousCreditOutstandingPosted = Math.max(0, Number(existed?.['creditOutstandingPosted'] || 0));
         merged['creditOutstandingPosted'] = nextCreditOutstandingPosted;
 
         postedPaidAmount = roundMoney(
@@ -3318,24 +3282,6 @@ export class PosComponent implements OnInit, OnDestroy {
 
         t.set(draftRef, merged, { merge: true });
       });
-
-      // Sync credit utilization immediately for manufacturer partial payment.
-      if (this.selectedCustomer && this.customerCreditAccount) {
-        const delta = roundMoney(nextCreditOutstandingPosted - previousCreditOutstandingPosted);
-        if (Math.abs(delta) > 0.009) {
-          await this.creditService.addTransaction(this.storeId, {
-            creditAccountId: this.customerCreditAccount.id,
-            customerId: this.selectedCustomer.id,
-            type: delta > 0 ? 'credit_sale' : 'payment',
-            reference: `${String(baseDraft.orderNumber || savedDraftId)}-DRAFT-CREDIT`,
-            amount: delta,
-            orderId: savedDraftId,
-            status: delta > 0 ? 'pending' : 'settled',
-            note: 'POS manufacture draft credit sync',
-          });
-          this.customerCreditAccount = await this.creditService.getCreditAccount(this.storeId, this.customerCreditAccount.id);
-        }
-      }
 
       const customerData = this.getInvoiceCustomerData();
       const sel = this.selectedCustomer;
