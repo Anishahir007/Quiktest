@@ -26,6 +26,8 @@ import {
   getDocs,
   getDoc,
   updateDoc, // Import updateDoc for marking as read
+  Timestamp,
+  arrayUnion,
   DocumentData,
 } from '@angular/fire/firestore';
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
@@ -83,6 +85,8 @@ interface NotificationDoc {
     message: string;
     orderId?: string;
     purchaseId?: string;
+    customerId?: string;
+    reminderId?: string;
     isRead: boolean;
     createdAt: any; // Firestore Timestamp
 }
@@ -136,6 +140,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
   unreadCount = computed(() => this.notifications().filter(n => !n.isRead).length);
   notificationsOpen = false;
   private notificationsSub: (() => void) | null = null;
+  private baseNotifications: NotificationDoc[] = [];
+  private reminderNotifications: NotificationDoc[] = [];
+  private remindersRefreshTimer: any = null;
+  currentUserId: string | null = null;
   
   /** ===== Theme subscription ===== */
   private themeSub: (() => void) | null = null;
@@ -447,11 +455,100 @@ export class LayoutComponent implements OnInit, OnDestroy {
               snapshot.forEach(doc => {
                   list.push({ id: doc.id, ...(doc.data() as any) } as NotificationDoc);
               });
-              this.notifications.set(list);
+              this.baseNotifications = list;
+              this.mergeNotifications();
           });
       }, (error) => {
           console.error("Error loading notifications:", error);
       });
+  }
+
+  private mergeNotifications(): void {
+    const merged = [...this.reminderNotifications, ...this.baseNotifications].sort((a, b) => {
+      const aTime = this.notificationMillis(a);
+      const bTime = this.notificationMillis(b);
+      return bTime - aTime;
+    });
+    this.notifications.set(merged.slice(0, 200));
+  }
+
+  private notificationMillis(n: NotificationDoc): number {
+    const created = (n as any)?.createdAt;
+    const dueDate = (n as any)?.dueDate;
+    const createdMs = created?.toDate?.()?.getTime?.() ?? (created ? new Date(created).getTime() : 0);
+    const dueMs = dueDate?.toDate?.()?.getTime?.() ?? (dueDate ? new Date(dueDate).getTime() : 0);
+    return Math.max(createdMs || 0, dueMs || 0);
+  }
+
+  private startReminderNotificationsPolling(): void {
+    this.stopReminderNotificationsPolling();
+    if (!this.slug || !this.currentUserId) {
+      this.reminderNotifications = [];
+      this.mergeNotifications();
+      return;
+    }
+    // First fetch immediately, then poll.
+    this.refreshReminderNotifications();
+    this.remindersRefreshTimer = setInterval(() => {
+      this.refreshReminderNotifications();
+    }, 30000);
+  }
+
+  private stopReminderNotificationsPolling(): void {
+    if (this.remindersRefreshTimer) {
+      clearInterval(this.remindersRefreshTimer);
+      this.remindersRefreshTimer = null;
+    }
+  }
+
+  private async refreshReminderNotifications(): Promise<void> {
+    if (!this.slug || !this.currentUserId) {
+      this.reminderNotifications = [];
+      this.mergeNotifications();
+      return;
+    }
+    try {
+      const nowTs = Timestamp.now();
+      const customersRef = collection(this.firestore, `stores/${this.slug}/customers`);
+      const assignedSnap = await getDocs(query(customersRef, where('assignedToUserId', '==', this.currentUserId), limit(200)));
+      const dueRows: NotificationDoc[] = [];
+
+      for (const customerDoc of assignedSnap.docs) {
+        const customerId = customerDoc.id;
+        const customerData: any = customerDoc.data() || {};
+        const customerName = String(
+          customerData?.fullName ||
+          `${String(customerData?.firstName || '').trim()} ${String(customerData?.lastName || '').trim()}`.trim() ||
+          customerData?.phone ||
+          'Lead'
+        ).trim();
+        const remindersRef = collection(this.firestore, `stores/${this.slug}/customers/${customerId}/reminders`);
+        const dueSnap = await getDocs(query(remindersRef, where('dueDate', '<=', nowTs), orderBy('dueDate', 'desc'), limit(30)));
+
+        for (const reminderDoc of dueSnap.docs) {
+          const reminder: any = reminderDoc.data() || {};
+          const dismissedBy: string[] = Array.isArray(reminder?.dismissedByUserIds) ? reminder.dismissedByUserIds : [];
+          if (dismissedBy.includes(this.currentUserId)) continue;
+          const dueDate = reminder?.dueDate || null;
+          dueRows.push({
+            id: `crm_reminder_${customerId}_${reminderDoc.id}`,
+            type: 'crm_reminder_due',
+            title: 'CRM Reminder Due',
+            message: `${customerName}: ${String(reminder?.text || 'Reminder').trim()}`,
+            customerId,
+            reminderId: reminderDoc.id,
+            isRead: false,
+            createdAt: dueDate || reminder?.createdAt || nowTs
+          });
+        }
+      }
+      this.ngZone.run(() => {
+        this.reminderNotifications = dueRows;
+        this.mergeNotifications();
+      });
+    } catch (error) {
+      console.error('Failed to refresh CRM reminder notifications', error);
+    }
   }
   
   toggleNotifications() {
@@ -460,16 +557,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   async markNotificationAsRead(notification: NotificationDoc) {
-      if (!this.slug || notification.isRead) return;
+      if (!this.slug) return;
       
       // Close the menu immediately
       this.notificationsOpen = false;
 
-      // Mark document as read
-      const notifRef = doc(this.firestore, `stores/${this.slug}/notifications/${notification.id}`);
       try {
-          await updateDoc(notifRef, { isRead: true });
+          if (notification.type === 'crm_reminder_due' && notification.customerId && notification.reminderId && this.currentUserId) {
+            const reminderRef = doc(
+              this.firestore,
+              `stores/${this.slug}/customers/${notification.customerId}/reminders/${notification.reminderId}`
+            );
+            await updateDoc(reminderRef, {
+              dismissedByUserIds: arrayUnion(this.currentUserId),
+              lastDismissedAt: Timestamp.now()
+            });
+            await this.refreshReminderNotifications();
+            this.router.navigate([`/stores/${this.slug}/crm/view/${notification.customerId}`]);
+            return;
+          }
 
+          if (notification.isRead) return;
+          // Mark persisted notification document as read
+          const notifRef = doc(this.firestore, `stores/${this.slug}/notifications/${notification.id}`);
+          await updateDoc(notifRef, { isRead: true });
           if (notification.orderId) {
             this.router.navigate([`/stores/${this.slug}/orders`], { queryParams: { orderId: notification.orderId } });
           } else if (notification.purchaseId) {
@@ -551,6 +662,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     if (this.authSub) this.authSub();
     this.authSub = onAuthStateChanged(this.auth, async (user) => {
       if (!user) {
+        this.currentUserId = null;
         this.userRole = null;
         this.userSlug = null;
         this.roleProfileId = null;
@@ -559,10 +671,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.userLocationId = null;
         this.locationName = '';
         this.roleProfileNameForNav = null;
+        this.stopReminderNotificationsPolling();
+        this.reminderNotifications = [];
+        this.mergeNotifications();
         this.applyRoleToNav();
         return;
       }
       try {
+        this.currentUserId = user.uid;
         const snap = await getDoc(doc(this.firestore, 'Users', user.uid));
         if (snap.exists()) {
           const data = snap.data() as any;
@@ -616,7 +732,9 @@ export class LayoutComponent implements OnInit, OnDestroy {
         this.userLocationId = null;
         this.locationName = '';
         this.roleProfileNameForNav = null;
+        this.currentUserId = user.uid;
       } finally {
+        this.startReminderNotificationsPolling();
         this.ngZone.run(() => this.applyRoleToNav());
       }
     });
@@ -1155,6 +1273,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.notificationsSub) this.notificationsSub();
+    this.stopReminderNotificationsPolling();
     if (this.themeSub) this.themeSub();
     if (this.storeNameSub) this.storeNameSub();
     if (this.headerCustomSub) this.headerCustomSub();
