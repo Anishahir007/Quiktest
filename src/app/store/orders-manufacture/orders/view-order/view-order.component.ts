@@ -8,7 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { ReturnInvoiceService, CreditNoteData, DebitNoteData } from '../../services/return-invoice.service';
 import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.util';
-import { InvoiceService, InvoiceData } from '../../../pos/services/invoice.service';
+import { InvoiceService, InvoiceData } from '../../../pos-manufacture/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
 

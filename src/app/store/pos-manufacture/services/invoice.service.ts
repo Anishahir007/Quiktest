@@ -295,8 +295,11 @@ export class InvoiceService {
         backgroundColor: "#ffffff",
         width: sheet.clientWidth,
         height: sheet.clientHeight,
-        windowWidth: sheet.clientWidth,
-        windowHeight: sheet.clientHeight,
+        // windowWidth/windowHeight must cover the ENTIRE tempDiv so that
+        // sheets at y > 297mm are not treated as "off-viewport" by html2canvas.
+        // width/height above still clip the capture to exactly 297mm per sheet.
+        windowWidth: tempDiv.scrollWidth,
+        windowHeight: tempDiv.scrollHeight,
       });
       if (i > 0) pdf.addPage();
       pdf.addImage(
@@ -1045,6 +1048,7 @@ export class InvoiceService {
 
     const firstPageRowsCount = 16;
     const middlePageRowsCount = 16;
+    const taxRowsPerPage = 17; // TAX INVOICE: items per page chunk
     const totalRows = itemRowList.length;
 
     const headerBlockHtml = `
@@ -1173,47 +1177,54 @@ export class InvoiceService {
       }
 
     } else {
-      // ══ TAX INVOICE (unchanged) ══════════════════════════════════════════
-      if (totalRows <= firstPageRowsCount) {
+      // ══ TAX INVOICE ══════════════════════════════════════════════════════
+      // Every page: full header + taxRowsPerPage(18) rows + footer
+      //   Non-final pages : empty footer frame (buildNonFinalFooter)
+      //   Last page       : full footer with all amounts (__TOTALS_AND_BANK__)
+      if (totalRows <= taxRowsPerPage) {
+        // Single page — full header + items + full footer
         sheetHtmlParts.push(`
   <div class="sheet final-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(itemRowList, grandTotalPcs, tableTotalWithoutTax)}
+    ${buildItemsTable(itemRowList, grandTotalPcs, tableTotalWithoutTax, true, taxRowsPerPage)}
     __TOTALS_AND_BANK__
   </div>`);
       } else {
-        const firstRows = itemRowList.slice(0, firstPageRowsCount);
-        const remainingRows = itemRowList.slice(firstPageRowsCount);
-        const nonFinalChunks: string[][] = [];
-        for (let i = 0; i < remainingRows.length; i += middlePageRowsCount) {
-          nonFinalChunks.push(remainingRows.slice(i, i + middlePageRowsCount));
+        const tiFirstRows = itemRowList.slice(0, taxRowsPerPage);
+        const tiRemaining = itemRowList.slice(taxRowsPerPage);
+        const tiChunks: string[][] = [];
+        for (let i = 0; i < tiRemaining.length; i += taxRowsPerPage) {
+          tiChunks.push(tiRemaining.slice(i, i + taxRowsPerPage));
         }
-        const finalRows = nonFinalChunks.pop() || [];
+        const tiFinalRows = tiChunks.pop() || [];
 
-        const p1 = pageSliceTotals(0, firstPageRowsCount);
+        // Page 1 — full header + 18 rows + non-final footer (empty amounts)
+        const tip1 = pageSliceTotals(0, taxRowsPerPage);
         sheetHtmlParts.push(`
   <div class="sheet first-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(firstRows, p1.pcs, p1.amt, false)}
+    ${buildItemsTable(tiFirstRows, tip1.pcs, tip1.amt, false, taxRowsPerPage)}
     ${buildNonFinalFooter()}
   </div>`);
 
-        let midStart = firstPageRowsCount;
-        for (const chunk of nonFinalChunks) {
-          const pm = pageSliceTotals(midStart, middlePageRowsCount);
+        // Middle pages — full header + 18 rows + non-final footer (empty amounts)
+        let tiMid = taxRowsPerPage;
+        for (const chunk of tiChunks) {
+          const tipm = pageSliceTotals(tiMid, taxRowsPerPage);
           sheetHtmlParts.push(`
   <div class="sheet continuation continuation-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(chunk, pm.pcs, pm.amt, false)}
+    ${buildItemsTable(chunk, tipm.pcs, tipm.amt, false, taxRowsPerPage)}
     ${buildNonFinalFooter()}
   </div>`);
-          midStart += middlePageRowsCount;
+          tiMid += taxRowsPerPage;
         }
 
+        // Last page — full header + remaining items + full footer (all amounts filled)
         sheetHtmlParts.push(`
   <div class="sheet continuation final-sheet">
     ${headerBlockHtml}
-    ${buildItemsTable(finalRows, grandTotalPcs, tableTotalWithoutTax)}
+    ${buildItemsTable(tiFinalRows, grandTotalPcs, tableTotalWithoutTax, true, taxRowsPerPage)}
     __TOTALS_AND_BANK__
   </div>`);
       }
