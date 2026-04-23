@@ -361,7 +361,7 @@
           <span>Tax:</span>
           <span>₹{{ totals.tax | number:'1.2-2' }}</span>
         </div>
-        @if (selectedCustomer && isManufacturerStore) {
+        <!-- @if (selectedCustomer && isManufacturerStore) {
           <div class="summary-row">
             <span>Credit Limit (Used / Available):</span>
             @if (customerCreditAccountLoading) {
@@ -375,7 +375,7 @@
               <span>No credit account</span>
             }
           </div>
-        }
+        } -->
         <div class="discount-section mb-2">
           <label class="form-label small mb-1">Discount</label>
           <div class="d-flex gap-2 align-items-center flex-wrap">
