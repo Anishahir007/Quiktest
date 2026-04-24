@@ -1,0 +1,49 @@
+<div class="approval-page">
+  <div class="approval-head">
+    <div>
+      <h2>Sampling Approvals</h2>
+      <p>All pending samples for your approval workflow.</p>
+    </div>
+    <button type="button" class="btn secondary" (click)="goBackToSampling()">
+      Back to Sampling
+    </button>
+  </div>
+
+  @if (loading) {
+    <div class="empty">Loading approvals...</div>
+  } @else if (!rows.length) {
+    <div class="empty">No pending samples for approval.</div>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Style No</th>
+            <th>Sample</th>
+            <th>Designer</th>
+            <th>Stage</th>
+            <th>Flow Step</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track row.id) {
+            <tr [class.highlight]="highlightedSampleId === row.id">
+              <td>{{ row.styleNo || '—' }}</td>
+              <td>{{ row.sampleName || '—' }}</td>
+              <td>{{ row.initiatedBy || '—' }}</td>
+              <td>{{ row.workflowStage }}</td>
+              <td>#{{ row.workflowStepNo }} · {{ row.workflowStepTitle }}</td>
+              <td class="action-cell">
+                <button type="button" class="btn ghost" (click)="openSample(row)">Open</button>
+                <button type="button" class="btn primary" [disabled]="actionLoadingId === row.id" (click)="approve(row)">
+                  {{ actionLoadingId === row.id ? 'Please wait...' : getActionLabel(row) }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

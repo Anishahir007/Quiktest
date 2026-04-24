@@ -3,26 +3,36 @@
     <div class="wiz-head-text">
       <p class="wiz-kicker">Factory Production Module · Sampling Stage</p>
       <h1 class="wiz-title">{{ isUpdateMode ? 'Update Sampling Information' : 'Create New Sample Entry' }}</h1>
-      <p class="wiz-sub">{{ isUpdateMode ? 'Opened directly on step 5 (Finish) for quick update.' : 'Complete all steps to raise a new sampling request.' }}</p>
+      <p class="wiz-sub">
+        @if (currentWorkflowRole === 'designer') {
+          Work on Request, Design and Materials. Submit to Designer Master for next stage.
+        } @else if (currentWorkflowRole === 'designer_master') {
+          Process stage unlocked. You can also edit Request, Design and Materials before forwarding.
+        } @else {
+          Final production stage unlocked. You can update all steps and finalize.
+        }
+      </p>
     </div>
     <button type="button" class="wiz-link-back" (click)="goBackToList()">← Back to sampling list</button>
   </div>
 
   <div class="wiz-stepper" role="navigation" aria-label="Sampling steps">
     @for (s of steps; track s.n) {
-      <button
-        type="button"
-        class="wiz-step"
-        [class.active]="currentStep === s.n"
-        [class.done]="currentStep > s.n"
-        (click)="goToStep(s.n)"
-        [disabled]="false"
-      >
-        <span class="wiz-step-num">{{ s.n }}</span>
-        <span class="wiz-step-label">{{ s.label }}</span>
-      </button>
-      @if (!$last) {
-        <span class="wiz-step-connector" [class.done]="currentStep > s.n"></span>
+      @if (canAccessStep(s.n)) {
+        <button
+          type="button"
+          class="wiz-step"
+          [class.active]="currentStep === s.n"
+          [class.done]="currentStep > s.n"
+          (click)="goToStep(s.n)"
+          [disabled]="!canAccessStep(s.n)"
+        >
+          <span class="wiz-step-num">{{ s.n }}</span>
+          <span class="wiz-step-label">{{ s.label }}</span>
+        </button>
+        @if (s.n < maxAccessibleStep) {
+          <span class="wiz-step-connector" [class.done]="currentStep > s.n"></span>
+        }
       }
     }
   </div>
@@ -250,7 +260,18 @@
               </div>
               <div class="mat-cell wide">
                 <label class="mat-label">Material name</label>
-                <input class="form-input" [(ngModel)]="r.materialName" placeholder="Select material" />
+                <input class="form-input" [(ngModel)]="r.materialName" placeholder="Select material / enter manual material" />
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">Color code / name</label>
+                <input class="form-input" [(ngModel)]="r.colorCodeOrName" placeholder="e.g. #2E7D32 or Bottle Green" />
+              </div>
+              <div class="mat-cell">
+                <label class="mat-label">Material image</label>
+                <input #rawMatImageInput type="file" accept="image/*" class="hidden" (change)="onRawMaterialImageSelected($event, r.id)" />
+                <button type="button" class="raw-upload-btn" (click)="rawMatImageInput.click()">
+                  {{ uploadingRawMaterialImageId === r.id ? 'Uploading…' : (r.materialImage ? 'Replace image' : 'Upload image') }}
+                </button>
               </div>
               <div class="mat-cell">
                 <label class="mat-label">Usage/Pc</label>
@@ -285,68 +306,6 @@
           }
         </div>
 
-        <div class="section material-sec">
-          <div class="section-head">
-            <span class="section-title bar-purple">Process Costing</span>
-            <button type="button" class="section-add" (click)="addProcessCostRow()">+ Add process</button>
-          </div>
-          @if (!processCostRows.length) {
-            <div class="empty-inline">No process added</div>
-          } @else {
-            @for (p of processCostRows; track p.id) {
-              <div class="material-row">
-                <div class="mat-cell wide">
-                  <label class="mat-label">Process</label>
-                  <input class="form-input" [(ngModel)]="p.processName" placeholder="e.g. Washing / Printing" />
-                </div>
-                <div class="mat-cell">
-                  <label class="mat-label purple">Cost/Pc (₹)</label>
-                  <input type="number" class="form-input center purple" [(ngModel)]="p.costPerPc" min="0" step="0.01" />
-                </div>
-                <button type="button" class="mat-remove" (click)="removeProcessCostRow(p.id)">✕</button>
-              </div>
-            }
-          }
-        </div>
-
-        <div class="section material-sec">
-          <div class="section-head">
-            <span class="section-title bar-amber">Price List</span>
-            <button type="button" class="section-add" (click)="addPriceListRow()">+ Add price entry</button>
-          </div>
-          <div class="price-table-wrap">
-            <table class="price-table">
-              <thead>
-                <tr>
-                  <th>Grade</th>
-                  <th>Size</th>
-                  <th>Order start</th>
-                  <th>Order end</th>
-                  <th>Selling price (₹)</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                @if (!priceListRows.length) {
-                  <tr>
-                    <td colspan="6" class="price-empty">No price entries added</td>
-                  </tr>
-                } @else {
-                  @for (pr of priceListRows; track pr.id) {
-                    <tr>
-                      <td><input class="form-input table-input" [(ngModel)]="pr.grade" /></td>
-                      <td><input class="form-input table-input" [(ngModel)]="pr.size" /></td>
-                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.orderStart" min="0" /></td>
-                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.orderEnd" min="0" /></td>
-                      <td><input type="number" class="form-input table-input" [(ngModel)]="pr.sellingPrice" min="0" step="0.01" /></td>
-                      <td><button type="button" class="mat-remove" (click)="removePriceListRow(pr.id)">✕</button></td>
-                    </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
       </div>
     }
 
@@ -398,14 +357,16 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('pattern', d.id)">✕</button>
                   </div>
                 }
-                <div class="approval-card">
-                  <label class="form-label">Production manager approval</label>
-                  <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
+                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
+                  <div class="approval-card">
+                    <label class="form-label">Production manager approval</label>
+                    <div class="approval-row">
+                      <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
+                      <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
+                      <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
+                    </div>
                   </div>
-                </div>
+                }
               </div>
             </div>
           }
@@ -445,14 +406,16 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('embroidery', d.id)">✕</button>
                   </div>
                 }
-                <div class="approval-card">
-                  <label class="form-label">Production manager approval</label>
-                  <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
+                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
+                  <div class="approval-card">
+                    <label class="form-label">Production manager approval</label>
+                    <div class="approval-row">
+                      <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
+                      <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
+                      <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
+                    </div>
                   </div>
-                </div>
+                }
               </div>
             </div>
           }
@@ -492,14 +455,33 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('mockPunch', d.id)">✕</button>
                   </div>
                 }
-                <div class="approval-card">
-                  <label class="form-label">Production manager approval</label>
-                  <div class="approval-row">
-                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
-                    <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
-                    <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" [disabled]="!isUpdateMode" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
+                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
+                  <div class="approval-card">
+                    <label class="form-label">Production manager approval</label>
+                    <div class="approval-row">
+                      <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
+                      <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
+                      <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
+                    </div>
                   </div>
-                </div>
+                }
+                @if (isUpdateMode && (currentWorkflowRole === 'designer_master' || currentWorkflowRole === 'production_master') && additionalColors.length) {
+                  <div class="wiz-section mat-top">
+                    <div class="section-head">
+                      <span class="section-title bar-green">Mock Punch color-wise images</span>
+                    </div>
+                    @for (c of mockPunchColorRowsForUi; track c.id) {
+                      <div class="color-upload-row">
+                        <input type="text" class="form-input color-name-input" [ngModel]="c.colorName" readonly />
+                        <input type="text" class="form-input color-value-input" [ngModel]="c.colorValue" readonly />
+                        <input #mockColorInput type="file" accept="image/*" class="hidden" (change)="onMockPunchColorImageSelectedByColor($event, c.colorName, c.colorValue)" />
+                        <button type="button" class="raw-upload-btn color-upload-btn" (click)="mockColorInput.click()">
+                          {{ uploadingMockPunchColorImageId === (c.colorName.toLowerCase().trim() + '__' + c.colorValue.toLowerCase().trim()) ? 'Uploading…' : (c.imageUrl ? 'Replace image' : 'Upload image') }}
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
             </div>
           }
@@ -597,6 +579,35 @@
             <label class="form-label">Buyer feedback</label>
             <textarea class="form-input" rows="3" [(ngModel)]="buyerComments" placeholder="Enter feedback..."></textarea>
           </div>
+          @if (isUpdateMode && currentWorkflowRole === 'production_master') {
+            <div class="wiz-section mat-top">
+              <div class="section-head">
+                <span class="section-title bar-green">Additional colors requested</span>
+                <button type="button" class="section-add" (click)="addAdditionalColor()">+ Add new color</button>
+              </div>
+              @if (!additionalColors.length) {
+                <div class="empty-inline">No additional colors added</div>
+              } @else {
+                @for (c of additionalColors; track c.id) {
+                  <div class="comp-row">
+                    <input type="text" class="form-input" [(ngModel)]="c.colorName" placeholder="Color name" />
+                    <input type="text" class="form-input" [(ngModel)]="c.colorValue" placeholder="Color value (e.g. #2E7D32)" />
+                    <button type="button" class="mat-remove" (click)="removeAdditionalColor(c.id)">✕</button>
+                  </div>
+                }
+              }
+            </div>
+          }
+          @if (canShowColorUpdateSendBackAction) {
+            <div class="wiz-section mat-top">
+              <div class="section-head">
+                <span class="section-title bar-green">Production action</span>
+              </div>
+              <button type="button" class="btn btn-ghost" (click)="sendBackForColorUpdate()" [disabled]="saving">
+                {{ saving ? 'Updating…' : 'Send Back For Color Update' }}
+              </button>
+            </div>
+          }
         </div>
       </div>
     }
@@ -609,11 +620,11 @@
       @if (currentStep > 1) {
         <button type="button" class="btn btn-ghost" (click)="prevStep()" [disabled]="saving">Previous Stage</button>
       }
-      @if (currentStep < 5) {
+      @if (currentStep < maxAccessibleStep) {
         <button type="button" class="btn btn-primary" (click)="nextStep()" [disabled]="saving">Next stage</button>
       } @else {
         <button type="button" class="btn btn-primary" (click)="submit()" [disabled]="saving">
-          {{ saving ? 'Saving…' : (isUpdateMode ? 'Save & Update Timeline' : 'Finalize & Save Sample') }}
+          {{ finalActionLabel }}
         </button>
       }
     </div>

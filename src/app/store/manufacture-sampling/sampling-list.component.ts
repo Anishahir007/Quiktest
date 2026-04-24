@@ -8,11 +8,13 @@ import {
   getDocs,
   addDoc,
   doc,
+  getDoc,
   setDoc,
   Timestamp,
 } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
 import { ToastService } from '../../services/toast.service';
+import { AuthService } from '../../services/auth.service';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -164,6 +166,7 @@ export class SamplingListComponent implements OnInit {
   fabricMasters: FabricMasterEntry[] = [];
 
   uploadingImage = false;
+  canCreateSamplingEntry = true;
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('costSheetPdfContent') costSheetPdfRef?: ElementRef<HTMLElement>;
 
@@ -172,7 +175,8 @@ export class SamplingListComponent implements OnInit {
     private router: Router,
     private firestore: Firestore,
     private storage: Storage,
-    private toast: ToastService
+    private toast: ToastService,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -185,9 +189,42 @@ export class SamplingListComponent implements OnInit {
       return;
     }
     this.storeId = slug;
+    void this.resolveRolePermissions();
     this.loadSizeCharts();
     this.loadFabricMasters();
     this.loadSamples();
+  }
+
+  private normalizeRole(value: string | null | undefined): string {
+    return String(value || '').toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  private isDesignerMasterRole(role: string): boolean {
+    return role === 'designer master' || role === 'desinger master';
+  }
+
+  private async resolveRolePermissions(): Promise<void> {
+    try {
+      const uid = await this.authService.getCurrentUserId();
+      let role = this.normalizeRole(await this.authService.getCurrentUserRole());
+      if (uid) {
+        const rootUserSnap = await getDoc(doc(this.firestore, `Users/${uid}`));
+        if (rootUserSnap.exists()) {
+          const rootData = rootUserSnap.data() as any;
+          const rootRole = this.normalizeRole(String(rootData?.['roleProfileName'] || rootData?.['role'] || rootData?.['userRole'] || ''));
+          if (rootRole) role = rootRole;
+        }
+        const storeUserSnap = await getDoc(doc(this.firestore, `stores/${this.storeId}/users/${uid}`));
+        if (storeUserSnap.exists()) {
+          const data = storeUserSnap.data() as any;
+          const storeRole = this.normalizeRole(String(data?.['roleProfileName'] || data?.['role'] || data?.['userRole'] || ''));
+          if (storeRole) role = storeRole;
+        }
+      }
+      this.canCreateSamplingEntry = !this.isDesignerMasterRole(role);
+    } catch {
+      this.canCreateSamplingEntry = true;
+    }
   }
 
   private async loadFabricMasters(): Promise<void> {
@@ -343,6 +380,10 @@ export class SamplingListComponent implements OnInit {
 
   goToCreateWizard(): void {
     if (!this.storeId) return;
+    if (!this.canCreateSamplingEntry) {
+      this.toast.show('Designer Master can only update sample approvals', 'error');
+      return;
+    }
     this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'create']);
   }
 

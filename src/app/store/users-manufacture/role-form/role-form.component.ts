@@ -97,6 +97,25 @@ export class RoleFormComponent implements OnInit {
         'purchase.agents',
         'manufacture-inventory'
       ]
+    },
+    {
+      name: 'Designer Master',
+      mainAccess: ['Process stage review', 'Sampling approval queue', 'Forward to production master'],
+      modules: [
+        'dashboard',
+        'manufacture-sampling',
+        'manufacture-sampling-approvals'
+      ]
+    },
+    {
+      name: 'Production Master',
+      mainAccess: ['Final sample approval', 'Production-ready validation', 'End-to-end sampling updates'],
+      modules: [
+        'dashboard',
+        'manufacture-sampling',
+        'manufacture-sampling-approvals',
+        'manufacture-job-cards'
+      ]
     }
   ];
 

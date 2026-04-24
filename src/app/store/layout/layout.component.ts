@@ -85,10 +85,22 @@ interface NotificationDoc {
     message: string;
     orderId?: string;
     purchaseId?: string;
+<<<<<<< Updated upstream
     customerId?: string;
     reminderId?: string;
+=======
+    sampleId?: string;
+>>>>>>> Stashed changes
     isRead: boolean;
     createdAt: any; // Firestore Timestamp
+}
+
+function normalizeRoleForSampling(value: string | null | undefined): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 @Component({
@@ -307,6 +319,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'Manufacture Master', icon: 'bi-diagram-3', route: '/manufacture-master', moduleKey: 'manufacture-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Manufacture Size Chart', icon: 'bi-rulers', route: '/manufacture-size-master', moduleKey: 'manufacture-size-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Sampling', icon: 'bi-clipboard-data', route: '/manufacture-sampling', moduleKey: 'manufacture-sampling', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
+    { label: 'Sampling Approvals', icon: 'bi-patch-check', route: '/manufacture-sampling/approvals', moduleKey: 'manufacture-sampling-approvals', allowedRoles: ['store-admin','store-owner','designer-master','production-master','designer master','production master','desinger-master','desinger master'], manufacturerOnly: true },
     { label: 'Sales Order', icon: 'bi-file-earmark-text', route: '/manufacture-sales-order', moduleKey: 'manufacture-sales-order', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'T&A Master', icon: 'bi-calendar-check', route: '/manufacture-ta-master', moduleKey: 'manufacture-ta-master', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
     { label: 'Requirement Sheets & BOM', icon: 'bi-diagram-3', route: '/manufacture-requirement', moduleKey: 'manufacture-requirement', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
@@ -585,6 +598,10 @@ export class LayoutComponent implements OnInit, OnDestroy {
             this.router.navigate([`/stores/${this.slug}/orders`], { queryParams: { orderId: notification.orderId } });
           } else if (notification.purchaseId) {
             this.router.navigate([`/stores/${this.slug}/purchase/view/${notification.purchaseId}`]);
+          } else if (notification.sampleId) {
+            this.router.navigate([`/stores/${this.slug}/manufacture-sampling/approvals`], {
+              queryParams: { sampleId: notification.sampleId }
+            });
           }
       } catch(e) {
           console.error("Failed to mark notification as read:", e);
@@ -754,6 +771,18 @@ export class LayoutComponent implements OnInit, OnDestroy {
       return this.allowedModules.has('orders.paymentApprovals');
     }
     return false;
+  }
+
+  private canSeeSamplingApprovalsNav(): boolean {
+    const roleCandidates = [
+      normalizeRoleForSampling(this.userRole),
+      normalizeRoleForSampling(this.roleProfileNameForNav),
+    ];
+    return roleCandidates.some((r) =>
+      r === 'designer master' ||
+      r === 'desinger master' ||
+      r === 'production master'
+    );
   }
 
   /** Load branch location name when user has userLocationId (for "Location (Main)" display) */
@@ -926,6 +955,14 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const filterItem = (it: NavItem): boolean => {
+      if (it.label === 'Sampling Approvals') {
+        if (!this.isManufacturer) return false;
+        if (!this.canSeeSamplingApprovalsNav()) return false;
+        if (this.allowedModules && this.allowedModules.size > 0) {
+          return this.allowedModules.has('manufacture-sampling-approvals');
+        }
+        return true;
+      }
       // Manufacturer payment queue (see canSeePaymentApprovalsNav + role-modules.config)
       if (it.moduleKey === 'orders.paymentApprovals') {
         if (!this.isManufacturer) return false;

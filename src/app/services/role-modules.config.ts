@@ -253,6 +253,7 @@ export const ROLE_MODULE_DEFS: RoleModuleDef[] = [
   { key: 'manufacture-inventory', label: 'Manufacture Inventory', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-size-master', label: 'Manufacture Size Master', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-sampling', label: 'Sampling', group: 'Manufacture', manufacturerOnly: true },
+  { key: 'manufacture-sampling-approvals', label: 'Sample Approvals', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-sales-order', label: 'Sales Order', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-ta-master', label: 'T&A Master', group: 'Manufacture', manufacturerOnly: true },
   { key: 'manufacture-requirement', label: 'Requirement Sheets & BOM', group: 'Manufacture', manufacturerOnly: true },
