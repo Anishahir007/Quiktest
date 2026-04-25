@@ -61,6 +61,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
   currentUserRole: string = '';
   currentUserId: string = '';
+  currentUserName: string = '';
   notes: any[] = [];
   reminders: any[] = [];
   emailLogs: any[] = [];
@@ -234,6 +235,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     } catch {
       this.currentUserRole = '';
       this.currentUserId = '';
+      this.currentUserName = '';
     }
     this.loadTeam();        // load users for lead assignment
     this.loadCustomerData();
@@ -296,9 +298,26 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const ref = collection(this.firestore, `stores/${this.storeId}/users`);
       const snap = await getDocs(ref);
-      this.teamUsers = snap.docs
+      const allUsers = snap.docs
         .map(d => ({ id: d.id, ...(d.data() as any) }))
-        .filter(u => u.active !== false)
+        .filter(u => u.active !== false);
+      const currentUser = allUsers.find((u) => String(u.id || '').trim() === this.currentUserId);
+      this.currentUserName = String(currentUser?.name || currentUser?.fullName || currentUser?.email || '').trim();
+      const filteredUsers = this.isSalesManagerRole
+        ? allUsers.filter((u) => {
+            const mappedManagerId = String(u?.managerUserId || '').trim();
+            const mappedManagerName = String(u?.managerUserName || '').trim().toLowerCase();
+            const roleName = this.normalizeRoleKey(String(u?.roleProfileName || u?.role || ''));
+            const isSalesPerson = roleName === 'sales person';
+            if (!isSalesPerson) return false;
+            if (mappedManagerId && mappedManagerId === this.currentUserId) return true;
+            if (!mappedManagerId && mappedManagerName && this.currentUserName) {
+              return mappedManagerName === this.currentUserName.toLowerCase();
+            }
+            return false;
+          })
+        : allUsers;
+      this.teamUsers = filteredUsers
         .map(u => ({
           id: u.id,
           name: u.name || u.fullName || u.email || 'User',
@@ -334,12 +353,20 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   openAssignModal() {
+    if (!this.canManageLeadOwner) {
+      this.toast.show('Sales Person cannot change lead owner', 'error');
+      return;
+    }
     this.selectedAssigneeId = this.assignedToUserId || '';
     const el = document.getElementById('assignOwnerModal');
     (window as any).bootstrap?.Modal.getOrCreateInstance(el)?.show();
   }
 
   async assignLead() {
+    if (!this.canManageLeadOwner) {
+      this.toast.show('Sales Person cannot change lead owner', 'error');
+      return;
+    }
     if (!this.selectedAssigneeId) return;
     const found = this.teamUsers.find(u => u.id === this.selectedAssigneeId);
     const name = found?.name || 'User';
@@ -362,6 +389,10 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async unassignLead() {
+    if (!this.canManageLeadOwner) {
+      this.toast.show('Sales Person cannot unassign lead', 'error');
+      return;
+    }
     const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
     await updateDoc(ref, { assignedToUserId: '', assignedToName: '', assignedAt: null });
     this.assignedToUserId = '';
@@ -795,6 +826,10 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   savePipelineStage() {
+    if (!this.canChangeLeadStage) {
+      this.toast.show('Sales Person cannot change lead stage', 'error');
+      return;
+    }
     if (!this.customerId) return;
     const ref = doc(this.firestore, `stores/${this.storeId}/customers/${this.customerId}`);
     updateDoc(ref, { pipelineStage: this.pipelineStage, stage: this.pipelineStage }).catch(() => {});
@@ -857,6 +892,18 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
 
   get isSalesManagerRole(): boolean {
     return this.normalizeRoleKey(this.currentUserRole) === 'sales manager';
+  }
+
+  get isSalesPersonRole(): boolean {
+    return this.normalizeRoleKey(this.currentUserRole) === 'sales person';
+  }
+
+  get canManageLeadOwner(): boolean {
+    return this.isAdminRole || this.isSalesManagerRole;
+  }
+
+  get canChangeLeadStage(): boolean {
+    return !this.isSalesPersonRole;
   }
 
   get canManageDiscount(): boolean {

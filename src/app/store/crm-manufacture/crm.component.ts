@@ -488,9 +488,17 @@ export class CrmComponent implements OnInit, OnDestroy {
       const db = getFirestore();
       const ref = collection(db, 'stores', this.storeId, 'users');
       const snap = await getDocs(query(ref, limit(100)));
-      this.assignableStoreUsers = snap.docs
+      const allUsers = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() as any) }))
-        .filter((u) => u.active !== false)
+        .filter((u) => u.active !== false);
+      const filteredUsers = this.isSalesManagerRole
+        ? allUsers.filter((u) => {
+            const id = String(u?.id || '').trim();
+            const roleName = this.normalizeRole(String(u?.roleProfileName || u?.role || ''));
+            return this.managerTeamUserIds.has(id) && roleName === 'sales person';
+          })
+        : allUsers;
+      this.assignableStoreUsers = filteredUsers
         .map((u) => ({
           id: u.id,
           name: String(u.name || u.fullName || u.email || 'User').trim(),
@@ -542,8 +550,8 @@ export class CrmComponent implements OnInit, OnDestroy {
 
   /** Same idea as admin CRM: only managers/admins may bulk assign or unassign. */
   get canBulkAssignLeads(): boolean {
-    // UI should be controlled by module access. Role-name checks were hiding the buttons
-    // even when `crm.bulkAssign` permission was granted via Role modules.
+    // Sales person is never allowed to assign/unassign leads.
+    if (this.isSalesPersonRole) return false;
     return this.hasModuleAccess('crm.bulkAssign');
   }
 
@@ -1153,6 +1161,10 @@ export class CrmComponent implements OnInit, OnDestroy {
   }
 
   async updateLeadStage(lead: any, stage: string) {
+    if (this.isSalesPersonRole) {
+      this.toast.show('Sales Person cannot change lead stage', 'error');
+      return;
+    }
     if (!this.canEditLeads) {
       this.toast.show('You do not have permission to edit leads', 'error');
       return;
