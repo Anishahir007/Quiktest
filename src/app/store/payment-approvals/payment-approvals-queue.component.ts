@@ -370,6 +370,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       : this.rows.filter((r) => (r.request?.status || 'pending') === this.filter);
     this.queueTableRows = source.map((r) => {
       const status = String(r.request?.status || 'pending').toLowerCase();
+      const isCashMode = this.isCashMode(r.request?.mode);
       const requestedDate = r.request?.createdAt?.toDate?.() ?? null;
       return {
         id: r.rowKey,
@@ -387,12 +388,12 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         orderTotalDisplay: this.formatMoneyDisplay(r.orderTotal),
         requestAmountDisplay: this.formatMoneyDisplay(Number(r.request?.amount || 0)),
         modeDisplay: String(r.request?.mode || '—'),
-        canEditApproval: this.canApprove && status === 'pending',
+        canEditApproval: this.canApprove && status === 'pending' && !isCashMode,
         bankOptions: this.bankMasterOptions.filter((b) => b.status !== 'inactive'),
-        bankSelector: String(this.selectedBankByRowKey[r.rowKey] || '').trim(),
-        bankDisplay: this.resolveBankDisplay(r),
-        txnEditor: String(this.approvalTxnIdByRowKey[r.rowKey] ?? '').trim(),
-        txnDisplay: this.displayTxnId(r) || '—',
+        bankSelector: isCashMode ? '' : String(this.selectedBankByRowKey[r.rowKey] || '').trim(),
+        bankDisplay: isCashMode ? '—' : this.resolveBankDisplay(r),
+        txnEditor: isCashMode ? '' : String(this.approvalTxnIdByRowKey[r.rowKey] ?? '').trim(),
+        txnDisplay: isCashMode ? '—' : this.displayTxnId(r) || '—',
         status,
         requestedAt: requestedDate,
         requestedAtDisplay: this.formatTs(r.request?.createdAt),
@@ -538,6 +539,55 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     return masked ? `${name} (${masked})` : name || '—';
   }
 
+  private isCashMode(mode: any): boolean {
+    const normalized = String(mode || '').trim().toLowerCase();
+    return normalized === 'cash';
+  }
+
+  private buildBankFields(approvedBank: BankMasterOption | null): Record<string, any> {
+    if (!approvedBank) return {};
+    return {
+      bankMasterId: approvedBank.id,
+      bankAccountName: approvedBank.accountName,
+      bankName: approvedBank.bankName,
+      bankAccountMasked: approvedBank.accountNumberMasked || '',
+    };
+  }
+
+  private buildApprovedBankFields(approvedBank: BankMasterOption | null): Record<string, any> {
+    if (!approvedBank) return {};
+    return {
+      approvedBankMasterId: approvedBank.id,
+      approvedBankAccountName: approvedBank.accountName,
+      approvedBankName: approvedBank.bankName,
+      approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
+    };
+  }
+
+  private buildTxnFields(txnId: string | null): Record<string, any> {
+    if (!txnId) return {};
+    return {
+      transactionId: txnId,
+      approvedTransactionId: txnId,
+    };
+  }
+
+  private buildApprovedTxnFields(txnId: string | null): Record<string, any> {
+    if (!txnId) return {};
+    return { approvedTransactionId: txnId };
+  }
+
+  private paymentApprovalMessage(amount: number, mode: string, approvedBank: BankMasterOption | null, txnId: string | null): string {
+    const cleanMode = String(mode || '').trim();
+    const prefix = cleanMode
+      ? `Payment approved: ₹${amount} via ${cleanMode}`
+      : `Payment approved: ₹${amount}`;
+    const extras: string[] = [];
+    if (approvedBank) extras.push(`in ${this.formatBankLabel(approvedBank)}`);
+    if (txnId) extras.push(`Txn: ${txnId}`);
+    return extras.length ? `${prefix} • ${extras.join(' • ')}` : prefix;
+  }
+
   private resolveApprovalBank(row: PaymentRequestRow): BankMasterOption | null {
     const selectedId = String(this.selectedBankByRowKey[row.rowKey] || '').trim();
     if (!selectedId) {
@@ -573,10 +623,11 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
   async approve(row: PaymentRequestRow): Promise<void> {
     if (!this.canApprove || row.request?.status !== 'pending') return;
-    const approvedBank = this.resolveApprovalBank(row);
-    if (!approvedBank) return;
-    const txnId = this.resolveApprovalTxnId(row);
-    if (txnId === null) return;
+    const isCashMode = this.isCashMode(row.request?.mode);
+    const approvedBank = isCashMode ? null : this.resolveApprovalBank(row);
+    if (!isCashMode && !approvedBank) return;
+    const txnId = isCashMode ? null : this.resolveApprovalTxnId(row);
+    if (!isCashMode && txnId === null) return;
     if (row.source === 'commission-sales' || row.source === 'commission-agent') {
       await this.approveCommissionRequest(row, approvedBank, txnId);
       return;
@@ -605,12 +656,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
       const approvedPayment = {
         amount,
         mode: request.mode || '',
-        transactionId: txnId,
-        approvedTransactionId: txnId,
-        bankMasterId: approvedBank.id,
-        bankAccountName: approvedBank.accountName,
-        bankName: approvedBank.bankName,
-        bankAccountMasked: approvedBank.accountNumberMasked || '',
+        ...this.buildTxnFields(txnId),
+        ...this.buildBankFields(approvedBank),
         createdAt: Timestamp.now(),
         approvedFromPendingId: String(request.id || ''),
         approvedByUserId: this.currentUserId || '',
@@ -628,11 +675,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...r,
               status: 'approved',
               approvedAt: Timestamp.now(),
-              approvedBankMasterId: approvedBank.id,
-              approvedBankAccountName: approvedBank.accountName,
-              approvedBankName: approvedBank.bankName,
-              approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
-              approvedTransactionId: txnId,
+              ...this.buildApprovedBankFields(approvedBank),
+              ...this.buildApprovedTxnFields(txnId),
               approvedByUserId: this.currentUserId || '',
               approvedByRole: this.currentUserRole || ''
             }
@@ -655,7 +699,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           ...(order.timeline || []),
           {
             type: 'payment-approval',
-            message: `Payment approved: ₹${amount} via ${request.mode || ''} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
+            message: this.paymentApprovalMessage(amount, request.mode || '', approvedBank, txnId),
             createdAt: Timestamp.now()
           }
         ]
@@ -683,7 +727,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...(Array.isArray(d.timeline) ? d.timeline : []),
               {
                 type: 'payment-approval',
-                message: `Payment approved from order: ₹${amount} via ${request.mode || ''} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
+                message: `Payment approved from order: ${this.paymentApprovalMessage(amount, request.mode || '', approvedBank, txnId).replace('Payment approved: ', '')}`,
                 createdAt: Timestamp.now()
               }
             ],
@@ -702,7 +746,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
     }
   }
 
-  private async approveDraft(row: PaymentRequestRow, approvedBank: BankMasterOption, txnId: string): Promise<void> {
+  private async approveDraft(row: PaymentRequestRow, approvedBank: BankMasterOption | null, txnId: string | null): Promise<void> {
     this.processingRowKey = row.rowKey;
     try {
       const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${row.orderId}`);
@@ -803,12 +847,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
             amount: this.money(Number(cn.amount || 0)),
             mode: 'credit-note',
             creditNoteId: cn.id,
-            transactionId: txnId,
-            approvedTransactionId: txnId,
-            bankMasterId: approvedBank.id,
-            bankAccountName: approvedBank.accountName,
-            bankName: approvedBank.bankName,
-            bankAccountMasked: approvedBank.accountNumberMasked || '',
+            ...this.buildTxnFields(txnId),
+            ...this.buildBankFields(approvedBank),
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -817,12 +857,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           newApprovedLines.push({
             amount: this.money(Number(ml.amount || 0)),
             mode: ml.mode || '',
-            transactionId: txnId,
-            approvedTransactionId: txnId,
-            bankMasterId: approvedBank.id,
-            bankAccountName: approvedBank.accountName,
-            bankName: approvedBank.bankName,
-            bankAccountMasked: approvedBank.accountNumberMasked || '',
+            ...this.buildTxnFields(txnId),
+            ...this.buildBankFields(approvedBank),
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -834,12 +870,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           newApprovedLines.push({
             amount: this.money(Number(req.amount || amount || 0)),
             mode: req.mode || '',
-            transactionId: txnId,
-            approvedTransactionId: txnId,
-            bankMasterId: approvedBank.id,
-            bankAccountName: approvedBank.accountName,
-            bankName: approvedBank.bankName,
-            bankAccountMasked: approvedBank.accountNumberMasked || '',
+            ...this.buildTxnFields(txnId),
+            ...this.buildBankFields(approvedBank),
             createdAt: Timestamp.now(),
             approvedFromPendingId: request.id
           });
@@ -852,11 +884,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
                 ...r,
                 status: 'approved',
                 approvedAt: Timestamp.now(),
-                approvedBankMasterId: approvedBank.id,
-                approvedBankAccountName: approvedBank.accountName,
-                approvedBankName: approvedBank.bankName,
-                approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
-                approvedTransactionId: txnId,
+                ...this.buildApprovedBankFields(approvedBank),
+                ...this.buildApprovedTxnFields(txnId),
                 approvedByUserId: this.currentUserId || '',
                 approvedByRole: this.currentUserRole || ''
               }
@@ -892,7 +921,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
             ...(d.timeline || []),
             {
               type: 'payment-approval',
-              message: `Payment approved: ₹${amount} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
+              message: this.paymentApprovalMessage(amount, req.mode || '', approvedBank, txnId),
               createdAt: Timestamp.now()
             }
           ]
@@ -914,7 +943,7 @@ export class PaymentApprovalsQueueComponent implements OnInit {
               ...(Array.isArray(o.timeline) ? o.timeline : []),
               {
                 type: 'payment-approval',
-                message: `Payment approved from draft: ₹${amount} in ${this.formatBankLabel(approvedBank)} • Txn: ${txnId}`,
+                message: `Payment approved from draft: ${this.paymentApprovalMessage(amount, req.mode || '', approvedBank, txnId).replace('Payment approved: ', '')}`,
                 createdAt: Timestamp.now()
               }
             ];
@@ -1102,8 +1131,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
   private async approveCommissionRequest(
     row: PaymentRequestRow,
-    approvedBank: BankMasterOption,
-    txnId: string
+    approvedBank: BankMasterOption | null,
+    txnId: string | null
   ): Promise<void> {
     this.processingRowKey = row.rowKey;
     try {
@@ -1133,12 +1162,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
           salesPersonName: req.salesPersonName || '',
           amount,
           note: req.note || '',
-          transactionId: txnId,
-          reference: txnId,
-          bankMasterId: approvedBank.id,
-          bankAccountName: approvedBank.accountName,
-          bankName: approvedBank.bankName,
-          bankAccountMasked: approvedBank.accountNumberMasked || '',
+          ...(txnId ? { transactionId: txnId, reference: txnId } : {}),
+          ...this.buildBankFields(approvedBank),
           createdAt: Timestamp.now()
         });
       } else if (String(req.type || '') === 'agent-commission') {
@@ -1150,13 +1175,9 @@ export class PaymentApprovalsQueueComponent implements OnInit {
         const entry = {
           amount,
           note: req.note || '',
-          mode: 'bank',
-          transactionId: txnId,
-          reference: txnId,
-          bankMasterId: approvedBank.id,
-          bankAccountName: approvedBank.accountName,
-          bankName: approvedBank.bankName,
-          bankAccountMasked: approvedBank.accountNumberMasked || '',
+          mode: approvedBank ? 'bank' : 'cash',
+          ...(txnId ? { transactionId: txnId, reference: txnId } : {}),
+          ...this.buildBankFields(approvedBank),
           paymentDate: new Date().toISOString().slice(0, 10),
           createdAt: Timestamp.now(),
           source: 'payment-approval'
@@ -1173,11 +1194,8 @@ export class PaymentApprovalsQueueComponent implements OnInit {
 
       await updateDoc(reqRef, {
         status: 'approved',
-        approvedTransactionId: txnId,
-        approvedBankMasterId: approvedBank.id,
-        approvedBankAccountName: approvedBank.accountName,
-        approvedBankName: approvedBank.bankName,
-        approvedBankAccountMasked: approvedBank.accountNumberMasked || '',
+        ...this.buildApprovedTxnFields(txnId),
+        ...this.buildApprovedBankFields(approvedBank),
         approvedAt: Timestamp.now(),
         approvedByUserId: this.currentUserId || '',
         approvedByRole: this.currentUserRole || ''

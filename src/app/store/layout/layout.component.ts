@@ -85,12 +85,9 @@ interface NotificationDoc {
     message: string;
     orderId?: string;
     purchaseId?: string;
-<<<<<<< Updated upstream
     customerId?: string;
     reminderId?: string;
-=======
     sampleId?: string;
->>>>>>> Stashed changes
     isRead: boolean;
     createdAt: any; // Firestore Timestamp
 }
