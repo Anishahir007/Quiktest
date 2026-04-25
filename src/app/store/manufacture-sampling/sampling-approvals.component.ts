@@ -176,18 +176,17 @@ export class SamplingApprovalsComponent implements OnInit {
     });
 
     this.rows = rows
-      .filter((r) => this.isActionableForRole(r) || this.highlightedSampleId === r.id)
+      .filter((r) => this.isVisibleForRole(r) || this.highlightedSampleId === r.id)
       .sort((a, b) => (b.updatedAt?.getTime() || 0) - (a.updatedAt?.getTime() || 0));
   }
 
-  private isActionableForRole(row: ApprovalSampleRow): boolean {
+  private isVisibleForRole(row: ApprovalSampleRow): boolean {
     const stage = String(row.workflowStage || '').toLowerCase();
     const status = String(row.workflowStatus || '').toLowerCase();
     const stepNo = Number(row.workflowStepNo || 0);
     const isCompleted = stage === 'completed' || status === 'approved' || stepNo >= 20;
 
     if (this.currentWorkflowRole === 'designer_master') {
-      if (isCompleted) return false;
       return (
         stage === 'ready_for_designer_master' ||
         stage === 'designer_master_review' ||
@@ -200,26 +199,52 @@ export class SamplingApprovalsComponent implements OnInit {
       );
     }
     if (this.currentWorkflowRole === 'production_master') {
-      if (isCompleted) return false;
       return (
         stage === 'ready_for_production_master' ||
         stage === 'production_review' ||
+        stage === 'completed' ||
         status === 'pending_production_master' ||
+        status === 'approved' ||
         // legacy / migrated docs where production work is already started
-        (stepNo >= 14 && stepNo < 20)
+        stepNo >= 14 ||
+        isCompleted
       );
     }
-    return stage === 'designer_draft' || status === 'draft';
+    return (
+      stage === 'designer_draft' ||
+      status === 'draft' ||
+      stage === 'color_update_requested' ||
+      status === 'pending_designer_master_color_update' ||
+      stage === 'completed' ||
+      status === 'approved'
+    );
+  }
+
+  private canDirectApprove(row: ApprovalSampleRow): boolean {
+    if (this.currentWorkflowRole !== 'designer_master') return false;
+    const stage = String(row.workflowStage || '').toLowerCase();
+    return stage === 'ready_for_designer_master' || stage === 'designer_master_review';
   }
 
   getActionLabel(row: ApprovalSampleRow): string {
-    if (this.currentWorkflowRole === 'designer_master' && row.workflowStage === 'ready_for_designer_master') {
+    if (this.currentWorkflowRole === 'designer_master' && this.canDirectApprove(row)) {
       return 'Approve & Send To Production Master';
     }
-    if (this.currentWorkflowRole === 'production_master' && row.workflowStage === 'ready_for_production_master') {
-      return 'Final Approve';
+    if (this.currentWorkflowRole === 'production_master') {
+      return 'Open For Final Update';
     }
     return 'Open For Update';
+  }
+
+  getWorkflowStatusLabel(row: ApprovalSampleRow): string {
+    const s = String(row.workflowStatus || '').trim();
+    if (!s) return 'Draft';
+    if (s.toLowerCase() === 'approved') return 'Approved';
+    return s
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   private roleDisplay(role: SamplingWorkflowRole): string {
@@ -280,55 +305,36 @@ export class SamplingApprovalsComponent implements OnInit {
 
   async approve(row: ApprovalSampleRow): Promise<void> {
     if (!this.storeId || !row?.id) return;
+    if (!this.canDirectApprove(row)) {
+      this.openSample(row);
+      return;
+    }
     this.actionLoadingId = row.id;
     try {
       const ref = doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${row.id}`);
-      if (this.currentWorkflowRole === 'designer_master') {
-        const timelineEntry = this.buildTimelineEntry(
-          'approved_by_designer_master',
-          row.workflowStage,
-          'ready_for_production_master',
-          13,
-          'Approved and moved to production master.'
-        );
-        await updateDoc(ref, {
-          workflowStage: 'ready_for_production_master',
-          workflowStatus: 'pending_production_master',
-          workflowStepNo: 13,
-          workflowStepTitle: getStepTitle(13),
-          workflowTimeline: [...(row.workflowTimeline || []), timelineEntry],
-          submittedByDesignerMasterAt: Timestamp.now(),
-          updatedAt: Timestamp.now(),
-        });
-        await this.pushWorkflowNotification(
-          row.id,
-          'production master',
-          'Sampling ready for production master',
-          `${row.sampleName || row.styleNo} approved by designer master.`
-        );
-        this.toast.show('Sent to Production Master', 'success');
-      } else if (this.currentWorkflowRole === 'production_master') {
-        const timelineEntry = this.buildTimelineEntry(
-          'final_approved',
-          row.workflowStage,
-          'completed',
-          20,
-          'Final approved by production master.'
-        );
-        await updateDoc(ref, {
-          workflowStage: 'completed',
-          workflowStatus: 'approved',
-          workflowStepNo: 20,
-          workflowStepTitle: getStepTitle(20),
-          workflowTimeline: [...(row.workflowTimeline || []), timelineEntry],
-          finalizedByProductionMasterAt: Timestamp.now(),
-          updatedAt: Timestamp.now(),
-        });
-        this.toast.show('Sample approved successfully', 'success');
-      } else {
-        this.openSample(row);
-        return;
-      }
+      const timelineEntry = this.buildTimelineEntry(
+        'approved_by_designer_master',
+        row.workflowStage,
+        'ready_for_production_master',
+        13,
+        'Approved and moved to production master.'
+      );
+      await updateDoc(ref, {
+        workflowStage: 'ready_for_production_master',
+        workflowStatus: 'pending_production_master',
+        workflowStepNo: 13,
+        workflowStepTitle: getStepTitle(13),
+        workflowTimeline: [...(row.workflowTimeline || []), timelineEntry],
+        submittedByDesignerMasterAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      });
+      await this.pushWorkflowNotification(
+        row.id,
+        'production master',
+        'Sampling ready for production master',
+        `${row.sampleName || row.styleNo} approved by designer master.`
+      );
+      this.toast.show('Sent to Production Master', 'success');
       await this.loadRows();
     } catch (e) {
       console.error(e);

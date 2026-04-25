@@ -22,6 +22,7 @@
             <th>Sample</th>
             <th>Designer</th>
             <th>Stage</th>
+            <th>Status</th>
             <th>Flow Step</th>
             <th>Action</th>
           </tr>
@@ -33,6 +34,7 @@
               <td>{{ row.sampleName || '—' }}</td>
               <td>{{ row.initiatedBy || '—' }}</td>
               <td>{{ row.workflowStage }}</td>
+              <td>{{ getWorkflowStatusLabel(row) }}</td>
               <td>#{{ row.workflowStepNo }} · {{ row.workflowStepTitle }}</td>
               <td class="action-cell">
                 <button type="button" class="btn ghost" (click)="openSample(row)">Open</button>

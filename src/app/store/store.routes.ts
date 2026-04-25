@@ -234,6 +234,12 @@ export const dashboardRoutes: Routes = [
         canActivate: [ManufacturerGuard]
       },
       {
+        path: 'manufacture-job-requirement',
+        loadChildren: () =>
+          import('./manufacture-requirement/requirement.routes').then((m) => m.manufactureRequirementRoutes),
+        canActivate: [ManufacturerGuard]
+      },
+      {
         path: 'manufacture-procurement',
         loadChildren: () =>
           import('./manufacture-procurement').then((m) => m.manufactureProcurementRoutes),

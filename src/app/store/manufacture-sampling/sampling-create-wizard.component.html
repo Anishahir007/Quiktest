@@ -18,21 +18,19 @@
 
   <div class="wiz-stepper" role="navigation" aria-label="Sampling steps">
     @for (s of steps; track s.n) {
-      @if (canAccessStep(s.n)) {
-        <button
-          type="button"
-          class="wiz-step"
-          [class.active]="currentStep === s.n"
-          [class.done]="currentStep > s.n"
-          (click)="goToStep(s.n)"
-          [disabled]="!canAccessStep(s.n)"
-        >
-          <span class="wiz-step-num">{{ s.n }}</span>
-          <span class="wiz-step-label">{{ s.label }}</span>
-        </button>
-        @if (s.n < maxAccessibleStep) {
-          <span class="wiz-step-connector" [class.done]="currentStep > s.n"></span>
-        }
+      <button
+        type="button"
+        class="wiz-step"
+        [class.active]="currentStep === s.n"
+        [class.done]="currentStep > s.n"
+        (click)="goToStep(s.n)"
+        [disabled]="!canAccessStep(s.n)"
+      >
+        <span class="wiz-step-num">{{ s.n }}</span>
+        <span class="wiz-step-label">{{ s.label }}</span>
+      </button>
+      @if (!$last) {
+        <span class="wiz-step-connector" [class.done]="currentStep > s.n"></span>
       }
     }
   </div>

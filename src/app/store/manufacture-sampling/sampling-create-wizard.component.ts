@@ -502,6 +502,8 @@ export class SamplingCreateWizardComponent implements OnInit {
         sellingPrice: Number(p['sellingPrice'] || 0),
       }));
 
+      // Recompute per-sample access after real workflow stage/status are loaded.
+      this.maxAccessibleStep = this.getMaxStepForRole(this.currentWorkflowRole, this.workflowStage, this.workflowStatus);
       const suggested = this.getSuggestedStartStep(this.workflowStage);
       this.currentStep = Math.min(this.maxAccessibleStep, suggested);
     } catch (e) {
@@ -549,11 +551,11 @@ export class SamplingCreateWizardComponent implements OnInit {
       }
       const resolved = storeRole || rootRole;
       this.currentWorkflowRole = this.mapRoleToSamplingWorkflowRole(resolved);
-      this.maxAccessibleStep = this.getMaxStepForRole(this.currentWorkflowRole);
+      this.maxAccessibleStep = this.getMaxStepForRole(this.currentWorkflowRole, this.workflowStage, this.workflowStatus);
     } catch (e) {
       console.warn('Failed to resolve sampling workflow role', e);
       this.currentWorkflowRole = 'designer';
-      this.maxAccessibleStep = 3;
+      this.maxAccessibleStep = this.getMaxStepForRole('designer', this.workflowStage, this.workflowStatus);
     }
   }
 
@@ -574,10 +576,24 @@ export class SamplingCreateWizardComponent implements OnInit {
     return 'designer';
   }
 
-  private getMaxStepForRole(role: SamplingWorkflowRole): number {
+  private getBaseMaxStepForRole(role: SamplingWorkflowRole): number {
     if (role === 'production_master') return 5;
     if (role === 'designer_master') return 4;
     return 3;
+  }
+
+  private getMaxStepForRole(
+    role: SamplingWorkflowRole,
+    stage?: string,
+    status?: string
+  ): number {
+    const s = String(stage || '').toLowerCase();
+    const st = String(status || '').toLowerCase();
+    // After final approval, keep full workflow open for view/update for all roles.
+    if (s === 'completed' || st === 'approved') return 5;
+    // When production requests color updates, allow both designer roles to update complete process context.
+    if (s === 'color_update_requested' && (role === 'designer' || role === 'designer_master')) return 5;
+    return this.getBaseMaxStepForRole(role);
   }
 
   private getSuggestedStartStep(stage: string): number {
@@ -587,9 +603,12 @@ export class SamplingCreateWizardComponent implements OnInit {
       return 4;
     }
     if (this.currentWorkflowRole === 'designer_master') {
+      if (s === 'completed') return 5;
       if (s === 'ready_for_designer_master' || s === 'designer_master_review' || s === 'color_update_requested') return 4;
       return 3;
     }
+    if (s === 'completed') return 5;
+    if (s === 'color_update_requested') return 4;
     return Math.min(3, this.currentStep || 1);
   }
 
@@ -1408,7 +1427,13 @@ export class SamplingCreateWizardComponent implements OnInit {
         'Color update requested by production master',
         `${this.sampleName || this.styleNo}: please upload color-wise Pattern/Embroidery/Mock Punch images.`
       );
-      this.toast.show('Sent back to Designer Master for color update', 'success');
+      await this.pushWorkflowNotification(
+        this.updateSampleId,
+        'designer',
+        'Color update requested by production master',
+        `${this.sampleName || this.styleNo}: color-wise process update is required.`
+      );
+      this.toast.show('Sent back to Designer + Designer Master for color update', 'success');
       await this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'approvals']);
     } catch (e) {
       console.error(e);
@@ -1458,7 +1483,7 @@ export class SamplingCreateWizardComponent implements OnInit {
 
   private async pushWorkflowNotification(
     sampleId: string,
-    targetRole: 'designer master' | 'production master',
+    targetRole: 'designer' | 'designer master' | 'production master',
     title: string,
     message: string
   ): Promise<void> {
