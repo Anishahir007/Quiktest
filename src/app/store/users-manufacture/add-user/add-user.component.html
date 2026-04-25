@@ -147,6 +147,30 @@
             }
           </div>
 
+          @if (requiresSalesManagerSelection) {
+            <div class="col-md-6 mb-3">
+              <label class="form-label">Sales Manager <span class="text-danger">*</span></label>
+              <select
+                class="form-select form-select-sm"
+                name="managerUserId"
+                [ngModel]="model.managerUserId"
+                (ngModelChange)="onManagerSelect($event)"
+                required
+              >
+                <option value="">Select sales manager</option>
+                @for (m of salesManagers; track m.id) {
+                  <option [value]="m.id">{{ m.name }}</option>
+                }
+              </select>
+              @if (f.submitted && !model.managerUserId) {
+                <small class="text-danger">Select sales manager.</small>
+              }
+              @if (salesManagers.length === 0) {
+                <small class="text-muted d-block mt-1">No sales manager found. Create a sales manager user first.</small>
+              }
+            </div>
+          }
+
           @if (showCommissionSection) {
             <div class="col-12 mb-2 mt-1">
               <span class="form-label d-block small text-muted">Commission (used in POS &amp; reports)</span>

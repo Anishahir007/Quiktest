@@ -45,6 +45,8 @@ interface UserDoc {
   commissionType?: 'percentage' | 'fixed';
   commissionRate?: number;
   fixedCommissionAmount?: number;
+  managerUserId?: string;
+  managerUserName?: string;
 }
 
 @Component({
@@ -84,6 +86,7 @@ export class AddUserComponent implements OnInit {
 
   /** Dynamic roles from stores/{slug}/roles */
   rolesList: RoleWithId[] = [];
+  salesManagers: Array<{ id: string; name: string; roleLabel: string }> = [];
   /** Business locations from stores/{slug}/locations (same as Settings → Locations) */
   locations: { id: string; name: string; isDefault?: boolean }[] = [];
 
@@ -97,6 +100,8 @@ export class AddUserComponent implements OnInit {
     role: 'sales-person' as Role,
     roleProfileId: null as string | null,
     roleProfileName: null as string | null,
+    managerUserId: null as string | null,
+    managerUserName: null as string | null,
     locationId: null as string | null,
     locationName: null as string | null,
     active: true,
@@ -123,6 +128,7 @@ export class AddUserComponent implements OnInit {
       error: () => { this.rolesList = []; }
     });
 
+    await this.loadSalesManagers();
     await this.loadLocations();
 
     this.route.paramMap
@@ -154,6 +160,8 @@ export class AddUserComponent implements OnInit {
       role: 'sales-person',
       roleProfileId: null,
       roleProfileName: null,
+      managerUserId: null,
+      managerUserName: null,
       locationId: null,
       locationName: null,
       active: true,
@@ -177,6 +185,27 @@ export class AddUserComponent implements OnInit {
     } catch (e) {
       console.error('Failed to load locations', e);
       this.locations = [];
+    }
+  }
+
+  private async loadSalesManagers(): Promise<void> {
+    try {
+      const colRef = collection(this.firestore, `stores/${this.storeSlug}/users`);
+      const snap = await getDocs(colRef);
+      this.salesManagers = snap.docs
+        .map((d) => {
+          const data: any = d.data() || {};
+          return {
+            id: d.id,
+            name: String(data?.name || data?.fullName || data?.email || d.id).trim(),
+            roleLabel: String(data?.roleProfileName || data?.role || '').trim()
+          };
+        })
+        .filter((u) => this.isSalesManagerRoleName(u.roleLabel))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (e) {
+      console.error('Failed to load sales managers', e);
+      this.salesManagers = [];
     }
   }
 
@@ -206,6 +235,8 @@ export class AddUserComponent implements OnInit {
         this.model.roleProfileId = data.roleProfileId || null;
         this.model.roleProfileName = data.roleProfileName || null;
       }
+      this.model.managerUserId = String(data.managerUserId || '').trim() || null;
+      this.model.managerUserName = String(data.managerUserName || '').trim() || null;
       this.model.locationId = data.locationId ?? null;
       this.model.locationName = data.locationName ?? null;
       this.model.active = data.active ?? true;
@@ -228,6 +259,10 @@ export class AddUserComponent implements OnInit {
     if (this.saving) return;
     if (f.invalid) {
       this.toast.show('Please fix the highlighted errors.', 'error');
+      return;
+    }
+    if (this.requiresSalesManagerSelection && !this.model.managerUserId) {
+      this.toast.show('Please select a Sales Manager for this Sales Person.', 'error');
       return;
     }
     
@@ -334,6 +369,13 @@ export class AddUserComponent implements OnInit {
       payload.roleProfileId = this.model.roleProfileId;
       payload.roleProfileName = this.model.roleProfileName;
     }
+    if (this.requiresSalesManagerSelection && this.model.managerUserId) {
+      payload.managerUserId = this.model.managerUserId;
+      payload.managerUserName = this.model.managerUserName || '';
+    } else {
+      payload.managerUserId = deleteField();
+      payload.managerUserName = deleteField();
+    }
     payload.role = this.model.role ?? (this.showCommissionSection ? 'sales-person' : 'store-admin');
     if (!this.userId) {
       payload.createdAt = serverTimestamp();
@@ -360,6 +402,13 @@ export class AddUserComponent implements OnInit {
     };
     if (this.model.roleProfileId && this.model.roleProfileId !== STORE_ADMIN_ROLE_ID) rootPayload['roleProfileId'] = this.model.roleProfileId;
     if (this.model.roleProfileId !== STORE_ADMIN_ROLE_ID && this.model.roleProfileName) rootPayload['roleProfileName'] = this.model.roleProfileName;
+    if (this.requiresSalesManagerSelection && this.model.managerUserId) {
+      rootPayload['managerUserId'] = this.model.managerUserId;
+      rootPayload['managerUserName'] = this.model.managerUserName || '';
+    } else {
+      rootPayload['managerUserId'] = deleteField();
+      rootPayload['managerUserName'] = deleteField();
+    }
     if (locationId) {
       rootPayload['locationId'] = locationId;
       rootPayload['locationName'] = locationName;
@@ -414,6 +463,36 @@ export class AddUserComponent implements OnInit {
     const r = this.rolesList.find((x) => x.id === roleId);
     this.model.roleProfileName = r ? r.name : null;
     this.model.role = r ? 'sales-person' : (this.model.role as Role);
+    if (!this.requiresSalesManagerSelection) {
+      this.model.managerUserId = null;
+      this.model.managerUserName = null;
+    }
+  }
+
+  onManagerSelect(managerId: string | null): void {
+    const id = String(managerId || '').trim();
+    if (!id) {
+      this.model.managerUserId = null;
+      this.model.managerUserName = null;
+      return;
+    }
+    const m = this.salesManagers.find((x) => x.id === id);
+    this.model.managerUserId = id;
+    this.model.managerUserName = m?.name || null;
+  }
+
+  private isSalesManagerRoleName(roleName: string): boolean {
+    const n = String(roleName || '').trim().toLowerCase();
+    return n === 'sales-manager' || n === 'sales manager' || n.includes('sales manager');
+  }
+
+  private isSalesPersonRoleName(roleName: string): boolean {
+    const n = String(roleName || '').trim().toLowerCase();
+    return n === 'sales-person' || n === 'sales person' || n.includes('sales person');
+  }
+
+  get requiresSalesManagerSelection(): boolean {
+    return this.isSalesPersonRoleName(String(this.model.roleProfileName || this.model.role || ''));
   }
 
   onLocationSelect(locationId: string | null): void {

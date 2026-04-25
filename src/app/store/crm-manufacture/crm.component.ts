@@ -64,6 +64,8 @@ export class CrmComponent implements OnInit, OnDestroy {
 
   userRole: string | null = null; // 👈 Track user role
   currentUserId: string | null = null; // 👈 Track user ID
+  currentUserName = '';
+  managerTeamUserIds = new Set<string>();
   allowedModules: Set<string> | null = null;
 
   // CSV modal state
@@ -391,6 +393,7 @@ export class CrmComponent implements OnInit, OnDestroy {
         }
 
         if (userData) {
+          this.currentUserName = String(userData?.name || userData?.fullName || userData?.email || '').trim();
           const roleProfileName = String(userData?.roleProfileName || '').trim();
           const storeRole = String(userData?.role || '').trim();
           resolvedRole = this.normalizeRole(roleProfileName || storeRole || resolvedRole);
@@ -406,14 +409,56 @@ export class CrmComponent implements OnInit, OnDestroy {
           } else {
             this.allowedModules = null;
           }
+          await this.loadManagerTeamMembers(this.currentUserId, this.currentUserName, resolvedRole);
         }
       } catch {
         // keep root role fallback
         this.allowedModules = null;
+        this.managerTeamUserIds = new Set<string>();
       }
     }
 
     this.userRole = resolvedRole;
+    if (!this.isSalesManagerRole) {
+      this.managerTeamUserIds = new Set<string>();
+    }
+  }
+
+  private async loadManagerTeamMembers(
+    managerUserId: string | null,
+    managerName: string,
+    resolvedRole: string
+  ): Promise<void> {
+    if (!managerUserId) {
+      this.managerTeamUserIds = new Set<string>();
+      return;
+    }
+    if (this.normalizeRole(resolvedRole) !== 'sales manager') {
+      this.managerTeamUserIds = new Set<string>();
+      return;
+    }
+    try {
+      const db = getFirestore();
+      const usersRef = collection(db, 'stores', this.storeId, 'users');
+      const snap = await getDocs(usersRef);
+      const teamIds = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) }))
+        .filter((u) => {
+          const mappedManagerId = String(u?.managerUserId || '').trim();
+          const mappedManagerName = String(u?.managerUserName || '').trim().toLowerCase();
+          const roleName = this.normalizeRole(String(u?.roleProfileName || u?.role || ''));
+          const isSalesPerson = roleName === 'sales person';
+          if (!isSalesPerson) return false;
+          if (mappedManagerId && mappedManagerId === managerUserId) return true;
+          if (!mappedManagerId && mappedManagerName && managerName && mappedManagerName === managerName.toLowerCase()) return true;
+          return false;
+        })
+        .map((u) => String(u.id || '').trim())
+        .filter(Boolean);
+      this.managerTeamUserIds = new Set(teamIds);
+    } catch {
+      this.managerTeamUserIds = new Set<string>();
+    }
   }
 
   private normalizeRole(role: string | null | undefined): string {
@@ -558,12 +603,17 @@ export class CrmComponent implements OnInit, OnDestroy {
         };
       });
 
-      // Sales manager: can see all ASSIGNED leads (self + others), but not unassigned
+      // Sales manager: show only own assigned leads + direct team members' assigned leads.
       if (this.isSalesManagerRole) {
-        rows = rows.filter((lead: any) =>
-          !!String(lead?.assignedToUserId || '').trim() ||
-          !!String(lead?.assignedToName || '').trim()
-        );
+        const allowedAssigneeIds = new Set<string>([
+          ...(this.currentUserId ? [this.currentUserId] : []),
+          ...Array.from(this.managerTeamUserIds),
+        ]);
+        rows = rows.filter((lead: any) => {
+          const assignedToUserId = String(lead?.assignedToUserId || '').trim();
+          if (!assignedToUserId) return false;
+          return allowedAssigneeIds.has(assignedToUserId);
+        });
       }
       // Admin-like: keep all leads as-is (assigned + unassigned)
       if (this.isAdminLikeRole) {
