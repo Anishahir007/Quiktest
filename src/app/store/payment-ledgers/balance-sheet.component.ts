@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore } from '@angular/fire/firestore';
+import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
 import { fetchStoreSubcollectionOnce } from './ledger-firestore-once.util';
 import {
   draftHasLedgerAmounts,
@@ -24,7 +25,7 @@ interface BalanceSheetLine {
 @Component({
   standalone: true,
   selector: 'app-balance-sheet',
-  imports: [CommonModule],
+  imports: [CommonModule, DynamicTableComponent],
   templateUrl: './balance-sheet.component.html',
   styleUrls: ['./balance-sheet.component.scss']
 })
@@ -50,6 +51,19 @@ export class BalanceSheetComponent implements OnInit {
 
   assetLines: BalanceSheetLine[] = [];
   liabilityLines: BalanceSheetLine[] = [];
+  statementRows: Array<{
+    id: string;
+    particulars: string;
+    assetsDisplay: string;
+    liabilitiesDisplay: string;
+    rowHighlightClass?: string;
+  }> = [];
+
+  readonly tableColumns = [
+    { label: 'Particulars', field: 'particulars' },
+    { label: 'Assets', field: 'assetsDisplay' },
+    { label: 'Liabilities & Equity', field: 'liabilitiesDisplay' }
+  ];
 
   constructor(
     private route: ActivatedRoute,
@@ -118,6 +132,7 @@ export class BalanceSheetComponent implements OnInit {
       this.ownersEquity = money(this.totalAssets - this.totalLiabilities);
       this.liabilitiesAndEquity = money(this.totalLiabilities + this.ownersEquity);
       this.difference = money(this.totalAssets - this.liabilitiesAndEquity);
+      this.statementRows = this.buildStatementRows();
     } catch (e) {
       console.error('balance-sheet load', e);
       this.resetComputedValues();
@@ -141,6 +156,85 @@ export class BalanceSheetComponent implements OnInit {
     this.difference = 0;
     this.assetLines = [];
     this.liabilityLines = [];
+    this.statementRows = [];
+  }
+
+  private buildStatementRows(): Array<{
+    id: string;
+    particulars: string;
+    assetsDisplay: string;
+    liabilitiesDisplay: string;
+    rowHighlightClass?: string;
+  }> {
+    const rows: Array<{
+      id: string;
+      particulars: string;
+      assetsDisplay: string;
+      liabilitiesDisplay: string;
+      rowHighlightClass?: string;
+    }> = [];
+
+    rows.push({
+      id: 'hdr-current-assets',
+      particulars: 'Current assets',
+      assetsDisplay: '',
+      liabilitiesDisplay: '',
+      rowHighlightClass: 'bs-row-header'
+    });
+    for (const line of this.assetLines) {
+      rows.push({
+        id: `asset-${line.label}`,
+        particulars: line.label,
+        assetsDisplay: this.formatMoney(line.amount),
+        liabilitiesDisplay: ''
+      });
+    }
+    rows.push({
+      id: 'asset-total',
+      particulars: 'Total current assets',
+      assetsDisplay: this.formatMoney(this.totalCurrentAssets),
+      liabilitiesDisplay: '',
+      rowHighlightClass: 'bs-row-total'
+    });
+
+    rows.push({
+      id: 'hdr-current-liabilities',
+      particulars: 'Current liabilities',
+      assetsDisplay: '',
+      liabilitiesDisplay: '',
+      rowHighlightClass: 'bs-row-header'
+    });
+    for (const line of this.liabilityLines) {
+      rows.push({
+        id: `liability-${line.label}`,
+        particulars: line.label,
+        assetsDisplay: '',
+        liabilitiesDisplay: this.formatMoney(line.amount)
+      });
+    }
+    rows.push({
+      id: 'liability-total',
+      particulars: 'Total current liabilities',
+      assetsDisplay: '',
+      liabilitiesDisplay: this.formatMoney(this.totalCurrentLiabilities),
+      rowHighlightClass: 'bs-row-total'
+    });
+    rows.push({
+      id: 'equity',
+      particulars: "Owner's equity (derived)",
+      assetsDisplay: '',
+      liabilitiesDisplay: this.formatMoney(this.ownersEquity)
+    });
+
+    rows.push({
+      id: 'grand-total',
+      particulars: 'Total',
+      assetsDisplay: this.formatMoney(this.totalAssets),
+      liabilitiesDisplay: this.formatMoney(this.liabilitiesAndEquity),
+      rowHighlightClass: 'bs-row-grand-total'
+    });
+
+    return rows;
   }
 
   private computeReceivable(orders: any[], drafts: any[]): { due: number; advance: number } {
@@ -228,5 +322,80 @@ export class BalanceSheetComponent implements OnInit {
 
   formatMoney(n: number): string {
     return `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  downloadBalanceSheet(): void {
+    const popup = window.open('', '_blank', 'width=980,height=820');
+    if (!popup) return;
+    const rowsHtml = this.statementRows
+      .map((row) => {
+        const cls = row.rowHighlightClass || '';
+        return `<tr class="${cls}">
+          <td>${this.escapeHtml(row.particulars)}</td>
+          <td class="num">${this.escapeHtml(row.assetsDisplay)}</td>
+          <td class="num">${this.escapeHtml(row.liabilitiesDisplay)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    popup.document.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Balance Sheet</title>
+    <style>
+      @page { size: A4 portrait; margin: 14mm; }
+      body { font-family: Arial, sans-serif; margin: 0; color: #111827; font-size: 12px; }
+      .head { margin-bottom: 10px; }
+      .title { text-align: center; font-size: 18px; font-weight: 700; margin: 0; }
+      .sub { text-align: center; margin: 3px 0 0 0; font-size: 12px; color: #4b5563; }
+      .meta { display:flex; justify-content:space-between; margin-top: 8px; font-size: 12px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      th, td { border: 1px solid #cbd5e1; padding: 7px 8px; vertical-align: top; }
+      th { background: #f8fafc; text-transform: uppercase; letter-spacing: 0.03em; font-size: 11px; }
+      td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      tr.bs-row-header td { background: #f8fafc; font-weight: 700; }
+      tr.bs-row-total td { font-weight: 700; }
+      tr.bs-row-grand-total td { font-weight: 700; border-top: 2px solid #334155; }
+      .foot { margin-top: 10px; font-size: 11px; color: #6b7280; }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <p class="title">Balance Sheet</p>
+      <p class="sub">As on ${this.escapeHtml(this.asOfDateLabel)}</p>
+      <div class="meta">
+        <span>Store: ${this.escapeHtml(this.storeId)}</span>
+        <span>Generated: ${this.escapeHtml(new Date().toLocaleString('en-IN'))}</span>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 56%;">Particulars</th>
+          <th style="width: 22%;">Assets</th>
+          <th style="width: 22%;">Liabilities & Equity</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div class="foot">Difference: ${this.escapeHtml(this.formatMoney(this.difference))}</div>
+    <script>
+      window.onload = function () {
+        window.print();
+      };
+    </script>
+  </body>
+</html>`);
+    popup.document.close();
+  }
+
+  private escapeHtml(value: string): string {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 }

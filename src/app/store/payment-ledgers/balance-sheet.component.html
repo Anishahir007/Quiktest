@@ -8,7 +8,15 @@
     } @else {
       <div class="page-header-row">
         <p class="page-eyebrow mb-1">Accounts</p>
-        <h2 class="page-title">Balance sheet</h2>
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+          <div>
+            <h2 class="page-title mb-1">Balance sheet</h2>
+          </div>
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="downloadBalanceSheet()">
+            <i class="bi bi-download me-1"></i>
+            Download / Print
+          </button>
+        </div>
         <p class="text-muted mb-0 small">As on {{ asOfDateLabel }} · Professional financial position snapshot</p>
       </div>
 
@@ -45,44 +53,17 @@
         </div>
       </div>
 
-      <div class="bs-grid">
-        <article class="bs-card">
-          <h3 class="bs-title">Assets</h3>
-          <p class="bs-subtitle">Current assets</p>
-          <div class="bs-row" *ngFor="let line of assetLines">
-            <span>{{ line.label }}</span>
-            <strong>{{ formatMoney(line.amount) }}</strong>
-          </div>
-          <div class="bs-total">
-            <span>Total current assets</span>
-            <strong>{{ formatMoney(totalCurrentAssets) }}</strong>
-          </div>
-          <div class="bs-grand-total">
-            <span>Total assets</span>
-            <strong>{{ formatMoney(totalAssets) }}</strong>
-          </div>
-        </article>
-
-        <article class="bs-card">
-          <h3 class="bs-title">Liabilities & Equity</h3>
-          <p class="bs-subtitle">Current liabilities</p>
-          <div class="bs-row" *ngFor="let line of liabilityLines">
-            <span>{{ line.label }}</span>
-            <strong>{{ formatMoney(line.amount) }}</strong>
-          </div>
-          <div class="bs-total">
-            <span>Total current liabilities</span>
-            <strong>{{ formatMoney(totalCurrentLiabilities) }}</strong>
-          </div>
-          <div class="bs-row mt-2">
-            <span>Owner's equity (derived)</span>
-            <strong>{{ formatMoney(ownersEquity) }}</strong>
-          </div>
-          <div class="bs-grand-total">
-            <span>Total liabilities + equity</span>
-            <strong>{{ formatMoney(liabilitiesAndEquity) }}</strong>
-          </div>
-        </article>
+      <div class="bs-card">
+        <app-dynamic-table
+          [data]="statementRows"
+          [columns]="tableColumns"
+          [hasActions]="false"
+          [showAddButton]="false"
+          [filters]="[]"
+          [rememberState]="false"
+          [pageSize]="30"
+          [rowIdField]="'id'">
+        </app-dynamic-table>
       </div>
     }
   </div>

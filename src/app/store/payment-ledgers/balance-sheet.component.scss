@@ -67,3 +67,17 @@
   font-weight: 700;
   color: #0f172a;
 }
+
+:host ::ng-deep .bs-row-header td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+:host ::ng-deep .bs-row-total td {
+  font-weight: 700;
+}
+
+:host ::ng-deep .bs-row-grand-total td {
+  font-weight: 700;
+  border-top: 2px solid #334155;
+}
