@@ -167,6 +167,14 @@
                 <td>{{ c.totalScannedQty || 0 }}</td>
                 <td class="text-end">
                   <div class="challan-actions">
+                    <button
+                      type="button"
+                      class="btn btn-outline-warning btn-sm"
+                      [disabled]="!canEditChallan(c)"
+                      (click)="openEditChallan(c.id)"
+                    >
+                      Edit
+                    </button>
                     <button type="button" class="btn btn-outline-primary btn-sm" (click)="downloadChallanSlip(c.id)">
                       Download
                     </button>

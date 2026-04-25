@@ -1,12 +1,18 @@
 <div class="ch-page">
   <div class="ch-head">
     <div>
-      <h2>Create Sales Challan</h2>
-      <p class="muted">Scan only order items. Other items are blocked.</p>
+      <h2>{{ isEditMode ? 'Edit Sales Challan' : 'Create Sales Challan' }}</h2>
+      <p class="muted">
+        {{
+          isEditMode
+            ? 'Adjust item qty and challan details. Inventory and challan totals will be updated.'
+            : 'Scan only order items. Other items are blocked.'
+        }}
+      </p>
     </div>
     <div class="ch-actions">
       <a [routerLink]="['/stores', storeId, 'orders', 'view-draft', draftId]" class="btn btn-light btn-sm">Back</a>
-      <span class="badge bg-light text-dark border">Next Challan: {{ challanNoPreview }}</span>
+      <span class="badge bg-light text-dark border">{{ isEditMode ? 'Challan' : 'Next Challan' }}: {{ challanNoPreview }}</span>
     </div>
   </div>
 
@@ -186,6 +192,9 @@
               <th class="text-end">Stock cap</th>
               <th class="text-end">Scanned</th>
               <th class="text-end">Can scan</th>
+              @if (isEditMode) {
+                <th class="text-end">Edit Qty</th>
+              }
               <th>Size Breakup (Current Challan)</th>
             </tr>
           </thead>
@@ -202,6 +211,23 @@
                 <td class="text-end fw-semibold">{{ l.maxDispatchableByStock }}</td>
                 <td class="text-end fw-semibold">{{ l.scannedQty }}</td>
                 <td class="text-end">{{ scannableRemaining(l) }}</td>
+                @if (isEditMode) {
+                  <td class="text-end">
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="decreaseLineQty(l)">-</button>
+                      <input
+                        type="number"
+                        min="0"
+                        [max]="remainingQty(l)"
+                        class="form-control form-control-sm"
+                        style="width: 78px;"
+                        [ngModel]="l.scannedQty"
+                        (ngModelChange)="setLineQtyByInput(l, $event)"
+                      />
+                      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="increaseLineQty(l)">+</button>
+                    </div>
+                  </td>
+                }
                 <td class="small">
                   @if (l.sizeBreakupRunning | keyvalue; as kv) {
                     @if (kv.length > 0) {
@@ -224,7 +250,7 @@
 
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-success" [disabled]="creating" (click)="createChallan()">
-        {{ creating ? 'Creating...' : 'Create Challan' }}
+        {{ creating ? (isEditMode ? 'Updating...' : 'Creating...') : (isEditMode ? 'Update Challan' : 'Create Challan') }}
       </button>
       <button type="button" class="btn btn-outline-secondary" [disabled]="!createdChallan" (click)="downloadSlip()">
         Download Slip

@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, increment, updateDoc } from '@angular/fire/firestore';
+import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, increment, limit, query, updateDoc, where } from '@angular/fire/firestore';
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
 import { AuthService } from '../../../../services/auth.service';
 import { ChallanInvoiceService } from '../../services/challan-invoice.service';
@@ -20,6 +20,7 @@ export class ViewDraftOrderComponent implements OnInit {
   loading = true;
   draft: any = null;
   challanHistory: any[] = [];
+  private dispatchedChallanIds = new Set<string>();
   submittingPayment = false;
   convertingToTaxInvoice = false;
   paymentProofFile: File | null = null;
@@ -78,6 +79,8 @@ export class ViewDraftOrderComponent implements OnInit {
       await this.loadProductColorFallbackMap();
       await this.loadChallanCustomerForDraft();
       await this.loadChallanHistory();
+      await this.syncCreditUsageForConvertedOrderCurrentState();
+      await this.loadDispatchedChallanIds();
     } catch (e) {
       console.error(e);
       this.draft = null;
@@ -118,6 +121,131 @@ export class ViewDraftOrderComponent implements OnInit {
 
   private money(n: any): number {
     return Math.round(Number(n || 0) * 100) / 100;
+  }
+
+  private async getCustomerCreditAccount(): Promise<any | null> {
+    const customerId = String(this.draft?.customerId || '').trim();
+    if (!this.storeId || !customerId) return null;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/creditAccounts`);
+      const snap = await getDocs(query(ref, where('customerId', '==', customerId), limit(1)));
+      if (snap.empty) return null;
+      const d = snap.docs[0];
+      return { id: d.id, ...(d.data() as any) };
+    } catch (e) {
+      console.error('getCustomerCreditAccount', e);
+      return null;
+    }
+  }
+
+  private async getOrderCreditOutstanding(creditAccountId: string, orderId: string): Promise<number> {
+    const accId = String(creditAccountId || '').trim();
+    const oid = String(orderId || '').trim();
+    if (!this.storeId || !accId || !oid) return 0;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/creditTransactions`);
+      const snap = await getDocs(query(ref, where('creditAccountId', '==', accId), limit(500)));
+      return this.money(
+        snap.docs.reduce((sum, d) => {
+          const row: any = d.data() || {};
+          return String(row?.orderId || '').trim() === oid ? sum + Number(row?.amount || 0) : sum;
+        }, 0)
+      );
+    } catch (e) {
+      console.error('getOrderCreditOutstanding', e);
+      return 0;
+    }
+  }
+
+  private async ensureCreditLimitForInvoice(params: {
+    orderIdForCheck: string;
+    invoiceTotal: number;
+    paidAmount: number;
+  }): Promise<{ ok: boolean; reason?: string; account?: any; deltaToApply?: number }> {
+    const account = await this.getCustomerCreditAccount();
+    if (!account) return { ok: true, deltaToApply: 0 };
+    const status = String(account?.status || 'active').toLowerCase();
+    if (status === 'on_hold' || status === 'blocked') {
+      return { ok: false, reason: 'Customer credit account is on hold/blocked.' };
+    }
+    const limitInr = Math.max(0, Number(account?.limitInr || 0));
+    const outstanding = Math.max(0, Number(account?.outstandingAmount || 0));
+    const available = this.money(Math.max(0, limitInr - outstanding));
+    const desiredOrderOutstanding = this.money(Math.max(0, Number(params.invoiceTotal || 0) - Number(params.paidAmount || 0)));
+    const existingOrderOutstanding = Math.max(
+      0,
+      await this.getOrderCreditOutstanding(String(account?.id || ''), String(params.orderIdForCheck || ''))
+    );
+    const extraRequired = this.money(Math.max(0, desiredOrderOutstanding - existingOrderOutstanding));
+    if (extraRequired - available > 0.01) {
+      const maxInvoice = this.money(Number(params.paidAmount || 0) + available + existingOrderOutstanding);
+      return {
+        ok: false,
+        reason: `Credit limit breach. Max allowed invoice right now: ₹${maxInvoice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      };
+    }
+    return { ok: true, account, deltaToApply: this.money(desiredOrderOutstanding - existingOrderOutstanding) };
+  }
+
+  private async applyCreditUtilizationDelta(
+    account: any,
+    orderId: string,
+    deltaAmount: number,
+    invoiceTotal: number,
+    paidAmount: number
+  ): Promise<void> {
+    const accId = String(account?.id || '').trim();
+    const oid = String(orderId || '').trim();
+    const delta = this.money(deltaAmount);
+    if (!this.storeId || !accId || !oid || Math.abs(delta) <= 0.009) return;
+    const ref = collection(this.firestore, `stores/${this.storeId}/creditTransactions`);
+    const nowRef = `TI-${oid}-${Date.now()}`;
+    await addDoc(ref, {
+      creditAccountId: accId,
+      customerId: String(this.draft?.customerId || '').trim(),
+      type: delta > 0 ? 'credit_sale' : 'payment',
+      reference: nowRef,
+      amount: delta > 0 ? delta : -Math.abs(delta),
+      orderId: oid,
+      status: delta > 0 ? 'pending' : 'settled',
+      note: `Auto sync from Tax Invoice conversion. Invoice: ${this.fmt(invoiceTotal)}, Paid: ${this.fmt(paidAmount)}`,
+      createdAt: Timestamp.now(),
+    } as any);
+    const currentOutstanding = Math.max(0, Number(account?.outstandingAmount || 0));
+    const nextOutstanding = this.money(Math.max(0, currentOutstanding + (delta > 0 ? delta : -Math.abs(delta))));
+    await updateDoc(doc(this.firestore, `stores/${this.storeId}/creditAccounts/${accId}`), {
+      outstandingAmount: nextOutstanding,
+      updatedAt: Timestamp.now(),
+    } as any);
+  }
+
+  private async syncCreditUsageForConvertedOrderCurrentState(): Promise<void> {
+    const orderId = String(this.draft?.convertedOrderId || '').trim();
+    if (!this.storeId || !orderId) return;
+    try {
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${orderId}`);
+      const snap = await getDoc(orderRef);
+      if (!snap.exists()) return;
+      const data: any = snap.data() || {};
+      const dispatches = Array.isArray(data?.dispatches) ? data.dispatches : [];
+      const invoiceTotal = this.money(
+        dispatches.reduce((s: number, x: any) => s + Math.max(0, Number(x?.total || 0)), 0)
+      );
+      const payments = Array.isArray(data?.payments) ? data.payments : [];
+      const paidFromRows = this.money(
+        payments.reduce((s: number, x: any) => s + Math.max(0, Number(x?.amount || 0)), 0)
+      );
+      const paidAmount = this.money(Math.max(Number(data?.paidAmount || 0), paidFromRows));
+      const account = await this.getCustomerCreditAccount();
+      if (!account) return;
+      const existingOrderOutstanding = await this.getOrderCreditOutstanding(String(account?.id || ''), orderId);
+      const desiredOrderOutstanding = this.money(Math.max(0, invoiceTotal - paidAmount));
+      const delta = this.money(desiredOrderOutstanding - existingOrderOutstanding);
+      if (Math.abs(delta) <= 0.009) return;
+      await this.applyCreditUtilizationDelta(account, orderId, delta, invoiceTotal, paidAmount);
+    } catch (e) {
+      console.error('syncCreditUsageForConvertedOrderCurrentState', e);
+    }
   }
 
   /** Keep agent ledger earned commission in sync with converted order values. */
@@ -467,6 +595,31 @@ export class ViewDraftOrderComponent implements OnInit {
       console.error('loadChallanHistory', e);
       this.challanHistory = [];
     }
+  }
+
+  private async loadDispatchedChallanIds(): Promise<void> {
+    this.dispatchedChallanIds = new Set<string>();
+    const convertedOrderId = String(this.draft?.convertedOrderId || '').trim();
+    if (!this.storeId || !convertedOrderId) return;
+    try {
+      const ref = doc(this.firestore, `stores/${this.storeId}/orders/${convertedOrderId}`);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return;
+      const data: any = snap.data() || {};
+      const dispatches = Array.isArray(data?.dispatches) ? data.dispatches : [];
+      for (const d of dispatches) {
+        const id = String(d?.sourceChallanId || '').trim();
+        if (id) this.dispatchedChallanIds.add(id);
+      }
+    } catch (e) {
+      console.error('loadDispatchedChallanIds', e);
+    }
+  }
+
+  canEditChallan(challan: any): boolean {
+    const id = String(challan?.id || '').trim();
+    if (!id) return false;
+    return !this.dispatchedChallanIds.has(id);
   }
 
   async downloadChallanSlip(challanId: string): Promise<void> {
@@ -860,6 +1013,18 @@ export class ViewDraftOrderComponent implements OnInit {
           const syncedTotal = this.money(Number(orderData?.total || this.draft?.total || 0));
           const syncedBalance = this.money(Math.max(0, syncedTotal - syncedPaidAmount));
           const syncedPaymentStatus = syncedBalance <= 0.01 ? 'complete' : (syncedPaidAmount > 0 ? 'partial' : 'pending');
+          const mergedDispatchInvoiceTotal = this.money(
+            mergedDispatches.reduce((s: number, x: any) => s + Math.max(0, Number(x?.total || 0)), 0)
+          );
+          const creditGate = await this.ensureCreditLimitForInvoice({
+            orderIdForCheck: targetOrderId,
+            invoiceTotal: mergedDispatchInvoiceTotal,
+            paidAmount: syncedPaidAmount,
+          });
+          if (!creditGate.ok) {
+            alert(creditGate.reason || 'Credit limit breached.');
+            return;
+          }
           const oldSnapshot = (orderData?.invoiceTotalsSnapshot && typeof orderData.invoiceTotalsSnapshot === 'object')
             ? orderData.invoiceTotalsSnapshot
             : {};
@@ -913,6 +1078,13 @@ export class ViewDraftOrderComponent implements OnInit {
             updatedAt: now,
           } as any);
           await this.syncAgentCommissionEarnedPosting(oldAgentId, oldAgentPosted, agentId, newAgentPosted);
+          await this.applyCreditUtilizationDelta(
+            creditGate.account,
+            targetOrderId,
+            Number(creditGate.deltaToApply || 0),
+            mergedDispatchInvoiceTotal,
+            syncedPaidAmount
+          );
 
           const draftRef = doc(this.firestore, `stores/${this.storeId}/draftOrders/${this.draftId}`);
           await updateDoc(draftRef, {
@@ -979,6 +1151,18 @@ export class ViewDraftOrderComponent implements OnInit {
       const syncedTotal = this.money(Number(orderPayload?.total || this.draft?.total || 0));
       const syncedBalance = this.money(Math.max(0, syncedTotal - syncedPaidAmount));
       const syncedPaymentStatus = syncedBalance <= 0.01 ? 'complete' : (syncedPaidAmount > 0 ? 'partial' : 'pending');
+      const newDispatchInvoiceTotal = this.money(
+        challanDispatches.reduce((s: number, x: any) => s + Math.max(0, Number(x?.total || 0)), 0)
+      );
+      const creditGate = await this.ensureCreditLimitForInvoice({
+        orderIdForCheck: `draft:${this.draftId}`,
+        invoiceTotal: newDispatchInvoiceTotal,
+        paidAmount: syncedPaidAmount,
+      });
+      if (!creditGate.ok) {
+        alert(creditGate.reason || 'Credit limit breached.');
+        return;
+      }
       orderPayload.payments = draftPayments;
       orderPayload.pendingPayments = draftPendingPayments;
       orderPayload.paidAmount = syncedPaidAmount;
@@ -1011,6 +1195,13 @@ export class ViewDraftOrderComponent implements OnInit {
         updatedAt: now
       } as any);
       await this.syncAgentCommissionEarnedPosting(null, 0, agentId, agentId ? agentCommissionAmount : 0);
+      await this.applyCreditUtilizationDelta(
+        creditGate.account,
+        newOrderRef.id,
+        Number(creditGate.deltaToApply || 0),
+        newDispatchInvoiceTotal,
+        syncedPaidAmount
+      );
 
       alert(
         isFull
@@ -1134,6 +1325,13 @@ export class ViewDraftOrderComponent implements OnInit {
 
   openCreateChallan(): void {
     this.router.navigate(['/stores', this.storeId, 'orders', 'view-draft', this.draftId, 'create-challan']);
+  }
+
+  openEditChallan(challanId: string): void {
+    if (!this.storeId || !this.draftId || !challanId) return;
+    this.router.navigate(['/stores', this.storeId, 'orders', 'view-draft', this.draftId, 'create-challan'], {
+      queryParams: { editChallanId: challanId },
+    });
   }
 }
 
