@@ -275,10 +275,12 @@ export class LayoutComponent implements OnInit, OnDestroy {
             { label: 'Bank master', route: '/manufacture-purchase/bank-master', moduleKey: 'manufacture-purchase.banks', allowedRoles: ['store-admin','store-owner'], manufacturerOnly: true },
             { label: 'A/C payable', route: '/accounts/payables', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'A/C receivable', route: '/accounts/receivables', moduleKey: 'accounts.receivable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+            { label: 'TDS / TCS report', route: '/accounts/tds-tcs-report', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
             { label: 'Journal vouchers', route: '/accounts/journal-vouchers', moduleKey: 'accounts.payable', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] }
           ]
         },
         { label: 'Profit & loss', route: '/accounts/profit-loss', moduleKey: 'accounts.profitLoss', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
+        { label: 'Balance sheet', route: '/accounts/balance-sheet', moduleKey: 'accounts.profitLoss', allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'] },
         {
           label: 'Ledger',
           isOpen: false,

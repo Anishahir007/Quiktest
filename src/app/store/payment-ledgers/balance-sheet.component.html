@@ -1,0 +1,89 @@
+<section class="accounts-report-page container-fluid py-3">
+  <div class="accounts-report-inner">
+    @if (loading) {
+      <div class="text-muted py-5">
+        <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+        Preparing balance sheet…
+      </div>
+    } @else {
+      <div class="page-header-row">
+        <p class="page-eyebrow mb-1">Accounts</p>
+        <h2 class="page-title">Balance sheet</h2>
+        <p class="text-muted mb-0 small">As on {{ asOfDateLabel }} · Professional financial position snapshot</p>
+      </div>
+
+      <div class="order-summary-grid">
+        <div class="summary-card">
+          <div class="summary-icon summary-icon--asset"><i class="bi bi-wallet2"></i></div>
+          <div>
+            <p class="summary-label">Total assets</p>
+            <h3 class="summary-value">{{ formatMoney(totalAssets) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-icon summary-icon--liability"><i class="bi bi-credit-card-2-front"></i></div>
+          <div>
+            <p class="summary-label">Total liabilities</p>
+            <h3 class="summary-value">{{ formatMoney(totalLiabilities) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-icon summary-icon--equity"><i class="bi bi-building"></i></div>
+          <div>
+            <p class="summary-label">Owner's equity</p>
+            <h3 class="summary-value">{{ formatMoney(ownersEquity) }}</h3>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-icon summary-icon--check"><i class="bi bi-check2-circle"></i></div>
+          <div>
+            <p class="summary-label">Difference</p>
+            <h3 class="summary-value" [class.text-success]="difference === 0" [class.text-danger]="difference !== 0">
+              {{ formatMoney(difference) }}
+            </h3>
+          </div>
+        </div>
+      </div>
+
+      <div class="bs-grid">
+        <article class="bs-card">
+          <h3 class="bs-title">Assets</h3>
+          <p class="bs-subtitle">Current assets</p>
+          <div class="bs-row" *ngFor="let line of assetLines">
+            <span>{{ line.label }}</span>
+            <strong>{{ formatMoney(line.amount) }}</strong>
+          </div>
+          <div class="bs-total">
+            <span>Total current assets</span>
+            <strong>{{ formatMoney(totalCurrentAssets) }}</strong>
+          </div>
+          <div class="bs-grand-total">
+            <span>Total assets</span>
+            <strong>{{ formatMoney(totalAssets) }}</strong>
+          </div>
+        </article>
+
+        <article class="bs-card">
+          <h3 class="bs-title">Liabilities & Equity</h3>
+          <p class="bs-subtitle">Current liabilities</p>
+          <div class="bs-row" *ngFor="let line of liabilityLines">
+            <span>{{ line.label }}</span>
+            <strong>{{ formatMoney(line.amount) }}</strong>
+          </div>
+          <div class="bs-total">
+            <span>Total current liabilities</span>
+            <strong>{{ formatMoney(totalCurrentLiabilities) }}</strong>
+          </div>
+          <div class="bs-row mt-2">
+            <span>Owner's equity (derived)</span>
+            <strong>{{ formatMoney(ownersEquity) }}</strong>
+          </div>
+          <div class="bs-grand-total">
+            <span>Total liabilities + equity</span>
+            <strong>{{ formatMoney(liabilitiesAndEquity) }}</strong>
+          </div>
+        </article>
+      </div>
+    }
+  </div>
+</section>

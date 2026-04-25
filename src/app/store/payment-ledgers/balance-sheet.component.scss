@@ -1,0 +1,69 @@
+@import './accounts-report.shared.scss';
+
+.summary-icon--asset {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.summary-icon--liability {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.summary-icon--equity {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.summary-icon--check {
+  background: rgba(14, 116, 144, 0.12);
+  color: #0e7490;
+}
+
+.bs-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+}
+
+.bs-card {
+  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 18px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+  padding: 1rem 1.1rem;
+}
+
+.bs-title {
+  margin: 0 0 0.15rem 0;
+  font-size: 1.1rem;
+  color: #0f172a;
+}
+
+.bs-subtitle {
+  margin: 0 0 0.75rem 0;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.bs-row,
+.bs-total,
+.bs-grand-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px dashed rgba(15, 23, 42, 0.1);
+}
+
+.bs-total {
+  margin-top: 0.35rem;
+  font-weight: 600;
+}
+
+.bs-grand-total {
+  margin-top: 0.4rem;
+  border-bottom: none;
+  font-weight: 700;
+  color: #0f172a;
+}

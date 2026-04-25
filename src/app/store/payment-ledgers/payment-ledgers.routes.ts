@@ -13,9 +13,20 @@ import { DebitNotesComponent } from './debit-notes.component';
 import { DeliveryChallansComponent } from './delivery-challans.component';
 import { PayoutReceiptComponent } from './payout-receipt.component';
 import { JournalVoucherComponent } from './journal-voucher.component';
+import { BalanceSheetComponent } from './balance-sheet.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
+  {
+    path: 'balance-sheet',
+    component: BalanceSheetComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.profitLoss',
+      title: 'Balance sheet',
+      breadcrumb: [{ label: 'Balance sheet', link: '' }]
+    }
+  },
   {
     path: 'journal-vouchers',
     component: JournalVoucherComponent,
