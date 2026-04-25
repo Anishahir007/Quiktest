@@ -1,0 +1,94 @@
+<div class="reports-page">
+  <div class="reports-head">
+    <div>
+      <h2>CRM Intelligence & Reports</h2>
+      <p class="muted">Store CRM reports (current store account data)</p>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="panel">Loading reports...</div>
+  } @else {
+    <div class="panel">
+      <div class="filters-grid">
+        <div>
+          <label class="form-label">Report Type</label>
+          <select class="form-select" [(ngModel)]="reportType" (ngModelChange)="onTypeChange()">
+            <option value="leads-by-stage">Leads by Stage</option>
+            <option value="leads-by-source">Leads by Source</option>
+            <option value="conversion-funnel">Conversion Funnel</option>
+            <option value="user-performance">Team Productivity</option>
+            <option value="comparison">Head-to-Head Comparison</option>
+            <option value="lead-velocity">Lead Velocity Trend</option>
+            <option value="individual-performance">Individual Performance Audit</option>
+            <option value="source-conversion">Source vs Conversion Quality</option>
+            <option value="lead-score-analysis">Lead Quality Analysis</option>
+            <option value="lead-geography">Leads by Geography</option>
+            <option value="lead-aging">Lead Aging</option>
+            <option value="source-quality">Source Quality (Avg Score)</option>
+            <option value="activity-heatmap">Weekly Entry Heatmap</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label">Time Range</label>
+          <select class="form-select" [(ngModel)]="timePreset" (ngModelChange)="onPresetChange()">
+            <option value="last_7d">Last 7 Days</option>
+            <option value="last_30d">Last 30 Days</option>
+            <option value="last_90d">Last 90 Days</option>
+            <option value="this_month">This Month</option>
+            <option value="last_month">Last Month</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+        @if (timePreset === 'custom') {
+          <div>
+            <label class="form-label">Start Date</label>
+            <input type="date" class="form-control" [(ngModel)]="startDate" (change)="onDateChange()" />
+          </div>
+          <div>
+            <label class="form-label">End Date</label>
+            <input type="date" class="form-control" [(ngModel)]="endDate" (change)="onDateChange()" />
+          </div>
+        }
+      </div>
+    </div>
+
+    <div class="reports-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h6>{{ title }}</h6>
+          <small>{{ subtitle }}</small>
+        </div>
+        <canvas baseChart [type]="chartType" [data]="chartData" [options]="chartOptions" height="220"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h6>Summary</h6>
+          <small>Breakdown</small>
+        </div>
+        <div class="mini-table">
+          <div class="mini-row mini-head">
+            <div>Label</div>
+            <div class="text-end">Value</div>
+            <div class="text-end">%</div>
+          </div>
+          @for (r of summaryRows; track r.label) {
+            <div class="mini-row">
+              <div class="truncate">{{ r.label }}</div>
+              <div class="text-end">{{ r.value }}</div>
+              <div class="text-end">{{ (r.pct ?? 0) | number:'1.0-1' }}%</div>
+            </div>
+          }
+          @if (!summaryRows.length) {
+            <div class="mini-row">
+              <div class="text-muted">No data found</div>
+              <div class="text-end">—</div>
+              <div class="text-end">—</div>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>
+

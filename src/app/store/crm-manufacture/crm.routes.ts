@@ -4,6 +4,7 @@ import { AddComponent } from './add/add.component';
 import { ViewComponent } from './view/view.component';
 import { TransportMasterComponent } from './transport-master/transport-master.component';
 import { DiscountApprovalsComponent } from './discount-approvals/discount-approvals.component';
+import { CrmReportsManufactureComponent } from './crm-reports/crm-reports.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 import { manufacturerOnlyGuard } from '../guards/manufacturer-only.guard';
 
@@ -43,6 +44,19 @@ export const crmRoutes: Routes = [
       breadcrumb: [
         { label: 'CRM', link: '/crm' },
         { label: 'View', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'reports',
+    component: CrmReportsManufactureComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'crm.reports',
+      title: 'CRM reports',
+      breadcrumb: [
+        { label: 'CRM', link: '/crm' },
+        { label: 'Reports', link: '' }
       ]
     }
   },

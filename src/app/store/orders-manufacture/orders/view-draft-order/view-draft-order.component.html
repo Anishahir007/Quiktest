@@ -4,6 +4,7 @@
       <h2>Sales Order View</h2>
       <p class="muted">Sales order details and full payment trail.</p>
     </div>
+    <div class="dv-actions-wrap">
     <div class="dv-actions">
       <a [routerLink]="['/stores', storeId, 'orders', 'draft-orders']" class="btn btn-light btn-sm">Back</a>
       <button type="button" class="btn btn-primary btn-sm" (click)="openCreateChallan()">Create Sales Challan</button>
@@ -17,6 +18,22 @@
         {{ convertingToTaxInvoice ? 'Converting...' : 'Convert Tax Invoice' }}
       </button>
       <button type="button" class="btn btn-warning btn-sm" (click)="openEdit()">Edit in POS</button>
+    </div>
+    @if (hasAnyDispatchedQty) {
+      <div class="credit-live-row">
+        <div class="credit-live" [class.bad]="!creditPreview.allowed">
+          @if (creditPreview.loading) {
+            <span class="muted">Checking credit...</span>
+          } @else if (!creditPreview.hasAccount) {
+            <span class="muted">No credit account configured</span>
+          } @else {
+            <span>Available: <strong>{{ fmt(creditPreview.availableCredit) }}</strong></span>
+            <span>Required: <strong>{{ fmt(creditPreview.requiredCredit) }}</strong></span>
+            <span>Status: <strong>{{ creditPreview.allowed ? 'Allowed' : 'Will breach' }}</strong></span>
+          }
+        </div>
+      </div>
+    }
     </div>
   </div>
 

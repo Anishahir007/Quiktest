@@ -2,6 +2,10 @@
 .dv-topbar { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; margin-bottom:1rem; }
 .dv-topbar h2 { margin:0; font-size:1.35rem; }
 .dv-actions { display:flex; gap:.5rem; }
+.dv-actions-wrap { display:flex; flex-direction:column; align-items:flex-end; gap:.2rem; }
+.credit-live-row { width:100%; display:flex; justify-content:flex-end; }
+.credit-live { display:flex; gap:.5rem; flex-wrap:wrap; font-size:.72rem; color:#166534; }
+.credit-live.bad { color:#b91c1c; }
 .muted { color:#64748b; margin:0; }
 .dv-grid { display:grid; grid-template-columns: 1fr 1.5fr; gap:1rem; }
 .dv-card { border:1px solid #e2e8f0; border-radius:.6rem; background:#fff; padding:1rem; }
@@ -21,6 +25,6 @@
 .rp-actions { margin-top:.8rem; display:flex; justify-content:flex-end; }
 .mt { margin-top:1rem; }
 .challan-actions { display:inline-flex; gap:.35rem; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
-@media (max-width: 920px) { .dv-grid { grid-template-columns: 1fr; } .rp-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 920px) { .dv-grid { grid-template-columns: 1fr; } .rp-grid { grid-template-columns: 1fr 1fr; } .dv-actions { flex-wrap:wrap; justify-content:flex-end; } }
 @media (max-width: 640px) { .rp-grid { grid-template-columns: 1fr; } }
 

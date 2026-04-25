@@ -5,7 +5,7 @@
       <button class="crm-tab" [class.active]="activeTab==='overview'" (click)="setTab('overview')">Overview</button>
       <button class="crm-tab" [class.active]="activeTab==='all-leads'" (click)="setTab('all-leads')">All Leads</button>
       @if (canViewCrmReports) {
-        <button class="crm-tab" [class.active]="activeTab==='reports'" (click)="setTab('reports')">Intelligence & Reports</button>
+        <button class="crm-tab" type="button" (click)="goToReportsPage()">Intelligence & Reports</button>
       }
     </div>
 

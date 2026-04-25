@@ -928,7 +928,19 @@ export class CrmComponent implements OnInit, OnDestroy {
       this.toast.show('You do not have access to CRM reports', 'error');
       return;
     }
+    if (tab === 'reports') {
+      this.goToReportsPage();
+      return;
+    }
     this.activeTab = tab;
+  }
+
+  goToReportsPage(): void {
+    if (!this.canViewCrmReports) {
+      this.toast.show('You do not have access to CRM reports', 'error');
+      return;
+    }
+    this.router.navigate(['/stores', this.storeId, 'crm', 'reports']);
   }
 
   get recentLeads(): any[] {

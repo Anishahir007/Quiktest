@@ -32,6 +32,25 @@ export class ViewDraftOrderComponent implements OnInit {
   };
   private challanCustomer: any | null = null;
   private productColorById: Record<string, string> = {};
+  creditPreview: {
+    loading: boolean;
+    hasAccount: boolean;
+    availableCredit: number;
+    requiredCredit: number;
+    invoiceTotal: number;
+    paidAmount: number;
+    allowed: boolean;
+    message: string;
+  } = {
+    loading: false,
+    hasAccount: false,
+    availableCredit: 0,
+    requiredCredit: 0,
+    invoiceTotal: 0,
+    paidAmount: 0,
+    allowed: true,
+    message: '',
+  };
 
   constructor(
     private route: ActivatedRoute,
@@ -80,6 +99,7 @@ export class ViewDraftOrderComponent implements OnInit {
       await this.loadChallanCustomerForDraft();
       await this.loadChallanHistory();
       await this.syncCreditUsageForConvertedOrderCurrentState();
+      await this.refreshCreditPreview();
       await this.loadDispatchedChallanIds();
     } catch (e) {
       console.error(e);
@@ -161,12 +181,19 @@ export class ViewDraftOrderComponent implements OnInit {
     orderIdForCheck: string;
     invoiceTotal: number;
     paidAmount: number;
-  }): Promise<{ ok: boolean; reason?: string; account?: any; deltaToApply?: number }> {
+  }): Promise<{
+    ok: boolean;
+    reason?: string;
+    account?: any;
+    deltaToApply?: number;
+    availableCredit?: number;
+    requiredCredit?: number;
+  }> {
     const account = await this.getCustomerCreditAccount();
-    if (!account) return { ok: true, deltaToApply: 0 };
+    if (!account) return { ok: true, deltaToApply: 0, availableCredit: 0, requiredCredit: 0 };
     const status = String(account?.status || 'active').toLowerCase();
     if (status === 'on_hold' || status === 'blocked') {
-      return { ok: false, reason: 'Customer credit account is on hold/blocked.' };
+      return { ok: false, reason: 'Customer credit account is on hold/blocked.', availableCredit: 0, requiredCredit: 0 };
     }
     const limitInr = Math.max(0, Number(account?.limitInr || 0));
     const outstanding = Math.max(0, Number(account?.outstandingAmount || 0));
@@ -182,9 +209,132 @@ export class ViewDraftOrderComponent implements OnInit {
       return {
         ok: false,
         reason: `Credit limit breach. Max allowed invoice right now: ₹${maxInvoice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        availableCredit: available,
+        requiredCredit: extraRequired,
       };
     }
-    return { ok: true, account, deltaToApply: this.money(desiredOrderOutstanding - existingOrderOutstanding) };
+    return {
+      ok: true,
+      account,
+      deltaToApply: this.money(desiredOrderOutstanding - existingOrderOutstanding),
+      availableCredit: available,
+      requiredCredit: extraRequired,
+    };
+  }
+
+  private draftPaidAmountSynced(): number {
+    const draftPayments = Array.isArray(this.draft?.payments) ? this.draft.payments : [];
+    const paidFromPayments = draftPayments.reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0);
+    return Math.max(0, this.money(Math.max(Number(this.draft?.paidAmount || 0), paidFromPayments)));
+  }
+
+  private draftItemLookupMap(): Map<string, any> {
+    const map = new Map<string, any>();
+    const draftItems = Array.isArray(this.draft?.items) ? this.draft.items : [];
+    for (const it of draftItems) {
+      for (const k of this.draftItemFallbackKeys(it)) {
+        if (!map.has(k)) map.set(k, it);
+      }
+    }
+    return map;
+  }
+
+  private estimateChallanTotal(c: any, itemByKey: Map<string, any>): number {
+    const lines = Array.isArray(c?.lines) ? c.lines : [];
+    let total = 0;
+    for (const l of lines) {
+      const q = Math.max(0, Number(l?.dispatchQty || 0));
+      if (q <= 0) continue;
+      let src: any = null;
+      for (const k of this.challanLineFallbackKeys(l)) {
+        const found = itemByKey.get(k);
+        if (found) {
+          src = found;
+          break;
+        }
+      }
+      const unitPrice = Math.max(0, Number(src?.unitPrice || 0));
+      total += unitPrice * q;
+    }
+    return this.money(total);
+  }
+
+  private async previewInvoiceTotalAndOrderId(): Promise<{ invoiceTotal: number; orderIdForCheck: string }> {
+    const convertedOrderId = String(this.draft?.convertedOrderId || '').trim();
+    const itemByKey = this.draftItemLookupMap();
+    if (!convertedOrderId) {
+      const invoiceTotal = this.money(
+        (Array.isArray(this.challanHistory) ? this.challanHistory : []).reduce(
+          (s: number, c: any) => s + this.estimateChallanTotal(c, itemByKey),
+          0
+        )
+      );
+      return { invoiceTotal, orderIdForCheck: `draft:${this.draftId}` };
+    }
+    let existingDispatchTotal = 0;
+    const existingIds = new Set<string>();
+    try {
+      const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${convertedOrderId}`);
+      const snap = await getDoc(orderRef);
+      if (snap.exists()) {
+        const orderData: any = snap.data() || {};
+        const existingDispatches = Array.isArray(orderData?.dispatches) ? orderData.dispatches : [];
+        existingDispatchTotal = this.money(
+          existingDispatches.reduce((s: number, x: any) => s + Math.max(0, Number(x?.total || 0)), 0)
+        );
+        for (const d of existingDispatches) {
+          const id = String(d?.sourceChallanId || '').trim();
+          if (id) existingIds.add(id);
+        }
+      }
+    } catch (e) {
+      console.error('previewInvoiceTotalAndOrderId', e);
+    }
+    const pendingTotal = this.money(
+      (Array.isArray(this.challanHistory) ? this.challanHistory : [])
+        .filter((c: any) => !existingIds.has(String(c?.id || '').trim()))
+        .reduce((s: number, c: any) => s + this.estimateChallanTotal(c, itemByKey), 0)
+    );
+    return {
+      invoiceTotal: this.money(existingDispatchTotal + pendingTotal),
+      orderIdForCheck: convertedOrderId,
+    };
+  }
+
+  private async refreshCreditPreview(): Promise<void> {
+    if (!this.storeId || !this.draft) return;
+    this.creditPreview = {
+      ...this.creditPreview,
+      loading: true,
+      message: '',
+    };
+    try {
+      const paidAmount = this.draftPaidAmountSynced();
+      const { invoiceTotal, orderIdForCheck } = await this.previewInvoiceTotalAndOrderId();
+      const gate = await this.ensureCreditLimitForInvoice({
+        orderIdForCheck,
+        invoiceTotal,
+        paidAmount,
+      });
+      this.creditPreview = {
+        loading: false,
+        hasAccount: !!gate.account,
+        availableCredit: this.money(gate.availableCredit || 0),
+        requiredCredit: this.money(gate.requiredCredit || 0),
+        invoiceTotal: this.money(invoiceTotal),
+        paidAmount: this.money(paidAmount),
+        allowed: !!gate.ok,
+        message: gate.ok ? 'Allowed' : (gate.reason || 'Will breach'),
+      };
+    } catch (e) {
+      console.error('refreshCreditPreview', e);
+      this.creditPreview = {
+        ...this.creditPreview,
+        loading: false,
+        allowed: false,
+        message: 'Credit preview unavailable',
+      };
+    }
   }
 
   private async applyCreditUtilizationDelta(
