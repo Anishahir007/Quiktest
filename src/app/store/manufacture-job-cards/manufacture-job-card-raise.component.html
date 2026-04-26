@@ -11,13 +11,22 @@
           <input type="date" class="mjc-raise-input" [(ngModel)]="slipDate" />
         </div>
         <div class="mjc-raise-field">
-          <label>Sales order *</label>
-          <select class="mjc-raise-input" [(ngModel)]="selectedSalesOrderId" (change)="onSalesOrderSelect()">
-            <option value="" disabled selected>Select SO</option>
-            @for (o of salesOrders; track o.id) {
-              <option [value]="o.id">{{ o.soNumber }}</option>
-            }
-          </select>
+          <label>{{ isSamplingJobCardView ? 'Style code *' : 'Sales order *' }}</label>
+          @if (isSamplingJobCardView) {
+            <select class="mjc-raise-input" [(ngModel)]="selectedStyleId" (change)="onStyleSelect()">
+              <option value="" disabled selected>Select style code</option>
+              @for (s of samplingStyles; track s.sampleId) {
+                <option [value]="s.sampleId">{{ s.styleNo }} · {{ s.sampleName }}</option>
+              }
+            </select>
+          } @else {
+            <select class="mjc-raise-input" [(ngModel)]="selectedSalesOrderId" (change)="onSalesOrderSelect()">
+              <option value="" disabled selected>Select SO</option>
+              @for (o of salesOrders; track o.id) {
+                <option [value]="o.id">{{ o.soNumber }}</option>
+              }
+            </select>
+          }
         </div>
         <div class="mjc-raise-field">
           <label>Priority</label>
@@ -30,15 +39,17 @@
       </div>
 
       <div class="mjc-raise-grid mjc-raise-grid-3 mjc-raise-gap-t">
-        <div class="mjc-raise-field">
-          <label>Style number *</label>
-          <select class="mjc-raise-input" [(ngModel)]="selectedStyleId" (change)="onStyleSelect()">
-            <option value="" disabled selected>Select Style</option>
-            @for (s of (selectedSalesOrder?.styles || []); track s.sampleId) {
-              <option [value]="s.sampleId">{{ s.styleNo }} · {{ s.sampleName }}</option>
-            }
-          </select>
-        </div>
+        @if (!isSamplingJobCardView) {
+          <div class="mjc-raise-field">
+            <label>Style number *</label>
+            <select class="mjc-raise-input" [(ngModel)]="selectedStyleId" (change)="onStyleSelect()">
+              <option value="" disabled selected>Select Style</option>
+              @for (s of (selectedSalesOrder?.styles || []); track s.sampleId) {
+                <option [value]="s.sampleId">{{ s.styleNo }} · {{ s.sampleName }}</option>
+              }
+            </select>
+          </div>
+        }
         <div class="mjc-raise-field">
           <label>Job stage / process</label>
           <select class="mjc-raise-input" [(ngModel)]="jobStage" (ngModelChange)="onJobStageChange()">
@@ -117,7 +128,7 @@
           <div class="mjc-raise-issue-row">
             <select class="mjc-raise-input" [(ngModel)]="row.materialId" (change)="onMaterialPick($index)">
               <option value="">-- Choose Material --</option>
-              @for (m of materials; track m.id) {
+              @for (m of getMaterialSourceRows(); track m.id) {
                 <option [value]="m.id">{{ m.materialName }} (Stock: {{ m.stock ?? 0 }})</option>
               }
             </select>

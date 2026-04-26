@@ -1,8 +1,8 @@
 <div class="req-page" (click)="false">
   <div class="req-header">
     <div class="req-title-block">
-      <h1 class="req-title">Requirement Sheets &amp; BOM Planning</h1>
-      <p class="req-subtitle">Manage material allocations and identify procurement needs</p>
+      <h1 class="req-title">{{ pageTitle }}</h1>
+      <p class="req-subtitle">{{ pageSubtitle }}</p>
     </div>
     <div class="req-actions">
       <input
@@ -11,7 +11,14 @@
         placeholder="Search by order, style, buyer..."
         [(ngModel)]="searchQuery"
       />
-      <button type="button" class="btn-create" (click)="openCreateModal()">+ Create Requirement Sheet</button>
+      @if (isSamplingJobCardView) {
+        <button type="button" class="btn-create" (click)="openManualSamplingJobCardRaise()">
+          + Raise Sampling Job Card
+        </button>
+      }
+      @if (!isSamplingJobCardView) {
+        <button type="button" class="btn-create" (click)="openCreateModal()">+ Create Requirement Sheet</button>
+      }
     </div>
   </div>
 
@@ -129,6 +136,7 @@
                   <thead>
                     <tr>
                       <th class="req-col-material">MATERIAL</th>
+                      <th class="req-col-status">JOB REQUIRED</th>
                       <th class="req-col-color">COLOR</th>
                       <th class="req-col-number">REQUIRED</th>
                       <th class="req-col-number">IN-STOCK</th>
@@ -148,6 +156,7 @@
                             <div class="req-material-name">{{ comp.material || '-' }}</div>
                             <div class="req-material-meta">{{ comp.category }}</div>
                           </td>
+                          <td class="req-cell-status">{{ comp.jobRequirement || '—' }}</td>
                           <td class="req-cell-color">{{ comp.color || '—' }}</td>
                           <td class="req-cell-number">
                             {{ comp.required | number }}

@@ -68,6 +68,7 @@ interface JobCardDoc {
   receivedQty: number;
   wastageQty: number;
   status: JobStatus;
+  source?: string;
   createdAt?: any;
 }
 
@@ -90,6 +91,7 @@ interface IssueItemRow {
 export class ManufactureJobCardsComponent implements OnInit {
   storeId = '';
   loading = true;
+  isSamplingJobCardView = false;
 
   // Data
   jobCards: JobCardDoc[] = [];
@@ -227,6 +229,7 @@ export class ManufactureJobCardsComponent implements OnInit {
       this.toast.show('Invalid store', 'error');
       return;
     }
+    this.isSamplingJobCardView = this.router.url.includes('/manufacture-job-requirement');
     this.storeId = slug;
     this.bootstrap();
   }
@@ -281,6 +284,7 @@ export class ManufactureJobCardsComponent implements OnInit {
       receivedQty: Number(d['receivedQty'] || 0),
       wastageQty: Number(d['wastageQty'] || 0),
       status: (d['status'] as JobStatus) || 'Issued',
+      source: String(d['source'] ?? ''),
       createdAt: d['createdAt']
     };
   }
@@ -348,6 +352,9 @@ export class ManufactureJobCardsComponent implements OnInit {
 
   get filteredJobCards(): JobCardDoc[] {
     let list = [...this.jobCards];
+    if (this.isSamplingJobCardView) {
+      list = list.filter((j) => (j.source || '').trim().toLowerCase() === 'sampling_job_card');
+    }
     if (this.filterStage !== 'All') list = list.filter((j) => j.jobStage === this.filterStage);
     if (this.filterStatus !== 'All') list = list.filter((j) => j.status === this.filterStatus);
     if (this.filterQuery.trim()) {
@@ -358,6 +365,10 @@ export class ManufactureJobCardsComponent implements OnInit {
   }
 
   goToRaisePage(): void {
+    if (this.isSamplingJobCardView && this.storeId) {
+      void this.router.navigate(['/stores', this.storeId, 'manufacture-job-requirement', 'raise']);
+      return;
+    }
     // Use absolute navigation so Raise always opens as a dedicated routed page.
     if (this.storeId) {
       void this.router.navigate(['/stores', this.storeId, 'manufacture-job-cards', 'raise']);

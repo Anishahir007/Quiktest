@@ -79,6 +79,7 @@ interface SampleFabricRequirementRow {
   id: string;
   partComponent: string;
   materialName: string;
+  jobRequirement: string;
   vendorName: string;
   quantity: number;
   uom: 'Meters' | 'Lots' | 'Rolls';
@@ -223,6 +224,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   season = '';
 
   styleNo = '';
+  designNo = '';
   sampleName = '';
   initiatedBy = '';
   sku = '';
@@ -264,6 +266,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     },
   ];
   sampleFabricRequirementRows: SampleFabricRequirementRow[] = [];
+  readonly sampleJobRequirementOptions = ['Stitching', 'Cutting', 'Embroidery', 'Dyeing', 'Finishing', 'Packing'];
   sendingSampleRequirements = false;
   processCostRows: ProcessCostRow[] = [];
   priceListRows: PriceListRow[] = [];
@@ -367,6 +370,10 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.workflowStepTitle = String(d['workflowStepTitle'] || getStepTitle(this.workflowStepNo));
       this.workflowTimeline = Array.isArray(d['workflowTimeline']) ? d['workflowTimeline'] : [];
       this.styleNo = String(d['styleNo'] ?? this.styleNo);
+      this.designNo = String(d['designNo'] ?? this.designNo);
+      if (!this.designNo && this.isDesignNo(this.styleNo)) {
+        this.designNo = this.styleNo;
+      }
       this.sampleName = String(d['sampleName'] ?? this.sampleName);
       this.sku = String(d['sku'] ?? this.sku);
       this.buyer = String(d['buyer'] ?? this.buyer);
@@ -515,6 +522,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         id: genId(),
         partComponent: String(x['partComponent'] ?? ''),
         materialName: String(x['materialName'] ?? x['fabricName'] ?? ''),
+        jobRequirement: String(x['jobRequirement'] ?? ''),
         vendorName: String(x['vendorName'] ?? ''),
         quantity: Number(x['quantity'] || 0),
         uom: (String(x['uom'] ?? 'Meters') as 'Meters' | 'Lots' | 'Rolls') || 'Meters',
@@ -900,6 +908,52 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     const y = new Date().getFullYear();
     const r = Math.floor(1000 + Math.random() * 9000);
     this.styleNo = `DSG-${y}-${r}`;
+    this.designNo = this.styleNo;
+  }
+
+  private generateFinalStyleNo(): string {
+    const y = new Date().getFullYear();
+    const r = Math.floor(1000 + Math.random() * 9000);
+    return `STL-${y}-${r}`;
+  }
+
+  private isDesignNo(code: string): boolean {
+    return /^DSG-/i.test((code || '').trim());
+  }
+
+  private isStyleNo(code: string): boolean {
+    return /^STL-/i.test((code || '').trim());
+  }
+
+  private resolveCodesForSave(action?: string): { styleNo: string; designNo: string } {
+    let styleNo = (this.styleNo || '').trim();
+    let designNo = (this.designNo || '').trim();
+
+    if (!styleNo) {
+      this.regenerateStyleCode();
+      styleNo = (this.styleNo || '').trim();
+      designNo = (this.designNo || '').trim();
+    }
+
+    if (this.isDesignNo(styleNo) && !designNo) {
+      designNo = styleNo;
+    }
+
+    if (action === 'final_approved') {
+      if (!this.isStyleNo(styleNo)) {
+        styleNo = this.generateFinalStyleNo();
+      }
+      if (!designNo && this.isDesignNo(this.styleNo || '')) {
+        designNo = (this.styleNo || '').trim();
+      }
+      this.styleNo = styleNo;
+      this.designNo = designNo;
+      return { styleNo, designNo };
+    }
+
+    this.styleNo = styleNo;
+    this.designNo = designNo || (this.isDesignNo(styleNo) ? styleNo : '');
+    return { styleNo: this.styleNo, designNo: this.designNo };
   }
 
   private async loadFabricMasters(): Promise<void> {
@@ -1056,9 +1110,10 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     return this.sampleFabricRequirementRows.every((x) => {
       const part = (x.partComponent || '').trim();
       const material = (x.materialName || '').trim();
+      const jobRequirement = (x.jobRequirement || '').trim();
       const vendor = (x.vendorName || '').trim();
       const qty = Number(x.quantity || 0);
-      return !!part && !!material && !!vendor && qty > 0;
+      return !!part && !!material && !!jobRequirement && !!vendor && qty > 0;
     });
   }
 
@@ -1204,6 +1259,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         id: genId(),
         partComponent: '',
         materialName: '',
+        jobRequirement: '',
         vendorName: '',
         quantity: 0,
         uom: 'Meters',
@@ -1263,6 +1319,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             netRequirement: qty,
             agreedW: 0,
             agreedL: 0,
+            jobRequirement: (x.jobRequirement || '').trim(),
             targetVendor: (x.vendorName || '').trim(),
             drop: false,
             lots: x.lots == null ? null : Number(x.lots),
@@ -1881,6 +1938,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.saving = true;
       try {
         const transition = this.transitionForCurrentAction();
+        const codes = this.resolveCodesForSave(transition.action);
         const timelineEntry = this.buildTimelineEntry(
           transition.action,
           this.workflowStage || 'designer_draft',
@@ -1901,7 +1959,8 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         await setDoc(
           doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`),
           {
-            styleNo: this.styleNo.trim(),
+            styleNo: codes.styleNo,
+            designNo: codes.designNo,
             sampleName: this.sampleName.trim(),
             sku: (this.sku || '').trim(),
             image: (this.image || '').trim(),
@@ -1966,12 +2025,14 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
                 (x) =>
                   (x.partComponent || '').trim() ||
                   (x.materialName || '').trim() ||
+                  (x.jobRequirement || '').trim() ||
                   (x.vendorName || '').trim() ||
                   Number(x.quantity || 0) > 0
               )
               .map((x) => ({
                 partComponent: (x.partComponent || '').trim(),
                 materialName: (x.materialName || '').trim(),
+                jobRequirement: (x.jobRequirement || '').trim(),
                 vendorName: (x.vendorName || '').trim(),
                 quantity: Number(x.quantity || 0),
                 uom: x.uom || 'Meters',
@@ -2105,9 +2166,10 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       return;
     }
     if (!this.styleNo?.trim() || !this.sampleName?.trim()) {
-      this.toast.show('Design code and name are required', 'error');
+      this.toast.show('Design number and name are required', 'error');
       return;
     }
+    const codes = this.resolveCodesForSave();
     const mergedColours = this.buildColoursFromComponents();
     const productComponents = this.buildProductComponentsPayload();
     const customStyleDetails = this.buildCustomStyleDetailsPayload();
@@ -2143,7 +2205,8 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       }));
 
     const payload: any = {
-      styleNo: this.styleNo.trim(),
+      styleNo: codes.styleNo,
+      designNo: codes.designNo,
       sampleName: this.sampleName.trim(),
       sku: (this.sku || '').trim(),
       image: (this.image || '').trim(),
@@ -2191,12 +2254,14 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
           (x) =>
             (x.partComponent || '').trim() ||
             (x.materialName || '').trim() ||
+            (x.jobRequirement || '').trim() ||
             (x.vendorName || '').trim() ||
             Number(x.quantity || 0) > 0
         )
         .map((x) => ({
           partComponent: (x.partComponent || '').trim(),
           materialName: (x.materialName || '').trim(),
+          jobRequirement: (x.jobRequirement || '').trim(),
           vendorName: (x.vendorName || '').trim(),
           quantity: Number(x.quantity || 0),
           uom: x.uom || 'Meters',
