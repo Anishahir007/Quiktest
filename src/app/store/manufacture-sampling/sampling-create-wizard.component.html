@@ -263,7 +263,12 @@
               </div>
               <div class="mat-cell wide">
                 <label class="mat-label">Material name</label>
-                <input class="form-input" [(ngModel)]="r.materialName" placeholder="Select material / enter manual material" />
+                <input
+                  class="form-input"
+                  [(ngModel)]="r.materialName"
+                  (ngModelChange)="onRawMaterialNameChanged()"
+                  placeholder="Select material / enter manual material"
+                />
               </div>
               <div class="mat-cell">
                 <label class="mat-label">Color code / name</label>
@@ -329,6 +334,112 @@
             </div>
           }
         </div>
+
+        @if (canViewSampleFabricRequirements) {
+          <div class="section material-sec">
+            <div class="section-head">
+              <span class="section-title bar-blue">Sample Fabric Requirement (Qty / Lots / Rolls)</span>
+              @if (canEditSampleFabricRequirements) {
+                <button type="button" class="section-add" (click)="addSampleFabricRequirementRow()">+ Add requirement row</button>
+              }
+            </div>
+
+            @if (!sampleFabricRequirementRows.length) {
+              <p class="empty-inline">No requirement added yet.</p>
+            }
+
+            @for (fr of sampleFabricRequirementRows; track fr.id) {
+              <div class="rm-grid-row">
+                <div class="mat-cell">
+                  <label class="mat-label">Part (component)</label>
+                  <select class="form-input" [(ngModel)]="fr.partComponent" [disabled]="!canEditSampleFabricRequirements">
+                    <option value="">Select component</option>
+                    @for (pc of productComponentOptions; track pc) {
+                      <option [value]="pc">{{ pc }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="mat-cell wide">
+                  <label class="mat-label">Material name</label>
+                  <select class="form-input" [(ngModel)]="fr.materialName" [disabled]="!canEditSampleFabricRequirements">
+                    <option value="">Select material</option>
+                    @for (m of sampleRequirementMaterialOptions; track m) {
+                      <option [value]="m">{{ m }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="mat-cell wide">
+                  <label class="mat-label">Vendor / Supplier</label>
+                  <div class="vendor-select-row">
+                    <select
+                      class="form-input"
+                      [(ngModel)]="fr.vendorName"
+                      (ngModelChange)="onVendorRequirementChange(fr)"
+                      [disabled]="!canEditSampleFabricRequirements"
+                    >
+                      <option value="">Select vendor</option>
+                      <option value="__add_new_vendor__">+ Add new vendor</option>
+                      @for (v of vendorOptions; track v) {
+                        <option [value]="v">{{ v }}</option>
+                      }
+                    </select>
+                  </div>
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label">Quantity</label>
+                  <input
+                    type="number"
+                    class="form-input center"
+                    [(ngModel)]="fr.quantity"
+                    min="0"
+                    step="0.01"
+                    [disabled]="!canEditSampleFabricRequirements"
+                  />
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label">UOM</label>
+                  <select class="form-input" [(ngModel)]="fr.uom" [disabled]="!canEditSampleFabricRequirements">
+                    <option value="Meters">Meters</option>
+                    <option value="Lots">Lots</option>
+                    <option value="Rolls">Rolls</option>
+                  </select>
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label">Lots (optional)</label>
+                  <input
+                    type="number"
+                    class="form-input center"
+                    [(ngModel)]="fr.lots"
+                    min="0"
+                    step="1"
+                    [disabled]="!canEditSampleFabricRequirements"
+                  />
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label">Rolls (optional)</label>
+                  <input
+                    type="number"
+                    class="form-input center"
+                    [(ngModel)]="fr.rolls"
+                    min="0"
+                    step="1"
+                    [disabled]="!canEditSampleFabricRequirements"
+                  />
+                </div>
+                @if (canEditSampleFabricRequirements) {
+                  <button
+                    type="button"
+                    class="raw-cancel-icon"
+                    title="Remove requirement row"
+                    (click)="removeSampleFabricRequirementRow(fr.id)"
+                  >
+                    ✕
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
 
       </div>
     }

@@ -768,6 +768,12 @@ textarea.form-input {
   padding: 0;
 }
 
+.vendor-select-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .color-upload-row {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(180px, 1.2fr);
