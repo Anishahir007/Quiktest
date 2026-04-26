@@ -332,7 +332,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
     { label: 'CRM', icon: 'bi-people', route: '/crm', moduleKey: 'crm.view', allowedRoles: ['store-admin','sales-person','store-owner'], minPlan: 'classic' },
     { label: 'CRM approvals', icon: 'bi-check2-square', route: '/crm/discount-approvals', moduleKey: 'crm.discountApprovals', allowedRoles: ['store-admin','store-owner'], minPlan: 'classic' },
     { label: 'Transport master', icon: 'bi-truck-flatbed', route: '/crm/transport-master', moduleKey: 'crm.transportMaster', allowedRoles: ['store-admin','sales-person','store-owner'], manufacturerOnly: true, minPlan: 'classic' },
-    { label: 'Credit Management', icon: 'bi-credit-card', route: '/credit-management', moduleKey: 'credit-management', allowedRoles: ['store-admin','store-owner','inventory-manager'], wholesaleOrManufacturerOnly: true },
+    {
+      label: 'Credit Management',
+      icon: 'bi-credit-card',
+      isOpen: false,
+      moduleKey: 'credit-management',
+      allowedRoles: ['store-admin','store-owner','inventory-manager','accounts-manager','accounts-executive','account-manager','accounts'],
+      wholesaleOrManufacturerOnly: true,
+      children: [
+        {
+          label: 'Credit Management',
+          route: '/credit-management',
+          moduleKey: 'credit-management',
+          allowedRoles: ['store-admin','store-owner','inventory-manager','accounts-manager','accounts-executive','account-manager','accounts'],
+          wholesaleOrManufacturerOnly: true,
+        },
+        {
+          label: 'Credit Approvals',
+          route: '/credit-management/approvals',
+          moduleKey: 'credit-management',
+          allowedRoles: ['store-admin','store-owner','inventory-manager','accounts-manager','accounts-executive','account-manager','accounts'],
+          wholesaleOrManufacturerOnly: true,
+        }
+      ]
+    }, 
     {
       label: 'Reports', icon: 'bi-page', isOpen: false, allowedRoles: ['store-admin','inventory-manager','store-owner'], children: [
         { label: 'All Reports', route: '/reports', moduleKey: 'reports', allowedRoles: ['store-admin','inventory-manager','store-owner'] },

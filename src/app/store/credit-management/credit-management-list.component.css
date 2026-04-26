@@ -1,8 +1,9 @@
 .credit-mgmt-container {
-  padding: 1.5rem;
-  max-width: 1400px;
-  margin: 0 auto;
-  background: #f8f9fa;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
   min-height: 100%;
 }
 

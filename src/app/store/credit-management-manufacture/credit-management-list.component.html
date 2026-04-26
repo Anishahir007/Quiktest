@@ -48,6 +48,11 @@
     <div class="table-section">
       <div class="section-header">
         <h2 class="section-title"><i class="bi bi-people"></i> Customer Credit Allocation</h2>
+        @if (canApproveRequests) {
+          <button type="button" class="btn btn-outline-secondary btn-sm" (click)="goToApprovals()">
+            <i class="bi bi-check2-square"></i> Credit Approvals
+          </button>
+        }
       </div>
       <app-dynamic-table
         [data]="tableRows"
@@ -71,7 +76,7 @@
             <i class="bi bi-shield-plus allocate-modal-icon" aria-hidden="true"></i>
             <div>
               <h5 id="allocate-modal-title" class="allocate-modal-title">Allocate Credit Limit</h5>
-              <p class="allocate-modal-subtitle">NEW CREDIT ACCOUNT</p>
+              <p class="allocate-modal-subtitle">NEW CREDIT REQUEST</p>
             </div>
           </div>
           <button type="button" class="allocate-modal-close" (click)="closeAllocateModal()" aria-label="Close">
@@ -166,7 +171,7 @@
         <div class="allocate-modal-footer">
           <button type="button" class="btn btn-secondary" (click)="closeAllocateModal()">Cancel</button>
           <button type="button" class="btn btn-primary" (click)="confirmAllocation()" [disabled]="allocateLoading || !allocateCustomerId || !allocateLimitInr || !allocateAgentId || (allocateLimitInr || 0) > selectedAgentAvailableLimit">
-            {{ allocateLoading ? 'Saving...' : 'Confirm Allocation' }}
+            {{ allocateLoading ? 'Submitting...' : 'Submit Request' }}
           </button>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Firestore, collection, getDocs, query, limit } from '@angular/fire/firestore';
 import { CreditManagementService, CreditAccount } from './credit-management.service';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
+import { AuthService } from '../../services/auth.service';
 
 const WARNING_THRESHOLD = 85; // above 85% = warning zone
 const BREACH_THRESHOLD = 100;
@@ -32,7 +33,7 @@ export class CreditManagementListComponent implements OnInit {
   tableActions = [{ label: 'View', icon: 'bi bi-arrow-right', click: (row: any) => this.goToDetail(row), class: 'text-primary' }];
   get allocateCreditTableButton() {
     return {
-      label: 'Allocate New Credit',
+      label: 'Request New Credit',
       icon: 'bi bi-plus-lg',
       class: 'btn btn-primary',
       requireSelection: false,
@@ -41,6 +42,9 @@ export class CreditManagementListComponent implements OnInit {
   }
   showAllocateModal = false;
   allocateLoading = false;
+  userRole: string | null = null;
+  userId: string | null = null;
+  canApproveRequests = false;
 
   // Allocate form
   allocateCustomerSearch = '';
@@ -61,7 +65,8 @@ export class CreditManagementListComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private firestore: Firestore,
-    private creditService: CreditManagementService
+    private creditService: CreditManagementService,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
@@ -71,9 +76,17 @@ export class CreditManagementListComponent implements OnInit {
       return;
     }
     this.storeId = slug;
+    this.loadUserContext();
     this.loadAccounts();
     this.loadCustomers();
     this.loadAgents();
+  }
+
+  private async loadUserContext(): Promise<void> {
+    this.userRole = await this.authService.getCurrentUserRole();
+    this.userId = await this.authService.getCurrentUserId();
+    const r = String(this.userRole || '').toLowerCase();
+    this.canApproveRequests = r.includes('admin') || r.includes('account');
   }
 
   async loadAccounts(): Promise<void> {
@@ -315,7 +328,7 @@ export class CreditManagementListComponent implements OnInit {
     try {
       const customerIdDisplay = this.creditService.generateCustomerIdDisplay(this.storeId);
       const paymentTerms = this.allocatePaymentTerms.trim() || 'Net-30';
-      await this.creditService.createCreditAccount(this.storeId, {
+      await this.creditService.createCreditAllocationRequest(this.storeId, {
         customerId: this.allocateCustomerId,
         customerName: this.allocateCustomerName,
         customerPhone: customer?.phone,
@@ -327,21 +340,26 @@ export class CreditManagementListComponent implements OnInit {
         internalNotes: this.allocateNotes || undefined,
         agentId: this.allocateAgentId,
         agentName: this.allocateAgentName,
+        requestedById: this.userId || undefined,
+        requestedByRole: this.userRole || undefined,
       });
       this.closeAllocateModal();
-      await this.loadAccounts();
-      await this.loadAgents();
+      alert('Credit request submitted. Admin/Accounts approval ke baad account create hoga.');
     } catch (e) {
       console.error(e);
       const msg = String((e as any)?.message || '');
       if (msg.includes('AGENT_LIMIT_EXCEEDED')) {
-        alert('Allocation exceeds selected agent credit limit.');
+        alert('Request exceeds selected agent credit limit.');
       } else {
-        alert('Failed to create credit account.');
+        alert('Failed to submit credit request.');
       }
     } finally {
       this.allocateLoading = false;
     }
+  }
+
+  goToApprovals(): void {
+    this.router.navigate(['approvals'], { relativeTo: this.route });
   }
 
   goToDetail(account: CreditAccount): void {

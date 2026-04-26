@@ -12,6 +12,7 @@ import {
   orderBy,
   limit,
   Timestamp,
+  runTransaction,
 } from '@angular/fire/firestore';
 
 export interface CreditAccount {
@@ -48,6 +49,31 @@ export interface CreditTransaction {
   note?: string;
 }
 
+export interface CreditAllocationRequest {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  customerIdDisplay?: string;
+  limitInr: number;
+  paymentTerms: string;
+  reviewCycleDays: number;
+  internalNotes?: string;
+  agentId: string;
+  agentName: string;
+  status: 'pending' | 'processing' | 'approved' | 'rejected' | 'failed';
+  requestedById?: string;
+  requestedByRole?: string;
+  requestedAt: Date | any;
+  approvedById?: string;
+  approvedByRole?: string;
+  approvedAt?: Date | any;
+  rejectionReason?: string;
+  accountId?: string;
+  failureReason?: string;
+}
+
 const PAYMENT_TERMS_OPTIONS = ['Net-7', 'Net-15', 'Net-30', 'Net-45', 'Net-60'];
 
 @Injectable({ providedIn: 'root' })
@@ -68,6 +94,10 @@ export class CreditManagementService {
 
   private customersRef(storeId: string) {
     return collection(this.firestore, `stores/${storeId}/customers`);
+  }
+
+  private creditApprovalRequestsRef(storeId: string) {
+    return collection(this.firestore, `stores/${storeId}/creditApprovalRequests`);
   }
 
   async getCreditAccounts(storeId: string): Promise<CreditAccount[]> {
@@ -172,6 +202,167 @@ export class CreditManagementService {
       await this.syncAgentCreditUsage(storeId, payload.agentId);
     }
     return docRef.id;
+  }
+
+  async createCreditAllocationRequest(
+    storeId: string,
+    payload: {
+      customerId: string;
+      customerName: string;
+      customerPhone?: string;
+      customerEmail?: string;
+      customerIdDisplay?: string;
+      limitInr: number;
+      paymentTerms: string;
+      reviewCycleDays?: number;
+      internalNotes?: string;
+      agentId: string;
+      agentName: string;
+      requestedById?: string;
+      requestedByRole?: string;
+    }
+  ): Promise<string> {
+    const now = Timestamp.now();
+    const ref = this.creditApprovalRequestsRef(storeId);
+    const docRef = await addDoc(ref, {
+      customerId: payload.customerId,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone ?? '',
+      customerEmail: payload.customerEmail ?? '',
+      customerIdDisplay: payload.customerIdDisplay ?? '',
+      limitInr: Math.max(0, Number(payload.limitInr || 0)),
+      paymentTerms: (payload.paymentTerms || '').trim() || 'Net-30',
+      reviewCycleDays: payload.reviewCycleDays ?? 90,
+      internalNotes: payload.internalNotes ?? '',
+      agentId: payload.agentId ?? '',
+      agentName: payload.agentName ?? '',
+      status: 'pending',
+      requestedById: payload.requestedById ?? '',
+      requestedByRole: payload.requestedByRole ?? '',
+      requestedAt: now,
+      approvedById: '',
+      approvedByRole: '',
+      approvedAt: null,
+      rejectionReason: '',
+      accountId: '',
+      failureReason: '',
+    });
+    return docRef.id;
+  }
+
+  async getCreditAllocationRequests(
+    storeId: string,
+    status?: CreditAllocationRequest['status']
+  ): Promise<CreditAllocationRequest[]> {
+    const ref = this.creditApprovalRequestsRef(storeId);
+    const q = status
+      ? query(ref, where('status', '==', status), orderBy('requestedAt', 'desc'))
+      : query(ref, orderBy('requestedAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        customerId: data.customerId ?? '',
+        customerName: data.customerName ?? '',
+        customerPhone: data.customerPhone ?? '',
+        customerEmail: data.customerEmail ?? '',
+        customerIdDisplay: data.customerIdDisplay ?? '',
+        limitInr: Number(data.limitInr || 0),
+        paymentTerms: data.paymentTerms ?? 'Net-30',
+        reviewCycleDays: Number(data.reviewCycleDays || 90),
+        internalNotes: data.internalNotes ?? '',
+        agentId: data.agentId ?? '',
+        agentName: data.agentName ?? '',
+        status: data.status ?? 'pending',
+        requestedById: data.requestedById ?? '',
+        requestedByRole: data.requestedByRole ?? '',
+        requestedAt: data.requestedAt?.toDate?.() ?? data.requestedAt ?? null,
+        approvedById: data.approvedById ?? '',
+        approvedByRole: data.approvedByRole ?? '',
+        approvedAt: data.approvedAt?.toDate?.() ?? data.approvedAt ?? null,
+        rejectionReason: data.rejectionReason ?? '',
+        accountId: data.accountId ?? '',
+        failureReason: data.failureReason ?? '',
+      } as CreditAllocationRequest;
+    });
+  }
+
+  async approveCreditAllocationRequest(
+    storeId: string,
+    requestId: string,
+    approvedBy: { userId?: string; userRole?: string }
+  ): Promise<string> {
+    const requestRef = doc(this.firestore, `stores/${storeId}/creditApprovalRequests/${requestId}`);
+    const requestData = await runTransaction(this.firestore, async (tx) => {
+      const snap = await tx.get(requestRef);
+      if (!snap.exists()) throw new Error('REQUEST_NOT_FOUND');
+      const data = snap.data() as any;
+      if (data.status !== 'pending') throw new Error('REQUEST_NOT_PENDING');
+      tx.update(requestRef, {
+        status: 'processing',
+        approvedById: approvedBy.userId ?? '',
+        approvedByRole: approvedBy.userRole ?? '',
+        approvedAt: Timestamp.now(),
+      } as any);
+      return data;
+    });
+
+    try {
+      const existing = await this.getAccountByCustomerId(storeId, requestData.customerId);
+      if (existing) {
+        throw new Error('ACCOUNT_ALREADY_EXISTS');
+      }
+      const accountId = await this.createCreditAccount(storeId, {
+        customerId: requestData.customerId,
+        customerName: requestData.customerName,
+        customerPhone: requestData.customerPhone,
+        customerEmail: requestData.customerEmail,
+        customerIdDisplay: requestData.customerIdDisplay,
+        limitInr: Number(requestData.limitInr || 0),
+        paymentTerms: requestData.paymentTerms || 'Net-30',
+        reviewCycleDays: Number(requestData.reviewCycleDays || 90),
+        internalNotes: requestData.internalNotes,
+        agentId: requestData.agentId,
+        agentName: requestData.agentName,
+      });
+      await updateDoc(requestRef, {
+        status: 'approved',
+        accountId,
+        failureReason: '',
+        approvedById: approvedBy.userId ?? '',
+        approvedByRole: approvedBy.userRole ?? '',
+        approvedAt: Timestamp.now(),
+      } as any);
+      return accountId;
+    } catch (e: any) {
+      await updateDoc(requestRef, {
+        status: 'failed',
+        failureReason: String(e?.message || 'Approval failed'),
+      } as any);
+      throw e;
+    }
+  }
+
+  async rejectCreditAllocationRequest(
+    storeId: string,
+    requestId: string,
+    rejectedBy: { userId?: string; userRole?: string },
+    reason?: string
+  ): Promise<void> {
+    const requestRef = doc(this.firestore, `stores/${storeId}/creditApprovalRequests/${requestId}`);
+    const snap = await getDoc(requestRef);
+    if (!snap.exists()) throw new Error('REQUEST_NOT_FOUND');
+    const data = snap.data() as any;
+    if (data.status !== 'pending') throw new Error('REQUEST_NOT_PENDING');
+    await updateDoc(requestRef, {
+      status: 'rejected',
+      rejectionReason: (reason || '').trim(),
+      approvedById: rejectedBy.userId ?? '',
+      approvedByRole: rejectedBy.userRole ?? '',
+      approvedAt: Timestamp.now(),
+      failureReason: '',
+    } as any);
   }
 
   async updateCreditAccount(

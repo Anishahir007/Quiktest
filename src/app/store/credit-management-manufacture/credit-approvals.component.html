@@ -1,0 +1,30 @@
+<div class="credit-approvals-container">
+  <div class="section-header">
+    <h2 class="section-title"><i class="bi bi-check2-square"></i> Credit Approval Queue</h2>
+    <button type="button" class="btn btn-outline-secondary btn-sm" (click)="backToList()">
+      <i class="bi bi-arrow-left"></i> Back
+    </button>
+  </div>
+
+  @if (!canApprove) {
+    <div class="alert alert-warning">
+      Only Admin / Accounts roles can approve or reject credit requests.
+    </div>
+  }
+
+  @if (loading) {
+    <div class="loading-state">
+      <div class="spinner-border text-success" role="status"></div>
+      <p>Loading credit requests...</p>
+    </div>
+  } @else {
+    <app-dynamic-table
+      [data]="tableRows"
+      [columns]="tableColumns"
+      [filters]="tableFilters"
+      [customActions]="tableActions"
+      [hasActions]="true"
+    ></app-dynamic-table>
+  }
+</div>
+
