@@ -25,6 +25,15 @@ interface SalesOrderRow {
   styles: SalesOrderStyle[];
 }
 
+interface SamplingStyleRow {
+  sampleId: string;
+  styleNo: string;
+  sampleName: string;
+  totalQty: number;
+  sampleFabricRequirements: any[];
+  rawMaterialCosting: any[];
+}
+
 interface MaterialRow {
   id: string;
   materialName: string;
@@ -66,8 +75,11 @@ interface LotRollRow {
 export class ManufactureJobCardRaiseComponent implements OnInit {
   storeId = '';
   saving = false;
+  isSamplingJobCardView = false;
 
   salesOrders: SalesOrderRow[] = [];
+  samplingStyles: SamplingStyleRow[] = [];
+  styleMaterialOptions: MaterialRow[] = [];
   materials: MaterialRow[] = [];
   agents: any[] = [];
   karigars: any[] = [];
@@ -139,7 +151,12 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
   }
 
   private async bootstrap(): Promise<void> {
-    await Promise.all([this.loadSalesOrders(), this.loadMaterials(), this.loadAgentsAndKarigars()]);
+    this.isSamplingJobCardView = !!this.route.snapshot.data?.['samplingJobCardView'];
+    await Promise.all([
+      this.isSamplingJobCardView ? this.loadSamplingStyles() : this.loadSalesOrders(),
+      this.loadMaterials(),
+      this.loadAgentsAndKarigars()
+    ]);
     await this.generateSlipNumber();
   }
 
@@ -166,6 +183,28 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
           }))
         };
       });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  private async loadSamplingStyles(): Promise<void> {
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSamples`);
+      const snap = await getDocs(query(ref, limit(500)));
+      this.samplingStyles = snap.docs
+        .map((d) => {
+          const data = d.data() as any;
+          return {
+            sampleId: d.id,
+            styleNo: String(data['styleNo'] ?? '').trim(),
+            sampleName: String(data['sampleName'] ?? '').trim(),
+            totalQty: Number(data['totalQty'] || 0),
+            sampleFabricRequirements: Array.isArray(data['sampleFabricRequirements']) ? data['sampleFabricRequirements'] : [],
+            rawMaterialCosting: Array.isArray(data['rawMaterialCosting']) ? data['rawMaterialCosting'] : []
+          };
+        })
+        .filter((s) => !!s.styleNo);
     } catch (e) {
       console.error(e);
     }
@@ -265,13 +304,69 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
 
   onSalesOrderSelect(): void {
     this.selectedStyleId = '';
+    this.styleMaterialOptions = [];
   }
 
   onStyleSelect(): void {
+    if (this.isSamplingJobCardView) {
+      const st = this.samplingStyles.find((x) => x.sampleId === this.selectedStyleId);
+      if (st) {
+        this.plannedQty = st.totalQty || 0;
+        const firstJobRequirement = (st.sampleFabricRequirements || [])
+          .map((r: any) => String(r?.jobRequirement || '').trim())
+          .find((v: string) => !!v);
+        if (firstJobRequirement) {
+          const mappedStage = this.mapJobRequirementToStage(firstJobRequirement);
+          if (mappedStage) {
+            this.jobStage = mappedStage;
+          }
+        }
+        const mappedRows = (st.sampleFabricRequirements || [])
+          .filter((r: any) => (r.materialName || '').trim())
+          .map((r: any) => ({
+            materialId: '',
+            materialName: String(r.materialName || '').trim(),
+            partOf: String(r.partComponent || 'N/A').trim() || 'N/A',
+            processColour: '',
+            quantity: Number(r.quantity || 0),
+            uom: String(r.uom || 'Meters')
+          }));
+        const fallbackRowsFromRaw = (st.rawMaterialCosting || [])
+          .filter((r: any) => (r.materialName || '').trim())
+          .map((r: any) => ({
+            materialId: '',
+            materialName: String(r.materialName || '').trim(),
+            partOf: String(r.partComponent || 'N/A').trim() || 'N/A',
+            processColour: String(r.colorCodeOrName || '').trim(),
+            quantity: Number(r.usagePerPc || 0),
+            uom: String(r.uom || 'Meters')
+          }));
+        const effectiveRows = mappedRows.length ? mappedRows : fallbackRowsFromRaw;
+        this.styleMaterialOptions = this.buildStyleMaterialOptions(st, effectiveRows);
+        this.issueRows = effectiveRows.length
+          ? effectiveRows
+          : [{ materialId: '', materialName: '', partOf: 'N/A', processColour: '', quantity: null, uom: '-- UNIT --' }];
+        this.linkIssueRowsWithMaterialIds();
+      }
+      return;
+    }
     const st = this.selectedSalesOrder?.styles.find((x) => x.sampleId === this.selectedStyleId);
     if (st) {
       this.plannedQty = st.totalQty;
     }
+  }
+
+  private mapJobRequirementToStage(raw: string): JobStage | null {
+    const v = String(raw || '').trim().toLowerCase();
+    if (!v) return null;
+    if (v.includes('stitch')) return 'Stitching';
+    if (v.includes('cut')) return 'Cutting';
+    if (v.includes('embroider')) return 'Embroidery';
+    if (v.includes('dye')) return 'Dyeing';
+    if (v.includes('sublim')) return 'Sublimation';
+    if (v.includes('finish')) return 'Finishing';
+    if (v.includes('pack')) return 'Finishing';
+    return null;
   }
 
   onJobStageChange(): void {
@@ -349,9 +444,49 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
 
   onMaterialPick(idx: number): void {
     const row = this.issueRows[idx];
-    const m = this.materials.find((x) => x.id === row.materialId);
+    const source = this.getMaterialSourceRows();
+    const m = source.find((x) => x.id === row.materialId);
     row.materialName = m?.materialName || '';
     row.uom = m?.unit || row.uom;
+  }
+
+  getMaterialSourceRows(): MaterialRow[] {
+    if (this.isSamplingJobCardView) {
+      return this.styleMaterialOptions;
+    }
+    return this.materials;
+  }
+
+  private buildStyleMaterialOptions(st: SamplingStyleRow, mappedRows: RaiseIssueItemRow[]): MaterialRow[] {
+    const requested = new Set(
+      (st.sampleFabricRequirements || [])
+        .map((r: any) => String(r?.materialName || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    for (const r of st.rawMaterialCosting || []) {
+      const nm = String(r?.materialName || '').trim().toLowerCase();
+      if (nm) requested.add(nm);
+    }
+    const fromMaster = this.materials.filter((m) => requested.has((m.materialName || '').trim().toLowerCase()));
+    const extraFromReq = mappedRows
+      .filter((r) => !!(r.materialName || '').trim())
+      .filter((r) => !fromMaster.some((m) => (m.materialName || '').trim().toLowerCase() === (r.materialName || '').trim().toLowerCase()))
+      .map((r, idx) => ({
+        id: `sampling_req_${idx}_${(r.materialName || '').trim().toLowerCase().replace(/\s+/g, '_')}`,
+        materialName: (r.materialName || '').trim(),
+        unit: r.uom || 'Meters',
+        stock: undefined,
+      }));
+    return [...fromMaster, ...extraFromReq];
+  }
+
+  private linkIssueRowsWithMaterialIds(): void {
+    const opts = this.styleMaterialOptions;
+    this.issueRows = this.issueRows.map((r) => {
+      const match = opts.find((m) => (m.materialName || '').trim().toLowerCase() === (r.materialName || '').trim().toLowerCase());
+      if (!match) return r;
+      return { ...r, materialId: match.id, uom: match.unit || r.uom };
+    });
   }
 
   cancel(): void {
@@ -360,19 +495,21 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
 
   async confirmRaiseJobCard(): Promise<void> {
     if (!this.storeId || this.saving) return;
-    if (!this.selectedSalesOrderId) return this.toast.show('Select sales order', 'error');
+    if (!this.isSamplingJobCardView && !this.selectedSalesOrderId) return this.toast.show('Select sales order', 'error');
     if (!this.selectedStyleId) return this.toast.show('Select style', 'error');
     if (!this.plannedQty || Number(this.plannedQty) <= 0) return this.toast.show('Enter planned qty', 'error');
 
     const so = this.selectedSalesOrder;
-    const st = so?.styles.find((x) => x.sampleId === this.selectedStyleId);
+    const st = this.isSamplingJobCardView
+      ? this.samplingStyles.find((x) => x.sampleId === this.selectedStyleId)
+      : so?.styles.find((x) => x.sampleId === this.selectedStyleId);
     const agent = this.agents.find((a) => a.id === this.agentId);
     const karigar = this.karigars.find((k) => k.id === this.karigarId);
 
     const payload = this.stripUndefined({
       slipNumber: this.slipNumber,
       slipDate: this.slipDate,
-      salesOrderId: this.selectedSalesOrderId,
+      salesOrderId: this.selectedSalesOrderId || '',
       salesOrderNumber: so?.soNumber || '',
       styleId: this.selectedStyleId,
       styleNo: st?.styleNo || '',
@@ -421,6 +558,7 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
       receivedQty: 0,
       wastageQty: 0,
       status: 'Issued' as JobStatus,
+      source: this.route.snapshot.data?.['samplingJobCardView'] ? 'sampling_job_card' : 'job_card',
       createdAt: new Date()
     });
 

@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   Firestore,
   collection,
@@ -27,6 +27,7 @@ interface RequirementComponentDisplay {
   category: InventoryCategory;
   material: string;
   color: string;
+  jobRequirement: string;
   required: number;
   unit: string;
   agreedW: number;
@@ -56,6 +57,7 @@ export interface RequirementSheetRecord {
   buyerEntity: string;
   status: RequirementStatus;
   poStatus: PoStatusType;
+  source?: string;
   materialCategories: string[];
   components: RequirementComponentDisplay[];
 }
@@ -78,6 +80,7 @@ export class RequirementListComponent implements OnInit {
   styleFilter = 'all';
   categoryFilter = 'all';
   statusFilter: '' | RequirementStatus = '';
+  isSamplingJobCardView = false;
 
   showCreateModal = false;
   showViewModal = false;
@@ -96,6 +99,7 @@ export class RequirementListComponent implements OnInit {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private firestore: Firestore,
     private toast: ToastService
   ) {}
@@ -109,6 +113,7 @@ export class RequirementListComponent implements OnInit {
       this.toast.show('Invalid store', 'error');
       return;
     }
+    this.isSamplingJobCardView = this.router.url.includes('/manufacture-job-requirement');
     this.storeId = slug;
     this.loadSheets();
     this.loadInventory();
@@ -137,6 +142,7 @@ export class RequirementListComponent implements OnInit {
               category: (String(c['category'] ?? 'FABRIC').toUpperCase() as InventoryCategory) || 'FABRIC',
               material: String(c['description'] ?? ''),
               color: String(c['color'] ?? ''),
+              jobRequirement: String(c['jobRequirement'] ?? ''),
               required: Number(c['netRequirement'] ?? 0) || 0,
               unit: String(c['unit'] ?? 'METERS'),
               agreedW: Number(c['agreedW'] ?? 0) || 0,
@@ -156,6 +162,7 @@ export class RequirementListComponent implements OnInit {
           buyerEntity: String(d['buyerEntity'] ?? ''),
           status: (d['status'] as RequirementStatus) || 'DRAFT',
           poStatus: d['poStatus'] === 'PO_GENERATED' ? 'PO_GENERATED' : 'PENDING',
+          source: String(d['source'] ?? ''),
           materialCategories: categories,
           components,
         };
@@ -189,6 +196,12 @@ export class RequirementListComponent implements OnInit {
   get filteredSheets(): RequirementSheetRecord[] {
     let list = [...this.sheets];
 
+    if (this.isSamplingJobCardView) {
+      list = list.filter(
+        (s) => (s.source || '').trim().toLowerCase() === 'sampling_fabric_requirement' || (s.id || '').startsWith('sampling_')
+      );
+    }
+
     if (this.searchQuery?.trim()) {
       const q = this.searchQuery.trim().toLowerCase();
       list = list.filter(
@@ -217,6 +230,21 @@ export class RequirementListComponent implements OnInit {
     }
 
     return list;
+  }
+
+  get pageTitle(): string {
+    return this.isSamplingJobCardView ? 'Sampling Job Card' : 'Requirement Sheets & BOM Planning';
+  }
+
+  get pageSubtitle(): string {
+    return this.isSamplingJobCardView
+      ? 'Sampling se aayi job requirements aur procurement status track karein'
+      : 'Manage material allocations and identify procurement needs';
+  }
+
+  openManualSamplingJobCardRaise(): void {
+    if (!this.storeId) return;
+    this.router.navigate(['/stores', this.storeId, 'manufacture-job-cards', 'raise']);
   }
 
   getInStockFor(comp: RequirementComponentDisplay): number {

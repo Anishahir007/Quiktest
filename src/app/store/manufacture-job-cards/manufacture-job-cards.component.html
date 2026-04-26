@@ -6,7 +6,7 @@
     </div>
     <button type="button" class="mjc-btn-primary mjc-btn-raise" (click)="goToRaisePage()">
       <i class="bi bi-plus-lg me-1"></i>
-      Raise Job Card
+      {{ isSamplingJobCardView ? 'Raise Sampling Job Card' : 'Raise Job Card' }}
     </button>
   </header>
 
@@ -33,7 +33,9 @@
         <div class="mjc-empty">
           <div class="mjc-empty-title">No job cards yet</div>
           <div class="mjc-empty-sub">Raise your first job card to start tracking issue/receive.</div>
-          <button type="button" class="mjc-btn-primary" (click)="goToRaisePage()">Raise Job Card</button>
+          <button type="button" class="mjc-btn-primary" (click)="goToRaisePage()">
+            {{ isSamplingJobCardView ? 'Raise Sampling Job Card' : 'Raise Job Card' }}
+          </button>
         </div>
       } @else {
         @for (j of filteredJobCards; track j.id) {

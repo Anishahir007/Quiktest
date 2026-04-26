@@ -67,7 +67,7 @@
               <input type="text" class="form-input" [(ngModel)]="initiatedBy" placeholder="e.g. Nisha" />
             </div>
             <div class="form-block">
-              <label class="form-label">Design Code (auto)</label>
+              <label class="form-label">Design Number / Style Number (auto)</label>
               <div class="code-row">
                 <input type="text" class="form-input" [(ngModel)]="styleNo" readonly />
                 <button type="button" class="btn btn-ghost sm" (click)="regenerateStyleCode()">Regenerate</button>
@@ -386,6 +386,15 @@
                       }
                     </select>
                   </div>
+                </div>
+                <div class="mat-cell">
+                  <label class="mat-label">Job requirement</label>
+                  <select class="form-input" [(ngModel)]="fr.jobRequirement" [disabled]="!canEditSampleFabricRequirements">
+                    <option value="">Select process</option>
+                    @for (jr of sampleJobRequirementOptions; track jr) {
+                      <option [value]="jr">{{ jr }}</option>
+                    }
+                  </select>
                 </div>
                 <div class="mat-cell">
                   <label class="mat-label">Quantity</label>
