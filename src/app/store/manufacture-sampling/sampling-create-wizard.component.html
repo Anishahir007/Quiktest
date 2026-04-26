@@ -254,7 +254,12 @@
               </div>
               <div class="mat-cell">
                 <label class="mat-label">Part (component)</label>
-                <input class="form-input" [(ngModel)]="r.partComponent" placeholder="Select component" />
+                <select class="form-input" [(ngModel)]="r.partComponent">
+                  <option value="">Select component</option>
+                  @for (pc of productComponentOptions; track pc) {
+                    <option [value]="pc">{{ pc }}</option>
+                  }
+                </select>
               </div>
               <div class="mat-cell wide">
                 <label class="mat-label">Material name</label>
@@ -267,9 +272,30 @@
               <div class="mat-cell">
                 <label class="mat-label">Material image</label>
                 <input #rawMatImageInput type="file" accept="image/*" class="hidden" (change)="onRawMaterialImageSelected($event, r.id)" />
-                <button type="button" class="raw-upload-btn" (click)="rawMatImageInput.click()">
-                  {{ uploadingRawMaterialImageId === r.id ? 'Uploading…' : (r.materialImage ? 'Replace image' : 'Upload image') }}
-                </button>
+                @if (uploadingRawMaterialImageId === r.id) {
+                  <button type="button" class="raw-upload-btn" (click)="rawMatImageInput.click()">Uploading…</button>
+                } @else if (r.materialImage) {
+                  <div class="raw-material-preview-wrap">
+                    <img
+                      [src]="r.materialImage"
+                      alt="Material preview"
+                      class="raw-material-preview"
+                      (click)="openRawMaterialPreview(r.materialImage)"
+                      title="Click to preview image"
+                    />
+                    <button
+                      type="button"
+                      class="raw-material-remove-btn"
+                      (click)="removeRawMaterialImage(r.id)"
+                      title="Remove image"
+                      aria-label="Remove image"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                } @else {
+                  <button type="button" class="raw-upload-btn" (click)="rawMatImageInput.click()">Upload image</button>
+                }
               </div>
               <div class="mat-cell">
                 <label class="mat-label">Usage/Pc</label>
@@ -627,4 +653,21 @@
       }
     </div>
   </div>
+
+  @if (rawMaterialPreviewUrl) {
+    <div class="raw-preview-popup" (click)="closeRawMaterialPreview()">
+      <div class="raw-preview-popup-card" (click)="$event.stopPropagation()">
+        <button
+          type="button"
+          class="raw-preview-close-btn"
+          (click)="closeRawMaterialPreview()"
+          aria-label="Close image preview"
+          title="Close preview"
+        >
+          ✕
+        </button>
+        <img [src]="rawMaterialPreviewUrl" alt="Material image preview" class="raw-preview-popup-image" />
+      </div>
+    </div>
+  }
 </div>

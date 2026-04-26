@@ -681,6 +681,93 @@ textarea.form-input {
   background: #f0fff4;
 }
 
+.raw-material-preview {
+  width: 50px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  cursor: pointer;
+  display: block;
+}
+
+.raw-material-preview-wrap {
+  position: relative;
+  width: 50px;
+  height: 50px;
+}
+
+.raw-material-remove-btn {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #fecdd3;
+  border-radius: 50%;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.raw-material-remove-btn:hover {
+  background: #ffe4e6;
+}
+
+.raw-preview-popup {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 1rem;
+}
+
+.raw-preview-popup-card {
+  position: relative;
+  max-width: min(90vw, 700px);
+  max-height: 85vh;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.raw-preview-popup-image {
+  display: block;
+  max-width: 100%;
+  max-height: 85vh;
+  object-fit: contain;
+}
+
+.raw-preview-close-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #e2e8f0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
 .color-upload-row {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(180px, 1.2fr);

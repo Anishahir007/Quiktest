@@ -175,6 +175,7 @@ export class SamplingCreateWizardComponent implements OnInit {
   uploadingPatternColorImageId = '';
   uploadingEmbroideryColorImageId = '';
   uploadingMockPunchColorImageId = '';
+  rawMaterialPreviewUrl = '';
   isBreakdownOpen = true;
 
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
@@ -961,6 +962,22 @@ export class SamplingCreateWizardComponent implements OnInit {
     this.productComponents = this.productComponents.filter((c) => c.id !== id);
   }
 
+  get productComponentOptions(): string[] {
+    const seen = new Set<string>();
+    const options: string[] = [];
+    for (const row of this.productComponents) {
+      const name = (row.componentName || '').trim();
+      const colour = (row.colour || '').trim();
+      if (!name && !colour) continue;
+      const label = name && colour ? `${name} / ${colour}` : name || colour;
+      const key = label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push(label);
+    }
+    return options;
+  }
+
   addMaterial(type: 'fabrics' | 'trims' | 'accessories'): void {
     const uom = type === 'fabrics' ? 'Meters' : 'Pcs';
     const row: MaterialEntry =
@@ -1105,6 +1122,23 @@ export class SamplingCreateWizardComponent implements OnInit {
         this.uploadingRawMaterialImageId = '';
         input.value = '';
       });
+  }
+
+  removeRawMaterialImage(rowId: string): void {
+    const row = this.rawMaterialRows.find((x) => x.id === rowId);
+    if (!row) return;
+    row.materialImage = '';
+    this.rawMaterialRows = [...this.rawMaterialRows];
+    this.toast.show('Material image removed', 'info');
+  }
+
+  openRawMaterialPreview(url: string): void {
+    if (!url) return;
+    this.rawMaterialPreviewUrl = url;
+  }
+
+  closeRawMaterialPreview(): void {
+    this.rawMaterialPreviewUrl = '';
   }
 
   addProcessCostRow(): void {
