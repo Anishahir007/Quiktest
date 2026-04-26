@@ -46,7 +46,12 @@
                 <td>
                   <div class="thumb-wrap">
                     @if (sample.image) {
-                      <img [src]="sample.image" alt="sample image" class="thumb" />
+                      <img
+                        [src]="sample.image"
+                        alt="sample image"
+                        class="thumb"
+                        (click)="openImagePreview(sample.image); $event.stopPropagation()"
+                      />
                     } @else {
                       <span class="thumb-placeholder">🖼</span>
                     }
@@ -58,8 +63,8 @@
                 <td>{{ sample.buyer || '—' }}</td>
                 <td>{{ sample.category || '—' }}</td>
                 <td>
-                  <span class="status-pill" [class.done]="sample.designApproval === 'Approved'" [class.progress]="sample.designApproval !== 'Approved'">
-                    {{ sample.samplingEntryStatus || (sample.designApproval === 'Approved' ? 'Completed' : 'In Progress') }}
+                  <span class="status-pill" [class.done]="getWorkflowStatusClass(sample) === 'done'" [class.progress]="getWorkflowStatusClass(sample) === 'progress'">
+                    {{ getWorkflowStatusLabel(sample) }}
                   </span>
                 </td>
                 <td>{{ sample.date || '—' }}</td>
@@ -96,7 +101,23 @@
             <div class="modal-left">
               <div class="image-zone" (click)="modalMode !== 'view' && triggerImageUpload()">
                 @if (currentSample.image) {
-                  <img [src]="currentSample.image" alt="Reference" class="image-preview" />
+                  <img
+                    [src]="currentSample.image"
+                    alt="Reference"
+                    class="image-preview"
+                    (click)="openImagePreview(currentSample.image); $event.stopPropagation()"
+                  />
+                  @if (modalMode !== 'view') {
+                    <button
+                      type="button"
+                      class="image-thumb-remove-btn"
+                      (click)="removeCurrentSampleImage(); $event.stopPropagation()"
+                      aria-label="Remove image"
+                      title="Remove image"
+                    >
+                      ✕
+                    </button>
+                  }
                 } @else {
                   <div class="image-placeholder">
                     <div class="image-icon">🖼</div>
@@ -456,6 +477,23 @@
           </div>
           <button type="button" class="btn btn-close-sheet" (click)="closeCostSheet()">Close Analysis</button>
         </div>
+      </div>
+    </div>
+  }
+
+  @if (imagePreviewUrl) {
+    <div class="raw-preview-popup" (click)="closeImagePreview()">
+      <div class="raw-preview-popup-card" (click)="$event.stopPropagation()">
+        <button
+          type="button"
+          class="raw-preview-close-btn"
+          (click)="closeImagePreview()"
+          aria-label="Close image preview"
+          title="Close preview"
+        >
+          ✕
+        </button>
+        <img [src]="imagePreviewUrl" alt="Image preview" class="raw-preview-popup-image" />
       </div>
     </div>
   }

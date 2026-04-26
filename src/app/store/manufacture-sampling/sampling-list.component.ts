@@ -78,6 +78,9 @@ export interface SampleRecord {
   targetPrice?: number;
   samplingEntryStatus?: string;
   productComponents?: { name: string; colour: string }[];
+  workflowStage?: string;
+  workflowStatus?: string;
+  workflowTimeline?: any[];
 }
 
 interface FabricMasterEntry {
@@ -166,6 +169,7 @@ export class SamplingListComponent implements OnInit {
   fabricMasters: FabricMasterEntry[] = [];
 
   uploadingImage = false;
+  imagePreviewUrl = '';
   canCreateSamplingEntry = true;
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('costSheetPdfContent') costSheetPdfRef?: ElementRef<HTMLElement>;
@@ -203,6 +207,18 @@ export class SamplingListComponent implements OnInit {
     return role === 'designer master' || role === 'desinger master';
   }
 
+  private isDesignerRole(role: string): boolean {
+    return role === 'designer' || role === 'desinger';
+  }
+
+  private isProductionManagerRole(role: string): boolean {
+    return role === 'production master' || role === 'production manager';
+  }
+
+  private isAdminRole(role: string): boolean {
+    return role === 'admin' || role === 'administrator' || role.includes('admin');
+  }
+
   private async resolveRolePermissions(): Promise<void> {
     try {
       const uid = await this.authService.getCurrentUserId();
@@ -221,9 +237,11 @@ export class SamplingListComponent implements OnInit {
           if (storeRole) role = storeRole;
         }
       }
-      this.canCreateSamplingEntry = !this.isDesignerMasterRole(role);
+      // Create is allowed for Designer Master, Production Manager, and Admin panel users.
+      this.canCreateSamplingEntry =
+        this.isDesignerMasterRole(role) || this.isProductionManagerRole(role) || this.isAdminRole(role);
     } catch {
-      this.canCreateSamplingEntry = true;
+      this.canCreateSamplingEntry = false;
     }
   }
 
@@ -373,15 +391,50 @@ export class SamplingListComponent implements OnInit {
             colour: String(p['colour'] ?? ''),
           }))
         : undefined,
+      workflowStage: d['workflowStage'] != null ? String(d['workflowStage']) : undefined,
+      workflowStatus: d['workflowStatus'] != null ? String(d['workflowStatus']) : undefined,
+      workflowTimeline: Array.isArray(d['workflowTimeline']) ? d['workflowTimeline'] : undefined,
     };
     sample.timeline = deriveTimeline(sample);
     return sample;
   }
 
+  getWorkflowStatusLabel(sample: SampleRecord): string {
+    const stage = String(sample.workflowStage || '').toLowerCase();
+    const status = String(sample.workflowStatus || '').toLowerCase();
+    const timeline = Array.isArray(sample.workflowTimeline) ? sample.workflowTimeline : [];
+    const lastAction = timeline.length ? String(timeline[timeline.length - 1]?.action || '').toLowerCase() : '';
+
+    if (lastAction === 'submitted_for_designer_master' || status.includes('pending_designer_master')) {
+      return 'BOM Approval Submitted';
+    }
+    if (lastAction === 'submitted_for_production_master' || status.includes('pending_production_master')) {
+      return 'BOM Approved';
+    }
+    if (lastAction === 'submitted_for_founder' || status.includes('pending_founder')) {
+      return 'Awaiting Founder Approval';
+    }
+    if (lastAction === 'final_approved' || stage === 'completed' || status === 'approved') {
+      return 'Completed';
+    }
+    if (stage === 'color_update_requested' || status.includes('color_update')) {
+      return 'Color Update Required';
+    }
+    if ((sample.samplingEntryStatus || '').trim()) return String(sample.samplingEntryStatus);
+    if (sample.designApproval === 'Approved') return 'Completed';
+    return 'In Progress';
+  }
+
+  getWorkflowStatusClass(sample: SampleRecord): 'done' | 'progress' {
+    const label = this.getWorkflowStatusLabel(sample).toLowerCase();
+    if (label === 'completed' || label === 'bom approved') return 'done';
+    return 'progress';
+  }
+
   goToCreateWizard(): void {
     if (!this.storeId) return;
     if (!this.canCreateSamplingEntry) {
-      this.toast.show('Designer Master can only update sample approvals', 'error');
+      this.toast.show('Only Designer / Designer Master can create a new sample entry', 'error');
       return;
     }
     this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'create']);
@@ -511,6 +564,17 @@ export class SamplingListComponent implements OnInit {
   closeModal(): void {
     if (this.saving) return;
     this.showModal = false;
+    this.closeImagePreview();
+  }
+
+  openImagePreview(url: string | null | undefined): void {
+    const safe = String(url || '').trim();
+    if (!safe) return;
+    this.imagePreviewUrl = safe;
+  }
+
+  closeImagePreview(): void {
+    this.imagePreviewUrl = '';
   }
 
   addMaterial(type: 'fabrics' | 'trims' | 'accessories'): void {
@@ -585,6 +649,14 @@ export class SamplingListComponent implements OnInit {
         this.uploadingImage = false;
         input.value = '';
       });
+  }
+
+  removeCurrentSampleImage(): void {
+    const currentImage = String(this.currentSample.image || '').trim();
+    if (!currentImage) return;
+    if (this.imagePreviewUrl === currentImage) this.closeImagePreview();
+    this.currentSample = { ...this.currentSample, image: '' };
+    this.toast.show('Image removed', 'info');
   }
 
   save(): void {

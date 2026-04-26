@@ -1,4 +1,4 @@
-export type SamplingWorkflowRole = 'designer' | 'designer_master' | 'production_master';
+export type SamplingWorkflowRole = 'designer' | 'designer_master' | 'production_master' | 'founder';
 
 export interface SamplingFlowStep {
   no: number;
@@ -25,8 +25,8 @@ export const SAMPLING_FLOW_STEPS: SamplingFlowStep[] = [
   { no: 16, title: 'Sample Checking', owner: 'Production Master' },
   { no: 17, title: 'Corrections / Modifications', owner: 'Production Master' },
   { no: 18, title: 'Costing Preparation', owner: 'Production Master' },
-  { no: 19, title: 'Final Sample Approval', owner: 'Production Master' },
-  { no: 20, title: 'Final Quantity & Production End Date', owner: 'Production Master' },
+  { no: 19, title: 'Final Sample Approval', owner: 'Founder' },
+  { no: 20, title: 'Final Quantity & Production End Date', owner: 'Founder' },
 ];
 
 export function getStepTitle(stepNo: number): string {

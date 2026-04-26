@@ -4,12 +4,12 @@
       <p class="wiz-kicker">Factory Production Module · Sampling Stage</p>
       <h1 class="wiz-title">{{ isUpdateMode ? 'Update Sampling Information' : 'Create New Sample Entry' }}</h1>
       <p class="wiz-sub">
-        @if (currentWorkflowRole === 'designer') {
-          Work on Request, Design and Materials. Submit to Designer Master for next stage.
-        } @else if (currentWorkflowRole === 'designer_master') {
-          Process stage unlocked. You can also edit Request, Design and Materials before forwarding.
+        @if (currentWorkflowRole === 'designer_master') {
+          Designer Master mode is active. You can work on Step 1 to Step 4 before forwarding.
+        } @else if (currentWorkflowRole === 'founder') {
+          Founder mode is active. Final approval/reject decision is controlled here.
         } @else {
-          Final production stage unlocked. You can update all steps and finalize.
+          Production Manager mode is active. You can update all Step 1 to Step 5 and send to Founder.
         }
       </p>
     </div>
@@ -42,7 +42,16 @@
         <div class="wiz-col-left">
           <div class="image-zone" (click)="triggerImageUpload()">
             @if (image) {
-              <img [src]="image" alt="Reference" class="image-preview" />
+              <img [src]="image" alt="Reference" class="image-preview" (click)="openRawMaterialPreview(image); $event.stopPropagation()" />
+              <button
+                type="button"
+                class="image-thumb-remove-btn"
+                (click)="removeReferenceImage(); $event.stopPropagation()"
+                aria-label="Remove reference image"
+                title="Remove image"
+              >
+                ✕
+              </button>
             } @else {
               <div class="image-placeholder">
                 <div class="image-icon">🖼</div>
@@ -88,7 +97,7 @@
             </div>
             <div class="form-block">
               <label class="form-label">Status</label>
-              <select class="form-input" [(ngModel)]="samplingEntryStatus">
+              <select class="form-input" [(ngModel)]="samplingEntryStatus" [disabled]="currentWorkflowRole !== 'founder'">
                 @for (st of entryStatuses; track st) {
                   <option [value]="st">{{ st }}</option>
                 }
@@ -181,7 +190,21 @@
           <h3 class="design-head">Design Sketch</h3>
           <div class="image-zone sketch-zone" (click)="triggerDesignSketchUpload()">
             @if (designSketchUrl) {
-              <img [src]="designSketchUrl" alt="Design sketch" class="image-preview" />
+              <img
+                [src]="designSketchUrl"
+                alt="Design sketch"
+                class="image-preview"
+                (click)="openRawMaterialPreview(designSketchUrl); $event.stopPropagation()"
+              />
+              <button
+                type="button"
+                class="image-thumb-remove-btn"
+                (click)="removeDesignSketch(); $event.stopPropagation()"
+                aria-label="Remove design sketch"
+                title="Remove sketch"
+              >
+                ✕
+              </button>
             } @else {
               <div class="image-placeholder">
                 <div class="image-icon">🖼</div>
@@ -488,7 +511,16 @@
                 <label class="form-label">Completed pattern image</label>
                 <div class="image-zone sketch-zone" (click)="triggerPatternImageUpload()">
                   @if (patternImage) {
-                    <img [src]="patternImage" alt="Pattern image" class="image-preview" />
+                    <img [src]="patternImage" alt="Pattern image" class="image-preview" (click)="openRawMaterialPreview(patternImage); $event.stopPropagation()" />
+                    <button
+                      type="button"
+                      class="image-thumb-remove-btn"
+                      (click)="removeProcessImage('pattern'); $event.stopPropagation()"
+                      aria-label="Remove pattern image"
+                      title="Remove image"
+                    >
+                      ✕
+                    </button>
                   } @else {
                     <div class="image-placeholder">
                       <div class="image-icon">⬆</div>
@@ -537,7 +569,16 @@
                 <label class="form-label">Embroidery swatch image</label>
                 <div class="image-zone sketch-zone" (click)="triggerEmbroideryImageUpload()">
                   @if (embroideryImage) {
-                    <img [src]="embroideryImage" alt="Embroidery image" class="image-preview" />
+                    <img [src]="embroideryImage" alt="Embroidery image" class="image-preview" (click)="openRawMaterialPreview(embroideryImage); $event.stopPropagation()" />
+                    <button
+                      type="button"
+                      class="image-thumb-remove-btn"
+                      (click)="removeProcessImage('embroidery'); $event.stopPropagation()"
+                      aria-label="Remove embroidery image"
+                      title="Remove image"
+                    >
+                      ✕
+                    </button>
                   } @else {
                     <div class="image-placeholder">
                       <div class="image-icon">⬆</div>
@@ -586,7 +627,16 @@
                 <label class="form-label">Mock piece/swatch image</label>
                 <div class="image-zone sketch-zone" (click)="triggerMockPunchImageUpload()">
                   @if (mockPunchImage) {
-                    <img [src]="mockPunchImage" alt="Mock punch image" class="image-preview" />
+                    <img [src]="mockPunchImage" alt="Mock punch image" class="image-preview" (click)="openRawMaterialPreview(mockPunchImage); $event.stopPropagation()" />
+                    <button
+                      type="button"
+                      class="image-thumb-remove-btn"
+                      (click)="removeProcessImage('mockPunch'); $event.stopPropagation()"
+                      aria-label="Remove mock punch image"
+                      title="Remove image"
+                    >
+                      ✕
+                    </button>
                   } @else {
                     <div class="image-placeholder">
                       <div class="image-icon">⬆</div>
@@ -633,6 +683,28 @@
                       <div class="color-upload-row">
                         <input type="text" class="form-input color-name-input" [ngModel]="c.colorName" readonly />
                         <input type="text" class="form-input color-value-input" [ngModel]="c.colorValue" readonly />
+                        <div class="color-image-cell">
+                          @if (c.imageUrl) {
+                            <div class="raw-material-preview-wrap">
+                              <img
+                                [src]="c.imageUrl"
+                                alt="Mock punch color image"
+                                class="raw-material-preview"
+                                (click)="openRawMaterialPreview(c.imageUrl)"
+                                title="Click to preview image"
+                              />
+                              <button
+                                type="button"
+                                class="raw-material-remove-btn"
+                                (click)="removeMockPunchColorImageByColor(c.colorName, c.colorValue)"
+                                title="Remove image"
+                                aria-label="Remove image"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          }
+                        </div>
                         <input #mockColorInput type="file" accept="image/*" class="hidden" (change)="onMockPunchColorImageSelectedByColor($event, c.colorName, c.colorValue)" />
                         <button type="button" class="raw-upload-btn color-upload-btn" (click)="mockColorInput.click()">
                           {{ uploadingMockPunchColorImageId === (c.colorName.toLowerCase().trim() + '__' + c.colorValue.toLowerCase().trim()) ? 'Uploading…' : (c.imageUrl ? 'Replace image' : 'Upload image') }}
@@ -656,7 +728,16 @@
           <h3 class="design-head">Finished Sample Image</h3>
           <div class="image-zone sketch-zone" (click)="triggerFinishedImageUpload()">
             @if (finishedSampleImage) {
-              <img [src]="finishedSampleImage" alt="Finished sample" class="image-preview" />
+              <img [src]="finishedSampleImage" alt="Finished sample" class="image-preview" (click)="openRawMaterialPreview(finishedSampleImage); $event.stopPropagation()" />
+              <button
+                type="button"
+                class="image-thumb-remove-btn"
+                (click)="removeFinishedImage(); $event.stopPropagation()"
+                aria-label="Remove finished image"
+                title="Remove image"
+              >
+                ✕
+              </button>
             } @else {
               <div class="image-placeholder">
                 <div class="image-icon">🖼</div>

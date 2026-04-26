@@ -32,6 +32,8 @@ interface SamplingStyleRow {
   totalQty: number;
   sampleFabricRequirements: any[];
   rawMaterialCosting: any[];
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 interface MaterialRow {
@@ -201,13 +203,30 @@ export class ManufactureJobCardRaiseComponent implements OnInit {
             sampleName: String(data['sampleName'] ?? '').trim(),
             totalQty: Number(data['totalQty'] || 0),
             sampleFabricRequirements: Array.isArray(data['sampleFabricRequirements']) ? data['sampleFabricRequirements'] : [],
-            rawMaterialCosting: Array.isArray(data['rawMaterialCosting']) ? data['rawMaterialCosting'] : []
+            rawMaterialCosting: Array.isArray(data['rawMaterialCosting']) ? data['rawMaterialCosting'] : [],
+            createdAt: data['createdAt'],
+            updatedAt: data['updatedAt'],
           };
         })
-        .filter((s) => !!s.styleNo);
+        .filter((s) => !!s.styleNo)
+        .sort((a, b) => this.toMillis(b.updatedAt || b.createdAt) - this.toMillis(a.updatedAt || a.createdAt));
     } catch (e) {
       console.error(e);
     }
+  }
+
+  private toMillis(v: any): number {
+    if (!v) return 0;
+    if (typeof v?.toDate === 'function') {
+      try {
+        return v.toDate().getTime();
+      } catch {
+        return 0;
+      }
+    }
+    if (v instanceof Date) return v.getTime();
+    const n = new Date(v).getTime();
+    return Number.isFinite(n) ? n : 0;
   }
 
   private async loadMaterials(): Promise<void> {

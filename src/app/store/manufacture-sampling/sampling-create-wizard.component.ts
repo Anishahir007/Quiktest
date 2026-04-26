@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
 import {
   Firestore,
   collection,
@@ -21,6 +21,7 @@ import { AuthService } from '../../services/auth.service';
 import { SamplingWorkflowRole, getStepTitle } from './sampling-workflow.config';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { Subscription } from 'rxjs';
 
 /** Mirrors sampling list material row shape for Firestore compatibility. */
 export interface MaterialEntry {
@@ -168,9 +169,9 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     { n: 4, label: 'Process' },
     { n: 5, label: 'Finish' },
   ];
-  currentWorkflowRole: SamplingWorkflowRole = 'designer';
+  currentWorkflowRole: SamplingWorkflowRole = 'designer_master';
   maxAccessibleStep = 3;
-  workflowStage = 'designer_draft';
+  workflowStage = 'designer_master_draft';
   workflowStatus = 'draft';
   workflowStepNo = 1;
   workflowStepTitle = getStepTitle(1);
@@ -202,6 +203,9 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     [];
   fabricMasters: FabricMasterEntry[] = [];
   vendorOptions: string[] = [];
+  private routeEventsSub?: Subscription;
+  private autoDraftSaving = false;
+  private readonly localDraftKeyPrefix = 'sampling_wizard_local_draft_';
   private onWindowFocusHandler = () => {
     if (!this.storeId) return;
     void this.loadVendorOptions();
@@ -318,10 +322,20 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.initializeWizard();
     window.addEventListener('focus', this.onWindowFocusHandler);
+    this.routeEventsSub = this.router.events.subscribe((evt) => {
+      if (!(evt instanceof NavigationStart)) return;
+      void this.autoSaveDraftOnExit();
+    });
   }
 
   ngOnDestroy(): void {
     window.removeEventListener('focus', this.onWindowFocusHandler);
+    this.routeEventsSub?.unsubscribe();
+  }
+
+  @HostListener('window:beforeunload')
+  onBeforeUnloadBackupDraft(): void {
+    this.saveDraftToLocalCache();
   }
 
   private async initializeWizard(): Promise<void> {
@@ -345,11 +359,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.currentStep = this.maxAccessibleStep;
       await this.loadSampleForUpdate(sampleId);
     } else {
-      if (this.currentWorkflowRole === 'designer_master') {
-        this.toast.show('Designer Master cannot create new sample entries', 'error');
-        await this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'approvals']);
-        return;
-      }
+      this.restoreDraftFromLocalCache();
       this.currentStep = Math.min(this.currentStep, this.maxAccessibleStep);
     }
   }
@@ -364,7 +374,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         return;
       }
       const d = snap.data() as any;
-      this.workflowStage = String(d['workflowStage'] ?? 'designer_draft');
+      this.workflowStage = String(d['workflowStage'] ?? 'designer_master_draft');
       this.workflowStatus = String(d['workflowStatus'] ?? 'draft');
       this.workflowStepNo = Number(d['workflowStepNo'] || this.workflowStepNo || 1);
       this.workflowStepTitle = String(d['workflowStepTitle'] || getStepTitle(this.workflowStepNo));
@@ -600,8 +610,8 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.maxAccessibleStep = this.getMaxStepForRole(this.currentWorkflowRole, this.workflowStage, this.workflowStatus);
     } catch (e) {
       console.warn('Failed to resolve sampling workflow role', e);
-      this.currentWorkflowRole = 'designer';
-      this.maxAccessibleStep = this.getMaxStepForRole('designer', this.workflowStage, this.workflowStatus);
+      this.currentWorkflowRole = 'designer_master';
+      this.maxAccessibleStep = this.getMaxStepForRole('designer_master', this.workflowStage, this.workflowStatus);
     }
   }
 
@@ -610,8 +620,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   private mapRoleToSamplingWorkflowRole(role: string): SamplingWorkflowRole {
+    if (role.includes('founder') || role.includes('admin') || role.includes('administrator')) return 'founder';
     if (role.includes('production master') || role.includes('production-master')) return 'production_master';
     if (
+      role.includes('designer') ||
+      role.includes('desinger') ||
       role.includes('designer master') ||
       role.includes('designer-master') ||
       role.includes('desinger master') ||
@@ -619,13 +632,13 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     ) {
       return 'designer_master';
     }
-    return 'designer';
+    return 'designer_master';
   }
 
   private getBaseMaxStepForRole(role: SamplingWorkflowRole): number {
+    if (role === 'founder') return 5;
     if (role === 'production_master') return 5;
-    if (role === 'designer_master') return 4;
-    return 3;
+    return 4;
   }
 
   private getMaxStepForRole(
@@ -637,13 +650,17 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     const st = String(status || '').toLowerCase();
     // After final approval, keep full workflow open for view/update for all roles.
     if (s === 'completed' || st === 'approved') return 5;
-    // When production requests color updates, allow both designer roles to update complete process context.
-    if (s === 'color_update_requested' && (role === 'designer' || role === 'designer_master')) return 5;
+    // When production requests color updates, allow designer master to update complete process context.
+    if (s === 'color_update_requested' && role === 'designer_master') return 5;
     return this.getBaseMaxStepForRole(role);
   }
 
   private getSuggestedStartStep(stage: string): number {
     const s = String(stage || '').toLowerCase();
+    if (this.currentWorkflowRole === 'founder') {
+      if (s === 'ready_for_founder' || s === 'completed') return 5;
+      return 5;
+    }
     if (this.currentWorkflowRole === 'production_master') {
       if (s === 'ready_for_production_master' || s === 'production_review' || s === 'completed') return 5;
       return 4;
@@ -663,11 +680,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   get finalActionLabel(): string {
-    if (this.currentWorkflowRole === 'designer') {
-      return this.saving ? 'Sending…' : 'Send To Designer Master Approval';
-    }
     if (this.currentWorkflowRole === 'designer_master') {
-      return this.saving ? 'Sending…' : 'Send To Production Master';
+      return this.saving ? 'Sending…' : 'Send To Production Manager';
+    }
+    if (this.currentWorkflowRole === 'production_master') {
+      return this.saving ? 'Sending…' : 'Send To Founder';
     }
     return this.saving ? 'Saving…' : 'Finalize & Save Sample';
   }
@@ -678,20 +695,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
 
   private roleDisplay(role: SamplingWorkflowRole): string {
     if (role === 'designer_master') return 'Designer Master';
-    if (role === 'production_master') return 'Production Master';
-    return 'Designer';
+    if (role === 'production_master') return 'Production Manager';
+    return 'Founder';
   }
 
   private transitionForCurrentAction(): { stage: string; status: string; stepNo: number; action: string; note: string } {
-    if (this.currentWorkflowRole === 'designer' && this.currentStep === 3) {
-      return {
-        stage: 'ready_for_designer_master',
-        status: 'pending_designer_master',
-        stepNo: 7,
-        action: 'submitted_for_designer_master',
-        note: 'Submitted after designer stages.',
-      };
-    }
     if (this.currentWorkflowRole === 'designer_master' && this.currentStep === 4) {
       return {
         stage: 'ready_for_production_master',
@@ -703,15 +711,24 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     }
     if (this.currentWorkflowRole === 'production_master' && this.currentStep === 5) {
       return {
+        stage: 'ready_for_founder',
+        status: 'pending_founder',
+        stepNo: 19,
+        action: 'submitted_for_founder',
+        note: 'Submitted by production manager for founder final decision.',
+      };
+    }
+    if (this.currentWorkflowRole === 'founder' && this.currentStep === 5) {
+      return {
         stage: 'completed',
         status: 'approved',
         stepNo: 20,
         action: 'final_approved',
-        note: 'Final sample approval completed.',
+        note: 'Final sample approval completed by founder.',
       };
     }
     return {
-      stage: this.workflowStage || 'designer_draft',
+      stage: this.workflowStage || 'designer_master_draft',
       status: this.workflowStatus || 'draft',
       stepNo: this.workflowStepNo || 1,
       action: this.isUpdateMode ? 'updated' : 'created',
@@ -862,6 +879,18 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         this.uploadingMockPunchColorImageId = '';
         input.value = '';
       });
+  }
+
+  removeMockPunchColorImageByColor(colorName: string, colorValue: string): void {
+    const key = `${String(colorName || '').toLowerCase().trim()}__${String(colorValue || '').toLowerCase().trim()}`;
+    if (!key) return;
+    const rows = [...(this.mockPunchColorImages || [])];
+    const idx = rows.findIndex((r) => String(r.id || '') === key);
+    if (idx < 0 || !rows[idx].imageUrl) return;
+    if (this.rawMaterialPreviewUrl === rows[idx].imageUrl) this.closeRawMaterialPreview();
+    rows[idx] = { ...rows[idx], imageUrl: '' };
+    this.mockPunchColorImages = rows;
+    this.toast.show('Mock punch color image removed', 'info');
   }
 
   private validateColorUpdateCompletion(): boolean {
@@ -1092,19 +1121,19 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   get canEditSampleFabricRequirements(): boolean {
-    return this.isUpdateMode && this.currentWorkflowRole === 'designer_master';
+    return this.currentWorkflowRole === 'designer_master';
   }
 
   get canViewSampleFabricRequirements(): boolean {
-    if (!this.isUpdateMode) return false;
     if (this.currentWorkflowRole === 'designer_master') return true;
-    if (this.currentWorkflowRole === 'designer' || this.currentWorkflowRole === 'production_master') {
+    if (this.currentWorkflowRole === 'production_master') {
       return this.sampleFabricRequirementRows.length > 0;
     }
     return false;
   }
 
   get canSendSampleRequirements(): boolean {
+    if (!this.isUpdateMode) return false;
     if (!this.canEditSampleFabricRequirements) return false;
     if (!this.sampleFabricRequirementRows.length) return false;
     return this.sampleFabricRequirementRows.every((x) => {
@@ -1349,12 +1378,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         'New sample requirement sent',
         `${this.sampleName || this.styleNo} requirement has been sent to Requirement Sheets & BOM Planning.`
       );
-      await this.pushWorkflowNotification(
-        this.updateSampleId,
-        'designer',
-        'Sample requirement synced',
-        `${this.sampleName || this.styleNo} requirement is synced to Requirement Sheets & BOM Planning.`
-      );
       this.toast.show('Requirement sheet synced successfully', 'success');
     } catch (e) {
       console.error(e);
@@ -1484,6 +1507,13 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       });
   }
 
+  removeReferenceImage(): void {
+    if (!this.image) return;
+    if (this.rawMaterialPreviewUrl === this.image) this.closeRawMaterialPreview();
+    this.image = '';
+    this.toast.show('Reference image removed', 'info');
+  }
+
   triggerDesignSketchUpload(): void {
     this.designSketchInputRef?.nativeElement?.click();
   }
@@ -1517,6 +1547,13 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       });
   }
 
+  removeDesignSketch(): void {
+    if (!this.designSketchUrl) return;
+    if (this.rawMaterialPreviewUrl === this.designSketchUrl) this.closeRawMaterialPreview();
+    this.designSketchUrl = '';
+    this.toast.show('Design sketch removed', 'info');
+  }
+
   triggerFinishedImageUpload(): void {
     this.finishedImageInputRef?.nativeElement?.click();
   }
@@ -1548,6 +1585,13 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         this.uploadingFinishedImage = false;
         input.value = '';
       });
+  }
+
+  removeFinishedImage(): void {
+    if (!this.finishedSampleImage) return;
+    if (this.rawMaterialPreviewUrl === this.finishedSampleImage) this.closeRawMaterialPreview();
+    this.finishedSampleImage = '';
+    this.toast.show('Finished image removed', 'info');
   }
 
   private uploadProcessImage(
@@ -1610,6 +1654,26 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
 
   onMockPunchImageSelected(event: Event): void {
     this.uploadProcessImage(event, 'mockPunch');
+  }
+
+  removeProcessImage(target: 'pattern' | 'embroidery' | 'mockPunch'): void {
+    if (target === 'pattern' && this.patternImage) {
+      if (this.rawMaterialPreviewUrl === this.patternImage) this.closeRawMaterialPreview();
+      this.patternImage = '';
+      this.toast.show('Pattern image removed', 'info');
+      return;
+    }
+    if (target === 'embroidery' && this.embroideryImage) {
+      if (this.rawMaterialPreviewUrl === this.embroideryImage) this.closeRawMaterialPreview();
+      this.embroideryImage = '';
+      this.toast.show('Embroidery image removed', 'info');
+      return;
+    }
+    if (target === 'mockPunch' && this.mockPunchImage) {
+      if (this.rawMaterialPreviewUrl === this.mockPunchImage) this.closeRawMaterialPreview();
+      this.mockPunchImage = '';
+      this.toast.show('Mock punch image removed', 'info');
+    }
   }
 
   setProcessApproval(
@@ -1758,13 +1822,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         'Color update requested by production master',
         `${this.sampleName || this.styleNo}: please upload color-wise Pattern/Embroidery/Mock Punch images.`
       );
-      await this.pushWorkflowNotification(
-        this.updateSampleId,
-        'designer',
-        'Color update requested by production master',
-        `${this.sampleName || this.styleNo}: color-wise process update is required.`
-      );
-      this.toast.show('Sent back to Designer + Designer Master for color update', 'success');
+      this.toast.show('Sent back to Designer Master for color update', 'success');
       await this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'approvals']);
     } catch (e) {
       console.error(e);
@@ -1825,7 +1883,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
 
   private async pushWorkflowNotification(
     sampleId: string,
-    targetRole: 'designer' | 'designer master' | 'production master',
+    targetRole: 'designer master' | 'production master' | 'founder',
     title: string,
     message: string
   ): Promise<void> {
@@ -1900,6 +1958,182 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     return value;
   }
 
+  private hasDraftContent(): boolean {
+    if ((this.sampleName || '').trim()) return true;
+    if ((this.initiatedBy || '').trim()) return true;
+    if ((this.category || '').trim()) return true;
+    if ((this.buyer || '').trim()) return true;
+    if ((this.patternInput || '').trim()) return true;
+    if ((this.buyerComments || '').trim()) return true;
+    if ((this.image || '').trim()) return true;
+    if ((this.designSketchUrl || '').trim()) return true;
+    if ((this.finishedSampleImage || '').trim()) return true;
+    if ((this.productComponents || []).some((x) => (x.componentName || '').trim() || (x.colour || '').trim())) return true;
+    if ((this.rawMaterialRows || []).some((x) => (x.materialName || '').trim())) return true;
+    if ((this.sampleFabricRequirementRows || []).some((x) => (x.materialName || '').trim() || Number(x.quantity || 0) > 0)) return true;
+    if ((this.additionalColors || []).some((x) => (x.colorName || '').trim() || (x.colorValue || '').trim())) return true;
+    return false;
+  }
+
+  private getLocalDraftKey(): string {
+    return `${this.localDraftKeyPrefix}${this.storeId || 'default'}`;
+  }
+
+  private saveDraftToLocalCache(): void {
+    if (!this.storeId) return;
+    if (!this.hasDraftContent()) return;
+    try {
+      const codes = this.resolveCodesForSave();
+      const snapshot = {
+        styleNo: codes.styleNo,
+        designNo: codes.designNo,
+        sampleName: this.sampleName,
+        initiatedBy: this.initiatedBy,
+        sku: this.sku,
+        buyer: this.buyer,
+        category: this.category,
+        season: this.season,
+        targetPrice: this.targetPrice,
+        samplingEntryStatus: this.samplingEntryStatus,
+        image: this.image,
+        designSketchUrl: this.designSketchUrl,
+        finishedSampleImage: this.finishedSampleImage,
+        patternInput: this.patternInput,
+        buyerComments: this.buyerComments,
+        productComponents: this.productComponents,
+        rawMaterialRows: this.rawMaterialRows,
+        sampleFabricRequirementRows: this.sampleFabricRequirementRows,
+        additionalColors: this.additionalColors,
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(this.getLocalDraftKey(), JSON.stringify(snapshot));
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  private restoreDraftFromLocalCache(): void {
+    if (!this.storeId || this.isUpdateMode) return;
+    try {
+      const raw = localStorage.getItem(this.getLocalDraftKey());
+      if (!raw) return;
+      const d = JSON.parse(raw) as any;
+      if (!d || typeof d !== 'object') return;
+      if ((this.sampleName || '').trim()) return;
+      this.styleNo = String(d.styleNo ?? this.styleNo);
+      this.designNo = String(d.designNo ?? this.designNo);
+      this.sampleName = String(d.sampleName ?? this.sampleName);
+      this.initiatedBy = String(d.initiatedBy ?? this.initiatedBy);
+      this.sku = String(d.sku ?? this.sku);
+      this.buyer = String(d.buyer ?? this.buyer);
+      this.category = String(d.category ?? this.category);
+      this.season = String(d.season ?? this.season);
+      this.targetPrice = d.targetPrice != null ? Number(d.targetPrice) : this.targetPrice;
+      this.samplingEntryStatus = String(d.samplingEntryStatus ?? this.samplingEntryStatus);
+      this.image = String(d.image ?? this.image);
+      this.designSketchUrl = String(d.designSketchUrl ?? this.designSketchUrl);
+      this.finishedSampleImage = String(d.finishedSampleImage ?? this.finishedSampleImage);
+      this.patternInput = String(d.patternInput ?? this.patternInput);
+      this.buyerComments = String(d.buyerComments ?? this.buyerComments);
+      if (Array.isArray(d.productComponents) && d.productComponents.length) this.productComponents = d.productComponents;
+      if (Array.isArray(d.rawMaterialRows) && d.rawMaterialRows.length) this.rawMaterialRows = d.rawMaterialRows;
+      if (Array.isArray(d.sampleFabricRequirementRows)) this.sampleFabricRequirementRows = d.sampleFabricRequirementRows;
+      if (Array.isArray(d.additionalColors)) this.additionalColors = d.additionalColors;
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  private buildAutoDraftPayload(codes: { styleNo: string; designNo: string }): any {
+    return this.stripUndefinedDeep({
+      styleNo: (codes.styleNo || '').trim(),
+      designNo: (codes.designNo || '').trim(),
+      sampleName: (this.sampleName || '').trim(),
+      sku: (this.sku || '').trim(),
+      image: (this.image || '').trim(),
+      buyer: (this.buyer || '').trim(),
+      initiatedBy: (this.initiatedBy || '').trim(),
+      category: (this.category || '').trim(),
+      season: (this.season || '').trim(),
+      samplingEntryStatus: 'Draft',
+      workflowStage: this.workflowStage || 'designer_master_draft',
+      workflowStatus: this.workflowStatus || 'draft',
+      workflowStepNo: this.workflowStepNo || 1,
+      workflowStepTitle: this.workflowStepTitle || getStepTitle(this.workflowStepNo || 1),
+      patternInput: (this.patternInput || '').trim(),
+      designSketch: (this.designSketchUrl || '').trim(),
+      finishedSampleImage: (this.finishedSampleImage || '').trim(),
+      targetPrice: Number(this.targetPrice || 0),
+      colours: this.buildColoursFromComponents(),
+      productComponents: this.buildProductComponentsPayload(),
+      customStyleDetails: this.buildCustomStyleDetailsPayload(),
+      rawMaterialCosting: this.rawMaterialRows.map((r) => ({
+        type: r.type,
+        partComponent: (r.partComponent || '').trim(),
+        materialName: (r.materialName || '').trim(),
+        colorCodeOrName: (r.colorCodeOrName || '').trim(),
+        materialImage: (r.materialImage || '').trim(),
+        usagePerPc: Number(r.usagePerPc || 0),
+        uom: (r.uom || '').trim(),
+        extraFabricPct: Number(r.extraFabricPct || 0),
+        rate: Number(r.rate || 0),
+        totalCostPerPc: this.getRawMaterialTotal(r),
+      })),
+      sampleFabricRequirements: this.sampleFabricRequirementRows
+        .filter(
+          (x) =>
+            (x.partComponent || '').trim() ||
+            (x.materialName || '').trim() ||
+            (x.jobRequirement || '').trim() ||
+            (x.vendorName || '').trim() ||
+            Number(x.quantity || 0) > 0
+        )
+        .map((x) => ({
+          partComponent: (x.partComponent || '').trim(),
+          materialName: (x.materialName || '').trim(),
+          jobRequirement: (x.jobRequirement || '').trim(),
+          vendorName: (x.vendorName || '').trim(),
+          quantity: Number(x.quantity || 0),
+          uom: x.uom || 'Meters',
+          lots: x.lots == null ? null : Number(x.lots),
+          rolls: x.rolls == null ? null : Number(x.rolls),
+        })),
+      additionalColors: this.additionalColors
+        .filter((x) => x.colorName?.trim() || x.colorValue?.trim())
+        .map((x) => ({
+          colorName: (x.colorName || '').trim(),
+          colorValue: (x.colorValue || '').trim(),
+        })),
+      updatedAt: Timestamp.now(),
+      draftAutoSavedAt: Timestamp.now(),
+    });
+  }
+
+  private async autoSaveDraftOnExit(): Promise<void> {
+    if (!this.storeId) return;
+    if (this.saving || this.autoDraftSaving) return;
+    if (!this.hasDraftContent()) return;
+    this.saveDraftToLocalCache();
+    this.autoDraftSaving = true;
+    try {
+      const codes = this.resolveCodesForSave();
+      const payload = this.buildAutoDraftPayload(codes);
+      if (this.isUpdateMode && this.updateSampleId) {
+        await setDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`), payload, {
+          merge: true,
+        });
+      } else {
+        const createdRef = await addDoc(collection(this.firestore, `stores/${this.storeId}/manufactureSamples`), payload);
+        this.isUpdateMode = true;
+        this.updateSampleId = createdRef.id;
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      this.autoDraftSaving = false;
+    }
+  }
+
   async submit(): Promise<void> {
     if (!this.storeId) return;
     if (this.isUpdateMode && this.updateSampleId) {
@@ -1941,7 +2175,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         const codes = this.resolveCodesForSave(transition.action);
         const timelineEntry = this.buildTimelineEntry(
           transition.action,
-          this.workflowStage || 'designer_draft',
+          this.workflowStage || 'designer_master_draft',
           transition.stage,
           transition.stepNo,
           transition.note
@@ -2143,11 +2377,22 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             `${this.sampleName || this.styleNo} has been approved by designer master.`
           );
           this.toast.show('Submitted to Production Master', 'success');
+        } else if (transition.action === 'submitted_for_founder') {
+          await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`), {
+            submittedByProductionMasterAt: Timestamp.now(),
+          });
+          await this.pushWorkflowNotification(
+            this.updateSampleId,
+            'founder',
+            'Sampling ready for founder final approval',
+            `${this.sampleName || this.styleNo} has been submitted by production manager.`
+          );
+          this.toast.show('Submitted to Founder', 'success');
         } else if (transition.action === 'final_approved') {
           await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`), {
-            finalizedByProductionMasterAt: Timestamp.now(),
+            finalizedByFounderAt: Timestamp.now(),
           });
-          this.toast.show('Sample finalized by Production Master', 'success');
+          this.toast.show('Sample finalized by Founder', 'success');
         } else {
           this.toast.show('Sample updated', 'success');
         }
@@ -2333,7 +2578,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       date: new Date().toISOString().split('T')[0],
       sizeBreakdown: this.sizeBreakdown || [],
       totalQty: this.totalQty || 0,
-      workflowStage: 'designer_draft',
+      workflowStage: 'designer_master_draft',
       workflowStatus: 'draft',
       workflowStepNo: 1,
       workflowStepTitle: getStepTitle(1),
@@ -2341,9 +2586,9 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         this.buildTimelineEntry(
           'created',
           'draft',
-          'designer_draft',
+          'designer_master_draft',
           1,
-          'Sample created by designer.'
+          'Sample created by designer master.'
         ),
       ],
       createdAt: Timestamp.now(),
@@ -2353,29 +2598,29 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     this.saving = true;
     try {
       const createdRef = await addDoc(collection(this.firestore, `stores/${this.storeId}/manufactureSamples`), payloadToSave);
-      if (this.currentWorkflowRole === 'designer' && this.currentStep === 3) {
-        const toDesignerMasterEntry = this.buildTimelineEntry(
-          'submitted_for_designer_master',
-          'designer_draft',
-          'ready_for_designer_master',
-          7,
-          'Submitted after designer stages.'
+      if (this.currentWorkflowRole === 'designer_master' && this.currentStep === 4) {
+        const toProductionEntry = this.buildTimelineEntry(
+          'submitted_for_production_master',
+          'designer_master_draft',
+          'ready_for_production_master',
+          14,
+          'Submitted after designer master stages.'
         );
         await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${createdRef.id}`), {
-          workflowStage: 'ready_for_designer_master',
-          workflowStatus: 'pending_designer_master',
-          workflowStepNo: 7,
-          workflowStepTitle: getStepTitle(7),
-          workflowTimeline: [...(payloadToSave.workflowTimeline || []), toDesignerMasterEntry],
-          submittedByDesignerAt: Timestamp.now(),
+          workflowStage: 'ready_for_production_master',
+          workflowStatus: 'pending_production_master',
+          workflowStepNo: 14,
+          workflowStepTitle: getStepTitle(14),
+          workflowTimeline: [...(payloadToSave.workflowTimeline || []), toProductionEntry],
+          submittedByDesignerMasterAt: Timestamp.now(),
         });
         await this.pushWorkflowNotification(
           createdRef.id,
-          'designer master',
-          'Sampling ready for designer master review',
-          `${this.sampleName || this.styleNo} has been submitted by designer.`
+          'production master',
+          'Sampling ready for production manager review',
+          `${this.sampleName || this.styleNo} has been submitted by designer master.`
         );
-        this.toast.show('Sample created and sent to Designer Master', 'success');
+        this.toast.show('Sample created and sent to Production Manager', 'success');
       } else {
         this.toast.show('Sample created', 'success');
       }

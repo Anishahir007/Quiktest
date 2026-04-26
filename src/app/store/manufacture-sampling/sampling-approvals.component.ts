@@ -53,7 +53,7 @@ export class SamplingApprovalsComponent implements OnInit {
   storeId = '';
   loading = false;
   actionLoadingId = '';
-  currentWorkflowRole: SamplingWorkflowRole = 'designer';
+  currentWorkflowRole: SamplingWorkflowRole = 'designer_master';
   rows: ApprovalSampleRow[] = [];
   highlightedSampleId = '';
 
@@ -100,8 +100,11 @@ export class SamplingApprovalsComponent implements OnInit {
   }
 
   private mapRoleToSamplingWorkflowRole(role: string): SamplingWorkflowRole {
+    if (role.includes('founder') || role.includes('admin') || role.includes('administrator')) return 'founder';
     if (role.includes('production master') || role.includes('production-master')) return 'production_master';
     if (
+      role.includes('designer') ||
+      role.includes('desinger') ||
       role.includes('designer master') ||
       role.includes('designer-master') ||
       role.includes('desinger master') ||
@@ -109,7 +112,7 @@ export class SamplingApprovalsComponent implements OnInit {
     ) {
       return 'designer_master';
     }
-    return 'designer';
+    return 'designer_master';
   }
 
   private async resolveWorkflowRole(): Promise<void> {
@@ -151,7 +154,7 @@ export class SamplingApprovalsComponent implements OnInit {
       }
       this.currentWorkflowRole = this.mapRoleToSamplingWorkflowRole(storeRole || rootRole);
     } catch {
-      this.currentWorkflowRole = 'designer';
+      this.currentWorkflowRole = 'designer_master';
     }
   }
 
@@ -161,12 +164,16 @@ export class SamplingApprovalsComponent implements OnInit {
     const rows = snap.docs.map((d) => {
       const data = d.data() as any;
       const updatedAtRaw = data?.['updatedAt']?.toDate?.() ?? data?.['updatedAt'] ?? null;
+      const normalizedStage = this.normalizeStageValue(
+        String(data?.['workflowStage'] ?? 'designer_master_draft'),
+        Number(data?.['workflowStepNo'] || 1)
+      );
       return {
         id: d.id,
         styleNo: String(data?.['styleNo'] ?? ''),
         sampleName: String(data?.['sampleName'] ?? ''),
         initiatedBy: String(data?.['initiatedBy'] ?? ''),
-        workflowStage: String(data?.['workflowStage'] ?? 'designer_draft'),
+        workflowStage: normalizedStage,
         workflowStatus: String(data?.['workflowStatus'] ?? 'draft'),
         workflowStepNo: Number(data?.['workflowStepNo'] || 1),
         workflowStepTitle: String(data?.['workflowStepTitle'] || getStepTitle(Number(data?.['workflowStepNo'] || 1))),
@@ -180,6 +187,17 @@ export class SamplingApprovalsComponent implements OnInit {
       .sort((a, b) => (b.updatedAt?.getTime() || 0) - (a.updatedAt?.getTime() || 0));
   }
 
+  private normalizeStageValue(stageRaw: string, stepNoRaw: number): string {
+    const stage = String(stageRaw || '').toLowerCase().trim();
+    const stepNo = Number(stepNoRaw || 0);
+    // Legacy designer stage values now map to designer master draft flow.
+    if (!stage || stage === 'designer_draft') {
+      if (stepNo >= 14) return 'ready_for_production_master';
+      return 'designer_master_draft';
+    }
+    return stage;
+  }
+
   private isVisibleForRole(row: ApprovalSampleRow): boolean {
     const stage = String(row.workflowStage || '').toLowerCase();
     const status = String(row.workflowStatus || '').toLowerCase();
@@ -188,9 +206,12 @@ export class SamplingApprovalsComponent implements OnInit {
 
     if (this.currentWorkflowRole === 'designer_master') {
       return (
+        stage === 'designer_master_draft' ||
+        stage === 'designer_draft' ||
         stage === 'ready_for_designer_master' ||
         stage === 'designer_master_review' ||
         stage === 'color_update_requested' ||
+        status === 'draft' ||
         status === 'pending_designer_master' ||
         status === 'pending_designer_master_color_update' ||
         // legacy / migrated docs without strict stage key
@@ -202,22 +223,26 @@ export class SamplingApprovalsComponent implements OnInit {
       return (
         stage === 'ready_for_production_master' ||
         stage === 'production_review' ||
+        stage === 'ready_for_founder' ||
         stage === 'completed' ||
         status === 'pending_production_master' ||
+        status === 'pending_founder' ||
         status === 'approved' ||
         // legacy / migrated docs where production work is already started
         stepNo >= 14 ||
         isCompleted
       );
     }
-    return (
-      stage === 'designer_draft' ||
-      status === 'draft' ||
-      stage === 'color_update_requested' ||
-      status === 'pending_designer_master_color_update' ||
-      stage === 'completed' ||
-      status === 'approved'
-    );
+    if (this.currentWorkflowRole === 'founder') {
+      return (
+        stage === 'ready_for_founder' ||
+        stage === 'completed' ||
+        status === 'pending_founder' ||
+        status === 'approved' ||
+        stepNo >= 19
+      );
+    }
+    return false;
   }
 
   private canDirectApprove(row: ApprovalSampleRow): boolean {
@@ -228,10 +253,13 @@ export class SamplingApprovalsComponent implements OnInit {
 
   getActionLabel(row: ApprovalSampleRow): string {
     if (this.currentWorkflowRole === 'designer_master' && this.canDirectApprove(row)) {
-      return 'Approve & Send To Production Master';
+      return 'Approve & Send To Production Manager';
     }
     if (this.currentWorkflowRole === 'production_master') {
-      return 'Open For Final Update';
+      return 'Open For Founder Submission';
+    }
+    if (this.currentWorkflowRole === 'founder') {
+      return 'Open For Final Decision';
     }
     return 'Open For Update';
   }
@@ -273,8 +301,8 @@ export class SamplingApprovalsComponent implements OnInit {
 
   private roleDisplay(role: SamplingWorkflowRole): string {
     if (role === 'designer_master') return 'Designer Master';
-    if (role === 'production_master') return 'Production Master';
-    return 'Designer';
+    if (role === 'production_master') return 'Production Manager';
+    return 'Founder';
   }
 
   private buildTimelineEntry(
@@ -341,7 +369,7 @@ export class SamplingApprovalsComponent implements OnInit {
         row.workflowStage,
         'ready_for_production_master',
         13,
-        'Approved and moved to production master.'
+        'Approved and moved to production manager.'
       );
       await updateDoc(ref, {
         workflowStage: 'ready_for_production_master',
@@ -355,10 +383,10 @@ export class SamplingApprovalsComponent implements OnInit {
       await this.pushWorkflowNotification(
         row.id,
         'production master',
-        'Sampling ready for production master',
+        'Sampling ready for production manager',
         `${row.sampleName || row.styleNo} approved by designer master.`
       );
-      this.toast.show('Sent to Production Master', 'success');
+      this.toast.show('Sent to Production Manager', 'success');
       await this.loadRows();
     } catch (e) {
       console.error(e);
