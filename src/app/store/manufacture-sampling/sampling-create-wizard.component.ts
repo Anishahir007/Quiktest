@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -1558,13 +1558,19 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   addAdditionalColor(): void {
+    this.closeRawMaterialPreview();
     this.additionalColors = [...this.additionalColors, { id: genId(), colorName: '', colorValue: '' }];
-    this.syncColorProcessRowsWithAdditionalColors();
+    if (this.currentStep === 4) {
+      this.syncColorProcessRowsWithAdditionalColors();
+    }
   }
 
   removeAdditionalColor(id: string): void {
+    this.closeRawMaterialPreview();
     this.additionalColors = this.additionalColors.filter((x) => x.id !== id);
-    this.syncColorProcessRowsWithAdditionalColors();
+    if (this.currentStep === 4) {
+      this.syncColorProcessRowsWithAdditionalColors();
+    }
   }
 
   async sendBackForColorUpdate(): Promise<void> {
@@ -1626,6 +1632,10 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   goToStep(n: number): void {
     if (n < 1 || n > 5) return;
     if (!this.canAccessStep(n)) return;
+    this.closeRawMaterialPreview();
+    if (n === 4) {
+      this.syncColorProcessRowsWithAdditionalColors();
+    }
     this.currentStep = n;
   }
 
@@ -1649,11 +1659,18 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   nextStep(): void {
+    this.closeRawMaterialPreview();
     if (this.currentStep < this.maxAccessibleStep) this.currentStep++;
   }
 
   prevStep(): void {
+    this.closeRawMaterialPreview();
     if (this.currentStep > 1) this.currentStep--;
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeClosePreview(): void {
+    this.closeRawMaterialPreview();
   }
 
   private async pushWorkflowNotification(
