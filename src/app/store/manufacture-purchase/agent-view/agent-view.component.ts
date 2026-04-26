@@ -50,6 +50,11 @@ export class ManufactureAgentViewComponent implements OnInit {
     availableInr: number;
   }> = [];
   bankAccounts: Array<{ id: string; accountName: string; bankName: string; accountNumber: string; ifscCode: string }> = [];
+  commissionSnapshot = {
+    earned: 0,
+    paid: 0,
+    pending: 0,
+  };
 
   newCommissionPayment: AgentCommissionPayment = {
     amount: 0,
@@ -90,6 +95,7 @@ export class ManufactureAgentViewComponent implements OnInit {
     await this.loadBankAccounts();
     await this.loadAgent();
     await this.loadAgentCreditAccounts();
+    await this.recomputeCommissionSnapshot();
   }
 
   private async loadBankAccounts(): Promise<void> {
@@ -165,6 +171,85 @@ export class ManufactureAgentViewComponent implements OnInit {
     }
   }
 
+  private money(v: any): number {
+    return Math.round(Number(v || 0) * 100) / 100;
+  }
+
+  private normalizeText(v: any): string {
+    return String(v || '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private orderBelongsToAgent(data: any): boolean {
+    const rowAgentId = String(data?.agentId || '').trim();
+    if (rowAgentId && rowAgentId === this.agentId) return true;
+    if (rowAgentId) return false;
+    const rowAgentName = this.normalizeText(data?.agentName || data?.agencyName || '');
+    const thisAgentName = this.normalizeText(this.agent?.name || '');
+    return !!rowAgentName && !!thisAgentName && rowAgentName === thisAgentName;
+  }
+
+  private earnedCommissionFromPayment(data: any): number {
+    const total = Math.max(0, Number(data?.total || 0));
+    const baseCommission = Math.max(0, Number(data?.agentCommissionAmount || 0));
+    const paidFromField = Math.max(0, Number(data?.paidAmount || 0));
+    const paidFromRows = Array.isArray(data?.payments)
+      ? data.payments.reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0)
+      : 0;
+    const paid = Math.max(paidFromField, paidFromRows);
+    if (total <= 0.009 || baseCommission <= 0.009 || paid <= 0.009) return 0;
+    return this.money(baseCommission * Math.min(1, paid / total));
+  }
+
+  private commissionPaidFromRows(): number {
+    const rows = Array.isArray(this.agent?.commissionPayments) ? this.agent.commissionPayments : [];
+    const sum = rows.reduce((s: number, p: any) => s + Math.max(0, Number(p?.grossAmount ?? p?.amount ?? 0)), 0);
+    return this.money(sum);
+  }
+
+  private async recomputeCommissionSnapshot(): Promise<void> {
+    if (!this.storeId || !this.agentId || !this.agent) return;
+    try {
+      const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const draftsRef = collection(this.firestore, `stores/${this.storeId}/draftOrders`);
+      const [ordersSnap, draftsSnap] = await Promise.all([getDocs(ordersRef), getDocs(draftsRef)]);
+
+      let earned = 0;
+      for (const d of ordersSnap.docs) {
+        const data: any = d.data() || {};
+        if (!this.orderBelongsToAgent(data)) continue;
+        earned += this.earnedCommissionFromPayment(data);
+      }
+      for (const d of draftsSnap.docs) {
+        const data: any = d.data() || {};
+        const isPoSalesDraft = String(data?.posKind || '').trim() === 'po_sales_order';
+        const convertedOrderId = String(data?.convertedOrderId || '').trim();
+        if (!isPoSalesDraft || convertedOrderId) continue;
+        if (!this.orderBelongsToAgent(data)) continue;
+        earned += this.earnedCommissionFromPayment(data);
+      }
+
+      const paid = this.commissionPaidFromRows();
+      this.commissionSnapshot = {
+        earned: this.money(earned),
+        paid,
+        pending: this.money(Math.max(0, earned - paid)),
+      };
+    } catch (e) {
+      console.error('recomputeCommissionSnapshot', e);
+      // fallback to persisted values when compute fails
+      const earned = this.money(Number(this.agent?.totalCommissionEarned || 0));
+      const paid = this.money(Number(this.agent?.totalCommissionPaid || 0));
+      this.commissionSnapshot = {
+        earned,
+        paid,
+        pending: this.money(Math.max(0, earned - paid)),
+      };
+    }
+  }
+
   async loadAgentCreditAccounts(): Promise<void> {
     if (!this.storeId || !this.agentId) return;
     try {
@@ -191,9 +276,15 @@ export class ManufactureAgentViewComponent implements OnInit {
   }
 
   get totalCommissionPending(): number {
-    const earned = Number(this.agent?.totalCommissionEarned || 0);
-    const paid = Number(this.agent?.totalCommissionPaid || 0);
-    return Math.max(0, earned - paid);
+    return Number(this.commissionSnapshot.pending || 0);
+  }
+
+  get totalCommissionEarned(): number {
+    return Number(this.commissionSnapshot.earned || 0);
+  }
+
+  get totalCommissionPaid(): number {
+    return Number(this.commissionSnapshot.paid || 0);
   }
 
   get commissionPaymentRows(): AgentCommissionPayment[] {
@@ -311,6 +402,11 @@ export class ManufactureAgentViewComponent implements OnInit {
       } as any);
       this.agent.totalCommissionPaid = nextTotalPaid;
       this.agent.commissionPayments = [entry, ...(this.agent.commissionPayments || [])];
+      this.commissionSnapshot = {
+        ...this.commissionSnapshot,
+        paid: this.money(this.commissionSnapshot.paid + tdsComputed.grossAmount),
+        pending: this.money(Math.max(0, this.commissionSnapshot.earned - (this.commissionSnapshot.paid + tdsComputed.grossAmount))),
+      };
       this.newCommissionPayment = {
         amount: 0,
         paymentDate: new Date().toISOString().slice(0, 10),

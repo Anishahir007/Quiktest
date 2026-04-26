@@ -69,6 +69,23 @@ export class SalesPersonReportComponent implements OnInit {
     return `${y}-${m}-${day}`;
   }
 
+  private money(v: any): number {
+    return Math.round(Number(v || 0) * 100) / 100;
+  }
+
+  private earnedCommissionFromPayment(data: any, commissionField: 'salesPersonCommissionAmount'): number {
+    const total = Math.max(0, Number(data?.['total'] || 0));
+    const baseCommission = Math.max(0, Number(data?.[commissionField] || 0));
+    const paidFromField = Math.max(0, Number(data?.['paidAmount'] || 0));
+    const paidFromRows = Array.isArray(data?.['payments'])
+      ? data['payments'].reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0)
+      : 0;
+    const paid = Math.max(paidFromField, paidFromRows);
+    if (total <= 0.009 || baseCommission <= 0.009 || paid <= 0.009) return 0;
+    const ratio = Math.min(1, paid / total);
+    return this.money(baseCommission * ratio);
+  }
+
   private async bindLiveData(): Promise<void> {
     if (!this.storeId) return;
     const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
@@ -110,7 +127,7 @@ export class SalesPersonReportComponent implements OnInit {
         const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
         if (createdMs < startMs || createdMs > endMs) return;
         const total = Number(data['total']) || 0;
-        const commission = Number(data['salesPersonCommissionAmount']) || 0;
+        const commission = this.earnedCommissionFromPayment(data, 'salesPersonCommissionAmount');
         const id = data['salesPersonId'] ?? null;
         const name = (data['salesPersonName'] || '').trim() || (id ? 'Unknown' : 'Unassigned');
         const key = id ?? '__unassigned__';
@@ -149,7 +166,7 @@ export class SalesPersonReportComponent implements OnInit {
         const createdMs = created?.toMillis?.() ?? (created?.seconds ? created.seconds * 1000 : 0);
         if (createdMs < startMs || createdMs > endMs) return;
         const total = Number(data['total']) || 0;
-        const commission = Number(data['salesPersonCommissionAmount']) || 0;
+        const commission = this.earnedCommissionFromPayment(data, 'salesPersonCommissionAmount');
         const id = data['salesPersonId'] ?? null;
         const name = (data['salesPersonName'] || '').trim() || (id ? 'Unknown' : 'Unassigned');
         const key = id ?? '__unassigned__';

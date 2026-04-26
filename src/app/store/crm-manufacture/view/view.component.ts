@@ -903,7 +903,7 @@ export class ViewComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get canChangeLeadStage(): boolean {
-    return !this.isSalesPersonRole;
+    return !!this.currentUserId;
   }
 
   get canManageDiscount(): boolean {

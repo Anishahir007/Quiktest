@@ -48,6 +48,15 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
     const storeSlug = (route.paramMap.get('slug') || userData?.slug || '').toString();
     const roleProfileId = (userData?.roleProfileId || '').toString();
 
+    // CRM approvals are admin-only regardless of dynamic module mapping.
+    if (requiredKey === 'crm.discountApprovals' || keysAnyOf.includes('crm.discountApprovals')) {
+      if (userRole !== 'store-admin') {
+        router.navigate(['/stores', storeSlug || route.paramMap.get('slug') || '', 'no-access']);
+        return false;
+      }
+      return true;
+    }
+
     // Static store-admin: full access
     if (userRole === 'store-admin') {
       return true;

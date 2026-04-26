@@ -1,94 +1,1460 @@
-<div class="reports-page">
-  <div class="reports-head">
+<div class="reports-container p-4" style="overflow-x: visible; width: 100%;">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-      <h2>CRM Intelligence & Reports</h2>
-      <p class="muted">Store CRM reports (current store account data)</p>
+      <h2 class="fw-bold mb-1">CRM Intelligence & Reports</h2>
+      <p class="text-muted">Analyze your leads, conversion funnel, and team performance with AI insights.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-outline-primary" (click)="exportCSV()">
+        <i class="bi bi-download me-2"></i> Export CSV
+      </button>
+      <button class="btn btn-primary" (click)="updateReport()">
+        <i class="bi bi-arrow-clockwise me-2"></i> Refresh
+      </button>
     </div>
   </div>
 
-  @if (loading) {
-    <div class="panel">Loading reports...</div>
-  } @else {
-    <div class="panel">
-      <div class="filters-grid">
-        <div>
-          <label class="form-label">Report Type</label>
-          <select class="form-select" [(ngModel)]="reportType" (ngModelChange)="onTypeChange()">
-            <option value="leads-by-stage">Leads by Stage</option>
-            <option value="leads-by-source">Leads by Source</option>
-            <option value="conversion-funnel">Conversion Funnel</option>
-            <option value="user-performance">Team Productivity</option>
-            <option value="comparison">Head-to-Head Comparison</option>
-            <option value="lead-velocity">Lead Velocity Trend</option>
-            <option value="individual-performance">Individual Performance Audit</option>
-            <option value="source-conversion">Source vs Conversion Quality</option>
-            <option value="lead-score-analysis">Lead Quality Analysis</option>
-            <option value="lead-geography">Leads by Geography</option>
-            <option value="lead-aging">Lead Aging</option>
-            <option value="source-quality">Source Quality (Avg Score)</option>
-            <option value="activity-heatmap">Weekly Entry Heatmap</option>
-          </select>
+  <!-- AI Search Bar -->
+  <div class="card border-0 shadow-sm mb-4 bg-gradient-ai">
+    <div class="card-body p-4">
+      <h5 class="text-white mb-3">
+        <i class="bi bi-stars me-2"></i> AI Report Search
+      </h5>
+      <div class="input-group">
+        <input 
+          type="text" 
+          class="form-control form-control-lg border-0" 
+          placeholder="e.g., 'Compare Anish and Rahul for last month' or 'Show me lead velocity for this week'"
+          [(ngModel)]="aiSearchQuery"
+          (keyup.enter)="runAiSearch()"
+        >
+        <button 
+          class="btn btn-dark px-4" 
+          [disabled]="aiLoading()" 
+          (click)="runAiSearch()"
+        >
+          <span *ngIf="!aiLoading()">Ask AI</span>
+          <span *ngIf="aiLoading()" class="spinner-border spinner-border-sm"></span>
+        </button>
+      </div>
+      <div class="mt-2 text-white-50 small">
+        Try: "Leads by source for last 90 days" | "Conversion funnel for this month"
+      </div>
+    </div>
+  </div>
+
+  <!-- AI Narrative Result -->
+  <div class="card border-0 shadow-sm mb-4 border-start border-4 border-success animate-fade-in" *ngIf="aiNarrative()">
+    <div class="card-body p-4">
+      <div class="d-flex align-items-start gap-3">
+        <div class="bg-soft-success p-2 rounded">
+          <i class="bi bi-robot text-success fs-4"></i>
         </div>
         <div>
-          <label class="form-label">Time Range</label>
-          <select class="form-select" [(ngModel)]="timePreset" (ngModelChange)="onPresetChange()">
-            <option value="last_7d">Last 7 Days</option>
-            <option value="last_30d">Last 30 Days</option>
-            <option value="last_90d">Last 90 Days</option>
-            <option value="this_month">This Month</option>
-            <option value="last_month">Last Month</option>
-            <option value="custom">Custom Range</option>
+          <h6 class="fw-bold text-success mb-2">AI Insights & Analysis</h6>
+          <p class="text-dark mb-0 lh-lg" style="white-space: pre-line;">{{ aiNarrative() }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters Row -->
+  <div class="row g-3 mb-4">
+    <div class="col-md-3">
+      <label class="form-label small fw-bold">Report Type</label>
+      <select class="form-select" [(ngModel)]="reportType" (change)="updateReport()">
+        <optgroup label="Core Analytics">
+          <option value="leads-by-stage">Leads by Stage</option>
+          <option value="leads-by-source">Leads by Source</option>
+          <option value="stage-conversion">Stage Conversion Analysis</option>
+          <option value="conversion-funnel">Conversion Funnel</option>
+          <option value="lead-velocity">Lead Velocity Trend</option>
+        </optgroup>
+        <optgroup label="Quality & Sources">
+          <option value="source-conversion">Source vs Conversion Quality</option>
+          <option value="lead-score-analysis">Lead Quality Analysis</option>
+          <option value="source-quality">Source ROI (Avg. Score)</option>
+          <option value="lead-aging">Lead Stagnation (Aging)</option>
+        </optgroup>
+        <optgroup label="Geography & Activity">
+          <option value="lead-geography">Leads by Geography (City)</option>
+          <option value="activity-heatmap">Weekly Entry Heatmap</option>
+        </optgroup>
+        <optgroup label="Team Performance">
+          <option value="user-performance">Team Productivity</option>
+          <option value="individual-performance">Individual Performance Audit</option>
+          <option value="comparison">Head-to-Head Comparison</option>
+        </optgroup>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-bold">Time Range</label>
+      <select class="form-select" [(ngModel)]="timePreset" (change)="applyTimePreset(timePreset())">
+        <option value="last_7d">Last 7 Days</option>
+        <option value="last_30d">Last 30 Days</option>
+        <option value="last_90d">Last 90 Days</option>
+        <option value="this_month">This Month</option>
+        <option value="last_month">Last Month</option>
+        <option value="custom">Custom Range</option>
+      </select>
+    </div>
+    <div class="col-md-3" *ngIf="timePreset() === 'custom'">
+      <label class="form-label small fw-bold">Start Date</label>
+      <input type="date" class="form-control" [(ngModel)]="startDate" (change)="updateReport()">
+    </div>
+    <div class="col-md-3" *ngIf="timePreset() === 'custom'">
+      <label class="form-label small fw-bold">End Date</label>
+      <input type="date" class="form-control" [(ngModel)]="endDate" (change)="updateReport()">
+    </div>
+  </div>
+
+  <!-- Comparison Filters (only shown when reportType is comparison) -->
+  <div class="card border-0 shadow-sm mb-4" *ngIf="reportType() === 'comparison'">
+    <div class="card-body">
+      <h6 class="card-title mb-3">
+        <i class="bi bi-people-fill me-2 text-primary"></i>Select Users for Comparison
+      </h6>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small fw-bold">First User</label>
+          <select class="form-select" [(ngModel)]="user1Id" (change)="updateReport()">
+            <option value="">Select first user...</option>
+            <option *ngFor="let u of users()" [value]="u.id" [disabled]="u.id === user2Id()">
+              {{ u.name || u.email }}
+            </option>
           </select>
         </div>
-        @if (timePreset === 'custom') {
+        <div class="col-md-2 text-center">
+          <span class="badge bg-primary px-3 py-2">
+            <i class="bi bi-arrow-left-right"></i> VS
+          </span>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small fw-bold">Second User</label>
+          <select class="form-select" [(ngModel)]="user2Id" (change)="updateReport()">
+            <option value="">Select second user...</option>
+            <option *ngFor="let u of users()" [value]="u.id" [disabled]="u.id === user1Id()">
+              {{ u.name || u.email }}
+            </option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3" *ngIf="user1Id() && user2Id()">
+        <div class="alert alert-info mb-0 py-2">
+          <i class="bi bi-info-circle me-2"></i>
+          Comparing <strong>{{ getUserName(user1Id()) }}</strong> vs <strong>{{ getUserName(user2Id()) }}</strong>
+        </div>
+      </div>
+      <div class="mt-3" *ngIf="(!user1Id() || !user2Id()) && users().length > 0">
+        <div class="alert alert-warning mb-0 py-2">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          Please select both users to generate the comparison report.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Individual Performance Filter -->
+  <div class="card border-0 shadow-sm mb-4" *ngIf="reportType() === 'individual-performance'">
+    <div class="card-body">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Select Team Member</label>
+          <select class="form-select" [(ngModel)]="selectedUserId" (change)="updateReport()">
+            <option value="">Select a person...</option>
+            <option *ngFor="let u of users()" [value]="u.id">{{ u.name || u.email }}</option>
+          </select>
+        </div>
+        <div class="col-md-6 text-end" *ngIf="userMetrics()">
+          <span class="badge bg-soft-primary text-primary px-3 py-2">
+            Viewing: {{ getUserName(selectedUserId()) }}
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Chart Card -->
+  <div class="row g-4 mb-4">
+    <div [class]="reportType() === 'individual-performance' ? 'col-md-8' : 'col-md-12'" style="overflow: visible;">
+      <div class="card border-0 shadow-sm" [class.h-100]="reportType() !== 'stage-conversion'" style="overflow: visible;">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap">
           <div>
-            <label class="form-label">Start Date</label>
-            <input type="date" class="form-control" [(ngModel)]="startDate" (change)="onDateChange()" />
+            <h5 class="card-title mb-0">Visual Analytics</h5>
+            <small class="text-muted" *ngIf="reportType() === 'conversion-funnel' || reportType() === 'leads-by-stage'">
+              <i class="bi bi-cursor-fill me-1"></i>Click on any stage to view leads
+            </small>
+            <small class="text-muted d-block mt-1" *ngIf="reportType() === 'individual-performance'">
+              <i class="bi bi-bar-chart-steps me-1"></i>Is period me kitni unique leads kis stage par pahunchi
+            </small>
+            <small class="text-muted d-block mt-1" *ngIf="reportType() === 'comparison' && user1Id() && user2Id()">
+              <i class="bi bi-people-fill me-1"></i>Comparing {{ getUserName(user1Id()) }} vs {{ getUserName(user2Id()) }}
+            </small>
+            <small class="text-muted d-block mt-1" *ngIf="reportType() === 'stage-conversion'">
+              <i class="bi bi-arrow-right-circle me-1"></i>Track conversion from any stage to any stage
+            </small>
           </div>
-          <div>
-            <label class="form-label">End Date</label>
-            <input type="date" class="form-control" [(ngModel)]="endDate" (change)="onDateChange()" />
+          <span class="badge bg-light text-dark">{{ labelForType(reportType()) }}</span>
+        </div>
+        <!-- Stage Selection for Stage Conversion Report -->
+        <div *ngIf="reportType() === 'stage-conversion'" class="card-body border-bottom bg-light">
+          <div class="row g-3 align-items-end">
+            <div class="col-12 col-sm-12 col-md-4 col-lg-4">
+              <label class="form-label small fw-bold mb-2">
+                <i class="bi bi-play-circle text-primary me-1"></i>Start Stage
+              </label>
+              <select 
+                class="form-select" 
+                [value]="conversionStartStage()" 
+                (change)="conversionStartStage.set($any($event.target).value); updateReport()"
+              >
+                <option value="new">New</option>
+                <option value="contacted">Contacted</option>
+                <option value="qualified">Qualified</option>
+                <option value="won">Won</option>
+                <option value="lost">Lost</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-12 col-md-1 col-lg-1 text-center d-flex align-items-center justify-content-center">
+              <i class="bi bi-arrow-right fs-4 text-muted d-none d-md-block"></i>
+              <i class="bi bi-arrow-down fs-4 text-muted d-block d-md-none"></i>
+            </div>
+            <div class="col-12 col-sm-12 col-md-4 col-lg-4">
+              <label class="form-label small fw-bold mb-2">
+                <i class="bi bi-check-circle text-success me-1"></i>End Stage
+              </label>
+              <select 
+                class="form-select" 
+                [value]="conversionEndStage()" 
+                (change)="conversionEndStage.set($any($event.target).value); updateReport()"
+              >
+                <option value="new">New</option>
+                <option value="contacted">Contacted</option>
+                <option value="qualified">Qualified</option>
+                <option value="won">Won</option>
+                <option value="lost">Lost</option>
+              </select>
+            </div>
+            <div class="col-12 col-sm-12 col-md-3 col-lg-3">
+              <button class="btn btn-primary w-100" (click)="updateReport()">
+                <i class="bi bi-calculator me-1"></i>Calculate
+              </button>
+            </div>
           </div>
-        }
+        </div>
+        <div class="card-body" style="overflow: visible;">
+          <div *ngIf="loading()" class="text-center py-5">
+            <div class="spinner-border text-primary"></div>
+            <p class="mt-2 text-muted">Generating report...</p>
+          </div>
+          
+          <div *ngIf="!loading()" [style.height]="reportType() === 'stage-conversion' ? 'auto' : '400px'" [style.min-height.px]="reportType() === 'stage-conversion' ? 400 : 400" style="position: relative; overflow: visible; width: 100%;">
+            <div *ngIf="reportType() === 'comparison' && (!user1Id() || !user2Id())" class="d-flex align-items-center justify-content-center h-100">
+              <div class="text-center text-muted">
+                <i class="bi bi-people fs-1 mb-3 d-block"></i>
+                <p class="mb-0">Please select both users to generate the comparison report.</p>
+              </div>
+            </div>
+            <div *ngIf="showComparisonNoDataMessage()" class="d-flex align-items-center justify-content-center h-100">
+              <div class="text-center text-muted">
+                <i class="bi bi-bar-chart fs-1 mb-3 d-block"></i>
+                <p class="mb-0">No data found for the selected users in the selected time period.</p>
+                <small class="text-muted">Try selecting a different time range or users.</small>
+              </div>
+            </div>
+            <div *ngIf="showTeamProductivityNoDataMessage()" class="d-flex align-items-center justify-content-center h-100">
+              <div class="text-center text-muted">
+                <i class="bi bi-people fs-1 mb-3 d-block"></i>
+                <p class="mb-0">No team data found in the selected time period.</p>
+                <small class="text-muted">Try selecting a different time range or ensure leads are assigned to team members.</small>
+              </div>
+            </div>
+            <!-- Stage Conversion Report Content -->
+            <div *ngIf="reportType() === 'stage-conversion' && stageConversionData()" style="overflow: visible;">
+              <div class="row g-3 g-md-4 mb-4">
+                <!-- Conversion Metrics Cards -->
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-primary text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-people fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.totalLeadsInStartStage }}</div>
+                      <div class="small opacity-75">Leads in {{ getStageLabel(stageConversionData()!.startStage) }}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-success text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-check-circle fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.leadsReachedEndStage }}</div>
+                      <div class="small opacity-75">Reached {{ getStageLabel(stageConversionData()!.endStage) }}</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-12 col-sm-6 col-md-4">
+                  <div class="card border-0 bg-gradient-info text-white h-100">
+                    <div class="card-body text-center py-4">
+                      <div class="mb-2">
+                        <i class="bi bi-percent fs-1"></i>
+                      </div>
+                      <div class="h3 fw-bold mb-1">{{ stageConversionData()!.conversionPercentage }}%</div>
+                      <div class="small opacity-75">Conversion Rate</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Conversion Chart -->
+              <div class="mb-4" style="height: 300px; width: 100%; overflow: visible;">
+                <canvas baseChart
+                  [data]="mainChartData"
+                  [options]="mainChartOptions"
+                  [type]="getChartType()">
+                </canvas>
+              </div>
+
+              <!-- Converted Leads Table -->
+              <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3">
+                  <h6 class="card-title mb-0">
+                    <i class="bi bi-list-ul text-primary me-2"></i>
+                    Converted Leads ({{ stageConversionData()!.leadsReachedEndStage }})
+                  </h6>
+                </div>
+                <div class="card-body">
+                  <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-hover mb-0">
+                      <thead class="table-light sticky-top">
+                        <tr>
+                          <th>Lead Name</th>
+                          <th>Company</th>
+                          <th>Phone</th>
+                          <th>Email</th>
+                          <th>Source</th>
+                          <th>Current Stage</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr *ngFor="let lead of stageConversionData()!.leads">
+                          <td>
+                            <a [routerLink]="['/stores', storeId, 'crm', 'leads', lead.id, 'view']" class="text-primary text-decoration-none">
+                              {{ lead.name || 'No Name' }}
+                            </a>
+                          </td>
+                          <td>{{ lead.companyName || '-' }}</td>
+                          <td>{{ lead.phone || '-' }}</td>
+                          <td>{{ lead.email || '-' }}</td>
+                          <td>
+                            <span class="badge bg-soft-primary">{{ lead.source || 'Unknown' }}</span>
+                          </td>
+                          <td>
+                            <span class="badge" 
+                                  [style.background-color]="getStageColor(lead.stage)" 
+                                  [style.color]="'white'">
+                              {{ getStageLabel(lead.stage) }}
+                            </span>
+                          </td>
+                        </tr>
+                        <tr *ngIf="stageConversionData()!.leads.length === 0">
+                          <td colspan="6" class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                            No leads converted in this period
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Empty State for Stage Conversion -->
+            <div *ngIf="reportType() === 'stage-conversion' && !stageConversionData()" class="d-flex align-items-center justify-content-center h-100">
+              <div class="text-center text-muted">
+                <i class="bi bi-calculator fs-1 mb-3 d-block"></i>
+                <p class="mb-0">Select start and end stages above, then click "Calculate" to view conversion analysis.</p>
+              </div>
+            </div>
+
+            <canvas *ngIf="shouldShowComparisonChart() && reportType() !== 'stage-conversion'" baseChart
+              [data]="mainChartData"
+              [options]="mainChartOptions"
+              [type]="getChartType()">
+            </canvas>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="reports-grid">
-      <div class="panel">
-        <div class="panel-head">
-          <h6>{{ title }}</h6>
-          <small>{{ subtitle }}</small>
-        </div>
-        <canvas baseChart [type]="chartType" [data]="chartData" [options]="chartOptions" height="220"></canvas>
-      </div>
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Summary</h6>
-          <small>Breakdown</small>
-        </div>
-        <div class="mini-table">
-          <div class="mini-row mini-head">
-            <div>Label</div>
-            <div class="text-end">Value</div>
-            <div class="text-end">%</div>
+    <!-- Source-wise Stage Breakdown Table -->
+    <div class="col-md-12 mt-4" *ngIf="reportType() === 'leads-by-source'">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0">
+              <i class="bi bi-table me-2 text-primary"></i>Source-wise Stage Breakdown
+            </h5>
+            <div class="d-flex align-items-center gap-3">
+              <div>
+                <label class="form-label small fw-bold mb-1">Select Source</label>
+                <select 
+                  class="form-select form-select-sm" 
+                  style="min-width: 250px;"
+                  [value]="selectedSourceForTable()" 
+                  (change)="selectedSourceForTable.set($any($event.target).value)"
+                >
+                  <option value="">-- Select a Source --</option>
+                  <option *ngFor="let source of availableSources()" [value]="source">
+                    {{ source }}
+                  </option>
+                </select>
+              </div>
+              <div *ngIf="sourceStageBreakdown()" class="text-end">
+                <div class="small text-muted">Store Conversion Rate</div>
+                <div class="h5 mb-0 fw-bold text-success">
+                  {{ sourceStageBreakdown()!.conversionRate }}%
+                </div>
+              </div>
+            </div>
           </div>
-          @for (r of summaryRows; track r.label) {
-            <div class="mini-row">
-              <div class="truncate">{{ r.label }}</div>
-              <div class="text-end">{{ r.value }}</div>
-              <div class="text-end">{{ (r.pct ?? 0) | number:'1.0-1' }}%</div>
-            </div>
-          }
-          @if (!summaryRows.length) {
-            <div class="mini-row">
-              <div class="text-muted">No data found</div>
-              <div class="text-end">—</div>
-              <div class="text-end">—</div>
-            </div>
-          }
+        </div>
+        <div class="card-body">
+          <div *ngIf="!selectedSourceForTable()" class="text-center py-5 text-muted">
+            <i class="bi bi-funnel fs-1 d-block mb-3"></i>
+            <p class="mb-0">Please select a source to view stage-wise breakdown</p>
+          </div>
+          
+          <div *ngIf="selectedSourceForTable() && !sourceStageBreakdown()" class="text-center py-5 text-muted">
+            <i class="bi bi-inbox fs-1 d-block mb-3"></i>
+            <p class="mb-0">No leads found for "{{ selectedSourceForTable() }}" in the selected time period</p>
+          </div>
+
+          <div *ngIf="sourceStageBreakdown()" class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th class="fw-bold">Stage</th>
+                  <th class="text-center fw-bold">Lead Count</th>
+                  <th class="text-center fw-bold">Percentage</th>
+                  <th class="text-center fw-bold">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let stage of ['new', 'contacted', 'qualified', 'won', 'lost']">
+                  <td>
+                    <span class="badge" 
+                          [style.background-color]="getStageColor(stage)" 
+                          [style.color]="'white'"
+                          style="padding: 6px 12px;">
+                      {{ getStageLabel(stage) }}
+                    </span>
+                  </td>
+                  <td class="text-center fw-bold">
+                    {{ sourceStageBreakdown()!.stageCounts[stage] || 0 }}
+                  </td>
+                  <td class="text-center">
+                    <span class="text-muted">
+                      {{ sourceStageBreakdown()!.totalLeads > 0 
+                        ? ((sourceStageBreakdown()!.stageCounts[stage] || 0) / sourceStageBreakdown()!.totalLeads * 100).toFixed(1) 
+                        : '0.0' }}%
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span *ngIf="isConvertedStage(stage)" 
+                          class="badge bg-success">
+                      <i class="bi bi-check-circle me-1"></i>Converted
+                    </span>
+                    <span *ngIf="!isConvertedStage(stage)" 
+                          class="badge bg-secondary">
+                      In Progress
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot class="table-light">
+                <tr>
+                  <th class="fw-bold">Total</th>
+                  <th class="text-center fw-bold">{{ sourceStageBreakdown()!.totalLeads }}</th>
+                  <th class="text-center fw-bold">100.0%</th>
+                  <th class="text-center">
+                    <span class="badge bg-success">
+                      {{ sourceStageBreakdown()!.convertedLeads }} Converted
+                    </span>
+                  </th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       </div>
     </div>
-  }
+
+    <!-- Additional Sidebar for Individual Report -->
+    <div class="col-md-4" *ngIf="reportType() === 'individual-performance' && userMetrics()">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white py-3">
+          <h5 class="card-title mb-0">Meeting Analytics</h5>
+        </div>
+        <div class="card-body">
+          <div class="meeting-stat-item mb-4">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">Meetings Booked</span>
+              <span class="fw-bold">{{ userMetrics().meetingStats.booked }}</span>
+            </div>
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar bg-primary" [style.width.%]="100"></div>
+            </div>
+          </div>
+          <div class="meeting-stat-item mb-4">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">Meetings Conducted</span>
+              <span class="fw-bold">{{ userMetrics().meetingStats.conducted }}</span>
+            </div>
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar bg-info" 
+                   [style.width.%]="userMetrics().meetingStats.booked > 0 ? (userMetrics().meetingStats.conducted / userMetrics().meetingStats.booked * 100) : 0">
+              </div>
+            </div>
+          </div>
+          <div class="meeting-stat-item mb-4">
+            <div class="d-flex justify-content-between mb-1">
+              <span class="text-muted small">Conversions (Wins)</span>
+              <span class="fw-bold">{{ userMetrics().meetingStats.won }}</span>
+            </div>
+            <div class="progress" style="height: 6px;">
+              <div class="progress-bar bg-success" 
+                   [style.width.%]="userMetrics().meetingStats.conducted > 0 ? (userMetrics().meetingStats.won / userMetrics().meetingStats.conducted * 100) : 0">
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-top">
+            <h6 class="small fw-bold text-uppercase text-muted mb-3">Performance Insight</h6>
+            <p class="small text-dark mb-0">
+              <i class="bi bi-info-circle text-primary me-2"></i>
+              {{ getUserName(selectedUserId()) }} has a <strong>{{ userMetrics().conversionRate }}%</strong> conversion rate.
+              Most leads are coming from <strong>{{ userMetrics().topSource }}</strong>.
+            </p>
+          </div>
+
+          <div class="mt-4 pt-3 border-top" *ngIf="userMetrics().dailyActivity">
+            <h6 class="small fw-bold text-uppercase text-muted mb-3">Daily Activity Log</h6>
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light sticky-top">
+                  <tr class="text-muted small">
+                    <th>Date</th>
+                    <th class="text-center">Assigned</th>
+                    <th class="text-center">Stage Changes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let item of userMetrics().dailyActivity | keyvalue | slice:0:30">
+                    <td class="small">{{ item.key }}</td>
+                    <td class="text-center small">
+                      <span class="badge bg-soft-primary text-primary">{{ $any(item.value).assigned }}</span>
+                    </td>
+                    <td class="text-center small">
+                      <span class="badge bg-soft-success text-success">{{ $any(item.value).stageChanges }}</span>
+                    </td>
+                  </tr>
+                  <tr *ngIf="(userMetrics().dailyActivity | keyvalue).length === 0">
+                    <td colspan="3" class="text-center text-muted small py-3">No activity in this period</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lead Activity Table (Below Daily Performance Breakdown) -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics() && leadActivityData().length > 0">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h6 class="card-title mb-0 fw-bold">
+            <i class="bi bi-activity text-primary me-2"></i>Lead Activity
+          </h6>
+          <span class="badge bg-soft-info text-info">
+            {{ leadActivityData().length }} Days with Activity
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th>Date</th>
+                  <th class="text-center">Total Leads with Activity</th>
+                  <th class="text-center">DNP / Call Back Activities</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of leadActivityData()">
+                  <td>
+                    <div class="d-flex align-items-center">
+                      <i class="bi bi-calendar3 text-muted me-2"></i>
+                      <span class="fw-medium">{{ item.date }}</span>
+                    </div>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-soft-primary text-primary px-3 py-2"
+                          [style.cursor]="item.totalLeads > 0 ? 'pointer' : 'default'"
+                          (click)="item.totalLeads > 0 && openLeadActivityPopup(item.date, 'all')"
+                          [title]="item.totalLeads > 0 ? 'Click to view all leads with activity' : ''">
+                      <i class="bi bi-people me-1"></i>{{ item.totalLeads }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-soft-danger text-danger px-3 py-2" 
+                          *ngIf="item.dnpCount > 0"
+                          [style.cursor]="'pointer'"
+                          (click)="openLeadActivityPopup(item.date, 'dnp')"
+                          title="Click to view leads with DNP / Call Back activity">
+                      <i class="bi bi-x-circle me-1"></i>{{ item.dnpCount }}
+                    </span>
+                    <span class="text-muted small" *ngIf="item.dnpCount === 0">—</span>
+                  </td>
+                </tr>
+                <tr *ngIf="leadActivityData().length === 0">
+                  <td colspan="3" class="text-center text-muted small py-3">
+                    <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                    No lead activity in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Data Summary -->
+  <div class="row g-4" *ngIf="!loading()">
+    <!-- Individual Performance Metrics -->
+    <ng-container *ngIf="reportType() === 'individual-performance' && userMetrics()">
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-primary hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Leads Assigned</h6>
+            <h2 class="mb-0 fw-bold">{{ userMetrics().totalLeads }}</h2>
+            <div class="mt-2 small text-muted"><i class="bi bi-people me-1"></i>Total leads handled</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-success hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Converted Leads</h6>
+            <h2 class="mb-0 fw-bold text-success">{{ userMetrics().wonLeads }}</h2>
+            <div class="mt-2 small text-success"><i class="bi bi-check-circle me-1"></i>Interested/Negotiation/Won</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-info hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Conv. Rate</h6>
+            <h2 class="mb-0 fw-bold text-info">{{ userMetrics().conversionRate }}%</h2>
+            <div class="mt-2 small text-info"><i class="bi bi-percent me-1"></i>% Lead to Conversion ratio</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-warning hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Avg. Lead Score</h6>
+            <h2 class="mb-0 fw-bold text-warning">{{ userMetrics().avgScore }}</h2>
+            <div class="mt-2 small text-warning"><i class="bi bi-star me-1"></i>Quality benchmark</div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- New Activity Metrics -->
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-danger hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Leads Assigned</h6>
+            <h2 class="mb-0 fw-bold text-danger">{{ userMetrics().totalAssigned }}</h2>
+            <div class="mt-2 small text-danger"><i class="bi bi-inbox me-1"></i>In this period</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-purple hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Stage Changes</h6>
+            <h2 class="mb-0 fw-bold" style="color: #8b5cf6;">{{ userMetrics().totalStageChanges }}</h2>
+            <div class="mt-2 small" style="color: #8b5cf6;"><i class="bi bi-arrow-left-right me-1"></i>Activities done</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white border-start border-4 border-teal hover-card stage-changes-all-card"
+             (click)="openStageChangesAllPopup()"
+             role="button"
+             tabindex="0"
+             (keydown.enter)="openStageChangesAllPopup()"
+             (keydown.space)="openStageChangesAllPopup(); $event.preventDefault()">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">All Type Lead Converted</h6>
+            <h2 class="mb-0 fw-bold" style="color: #0d9488;">{{ userMetrics().totalStageChanges }}</h2>
+            <div class="mt-2 small" style="color: #0d9488;"><i class="bi bi-list-ul me-1"></i>Click to view all leads with stage changes</div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+
+    <!-- General Summary Metrics -->
+    <ng-container *ngIf="reportType() !== 'individual-performance'">
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Total Leads</h6>
+            <h2 class="mb-0 fw-bold">{{ getFilteredLeadsCount() }}</h2>
+            <div class="mt-2 small text-success">
+              <i class="bi bi-arrow-up-right me-1"></i> In selected period
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Converted</h6>
+            <h2 class="mb-0 fw-bold text-success">{{ getConvertedCount() }}</h2>
+            <div class="mt-2 small text-success"><i class="bi bi-check2-all me-1"></i>Interested/Negotiation/Won</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Top Source</h6>
+            <h2 class="mb-0 text-truncate fw-bold text-primary">{{ topSource() || 'N/A' }}</h2>
+            <div class="mt-2 small text-primary"><i class="bi bi-megaphone me-1"></i>Highest volume</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100 bg-white hover-card">
+          <div class="card-body">
+            <h6 class="text-muted small fw-bold text-uppercase mb-3">Avg. Quality</h6>
+            <h2 class="mb-0 fw-bold text-warning">{{ getAvgScore() }}</h2>
+            <div class="mt-2 small text-warning"><i class="bi bi-gem me-1"></i>Average score</div>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- Individual Performance Daily Activity Detail -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics()">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+          <h6 class="card-title mb-0 fw-bold">
+            <i class="bi bi-calendar3 text-primary me-2"></i>Daily Performance Breakdown
+          </h6>
+          <span class="badge bg-soft-info text-info">
+            {{ (userMetrics().dailyActivity | keyvalue).length }} Active Days
+          </span>
+        </div>
+        <div class="card-body">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle">
+              <thead class="table-light">
+                <tr>
+                  <th class="fw-bold">Date</th>
+                  <th class="text-center fw-bold">
+                    <i class="bi bi-inbox me-1"></i>Leads Assigned
+                  </th>
+                  <th class="text-center fw-bold">
+                    <i class="bi bi-arrow-left-right me-1"></i>Stage Changes
+                  </th>
+                  <th class="text-center fw-bold">Activity Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let item of userMetrics().dailyActivity | keyvalue | slice:0:50">
+                  <td class="fw-bold">{{ item.key }}</td>
+                  <td class="text-center">
+                    <span class="badge rounded-pill" 
+                          [class.bg-success]="$any(item.value).assigned > 5"
+                          [class.bg-warning]="$any(item.value).assigned > 0 && $any(item.value).assigned <= 5"
+                          [class.bg-light]="$any(item.value).assigned === 0">
+                      {{ $any(item.value).assigned }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge rounded-pill" 
+                          [class.bg-primary]="$any(item.value).stageChanges > 10"
+                          [class.bg-info]="$any(item.value).stageChanges > 0 && $any(item.value).stageChanges <= 10"
+                          [class.bg-light]="$any(item.value).stageChanges === 0"
+                          [style.cursor]="$any(item.value).stageChanges > 0 ? 'pointer' : 'default'"
+                          (click)="$any(item.value).stageChanges > 0 && openDailyDetail($any(item.key))"
+                          [title]="$any(item.value).stageChanges > 0 ? 'Click to see details' : ''">
+                      {{ $any(item.value).stageChanges }}
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <div class="progress" style="height: 20px; min-width: 100px;">
+                      <div class="progress-bar bg-gradient" 
+                           [class.bg-success]="($any(item.value).assigned + $any(item.value).stageChanges) > 15"
+                           [class.bg-warning]="($any(item.value).assigned + $any(item.value).stageChanges) > 5 && ($any(item.value).assigned + $any(item.value).stageChanges) <= 15"
+                           [class.bg-danger]="($any(item.value).assigned + $any(item.value).stageChanges) <= 5"
+                           [style.width.%]="Math.min(($any(item.value).assigned + $any(item.value).stageChanges) * 5, 100)">
+                        {{ $any(item.value).assigned + $any(item.value).stageChanges }}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr *ngIf="(userMetrics().dailyActivity | keyvalue).length === 0">
+                  <td colspan="4" class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    No activity recorded in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Hourly Activity Report (24h breakdown, independent of filters) -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() === 'individual-performance' && userMetrics() && selectedUserId()">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <h6 class="card-title mb-0 fw-bold">
+              <i class="bi bi-clock-history text-primary me-2"></i>Daily Hourly Activity Report
+            </h6>
+            <p class="small text-muted mb-0 mt-1">
+              {{ getUserName(selectedUserId()) }} — All leads worked on (stage changes, notes, reminders, DNP activities). Full 24-hour day; not affected by report filters above.
+            </p>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <label class="form-label small fw-bold mb-0">Select date</label>
+            <input
+              type="date"
+              class="form-control form-control-sm"
+              style="width: 180px;"
+              [ngModel]="hourlyReportDate()"
+              (ngModelChange)="hourlyReportDate.set($event)"
+            >
+            <span class="badge bg-soft-primary text-primary px-3 py-2">
+              {{ hourlyReportActivities().length }} activities
+            </span>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th class="fw-bold" style="width: 110px;">Hour</th>
+                  <th class="fw-bold" style="width: 95px;">Time</th>
+                  <th class="fw-bold">Lead</th>
+                  <th class="fw-bold" style="width: 140px;">Activity type</th>
+                  <th class="fw-bold">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let row of hourlyReportActivities()">
+                  <td class="small text-muted">{{ row.hourLabel }}</td>
+                  <td class="small">{{ row.timeStr }}</td>
+                  <td>
+                    <a *ngIf="row.lead.id" [routerLink]="['/stores', storeId, 'crm', 'leads', row.lead.id, 'view']" class="text-dark fw-medium text-decoration-none">
+                      {{ row.lead.name }}
+                    </a>
+                    <span *ngIf="!row.lead.id" class="text-dark fw-medium">{{ row.lead.name }}</span>
+                    <span class="d-block small text-muted">{{ (row.lead.companyName?.trim() || row.lead.email) }}</span>
+                  </td>
+                  <td>
+                    <span class="badge rounded-pill"
+                          [class.bg-primary]="row.activityType === 'stage-change'"
+                          [class.bg-info]="row.activityType === 'note-added'"
+                          [class.bg-warning]="row.activityType === 'reminder-added'"
+                          [class.bg-danger]="row.activityType === 'dnp-activity'">
+                      <ng-container [ngSwitch]="row.activityType">
+                        <span *ngSwitchCase="'stage-change'"><i class="bi bi-arrow-left-right me-1"></i>Stage change</span>
+                        <span *ngSwitchCase="'note-added'"><i class="bi bi-sticky me-1"></i>Note added</span>
+                        <span *ngSwitchCase="'reminder-added'"><i class="bi bi-bell me-1"></i>Reminder added</span>
+                        <span *ngSwitchCase="'dnp-activity'"><i class="bi bi-x-circle me-1"></i>DNP / Call Back</span>
+                      </ng-container>
+                    </span>
+                  </td>
+                  <td class="small">{{ row.details }}</td>
+                </tr>
+                <tr *ngIf="hourlyReportActivities().length === 0">
+                  <td colspan="5" class="text-center text-muted py-5">
+                    <i class="bi bi-clock-history fs-1 d-block mb-2"></i>
+                    No stage changes, notes, reminders, or DNP activities on this date for {{ getUserName(selectedUserId()) }}.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Detailed Sections Grid (Only for general view) -->
+  <div class="row g-4 mt-1 mb-4" *ngIf="!loading() && reportType() !== 'individual-performance' && reportType() !== 'comparison'">
+    <!-- 1. Source Performance Grid -->
+    <div class="col-md-6">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white py-3">
+          <h6 class="card-title mb-0 fw-bold"><i class="bi bi-funnel text-primary me-2"></i>Source Conversion Efficiency</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-3" *ngIf="sourcePerformance().length > 0">
+            <div class="col-6" *ngFor="let s of sourcePerformance()">
+              <div class="p-3 rounded bg-light border-start border-4 border-primary">
+                <div class="text-muted small fw-bold text-uppercase mb-1">{{ s.name }}</div>
+                <div class="d-flex align-items-end justify-content-between">
+                  <h4 class="mb-0 fw-bold">{{ s.rate }}%</h4>
+                  <span class="small text-muted">{{ s.total }} leads</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="sourcePerformance().length === 0" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No source data available</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Team Leaderboard -->
+    <div class="col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white py-3">
+          <h6 class="card-title mb-0 fw-bold"><i class="bi bi-trophy text-warning me-2"></i>Top Closers</h6>
+        </div>
+        <div class="card-body p-0">
+          <ul class="list-group list-group-flush" *ngIf="teamLeaderboard().length > 0">
+            <li class="list-group-item d-flex justify-content-between align-items-center py-3 border-0" *ngFor="let agent of teamLeaderboard(); let i = index">
+              <div class="d-flex align-items-center">
+                <span class="me-3 fw-bold text-muted">#{{ i + 1 }}</span>
+                <div class="avatar-sm me-2 bg-soft-primary text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 30px; height: 30px; font-size: 0.7rem;">
+                  {{ getInitials(agent.name) }}
+                </div>
+                <span class="small fw-bold">{{ agent.name }}</span>
+              </div>
+              <span class="badge bg-success rounded-pill">{{ agent.won }} Wins</span>
+            </li>
+          </ul>
+          <div *ngIf="teamLeaderboard().length === 0" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No team data available</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Aging & Stagnation Mini-Report -->
+    <div class="col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-header bg-white py-3">
+          <h6 class="card-title mb-0 fw-bold"><i class="bi bi-hourglass-split text-danger me-2"></i>Pipeline Aging</h6>
+        </div>
+        <div class="card-body">
+          <div *ngIf="agingSummary()">
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span>New (0-3d)</span>
+                <span class="fw-bold">{{ agingSummary().new }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-success" [style.width.%]="(leads().length > 0 ? (agingSummary().new / leads().length * 100) : 0)"></div>
+              </div>
+            </div>
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span>Active (4-10d)</span>
+                <span class="fw-bold">{{ agingSummary().active }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-warning" [style.width.%]="(leads().length > 0 ? (agingSummary().active / leads().length * 100) : 0)"></div>
+              </div>
+            </div>
+            <div>
+              <div class="d-flex justify-content-between small mb-1">
+                <span>Stagnant (10d+)</span>
+                <span class="fw-bold">{{ agingSummary().stale }}</span>
+              </div>
+              <div class="progress" style="height: 5px;">
+                <div class="progress-bar bg-danger" [style.width.%]="(leads().length > 0 ? (agingSummary().stale / leads().length * 100) : 0)"></div>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="!agingSummary()" class="text-center py-4 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No aging data available</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: High Value Targets (Only for general view) -->
+  <div class="row g-4 mb-4" *ngIf="!loading() && reportType() !== 'individual-performance' && reportType() !== 'comparison'">
+    <div class="col-md-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3">
+          <h6 class="card-title mb-0 fw-bold"><i class="bi bi-fire text-danger me-2"></i>High-Value Lead Opportunities (Top Targets)</h6>
+        </div>
+        <div class="card-body p-0">
+          <div class="row g-0" *ngIf="highValueLeads().length > 0">
+            <div class="col-md-4 border-end" *ngFor="let target of highValueLeads()">
+              <div class="p-4">
+                <div class="d-flex align-items-center mb-3">
+                  <div class="avatar-sm me-3 bg-soft-danger text-danger rounded-circle d-flex align-items-center justify-content-center fw-bold">
+                    {{ getInitials(target.name) }}
+                  </div>
+                  <div>
+                    <h6 class="mb-0 fw-bold">{{ target.name }}</h6>
+                    <span class="small text-muted">{{ target.city || 'N/A' }}</span>
+                  </div>
+                  <div class="ms-auto">
+                    <span class="badge bg-danger rounded-pill">Score: {{ getLeadScore(target) }}</span>
+                  </div>
+                </div>
+                <div class="d-flex gap-2">
+                  <span class="badge bg-light text-dark border small">{{ capitalize(target.stage) }}</span>
+                  <span class="badge bg-light text-dark border small">{{ target.source || 'N/A' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div *ngIf="highValueLeads().length === 0" class="text-center py-5 text-muted">
+            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+            <small>No high-value leads found</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detailed Table Section -->
+  <div class="card border-0 shadow-sm mt-4" *ngIf="!loading()">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+      <h5 class="card-title mb-0">Detailed Data Audit</h5>
+      <div class="input-group input-group-sm" style="width: 250px;">
+        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
+        <input type="text" class="form-control bg-light border-start-0" placeholder="Search data..." [(ngModel)]="tableSearchText">
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive" style="max-height: 400px;">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="bg-light sticky-top">
+            <tr>
+              <th class="ps-4">Lead Name</th>
+              <th>Status</th>
+              <th>Source</th>
+              <th>Score</th>
+              <th>Assigned To</th>
+              <th class="pe-4">Created Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let l of getFilteredTableLeads()">
+              <td class="ps-4">
+                <div class="d-flex align-items-center">
+                  <div class="avatar-sm me-3 bg-soft-primary text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold">
+                    {{ getInitials(l.name) }}
+                  </div>
+                  <div>
+                    <div class="fw-bold text-dark">{{ l.name }}</div>
+                    <div class="text-muted small">{{ l.email }}</div>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span class="badge" [style.background-color]="getStageColor(l.stage)">{{ capitalize(l.stage) }}</span>
+              </td>
+              <td><span class="text-muted">{{ l.source || 'N/A' }}</span></td>
+              <td>
+                <div class="d-flex align-items-center">
+                  <span class="fw-bold me-2">{{ getLeadScore(l) }}</span>
+                  <div class="progress flex-grow-1" style="height: 4px; width: 50px;">
+                    <div class="progress-bar bg-warning" [style.width.%]="getLeadScore(l)"></div>
+                  </div>
+                </div>
+              </td>
+              <td>{{ getUserName(l.assignedTo || '') }}</td>
+              <td class="pe-4 text-muted small">{{ formatDate(l.createdAt) }}</td>
+            </tr>
+            <tr *ngIf="getFilteredTableLeads().length === 0">
+              <td colspan="6" class="text-center py-4 text-muted">No matching leads found</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Daily Detail Modal -->
+  <div *ngIf="showDailyDetailModal() && selectedDailyDetail()" class="modal-overlay" (click)="closeDailyDetailModal()">
+    <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+          <h5 class="modal-title">
+            <i class="bi bi-calendar-check me-2"></i>
+            Daily Activity Details - {{ selectedDailyDetail()!.date }}
+          </h5>
+          <button type="button" class="btn-close btn-close-white" (click)="closeDailyDetailModal()"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Summary Cards -->
+          <div class="row mb-4">
+            <div class="col-md-6">
+              <div class="card border-0 shadow-sm bg-soft-success">
+                <div class="card-body">
+                  <h6 class="text-muted small fw-bold text-uppercase mb-2">
+                    <i class="bi bi-inbox me-1"></i>Leads Assigned
+                  </h6>
+                  <h3 class="mb-0 fw-bold text-success">{{ selectedDailyDetail()!.assigned.length }}</h3>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="card border-0 shadow-sm bg-soft-info">
+                <div class="card-body">
+                  <h6 class="text-muted small fw-bold text-uppercase mb-2">
+                    <i class="bi bi-arrow-left-right me-1"></i>Stage Changes
+                  </h6>
+                  <h3 class="mb-0 fw-bold text-info">{{ selectedDailyDetail()!.stageChanges.length }}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage Changes Section -->
+          <div *ngIf="selectedDailyDetail()!.stageChanges.length > 0">
+            <h6 class="fw-bold mb-3">
+              <i class="bi bi-arrow-left-right text-primary me-2"></i>
+              Stage Changes ({{ selectedDailyDetail()!.stageChanges.length }})
+            </h6>
+            <div class="table-responsive mb-4">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Time</th>
+                    <th>Lead Name</th>
+                    <th>From Stage</th>
+                    <th></th>
+                    <th>To Stage</th>
+                    <th>Changed By</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let change of selectedDailyDetail()!.stageChanges">
+                    <td class="small text-muted">
+                      {{ change.timestamp | date:'shortTime' }}
+                      <span *ngIf="change.from === 'Previous Stage'" 
+                            class="badge bg-warning text-dark ms-1" 
+                            title="Estimated from old data">
+                        ~
+                      </span>
+                    </td>
+                    <td>
+                      <div class="fw-bold">{{ change.lead.name }}</div>
+                      <small class="text-muted">{{ (change.lead.companyName?.trim() || change.lead.email) }}</small>
+                    </td>
+                    <td>
+                      <span *ngIf="change.from && change.from !== 'Unknown Stage'" 
+                            class="badge bg-light text-dark border">
+                        {{ capitalize(change.from) }}
+                      </span>
+                      <span *ngIf="!change.from || change.from === 'Unknown Stage'" 
+                            class="badge bg-warning text-dark border" 
+                            title="Previous stage not available in activity history">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        {{ change.from || 'Unknown' }}
+                      </span>
+                    </td>
+                    <td class="text-center">
+                      <i class="bi bi-arrow-right text-primary"></i>
+                    </td>
+                    <td>
+                      <span class="badge" 
+                            [style.background-color]="getStageColor(change.to)"
+                            [style.color]="'white'">
+                        {{ capitalize(change.to) }}
+                      </span>
+                    </td>
+                    <td class="small">
+                      <span *ngIf="change.by && change.by !== 'system'" class="text-dark">
+                        <i class="bi bi-person-circle me-1"></i>{{ getUserName(change.by) }}
+                      </span>
+                      <span *ngIf="!change.by || change.by === 'system'" class="text-muted fst-italic">
+                        <i class="bi bi-cpu me-1"></i>System
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div *ngIf="selectedDailyDetail()!.stageChanges.length === 0" class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-2"></i>
+            <strong>No detailed activity data available</strong>
+            <p class="mb-0 mt-1 small">
+              This might be old data from before activity tracking was enabled. 
+              New stage changes will be tracked with full details.
+            </p>
+          </div>
+
+          <!-- Assigned Leads Section -->
+          <div *ngIf="selectedDailyDetail()!.assigned.length > 0">
+            <h6 class="fw-bold mb-3">
+              <i class="bi bi-inbox text-success me-2"></i>
+              Newly Assigned Leads ({{ selectedDailyDetail()!.assigned.length }})
+            </h6>
+            <div class="table-responsive">
+              <table class="table table-hover align-middle">
+                <thead class="table-light">
+                  <tr>
+                    <th>Lead Name</th>
+                    <th>Company / Email</th>
+                    <th>City</th>
+                    <th>Source</th>
+                    <th>Current Stage</th>
+                    <th>Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let lead of selectedDailyDetail()!.assigned">
+                    <td>
+                      <div class="fw-bold">{{ lead.name }}</div>
+                      <small class="text-muted">{{ (lead.companyName?.trim() || lead.email) }}</small>
+                    </td>
+                    <td class="small">{{ (lead.companyName?.trim() || lead.email) }}</td>
+                    <td>{{ lead.city || '-' }}</td>
+                    <td>
+                      <span class="badge bg-light text-dark border small">{{ lead.source }}</span>
+                    </td>
+                    <td>
+                      <span class="badge" 
+                            [style.background-color]="getStageColor(lead.stage)"
+                            [style.color]="'white'">
+                        {{ capitalize(lead.stage) }}
+                      </span>
+                    </td>
+                    <td>
+                      <span class="badge bg-warning text-dark">{{ getLeadScore(lead) }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div *ngIf="selectedDailyDetail()!.assigned.length === 0" class="alert alert-secondary">
+            <i class="bi bi-info-circle me-2"></i>No new leads assigned on this date
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeDailyDetailModal()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Converts All Lead Name modal (all stage changes in period) -->
+  <div *ngIf="showStageChangesAllModal()" class="modal-overlay" (click)="closeStageChangesAllModal()">
+    <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header text-white" style="background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%);">
+          <h5 class="modal-title">
+            <i class="bi bi-list-ul me-2"></i>
+            Converts All Lead Name
+          </h5>
+          <button type="button" class="btn-close btn-close-white" (click)="closeStageChangesAllModal()"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small mb-3">
+            All leads with a stage change in this period ({{ startDate() }} to {{ endDate() }}). {{ getUserName(selectedUserId()) }}.
+          </p>
+          <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th class="fw-bold">Time</th>
+                  <th class="fw-bold">Lead Name</th>
+                  <th class="fw-bold">From Stage</th>
+                  <th></th>
+                  <th class="fw-bold">To Stage</th>
+                  <th class="fw-bold">Changed By</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let change of stageChangesAllList()">
+                  <td class="small text-muted">{{ change.timestamp | date:'shortTime' }}</td>
+                  <td>
+                    <a *ngIf="change.lead.id" [routerLink]="['/stores', storeId, 'crm', 'leads', change.lead.id, 'view']" class="fw-bold text-dark text-decoration-none">
+                      {{ change.lead.name }}
+                    </a>
+                    <span *ngIf="!change.lead.id" class="fw-bold">{{ change.lead.name }}</span>
+                    <small class="d-block text-muted">{{ (change.lead.companyName?.trim() || change.lead.email) }}</small>
+                  </td>
+                  <td>
+                    <span *ngIf="change.from && change.from !== 'Unknown Stage'" class="badge bg-light text-dark border">
+                      {{ capitalize(change.from) }}
+                    </span>
+                    <span *ngIf="!change.from || change.from === 'Unknown Stage'" class="badge bg-warning text-dark border">
+                      {{ change.from || 'Unknown' }}
+                    </span>
+                  </td>
+                  <td class="text-center"><i class="bi bi-arrow-right text-primary"></i></td>
+                  <td>
+                    <span class="badge" [style.background-color]="getStageColor(change.to)" [style.color]="'white'">
+                      {{ capitalize(change.to) }}
+                    </span>
+                  </td>
+                  <td class="small">
+                    <span *ngIf="change.by && change.by !== 'system'" class="text-dark">
+                      <i class="bi bi-person-circle me-1"></i>{{ getUserName(change.by) }}
+                    </span>
+                    <span *ngIf="!change.by || change.by === 'system'" class="text-muted fst-italic">
+                      <i class="bi bi-cpu me-1"></i>System
+                    </span>
+                  </td>
+                </tr>
+                <tr *ngIf="stageChangesAllList().length === 0">
+                  <td colspan="6" class="text-center text-muted py-5">
+                    <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                    No stage changes in this period
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" (click)="closeStageChangesAllModal()">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lead Activity Detail Modal -->
+<div *ngIf="showLeadActivityModal() && selectedLeadActivityDetail()" class="modal-overlay" (click)="closeLeadActivityModal()">
+  <div class="modal-dialog modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-content">
+      <div class="modal-header text-white" [style.background]="selectedLeadActivityDetail()?.activityType === 'dnp' ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)'">
+        <h5 class="modal-title">
+          <i class="bi bi-activity me-2"></i>
+          {{ getActivityTypeLabel(selectedLeadActivityDetail()!.activityType) }} - {{ selectedLeadActivityDetail()!.date }}
+        </h5>
+        <button type="button" class="btn-close btn-close-white" (click)="closeLeadActivityModal()"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-3">
+          <i class="bi bi-info-circle me-1"></i>
+          Showing {{ selectedLeadActivityDetail()!.leads.length }} lead(s) with {{ selectedLeadActivityDetail()!.activityType === 'dnp' ? 'DNP / Call Back' : 'activity' }} on {{ selectedLeadActivityDetail()!.date }}.
+          @if (selectedUserId()) {
+            <span class="ms-2">User: <strong>{{ getUserName(selectedUserId()) }}</strong></span>
+          }
+        </p>
+        <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th class="fw-bold">Lead Name</th>
+                <th class="fw-bold">Company</th>
+                <th class="fw-bold">Phone</th>
+                <th class="fw-bold">Email</th>
+                <th class="fw-bold">Stage</th>
+                <th class="fw-bold">Source</th>
+                <th class="fw-bold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let lead of selectedLeadActivityDetail()!.leads">
+                <td>
+                  <div class="d-flex align-items-center">
+                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-2" 
+                         [style.background-color]="getStageColor(lead.stage)"
+                         style="width: 40px; height: 40px; font-size: 14px;">
+                      {{ getInitials(lead.name) }}
+                    </div>
+                    <div>
+                      <div class="fw-bold">{{ lead.name }}</div>
+                      <small class="text-muted d-block">{{ lead.city }}, {{ lead.state }}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <span *ngIf="lead.companyName" class="text-dark">{{ lead.companyName }}</span>
+                  <span *ngIf="!lead.companyName" class="text-muted fst-italic">—</span>
+                </td>
+                <td>
+                  <a [href]="'tel:' + lead.phone" class="text-decoration-none text-dark">
+                    <i class="bi bi-telephone me-1"></i>{{ lead.phone }}
+                  </a>
+                </td>
+                <td>
+                  <a [href]="'mailto:' + lead.email" class="text-decoration-none text-dark">
+                    <i class="bi bi-envelope me-1"></i>{{ lead.email }}
+                  </a>
+                </td>
+                <td>
+                  <span class="badge px-3 py-2" [style.background-color]="getStageColor(lead.stage)" [style.color]="'white'">
+                    {{ capitalize(lead.stage) }}
+                  </span>
+                </td>
+                <td>
+                  <span *ngIf="lead.source" class="badge bg-light text-dark border">
+                    {{ lead.source }}
+                  </span>
+                  <span *ngIf="!lead.source" class="text-muted fst-italic">—</span>
+                </td>
+                <td>
+                  <a *ngIf="lead.id" [routerLink]="['/stores', storeId, 'crm', 'leads', lead.id, 'view']" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-eye me-1"></i>View
+                  </a>
+                </td>
+              </tr>
+              <tr *ngIf="selectedLeadActivityDetail()!.leads.length === 0">
+                <td colspan="7" class="text-center text-muted py-5">
+                  <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                  No leads found with {{ selectedLeadActivityDetail()!.activityType === 'dnp' ? 'DNP / Call Back' : 'activity' }} on this date
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeLeadActivityModal()">Close</button>
+        <button *ngIf="selectedLeadActivityDetail()!.leads.length > 0" 
+                type="button" 
+                class="btn btn-primary"
+                (click)="exportLeadsToCSV(selectedLeadActivityDetail()!.leads, selectedLeadActivityDetail()!.date, selectedLeadActivityDetail()!.activityType)">
+          <i class="bi bi-download me-1"></i>Export CSV
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 

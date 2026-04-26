@@ -33,7 +33,11 @@ import {
 import { Auth, onAuthStateChanged } from '@angular/fire/auth';
 import { AuthService } from '../../services/auth.service';
 import { PlanService } from '../../services/plan.service';
-import { ACCOUNTS_WORKSPACE_KEY, expandLegacyRoleModules } from '../../services/role-modules.config';
+import {
+  ACCOUNTS_WORKSPACE_KEY,
+  LEGACY_ACCOUNTS_MODULE_KEYS,
+  expandLegacyRoleModules,
+} from '../../services/role-modules.config';
 
 /** Top-level sidebar rows that duplicate entries under Accounts; hidden for manufacturer roles with `accounts.workspace`. */
 const ACCOUNTS_WORKSPACE_HIDE_TOP_LEVEL_LABELS = new Set([
@@ -90,6 +94,7 @@ interface NotificationDoc {
     sampleId?: string;
     isRead: boolean;
     createdAt: any; // Firestore Timestamp
+    dismissedByUserIds?: string[];
 }
 
 function normalizeRoleForSampling(value: string | null | undefined): string {
@@ -247,7 +252,7 @@ export class LayoutComponent implements OnInit, OnDestroy {
       isOpen: false,
       
       manufacturerOnly: true,
-      allowedRoles: ['store-admin','store-owner','inventory-manager','sales-person','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
+      allowedRoles: ['store-admin','store-owner','inventory-manager','account-manager','accounts-manager','account-executive','accounts-executive','accounts'],
       children: [
         {
           label: 'Sales & invoice',
@@ -500,12 +505,40 @@ export class LayoutComponent implements OnInit, OnDestroy {
   }
 
   private mergeNotifications(): void {
-    const merged = [...this.reminderNotifications, ...this.baseNotifications].sort((a, b) => {
+    const merged = [...this.reminderNotifications, ...this.baseNotifications]
+      .filter((n) => this.shouldShowNotificationForCurrentUser(n))
+      .sort((a, b) => {
       const aTime = this.notificationMillis(a);
       const bTime = this.notificationMillis(b);
       return bTime - aTime;
     });
     this.notifications.set(merged.slice(0, 200));
+  }
+
+  private normalizedCurrentNavRole(): string {
+    return normalizeStoreUserRole(this.roleProfileNameForNav || this.userRole || '');
+  }
+
+  private isSalesOrSalesManagerRole(): boolean {
+    const r = this.normalizedCurrentNavRole();
+    return r === 'sales person' || r === 'sales manager' || r === 'sales associate';
+  }
+
+  private isSampleNotification(n: NotificationDoc): boolean {
+    const t = String(n?.type || '').toLowerCase();
+    return !!String(n?.sampleId || '').trim() || t.includes('sample');
+  }
+
+  private shouldShowNotificationForCurrentUser(n: NotificationDoc): boolean {
+    const uid = String(this.currentUserId || '').trim();
+    const dismissedBy = Array.isArray(n?.dismissedByUserIds) ? n.dismissedByUserIds : [];
+    if (uid && dismissedBy.includes(uid)) return false;
+    if (this.isSampleNotification(n) && !!n?.isRead) return false;
+
+    // Sales roles should focus on CRM reminders; hide sample notifications for them.
+    if (this.isSalesOrSalesManagerRole() && this.isSampleNotification(n)) return false;
+
+    return true;
   }
 
   private notificationMillis(n: NotificationDoc): number {
@@ -613,10 +646,21 @@ export class LayoutComponent implements OnInit, OnDestroy {
             return;
           }
 
-          if (notification.isRead) return;
+          const isSample = this.isSampleNotification(notification);
           // Mark persisted notification document as read
           const notifRef = doc(this.firestore, `stores/${this.slug}/notifications/${notification.id}`);
-          await updateDoc(notifRef, { isRead: true });
+          const markPatch: any = {};
+          if (!notification.isRead) markPatch.isRead = true;
+          if (this.currentUserId && (isSample || !notification.isRead)) {
+            markPatch.dismissedByUserIds = arrayUnion(this.currentUserId);
+          }
+          if (Object.keys(markPatch).length) {
+            await updateDoc(notifRef, markPatch);
+          }
+          if (isSample) {
+            this.baseNotifications = this.baseNotifications.filter((x) => x.id !== notification.id);
+            this.mergeNotifications();
+          }
           if (notification.orderId) {
             this.router.navigate([`/stores/${this.slug}/orders`], { queryParams: { orderId: notification.orderId } });
           } else if (notification.purchaseId) {
@@ -808,6 +852,30 @@ export class LayoutComponent implements OnInit, OnDestroy {
     );
   }
 
+  /**
+   * Manufacturer accounts workspace should be visible only when role explicitly has
+   * `accounts.workspace` (new) or legacy `accounts.*` module keys.
+   */
+  private hasExplicitAccountsWorkspaceAccess(): boolean {
+    if (!this.isManufacturer) return false;
+    if (!this.roleProfileId) return false;
+    const raw = Array.isArray(this.roleModulesRaw) ? this.roleModulesRaw : [];
+    if (!raw.length) return false;
+    return raw.some(
+      (k) =>
+        k === ACCOUNTS_WORKSPACE_KEY ||
+        k.startsWith('accounts.') ||
+        LEGACY_ACCOUNTS_MODULE_KEYS.includes(k)
+    );
+  }
+
+  /** CRM approvals: admin-only visibility in sidebar. */
+  private canSeeCrmApprovalsNav(): boolean {
+    const rootNorm = normalizeStoreUserRole(this.userRole);
+    const profileNorm = normalizeStoreUserRole(this.roleProfileNameForNav);
+    return rootNorm === 'store admin' || profileNorm === 'store admin' || rootNorm === 'admin' || profileNorm === 'admin';
+  }
+
   /** Load branch location name when user has userLocationId (for "Location (Main)" display) */
   private async loadLocationNameIfNeeded(): Promise<void> {
     if (!this.slug || !this.userLocationId) {
@@ -978,6 +1046,13 @@ export class LayoutComponent implements OnInit, OnDestroy {
     }
 
     const filterItem = (it: NavItem): boolean => {
+      if (it.label === 'Accounts') {
+        if (!this.isManufacturer) return false;
+        if (this.roleProfileId) return this.hasExplicitAccountsWorkspaceAccess();
+      }
+      if (it.moduleKey === 'crm.discountApprovals') {
+        return this.canSeeCrmApprovalsNav();
+      }
       if (it.label === 'Sampling Approvals') {
         if (!this.isManufacturer) return false;
         if (!this.canSeeSamplingApprovalsNav()) return false;

@@ -102,6 +102,19 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
     return Math.round(Number(v || 0) * 100) / 100;
   }
 
+  private earnedCommissionFromPayment(data: any, commissionField: 'salesPersonCommissionAmount'): number {
+    const total = Math.max(0, Number(data?.['total'] || 0));
+    const baseCommission = Math.max(0, Number(data?.[commissionField] || 0));
+    const paidFromField = Math.max(0, Number(data?.['paidAmount'] || 0));
+    const paidFromRows = Array.isArray(data?.['payments'])
+      ? data['payments'].reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0)
+      : 0;
+    const paid = Math.max(paidFromField, paidFromRows);
+    if (total <= 0.009 || baseCommission <= 0.009 || paid <= 0.009) return 0;
+    const ratio = Math.min(1, paid / total);
+    return this.money(baseCommission * ratio);
+  }
+
   private resolveStoreId(): string {
     const fromRoute =
       this.storeId ||
@@ -243,7 +256,7 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
         const salesPersonId = data['salesPersonId'] ?? null;
         const salesPersonName = (data['salesPersonName'] || '').trim() || (salesPersonId ? 'Unknown' : 'Unassigned');
         const rowKey = this.keyOf(salesPersonId, salesPersonName);
-        const commissionAmount = this.money(data['salesPersonCommissionAmount']);
+        const commissionAmount = this.earnedCommissionFromPayment(data, 'salesPersonCommissionAmount');
         const orderNumber = String(data['orderNumber'] || d.id);
         const createdAt = created?.toDate?.() ?? new Date(createdMs);
 
@@ -278,7 +291,7 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
         const salesPersonId = data['salesPersonId'] ?? null;
         const salesPersonName = (data['salesPersonName'] || '').trim() || (salesPersonId ? 'Unknown' : 'Unassigned');
         const rowKey = this.keyOf(salesPersonId, salesPersonName);
-        const commissionAmount = this.money(data['salesPersonCommissionAmount']);
+        const commissionAmount = this.earnedCommissionFromPayment(data, 'salesPersonCommissionAmount');
         const orderNumber = String(data['orderNumber'] || d.id);
         const createdAt = created?.toDate?.() ?? new Date(createdMs);
 

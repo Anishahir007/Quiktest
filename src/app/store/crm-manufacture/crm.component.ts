@@ -1161,10 +1161,6 @@ export class CrmComponent implements OnInit, OnDestroy {
   }
 
   async updateLeadStage(lead: any, stage: string) {
-    if (this.isSalesPersonRole) {
-      this.toast.show('Sales Person cannot change lead stage', 'error');
-      return;
-    }
     if (!this.canEditLeads) {
       this.toast.show('You do not have permission to edit leads', 'error');
       return;

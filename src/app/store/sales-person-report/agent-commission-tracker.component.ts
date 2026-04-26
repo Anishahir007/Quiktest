@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Firestore, collection, addDoc, getDocs, limit, orderBy, query } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
+import { WithholdingTaxService } from '../payment-ledgers/withholding-tax.service';
 
 interface CommissionOrderRow {
   orderId: string;
@@ -58,9 +59,20 @@ export class AgentCommissionTrackerComponent implements OnInit {
   ];
   expandedKey: string | null = null;
   savingAgentKey: string | null = null;
-  payoutDraft: Record<string, { amount: number | null; note: string }> = {};
+  payoutDraft: Record<string, {
+    amount: number | null;
+    note: string;
+    tdsEnabled: boolean;
+    tdsInputMode: 'percent' | 'amount';
+    tdsRatePercent: number | null;
+    tdsAmount: number | null;
+  }> = {};
 
-  constructor(private firestore: Firestore, private route: ActivatedRoute) {}
+  constructor(
+    private firestore: Firestore,
+    private route: ActivatedRoute,
+    private withholdingTaxService: WithholdingTaxService
+  ) {}
 
   ngOnInit(): void {
     this.storeId = this.resolveStoreId();
@@ -74,6 +86,19 @@ export class AgentCommissionTrackerComponent implements OnInit {
 
   private money(v: any): number {
     return Math.round(Number(v || 0) * 100) / 100;
+  }
+
+  private earnedCommissionFromPayment(data: any, commissionField: 'agentCommissionAmount'): number {
+    const total = Math.max(0, Number(data?.['total'] || 0));
+    const baseCommission = Math.max(0, Number(data?.[commissionField] || 0));
+    const paidFromField = Math.max(0, Number(data?.['paidAmount'] || 0));
+    const paidFromRows = Array.isArray(data?.['payments'])
+      ? data['payments'].reduce((s: number, p: any) => s + Math.max(0, Number(p?.amount || 0)), 0)
+      : 0;
+    const paid = Math.max(paidFromField, paidFromRows);
+    if (total <= 0.009 || baseCommission <= 0.009 || paid <= 0.009) return 0;
+    const ratio = Math.min(1, paid / total);
+    return this.money(baseCommission * ratio);
   }
 
   private toYmd(d: Date): string {
@@ -118,9 +143,41 @@ export class AgentCommissionTrackerComponent implements OnInit {
     return this.rows.find((r) => this.rowKey(r) === this.expandedKey) || null;
   }
 
-  getPayoutDraft(key: string): { amount: number | null; note: string } {
-    if (!this.payoutDraft[key]) this.payoutDraft[key] = { amount: null, note: '' };
+  getPayoutDraft(key: string): {
+    amount: number | null;
+    note: string;
+    tdsEnabled: boolean;
+    tdsInputMode: 'percent' | 'amount';
+    tdsRatePercent: number | null;
+    tdsAmount: number | null;
+  } {
+    if (!this.payoutDraft[key]) {
+      this.payoutDraft[key] = {
+        amount: null,
+        note: '',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: null,
+        tdsAmount: null
+      };
+    }
     return this.payoutDraft[key];
+  }
+
+  getPayoutTdsPreview(row: AgentTrackerRow): { tdsAmount: number; netPayable: number } {
+    const draft = this.getPayoutDraft(this.rowKey(row));
+    const mode = draft.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const computed = this.withholdingTaxService.compute({
+      partyType: 'agent',
+      grossAmount: draft.amount || 0,
+      enabled: draft.tdsEnabled === true,
+      ratePercent: mode === 'percent' ? draft.tdsRatePercent : 0,
+      amount: mode === 'amount' ? draft.tdsAmount : 0,
+      note: draft.note,
+      referenceId: row.agentId || '',
+      referenceType: 'agent-commission-payout'
+    });
+    return { tdsAmount: computed.taxAmount, netPayable: computed.netPayable };
   }
 
   toggleRow(row: AgentTrackerRow): void {
@@ -182,7 +239,7 @@ export class AgentCommissionTrackerComponent implements OnInit {
         const created = data['createdAt'] || data['updatedAt'] || data['orderDate'];
         const createdMs = this.extractMs(created);
         if (hasValidDates && !this.inDateRange(createdMs, startMs, endMs)) return;
-        const commissionAmount = this.money(data['agentCommissionAmount']);
+        const commissionAmount = this.earnedCommissionFromPayment(data, 'agentCommissionAmount');
         if (commissionAmount <= 0.009) return;
         const row = upsertRow(data['agentId'], data['agentName']);
         row.totalCommission = this.money(row.totalCommission + commissionAmount);
@@ -202,7 +259,7 @@ export class AgentCommissionTrackerComponent implements OnInit {
         const created = data['createdAt'] || data['updatedAt'] || data['orderDate'];
         const createdMs = this.extractMs(created);
         if (hasValidDates && !this.inDateRange(createdMs, startMs, endMs)) return;
-        const commissionAmount = this.money(data['agentCommissionAmount']);
+        const commissionAmount = this.earnedCommissionFromPayment(data, 'agentCommissionAmount');
         if (commissionAmount <= 0.009) return;
         const row = upsertRow(data['agentId'], data['agentName']);
         row.totalCommission = this.money(row.totalCommission + commissionAmount);
@@ -284,6 +341,18 @@ export class AgentCommissionTrackerComponent implements OnInit {
       return;
     }
 
+    const tdsMode = draft.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const tdsComputed = this.withholdingTaxService.compute({
+      partyType: 'agent',
+      grossAmount: amount,
+      enabled: draft.tdsEnabled === true,
+      ratePercent: tdsMode === 'percent' ? draft.tdsRatePercent : 0,
+      amount: tdsMode === 'amount' ? draft.tdsAmount : 0,
+      note,
+      referenceId: aid,
+      referenceType: 'agent-commission-payout'
+    });
+
     this.savingAgentKey = key;
     try {
       const approvalRef = collection(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals`);
@@ -291,12 +360,29 @@ export class AgentCommissionTrackerComponent implements OnInit {
         type: 'agent-commission',
         agentId: aid,
         agentName: row.agentName,
-        amount,
+        amount: tdsComputed.grossAmount,
+        grossAmount: tdsComputed.grossAmount,
+        netPayable: tdsComputed.netPayable,
+        tdsEnabled: tdsComputed.enabled,
+        tdsInputMode: tdsMode,
+        tdsRatePercent:
+          tdsMode === 'percent'
+            ? tdsComputed.effectiveRatePercent
+            : this.withholdingTaxService.percent(draft.tdsRatePercent),
+        tdsAmount: tdsComputed.taxAmount,
+        withholdingTax: tdsComputed,
         note,
         status: 'pending',
         createdAt: Timestamp.now(),
       });
-      this.payoutDraft[key] = { amount: null, note: '' };
+      this.payoutDraft[key] = {
+        amount: null,
+        note: '',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: null,
+        tdsAmount: null
+      };
       alert('Agent commission payout request sent for approval.');
     } catch (err) {
       console.error('Agent commission payout save failed', err);

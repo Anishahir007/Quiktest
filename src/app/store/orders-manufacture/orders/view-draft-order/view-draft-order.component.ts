@@ -6,6 +6,7 @@ import { Firestore, Timestamp, addDoc, collection, doc, getDoc, getDocs, increme
 import { Storage, getDownloadURL, ref, uploadBytes } from '@angular/fire/storage';
 import { AuthService } from '../../../../services/auth.service';
 import { ChallanInvoiceService } from '../../services/challan-invoice.service';
+import { normalizeStoreUserRole } from '../../../payment-approvals/payment-approvals-role.guard';
 
 @Component({
   selector: 'app-view-draft-order',
@@ -18,6 +19,7 @@ export class ViewDraftOrderComponent implements OnInit {
   storeId = '';
   draftId = '';
   loading = true;
+  currentUserRoleResolved = '';
   draft: any = null;
   challanHistory: any[] = [];
   private dispatchedChallanIds = new Set<string>();
@@ -70,7 +72,40 @@ export class ViewDraftOrderComponent implements OnInit {
     }
     this.storeId = slug;
     this.draftId = id;
+    await this.loadCurrentUserRoleContext();
     await this.loadDraft();
+  }
+
+  get canConvertTaxInvoice(): boolean {
+    const r = this.currentUserRoleResolved;
+    return (
+      r === 'admin' ||
+      r === 'store admin' ||
+      r === 'account manager' ||
+      r === 'accounts manager' ||
+      r === 'account executive' ||
+      r === 'accounts executive' ||
+      r === 'accounts'
+    );
+  }
+
+  private async loadCurrentUserRoleContext(): Promise<void> {
+    this.currentUserRoleResolved = '';
+    try {
+      const uid = await this.authService.getCurrentUserId();
+      let resolved = await this.authService.getCurrentUserRole();
+      if (uid && this.storeId) {
+        const storeUserRef = doc(this.firestore, `stores/${this.storeId}/users/${uid}`);
+        const storeUserSnap = await getDoc(storeUserRef);
+        if (storeUserSnap.exists()) {
+          const d: any = storeUserSnap.data();
+          resolved = String(d?.roleProfileName || d?.role || resolved || '');
+        }
+      }
+      this.currentUserRoleResolved = normalizeStoreUserRole(resolved);
+    } catch {
+      this.currentUserRoleResolved = '';
+    }
   }
 
   private async loadDraft(): Promise<void> {
@@ -979,6 +1014,10 @@ export class ViewDraftOrderComponent implements OnInit {
 
   async convertToTaxInvoice(): Promise<void> {
     if (!this.storeId || !this.draftId || !this.draft || this.convertingToTaxInvoice) return;
+    if (!this.canConvertTaxInvoice) {
+      alert('Only accounts or admin can create Tax Invoice from draft.');
+      return;
+    }
     if (!this.hasAnyDispatchedQty) {
       alert('Please create sales challan and dispatch quantity first.');
       return;
