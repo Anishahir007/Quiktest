@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -75,6 +75,17 @@ interface RawMaterialCostRow {
   rate: number;
 }
 
+interface SampleFabricRequirementRow {
+  id: string;
+  partComponent: string;
+  materialName: string;
+  vendorName: string;
+  quantity: number;
+  uom: 'Meters' | 'Lots' | 'Rolls';
+  lots: number | null;
+  rolls: number | null;
+}
+
 interface ProcessCostRow {
   id: string;
   processName: string;
@@ -144,7 +155,7 @@ function genId(): string {
   templateUrl: './sampling-create-wizard.component.html',
   styleUrls: ['./sampling-create-wizard.component.css'],
 })
-export class SamplingCreateWizardComponent implements OnInit {
+export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   storeId = '';
   currentStep = 1;
   updateSampleId = '';
@@ -175,6 +186,7 @@ export class SamplingCreateWizardComponent implements OnInit {
   uploadingPatternColorImageId = '';
   uploadingEmbroideryColorImageId = '';
   uploadingMockPunchColorImageId = '';
+  rawMaterialPreviewUrl = '';
   isBreakdownOpen = true;
 
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
@@ -188,6 +200,11 @@ export class SamplingCreateWizardComponent implements OnInit {
   sizeCharts: { id: string; brandName: string; category: string; rows: { label: string; measurement: string }[] }[] =
     [];
   fabricMasters: FabricMasterEntry[] = [];
+  vendorOptions: string[] = [];
+  private onWindowFocusHandler = () => {
+    if (!this.storeId) return;
+    void this.loadVendorOptions();
+  };
 
   readonly categories = [
     'Women\'s Wear',
@@ -246,6 +263,7 @@ export class SamplingCreateWizardComponent implements OnInit {
       rate: 0,
     },
   ];
+  sampleFabricRequirementRows: SampleFabricRequirementRow[] = [];
   processCostRows: ProcessCostRow[] = [];
   priceListRows: PriceListRow[] = [];
   activeProcessTab: ProcessTab = 'pattern';
@@ -295,6 +313,11 @@ export class SamplingCreateWizardComponent implements OnInit {
 
   ngOnInit(): void {
     void this.initializeWizard();
+    window.addEventListener('focus', this.onWindowFocusHandler);
+  }
+
+  ngOnDestroy(): void {
+    window.removeEventListener('focus', this.onWindowFocusHandler);
   }
 
   private async initializeWizard(): Promise<void> {
@@ -306,6 +329,7 @@ export class SamplingCreateWizardComponent implements OnInit {
     await this.resolveWorkflowRole();
     this.regenerateStyleCode();
     this.jobSlipDate = new Date().toISOString().split('T')[0];
+    await this.loadVendorOptions();
     this.sku = `SKU-${Math.floor(Math.random() * 9000) + 1000}`;
     this.loadSizeCharts();
     this.loadFabricMasters();
@@ -484,6 +508,19 @@ export class SamplingCreateWizardComponent implements OnInit {
           }));
         }
       }
+
+      const sampleFabricRequirements = Array.isArray(d['sampleFabricRequirements']) ? d['sampleFabricRequirements'] : [];
+      this.sampleFabricRequirementRows = sampleFabricRequirements.map((x: any) => ({
+        id: genId(),
+        partComponent: String(x['partComponent'] ?? ''),
+        materialName: String(x['materialName'] ?? x['fabricName'] ?? ''),
+        vendorName: String(x['vendorName'] ?? ''),
+        quantity: Number(x['quantity'] || 0),
+        uom: (String(x['uom'] ?? 'Meters') as 'Meters' | 'Lots' | 'Rolls') || 'Meters',
+        lots: x['lots'] == null || x['lots'] === '' ? null : Number(x['lots']),
+        rolls: x['rolls'] == null || x['rolls'] === '' ? null : Number(x['rolls']),
+      }));
+      this.syncSampleRequirementMaterialDefaults();
 
       const processCosting = Array.isArray(d['processCosting']) ? d['processCosting'] : [];
       this.processCostRows = processCosting.map((p: any) => ({
@@ -888,6 +925,28 @@ export class SamplingCreateWizardComponent implements OnInit {
     }
   }
 
+  private async loadVendorOptions(): Promise<void> {
+    if (!this.storeId) return;
+    try {
+      const snap = await getDocs(collection(this.firestore, `stores/${this.storeId}/vendors`));
+      const names = snap.docs
+        .map((d) => d.data() as any)
+        .filter((v) => {
+          const status = String(v?.status ?? '').toLowerCase();
+          if (!status) return true;
+          return status !== 'inactive';
+        })
+        .map((v) => String(v?.name ?? v?.businessName ?? '').trim())
+        .filter(Boolean);
+      this.vendorOptions = Array.from(new Set(names.map((x) => x.toLowerCase()))).map((k) => {
+        const found = names.find((n) => n.toLowerCase() === k);
+        return found || k;
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   private syncFabricMasterIds(): void {
     const mastersByName = new Map<string, FabricMasterEntry>(
       this.fabricMasters.map((m) => [String(m.fabricName || '').toLowerCase(), m])
@@ -959,6 +1018,49 @@ export class SamplingCreateWizardComponent implements OnInit {
   removeProductComponent(id: string): void {
     if (this.productComponents.length <= 1) return;
     this.productComponents = this.productComponents.filter((c) => c.id !== id);
+  }
+
+  get productComponentOptions(): string[] {
+    const seen = new Set<string>();
+    const options: string[] = [];
+    for (const row of this.productComponents) {
+      const name = (row.componentName || '').trim();
+      const colour = (row.colour || '').trim();
+      if (!name && !colour) continue;
+      const label = name && colour ? `${name} / ${colour}` : name || colour;
+      const key = label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push(label);
+    }
+    return options;
+  }
+
+  get canEditSampleFabricRequirements(): boolean {
+    return this.isUpdateMode && this.currentWorkflowRole === 'designer_master';
+  }
+
+  get canViewSampleFabricRequirements(): boolean {
+    if (!this.isUpdateMode) return false;
+    if (this.currentWorkflowRole === 'designer_master') return true;
+    if (this.currentWorkflowRole === 'designer' || this.currentWorkflowRole === 'production_master') {
+      return this.sampleFabricRequirementRows.length > 0;
+    }
+    return false;
+  }
+
+  get sampleRequirementMaterialOptions(): string[] {
+    const seen = new Set<string>();
+    const options: string[] = [];
+    for (const row of this.rawMaterialRows) {
+      const material = (row.materialName || '').trim();
+      if (!material) continue;
+      const key = material.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      options.push(material);
+    }
+    return options;
   }
 
   addMaterial(type: 'fabrics' | 'trims' | 'accessories'): void {
@@ -1068,11 +1170,67 @@ export class SamplingCreateWizardComponent implements OnInit {
         rate: 0,
       },
     ];
+    this.syncSampleRequirementMaterialDefaults();
   }
 
   removeRawMaterialRow(id: string): void {
     if (this.rawMaterialRows.length <= 1) return;
     this.rawMaterialRows = this.rawMaterialRows.filter((r) => r.id !== id);
+    this.syncSampleRequirementMaterialDefaults();
+  }
+
+  onRawMaterialNameChanged(): void {
+    this.syncSampleRequirementMaterialDefaults();
+  }
+
+  addSampleFabricRequirementRow(): void {
+    if (!this.canEditSampleFabricRequirements) return;
+    this.sampleFabricRequirementRows = [
+      ...this.sampleFabricRequirementRows,
+      {
+        id: genId(),
+        partComponent: '',
+        materialName: '',
+        vendorName: '',
+        quantity: 0,
+        uom: 'Meters',
+        lots: null,
+        rolls: null,
+      },
+    ];
+    this.syncSampleRequirementMaterialDefaults();
+  }
+
+  removeSampleFabricRequirementRow(id: string): void {
+    if (!this.canEditSampleFabricRequirements) return;
+    this.sampleFabricRequirementRows = this.sampleFabricRequirementRows.filter((r) => r.id !== id);
+  }
+
+  onVendorRequirementChange(row: SampleFabricRequirementRow): void {
+    if (!row) return;
+    if (row.vendorName !== '__add_new_vendor__') return;
+    row.vendorName = '';
+    this.sampleFabricRequirementRows = [...this.sampleFabricRequirementRows];
+    this.openVendorModuleInNewTab();
+  }
+
+  private syncSampleRequirementMaterialDefaults(): void {
+    const options = this.sampleRequirementMaterialOptions;
+    if (options.length !== 1 || !this.sampleFabricRequirementRows.length) return;
+    const only = options[0];
+    let changed = false;
+    this.sampleFabricRequirementRows = this.sampleFabricRequirementRows.map((r) => {
+      if ((r.materialName || '').trim()) return r;
+      changed = true;
+      return { ...r, materialName: only };
+    });
+    if (!changed) return;
+  }
+
+  openVendorModuleInNewTab(): void {
+    if (!this.storeId) return;
+    const url = `/stores/${this.storeId}/manufacture-purchase/vendor/add`;
+    window.open(url, '_blank', 'noopener');
   }
 
   onRawMaterialImageSelected(event: Event, rowId: string): void {
@@ -1105,6 +1263,23 @@ export class SamplingCreateWizardComponent implements OnInit {
         this.uploadingRawMaterialImageId = '';
         input.value = '';
       });
+  }
+
+  removeRawMaterialImage(rowId: string): void {
+    const row = this.rawMaterialRows.find((x) => x.id === rowId);
+    if (!row) return;
+    row.materialImage = '';
+    this.rawMaterialRows = [...this.rawMaterialRows];
+    this.toast.show('Material image removed', 'info');
+  }
+
+  openRawMaterialPreview(url: string): void {
+    if (!url) return;
+    this.rawMaterialPreviewUrl = url;
+  }
+
+  closeRawMaterialPreview(): void {
+    this.rawMaterialPreviewUrl = '';
   }
 
   addProcessCostRow(): void {
@@ -1676,6 +1851,23 @@ export class SamplingCreateWizardComponent implements OnInit {
               rate: Number(r.rate || 0),
               totalCostPerPc: this.getRawMaterialTotal(r),
             })),
+            sampleFabricRequirements: this.sampleFabricRequirementRows
+              .filter(
+                (x) =>
+                  (x.partComponent || '').trim() ||
+                  (x.materialName || '').trim() ||
+                  (x.vendorName || '').trim() ||
+                  Number(x.quantity || 0) > 0
+              )
+              .map((x) => ({
+                partComponent: (x.partComponent || '').trim(),
+                materialName: (x.materialName || '').trim(),
+                vendorName: (x.vendorName || '').trim(),
+                quantity: Number(x.quantity || 0),
+                uom: x.uom || 'Meters',
+                lots: x.lots == null ? null : Number(x.lots),
+                rolls: x.rolls == null ? null : Number(x.rolls),
+              })),
             processCosting: this.processCostRows.map((p) => ({
               processName: (p.processName || '').trim(),
               costPerPc: Number(p.costPerPc || 0),
@@ -1884,6 +2076,23 @@ export class SamplingCreateWizardComponent implements OnInit {
         rate: Number(r.rate || 0),
         totalCostPerPc: this.getRawMaterialTotal(r),
       })),
+      sampleFabricRequirements: this.sampleFabricRequirementRows
+        .filter(
+          (x) =>
+            (x.partComponent || '').trim() ||
+            (x.materialName || '').trim() ||
+            (x.vendorName || '').trim() ||
+            Number(x.quantity || 0) > 0
+        )
+        .map((x) => ({
+          partComponent: (x.partComponent || '').trim(),
+          materialName: (x.materialName || '').trim(),
+          vendorName: (x.vendorName || '').trim(),
+          quantity: Number(x.quantity || 0),
+          uom: x.uom || 'Meters',
+          lots: x.lots == null ? null : Number(x.lots),
+          rolls: x.rolls == null ? null : Number(x.rolls),
+        })),
       processCosting: this.processCostRows.map((p) => ({
         processName: (p.processName || '').trim(),
         costPerPc: Number(p.costPerPc || 0),
