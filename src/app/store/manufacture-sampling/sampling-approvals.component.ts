@@ -247,6 +247,30 @@ export class SamplingApprovalsComponent implements OnInit {
       .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
+  getStageIndicatorLabel(row: ApprovalSampleRow): string {
+    const stage = String(row.workflowStage || '').toLowerCase();
+    const status = String(row.workflowStatus || '').toLowerCase();
+    if (stage === 'color_update_requested' || status === 'pending_designer_master_color_update') {
+      return 'Color Update Required';
+    }
+    if (stage === 'completed' || status === 'approved' || Number(row.workflowStepNo || 0) >= 20) {
+      return 'Final Approved';
+    }
+    return '';
+  }
+
+  getStageIndicatorClass(row: ApprovalSampleRow): string {
+    const stage = String(row.workflowStage || '').toLowerCase();
+    const status = String(row.workflowStatus || '').toLowerCase();
+    if (stage === 'color_update_requested' || status === 'pending_designer_master_color_update') {
+      return 'is-color-update';
+    }
+    if (stage === 'completed' || status === 'approved' || Number(row.workflowStepNo || 0) >= 20) {
+      return 'is-final-approved';
+    }
+    return '';
+  }
+
   private roleDisplay(role: SamplingWorkflowRole): string {
     if (role === 'designer_master') return 'Designer Master';
     if (role === 'production_master') return 'Production Master';

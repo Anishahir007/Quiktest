@@ -33,7 +33,14 @@
               <td>{{ row.styleNo || '—' }}</td>
               <td>{{ row.sampleName || '—' }}</td>
               <td>{{ row.initiatedBy || '—' }}</td>
-              <td>{{ row.workflowStage }}</td>
+              <td>
+                <div>{{ row.workflowStage }}</div>
+                @if (getStageIndicatorLabel(row)) {
+                  <span class="stage-indicator" [ngClass]="getStageIndicatorClass(row)">
+                    {{ getStageIndicatorLabel(row) }}
+                  </span>
+                }
+              </td>
               <td>{{ getWorkflowStatusLabel(row) }}</td>
               <td>#{{ row.workflowStepNo }} · {{ row.workflowStepTitle }}</td>
               <td class="action-cell">

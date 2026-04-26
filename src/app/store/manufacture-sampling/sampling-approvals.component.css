@@ -91,3 +91,26 @@ th {
 tr.highlight {
   background: #dcfce7;
 }
+
+.stage-indicator {
+  display: inline-flex;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  border: 1px solid transparent;
+}
+
+.stage-indicator.is-color-update {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fed7aa;
+}
+
+.stage-indicator.is-final-approved {
+  background: #ecfdf3;
+  color: #15803d;
+  border-color: #86efac;
+}
