@@ -264,6 +264,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     },
   ];
   sampleFabricRequirementRows: SampleFabricRequirementRow[] = [];
+  sendingSampleRequirements = false;
   processCostRows: ProcessCostRow[] = [];
   priceListRows: PriceListRow[] = [];
   activeProcessTab: ProcessTab = 'pattern';
@@ -1049,6 +1050,18 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     return false;
   }
 
+  get canSendSampleRequirements(): boolean {
+    if (!this.canEditSampleFabricRequirements) return false;
+    if (!this.sampleFabricRequirementRows.length) return false;
+    return this.sampleFabricRequirementRows.every((x) => {
+      const part = (x.partComponent || '').trim();
+      const material = (x.materialName || '').trim();
+      const vendor = (x.vendorName || '').trim();
+      const qty = Number(x.quantity || 0);
+      return !!part && !!material && !!vendor && qty > 0;
+    });
+  }
+
   get sampleRequirementMaterialOptions(): string[] {
     const seen = new Set<string>();
     const options: string[] = [];
@@ -1212,6 +1225,86 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     row.vendorName = '';
     this.sampleFabricRequirementRows = [...this.sampleFabricRequirementRows];
     this.openVendorModuleInNewTab();
+  }
+
+  async sendSampleRequirementsToBom(): Promise<void> {
+    if (!this.storeId || !this.updateSampleId || !this.canSendSampleRequirements) return;
+    this.sendingSampleRequirements = true;
+    try {
+      const normalizedStyleNo = (this.styleNo || '').trim();
+      const requirementSheetId = `sampling_${this.updateSampleId}`;
+      const requirementSheetDocRef = doc(this.firestore, `stores/${this.storeId}/requirementSheets/${requirementSheetId}`);
+      const existingSheetSnap = await getDoc(requirementSheetDocRef);
+      const createdAt = existingSheetSnap.exists() ? (existingSheetSnap.data() as any)?.['createdAt'] : Timestamp.now();
+
+      const payload = {
+        id: requirementSheetId,
+        salesOrderId: '',
+        salesOrderNumber: '',
+        styleId: this.updateSampleId,
+        styleNo: normalizedStyleNo,
+        styleName: (this.sampleName || '').trim(),
+        targetQty: Number(this.totalQty || 0),
+        buyerEntity: (this.buyer || '').trim(),
+        status: 'DRAFT',
+        poStatus: 'PENDING',
+        components: this.sampleFabricRequirementRows.map((x) => {
+          const materialName = (x.materialName || '').trim();
+          const rawMatch = this.rawMaterialRows.find(
+            (r) => (r.materialName || '').trim().toLowerCase() === materialName.toLowerCase()
+          );
+          const qty = Number(x.quantity || 0);
+          return {
+            category: 'FABRIC',
+            description: materialName,
+            color: (rawMatch?.colorCodeOrName || '').trim(),
+            unit: (x.uom || 'Meters').toUpperCase(),
+            avgConsumption: qty,
+            netRequirement: qty,
+            agreedW: 0,
+            agreedL: 0,
+            targetVendor: (x.vendorName || '').trim(),
+            drop: false,
+            lots: x.lots == null ? null : Number(x.lots),
+            rolls: x.rolls == null ? null : Number(x.rolls),
+            source: 'sampling_fabric_requirement',
+            partComponent: (x.partComponent || '').trim(),
+          };
+        }),
+        updatedAt: Timestamp.now(),
+        createdAt,
+        source: 'sampling_fabric_requirement',
+      };
+
+      await setDoc(requirementSheetDocRef, payload);
+
+      await setDoc(
+        doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`),
+        {
+          sampleFabricRequirementsSentAt: Timestamp.now(),
+          sampleFabricRequirementsSentByRole: this.currentWorkflowRole,
+        },
+        { merge: true }
+      );
+      await this.pushWorkflowNotification(
+        this.updateSampleId,
+        'production master',
+        'New sample requirement sent',
+        `${this.sampleName || this.styleNo} requirement has been sent to Requirement Sheets & BOM Planning.`
+      );
+      await this.pushWorkflowNotification(
+        this.updateSampleId,
+        'designer',
+        'Sample requirement synced',
+        `${this.sampleName || this.styleNo} requirement is synced to Requirement Sheets & BOM Planning.`
+      );
+      this.toast.show('Requirement sheet synced successfully', 'success');
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to send requirement to BOM planning', 'error');
+    } finally {
+      this.sendingSampleRequirements = false;
+    }
   }
 
   private syncSampleRequirementMaterialDefaults(): void {

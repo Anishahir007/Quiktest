@@ -339,9 +339,11 @@
           <div class="section material-sec">
             <div class="section-head">
               <span class="section-title bar-blue">Sample Fabric Requirement (Qty / Lots / Rolls)</span>
-              @if (canEditSampleFabricRequirements) {
-                <button type="button" class="section-add" (click)="addSampleFabricRequirementRow()">+ Add requirement row</button>
-              }
+              <div class="req-actions-inline">
+                @if (canEditSampleFabricRequirements) {
+                  <button type="button" class="section-add" (click)="addSampleFabricRequirementRow()">+ Add requirement row</button>
+                }
+              </div>
             </div>
 
             @if (!sampleFabricRequirementRows.length) {
@@ -436,6 +438,19 @@
                     ✕
                   </button>
                 }
+              </div>
+            }
+
+            @if (canEditSampleFabricRequirements) {
+              <div class="sample-req-send-row">
+                <button
+                  type="button"
+                  class="btn btn-primary sm"
+                  (click)="sendSampleRequirementsToBom()"
+                  [disabled]="!canSendSampleRequirements || sendingSampleRequirements"
+                >
+                  {{ sendingSampleRequirements ? 'Sending…' : 'Send' }}
+                </button>
               </div>
             }
           </div>

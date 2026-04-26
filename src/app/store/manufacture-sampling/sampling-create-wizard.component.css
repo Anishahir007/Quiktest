@@ -774,6 +774,18 @@ textarea.form-input {
   gap: 0.45rem;
 }
 
+.req-actions-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sample-req-send-row {
+  margin-top: 0.6rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
 .color-upload-row {
   display: grid;
   grid-template-columns: minmax(140px, 1fr) minmax(140px, 1fr) minmax(180px, 1.2fr);
