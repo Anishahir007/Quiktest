@@ -14,9 +14,20 @@ import { DeliveryChallansComponent } from './delivery-challans.component';
 import { PayoutReceiptComponent } from './payout-receipt.component';
 import { JournalVoucherComponent } from './journal-voucher.component';
 import { BalanceSheetComponent } from './balance-sheet.component';
+import { TdsTcsReportComponent } from './tds-tcs-report.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const paymentLedgersRoutes: Routes = [
+  {
+    path: 'tds-tcs-report',
+    component: TdsTcsReportComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'accounts.payable',
+      title: 'TDS & TCS report',
+      breadcrumb: [{ label: 'TDS & TCS report', link: '' }]
+    }
+  },
   {
     path: 'balance-sheet',
     component: BalanceSheetComponent,

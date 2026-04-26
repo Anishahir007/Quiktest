@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Firestore, addDoc, collection, getDocs, limit, orderBy, query } from '@angular/fire/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component';
+import { WithholdingTaxService } from '../payment-ledgers/withholding-tax.service';
 
 interface CommissionOrderRow {
   orderId: string;
@@ -62,9 +63,20 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
   detailPage = 1;
   readonly detailPageSize = 10;
   savingSalesPersonKey: string | null = null;
-  payoutDraft: Record<string, { amount: number | null; note: string }> = {};
+  payoutDraft: Record<string, {
+    amount: number | null;
+    note: string;
+    tdsEnabled: boolean;
+    tdsInputMode: 'percent' | 'amount';
+    tdsRatePercent: number | null;
+    tdsAmount: number | null;
+  }> = {};
 
-  constructor(private firestore: Firestore, private route: ActivatedRoute) {}
+  constructor(
+    private firestore: Firestore,
+    private route: ActivatedRoute,
+    private withholdingTaxService: WithholdingTaxService
+  ) {}
 
   ngOnInit(): void {
     this.storeId = this.resolveStoreId();
@@ -157,11 +169,41 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
     if (this.detailPage < this.detailTotalPages) this.detailPage++;
   }
 
-  getPayoutDraft(key: string): { amount: number | null; note: string } {
+  getPayoutDraft(key: string): {
+    amount: number | null;
+    note: string;
+    tdsEnabled: boolean;
+    tdsInputMode: 'percent' | 'amount';
+    tdsRatePercent: number | null;
+    tdsAmount: number | null;
+  } {
     if (!this.payoutDraft[key]) {
-      this.payoutDraft[key] = { amount: null, note: '' };
+      this.payoutDraft[key] = {
+        amount: null,
+        note: '',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: null,
+        tdsAmount: null
+      };
     }
     return this.payoutDraft[key];
+  }
+
+  getPayoutTdsPreview(row: CommissionTrackerRow): { tdsAmount: number; netPayable: number } {
+    const draft = this.getPayoutDraft(this.rowKey(row));
+    const mode = draft.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const computed = this.withholdingTaxService.compute({
+      partyType: 'salesPerson',
+      grossAmount: draft.amount || 0,
+      enabled: draft.tdsEnabled === true,
+      ratePercent: mode === 'percent' ? draft.tdsRatePercent : 0,
+      amount: mode === 'amount' ? draft.tdsAmount : 0,
+      note: draft.note,
+      referenceId: row.salesPersonId || '',
+      referenceType: 'sales-person-commission-payout'
+    });
+    return { tdsAmount: computed.taxAmount, netPayable: computed.netPayable };
   }
 
   async loadTracker(): Promise<void> {
@@ -331,6 +373,18 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
       return;
     }
 
+    const tdsMode = draft.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const tdsComputed = this.withholdingTaxService.compute({
+      partyType: 'salesPerson',
+      grossAmount: amount,
+      enabled: draft.tdsEnabled === true,
+      ratePercent: tdsMode === 'percent' ? draft.tdsRatePercent : 0,
+      amount: tdsMode === 'amount' ? draft.tdsAmount : 0,
+      note,
+      referenceId: row.salesPersonId || '',
+      referenceType: 'sales-person-commission-payout'
+    });
+
     this.savingSalesPersonKey = key;
     try {
       const approvalRef = collection(this.firestore, `stores/${this.storeId}/commissionPaymentApprovals`);
@@ -338,12 +392,26 @@ export class SalesPersonCommissionTrackerComponent implements OnInit, OnChanges 
         type: 'sales-person-commission',
         salesPersonId: row.salesPersonId,
         salesPersonName: row.salesPersonName,
-        amount,
+        amount: tdsComputed.grossAmount,
+        grossAmount: tdsComputed.grossAmount,
+        netPayable: tdsComputed.netPayable,
+        tdsEnabled: tdsComputed.enabled,
+        tdsInputMode: tdsMode,
+        tdsRatePercent: tdsMode === 'percent' ? tdsComputed.effectiveRatePercent : this.withholdingTaxService.percent(draft.tdsRatePercent),
+        tdsAmount: tdsComputed.taxAmount,
+        withholdingTax: tdsComputed,
         note,
         status: 'pending',
         createdAt: Timestamp.now()
       });
-      this.payoutDraft[key] = { amount: null, note: '' };
+      this.payoutDraft[key] = {
+        amount: null,
+        note: '',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: null,
+        tdsAmount: null
+      };
       alert('Commission payout request sent for approval.');
       this.commissionUpdated.emit();
     } catch (err) {

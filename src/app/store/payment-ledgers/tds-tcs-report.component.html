@@ -1,0 +1,64 @@
+<div class="container-fluid py-3">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+      <h5 class="mb-0">TDS &amp; TCS Report</h5>
+      <small class="text-muted">Consolidated tax deduction/collection view for accounts.</small>
+    </div>
+  </div>
+
+  @if (loading) {
+    <div class="d-flex justify-content-center py-5">
+      <div class="spinner-border text-primary" role="status"></div>
+    </div>
+  } @else {
+    <div class="row g-2 mb-3">
+      <div class="col-md-3">
+        <div class="card report-kpi">
+          <div class="card-body py-2">
+            <small class="text-muted d-block">Filtered Entries</small>
+            <strong>{{ filteredEntryCount }}</strong>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card report-kpi">
+          <div class="card-body py-2">
+            <small class="text-muted d-block">Filtered TDS</small>
+            <strong>{{ formatMoney(filteredTdsTotal) }}</strong>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card report-kpi">
+          <div class="card-body py-2">
+            <small class="text-muted d-block">Filtered TCS</small>
+            <strong>{{ formatMoney(filteredTcsTotal) }}</strong>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card report-kpi">
+          <div class="card-body py-2">
+            <small class="text-muted d-block">Filtered Net</small>
+            <strong>{{ formatMoney(filteredNetTotal) }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-2 small text-muted">
+      Overall: {{ entryCount }} entries · TDS {{ formatMoney(tdsTotal) }} · TCS {{ formatMoney(tcsTotal) }} · Gross {{ formatMoney(grossTotal) }} · Net {{ formatMoney(netTotal) }}
+    </div>
+
+    <app-dynamic-table
+      [data]="filteredRows"
+      [columns]="tableColumns"
+      [filters]="tableFilters"
+      [pageSize]="ledgerPageSize"
+      [hasActions]="false"
+      [showAddButton]="false"
+      [rowIdField]="'rowTrackId'"
+      (filterChange)="onTableFilterChange($event)">
+    </app-dynamic-table>
+  }
+</div>

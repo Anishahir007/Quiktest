@@ -5,13 +5,21 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Firestore, arrayUnion, collection, doc, getDoc, getDocs, orderBy, query, updateDoc, where } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import { RoleService } from '../../../services/role.service';
+import { WithholdingTaxService } from '../../payment-ledgers/withholding-tax.service';
 
 type AgentCommissionPayment = {
   amount: number;
+  grossAmount?: number;
+  netPayable?: number;
   paymentDate: string;
   mode: 'cash' | 'bank' | 'upi' | 'cheque' | 'other';
   reference?: string;
   notes?: string;
+  tdsEnabled?: boolean;
+  tdsInputMode?: 'percent' | 'amount';
+  tdsRatePercent?: number;
+  tdsAmount?: number;
+  withholdingTax?: any;
   bankAccountId?: string;
   bankAccountName?: string;
   bankName?: string;
@@ -47,6 +55,10 @@ export class ManufactureAgentViewComponent implements OnInit {
     amount: 0,
     paymentDate: new Date().toISOString().slice(0, 10),
     mode: 'bank',
+    tdsEnabled: false,
+    tdsInputMode: 'percent',
+    tdsRatePercent: 0,
+    tdsAmount: 0,
     bankAccountId: '',
     reference: '',
     notes: ''
@@ -59,7 +71,8 @@ export class ManufactureAgentViewComponent implements OnInit {
     private route: ActivatedRoute,
     private firestore: Firestore,
     private toast: ToastService,
-    private roleService: RoleService
+    private roleService: RoleService,
+    private withholdingTaxService: WithholdingTaxService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -207,15 +220,35 @@ export class ManufactureAgentViewComponent implements OnInit {
     return d.toLocaleDateString('en-IN');
   }
 
+  get newCommissionTdsPreview(): { tdsAmount: number; netPayable: number } {
+    const mode = this.newCommissionPayment.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const c = this.withholdingTaxService.compute({
+      partyType: 'agent',
+      grossAmount: this.newCommissionPayment.amount,
+      enabled: this.newCommissionPayment.tdsEnabled === true,
+      ratePercent: mode === 'percent' ? this.newCommissionPayment.tdsRatePercent : 0,
+      amount: mode === 'amount' ? this.newCommissionPayment.tdsAmount : 0,
+      note: this.newCommissionPayment.notes,
+      referenceId: this.agentId,
+      referenceType: 'agent-commission-payment'
+    });
+    return { tdsAmount: c.taxAmount, netPayable: c.netPayable };
+  }
+
   async recordCommissionPayment(): Promise<void> {
     if (!this.canEditAgentProfile) {
       this.toast.show('You do not have permission to record commission payments.', 'error');
       return;
     }
     if (!this.agentId || !this.storeId || !this.agent) return;
-    const amount = Number(this.newCommissionPayment.amount || 0);
-    if (!Number.isFinite(amount) || amount <= 0) {
+    const grossAmount = Number(this.newCommissionPayment.amount || 0);
+    if (!Number.isFinite(grossAmount) || grossAmount <= 0) {
       this.toast.show('Enter valid commission payment amount', 'error');
+      return;
+    }
+    const pendingBeforePayment = Number(this.totalCommissionPending || 0);
+    if (grossAmount - pendingBeforePayment > 0.01) {
+      this.toast.show(`Amount exceeds pending commission (${this.formatMoney(pendingBeforePayment)})`, 'error');
       return;
     }
     const paymentDate = String(this.newCommissionPayment.paymentDate || '').trim();
@@ -235,12 +268,30 @@ export class ManufactureAgentViewComponent implements OnInit {
       this.toast.show('Selected bank account not found', 'error');
       return;
     }
+    const tdsMode = this.newCommissionPayment.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const tdsComputed = this.withholdingTaxService.compute({
+      partyType: 'agent',
+      grossAmount,
+      enabled: this.newCommissionPayment.tdsEnabled === true,
+      ratePercent: tdsMode === 'percent' ? this.newCommissionPayment.tdsRatePercent : 0,
+      amount: tdsMode === 'amount' ? this.newCommissionPayment.tdsAmount : 0,
+      note: this.newCommissionPayment.notes,
+      referenceId: this.agentId,
+      referenceType: 'agent-commission-payment'
+    });
     const entry: AgentCommissionPayment = {
-      amount,
+      amount: tdsComputed.grossAmount,
+      grossAmount: tdsComputed.grossAmount,
+      netPayable: tdsComputed.netPayable,
       paymentDate,
       mode: (paymentMode as AgentCommissionPayment['mode']) || 'other',
       reference: String(this.newCommissionPayment.reference || '').trim(),
       notes: String(this.newCommissionPayment.notes || '').trim(),
+      tdsEnabled: tdsComputed.enabled,
+      tdsInputMode: tdsMode,
+      tdsRatePercent: tdsMode === 'percent' ? tdsComputed.effectiveRatePercent : this.withholdingTaxService.percent(this.newCommissionPayment.tdsRatePercent),
+      tdsAmount: tdsComputed.taxAmount,
+      withholdingTax: tdsComputed,
       bankAccountId: bank?.id || '',
       bankAccountName: bank?.accountName || '',
       bankName: bank?.bankName || '',
@@ -251,7 +302,7 @@ export class ManufactureAgentViewComponent implements OnInit {
 
     this.paymentSaving = true;
     try {
-      const nextTotalPaid = Number(this.agent.totalCommissionPaid || 0) + amount;
+      const nextTotalPaid = Number(this.agent.totalCommissionPaid || 0) + tdsComputed.grossAmount;
       const ref = doc(this.firestore, `stores/${this.storeId}/agents/${this.agentId}`);
       await updateDoc(ref, {
         commissionPayments: arrayUnion(entry as any),
@@ -264,6 +315,10 @@ export class ManufactureAgentViewComponent implements OnInit {
         amount: 0,
         paymentDate: new Date().toISOString().slice(0, 10),
         mode: 'bank',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: 0,
+        tdsAmount: 0,
         bankAccountId: this.newCommissionPayment.bankAccountId,
         reference: '',
         notes: ''

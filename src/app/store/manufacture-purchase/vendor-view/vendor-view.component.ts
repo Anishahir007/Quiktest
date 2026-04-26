@@ -11,6 +11,7 @@ import {
   purchaseGrandTotal,
   purchasePaidAmount
 } from '../../payment-ledgers/ledger-helpers';
+import { WithholdingTaxService } from '../../payment-ledgers/withholding-tax.service';
 
 type VendorPaymentRow = {
   purchaseId: string;
@@ -44,6 +45,10 @@ export class ManufactureVendorViewComponent implements OnInit {
     amount: 0,
     paymentDate: new Date().toISOString().slice(0, 10),
     mode: 'bank',
+    tdsEnabled: false,
+    tdsInputMode: 'percent' as 'percent' | 'amount',
+    tdsRatePercent: 0,
+    tdsAmount: 0,
     bankAccountId: '',
     reference: '',
     notes: ''
@@ -53,7 +58,8 @@ export class ManufactureVendorViewComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
-    private toast: ToastService
+    private toast: ToastService,
+    private withholdingTaxService: WithholdingTaxService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -220,6 +226,21 @@ export class ManufactureVendorViewComponent implements OnInit {
     return Number(row?.pending || 0);
   }
 
+  get paymentTdsPreview(): { tdsAmount: number; netPayable: number } {
+    const mode = this.paymentForm.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const c = this.withholdingTaxService.compute({
+      partyType: 'vendor',
+      grossAmount: this.paymentForm.amount,
+      enabled: this.paymentForm.tdsEnabled === true,
+      ratePercent: mode === 'percent' ? this.paymentForm.tdsRatePercent : 0,
+      amount: mode === 'amount' ? this.paymentForm.tdsAmount : 0,
+      note: this.paymentForm.notes,
+      referenceId: this.paymentForm.purchaseId,
+      referenceType: 'vendor-purchase-payment'
+    });
+    return { tdsAmount: c.taxAmount, netPayable: c.netPayable };
+  }
+
   async recordPayment(): Promise<void> {
     const purchaseId = String(this.paymentForm.purchaseId || '').trim();
     if (!purchaseId) {
@@ -264,11 +285,30 @@ export class ManufactureVendorViewComponent implements OnInit {
       return;
     }
     const existingPayments = Array.isArray(purchase?.payments) ? [...purchase.payments] : [];
+    const tdsMode = this.paymentForm.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const tdsComputed = this.withholdingTaxService.compute({
+      partyType: 'vendor',
+      grossAmount: amount,
+      enabled: this.paymentForm.tdsEnabled === true,
+      ratePercent: tdsMode === 'percent' ? this.paymentForm.tdsRatePercent : 0,
+      amount: tdsMode === 'amount' ? this.paymentForm.tdsAmount : 0,
+      note: this.paymentForm.notes,
+      referenceId: purchaseId,
+      referenceType: 'vendor-purchase-payment'
+    });
+
     const newEntry = {
-      amount: money(amount),
+      amount: tdsComputed.grossAmount,
+      grossAmount: tdsComputed.grossAmount,
+      netPayable: tdsComputed.netPayable,
       mode: paymentMode || 'other',
       note: String(this.paymentForm.notes || '').trim(),
       reference: String(this.paymentForm.reference || '').trim(),
+      tdsEnabled: tdsComputed.enabled,
+      tdsInputMode: tdsMode,
+      tdsRatePercent: tdsMode === 'percent' ? tdsComputed.effectiveRatePercent : this.withholdingTaxService.percent(this.paymentForm.tdsRatePercent),
+      tdsAmount: tdsComputed.taxAmount,
+      withholdingTax: tdsComputed,
       bankAccountId: bank?.id || '',
       bankAccountName: bank?.accountName || '',
       bankName: bank?.bankName || '',
@@ -292,6 +332,10 @@ export class ManufactureVendorViewComponent implements OnInit {
       this.paymentForm = {
         ...this.paymentForm,
         amount: 0,
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: 0,
+        tdsAmount: 0,
         reference: '',
         notes: ''
       };

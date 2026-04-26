@@ -11,6 +11,7 @@ import { getGstRate, calculateGstComponents } from '../../../../utils/gst-slab.u
 import { InvoiceService, InvoiceData } from '../../../pos-manufacture/services/invoice.service';
 import { AuthService } from '../../../../services/auth.service';
 import { variantStockKey } from '../../../products-manufacture/product-color-variant.util';
+import { OrderTcsRecordService } from '../../../orders/services/order-tcs-record.service';
 
 // --- Types copied from CheckoutComponent ---
 type Totals = {
@@ -70,6 +71,7 @@ export class ViewOrderComponent implements OnInit {
   selectedInvoiceFormat: 'format1' | 'format3' = 'format1';
   fallbackImage = 'https://via.placeholder.com/60x60?text=No+Image';
   newPayment = { amount: 0, mode: '', transactionId: '' };
+  tcsForm = { buyerTcsDeducted: true, ratePercent: 0, amount: 0, note: '' };
   currentUserRole = '';
   currentUserId = '';
 
@@ -177,7 +179,8 @@ export class ViewOrderComponent implements OnInit {
     private router: Router,
     private invoiceService: InvoiceService,
     private functions: Functions,
-    private authSvc: AuthService
+    private authSvc: AuthService,
+    private orderTcsRecordService: OrderTcsRecordService
   ) {}
 
   async ngOnInit() {
@@ -324,6 +327,15 @@ export class ViewOrderComponent implements OnInit {
       this.order.creditNotes ??= [];
       this.order.debitNotes ??= [];
       this.order.attachments ??= [];
+      this.order.tcsRecord ??= {
+        buyerTcsDeducted: false,
+        amount: 0,
+        ratePercent: 0,
+        baseAmountExcludingGst: 0,
+        note: '',
+        source: ''
+      };
+      this.prepareTcsFormFromOrder();
       
       // CRITICAL: Set totals based on loaded data immediately (will be recalculated with metadata later)
       this.refreshTotals(); 
@@ -3092,6 +3104,73 @@ export class ViewOrderComponent implements OnInit {
     await updateDoc(orderRef, updates);
     this.order.paymentStatus = newPaymentStatus;
     this.order.timeline.push(timelineEntry);
+  }
+
+  prepareTcsFormFromOrder(): void {
+    const rec: any = this.order?.tcsRecord || {};
+    const base = this.getTcsBaseAmountExcludingGst();
+    const savedAmount = this.orderTcsRecordService.normalizeAmount(rec?.amount);
+    const derivedRate = base > 0 ? this.money((savedAmount / base) * 100) : 0;
+    this.tcsForm = {
+      buyerTcsDeducted: this.orderTcsRecordService.normalizeTcsFlag(rec?.buyerTcsDeducted),
+      ratePercent: this.orderTcsRecordService.normalizeAmount(rec?.ratePercent ?? derivedRate),
+      amount: savedAmount,
+      note: String(rec?.note || '')
+    };
+  }
+
+  getTcsBaseAmountExcludingGst(): number {
+    return this.money(Math.max(0, Number(this.getInvoiceSubtotal() || this.order?.subtotal || 0)));
+  }
+
+  getTcsComputedAmount(): number {
+    if (!this.orderTcsRecordService.normalizeTcsFlag(this.tcsForm.buyerTcsDeducted)) return 0;
+    const base = this.getTcsBaseAmountExcludingGst();
+    const rate = this.orderTcsRecordService.normalizeAmount(this.tcsForm.ratePercent);
+    return this.money((base * rate) / 100);
+  }
+
+  async saveTcsRecord(): Promise<void> {
+    if (!this.storeId || !this.orderId || !this.order) return;
+    const buyerTcsDeducted = this.orderTcsRecordService.normalizeTcsFlag(this.tcsForm.buyerTcsDeducted);
+    const ratePercent = buyerTcsDeducted ? this.orderTcsRecordService.normalizeAmount(this.tcsForm.ratePercent) : 0;
+    const baseAmountExcludingGst = this.getTcsBaseAmountExcludingGst();
+    const amount = buyerTcsDeducted ? this.getTcsComputedAmount() : 0;
+    const note = String(this.tcsForm.note || '').trim();
+
+    if (buyerTcsDeducted && (ratePercent <= 0 || ratePercent > 100)) {
+      alert('Please enter valid TCS % (0-100).');
+      return;
+    }
+
+    const now = Timestamp.now();
+    const timelineEntry = {
+      type: 'tcs-update',
+      message: buyerTcsDeducted
+        ? `TCS recorded: ${ratePercent.toFixed(2)}% on ₹${baseAmountExcludingGst.toFixed(2)} (excl GST) = ₹${amount.toFixed(2)}`
+        : 'Marked as no TCS cut by buyer',
+      createdAt: now
+    };
+    const patch = this.orderTcsRecordService.buildOrderTcsPatch(
+      buyerTcsDeducted,
+      'manual',
+      now,
+      '',
+      amount,
+      note,
+      ratePercent,
+      baseAmountExcludingGst
+    );
+    const orderRef = doc(this.firestore, `stores/${this.storeId}/orders/${this.orderId}`);
+    const updates: any = {
+      ...patch,
+      timeline: [...(this.order.timeline || []), timelineEntry],
+      updatedAt: now
+    };
+    await updateDoc(orderRef, updates);
+    this.order.tcsRecord = updates.tcsRecord;
+    this.order.timeline = updates.timeline;
+    alert('✅ TCS record saved.');
   }
 
   private async mirrorOrderPaymentStateToDraft(

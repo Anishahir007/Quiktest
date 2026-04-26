@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { PurchaseInvoiceService, PurchaseInvoiceData } from '../services/purchase-invoice.service';
 import { RouterModule } from '@angular/router';
 import { resolvePurchaseInvoiceStore } from '../../utils/resolve-purchase-invoice-store';
+import { WithholdingTaxService } from '../../payment-ledgers/withholding-tax.service';
 
 export type ViewPurchaseLine = {
   productId: string;
@@ -41,7 +42,15 @@ export class ViewPurchaseComponent implements OnInit {
   totalRejected = 0;
   totalPending = 0;
 
-  newPayment = { amount: 0, mode: '', transactionId: '' };
+  newPayment = {
+    amount: 0,
+    mode: '',
+    transactionId: '',
+    tdsEnabled: false,
+    tdsInputMode: 'percent' as 'percent' | 'amount',
+    tdsRatePercent: 0,
+    tdsAmount: 0
+  };
   savingPayment = false;
 
   /** Shown on purchase order PDF (Supplier ref, despatch, destination, etc.) */
@@ -60,7 +69,8 @@ export class ViewPurchaseComponent implements OnInit {
     private router: Router,
     private firestore: Firestore,
     private toast: ToastService,
-    private purchaseInvoiceService: PurchaseInvoiceService
+    private purchaseInvoiceService: PurchaseInvoiceService,
+    private withholdingTaxService: WithholdingTaxService
   ) {}
 
   async ngOnInit(): Promise<void> {
@@ -183,6 +193,21 @@ export class ViewPurchaseComponent implements OnInit {
     return Array.isArray(this.purchase?.payments) ? this.purchase.payments : [];
   }
 
+  get paymentTdsPreview(): { tdsAmount: number; netPayable: number } {
+    const mode = this.newPayment.tdsInputMode === 'amount' ? 'amount' : 'percent';
+    const c = this.withholdingTaxService.compute({
+      partyType: 'vendor',
+      grossAmount: this.newPayment.amount,
+      enabled: this.newPayment.tdsEnabled === true,
+      ratePercent: mode === 'percent' ? this.newPayment.tdsRatePercent : 0,
+      amount: mode === 'amount' ? this.newPayment.tdsAmount : 0,
+      note: '',
+      referenceId: this.purchaseId,
+      referenceType: 'purchase-view-payment'
+    });
+    return { tdsAmount: c.taxAmount, netPayable: c.netPayable };
+  }
+
   async recordPayment(): Promise<void> {
     const { amount, mode } = this.newPayment;
     if (!amount || amount <= 0 || !mode) {
@@ -198,8 +223,28 @@ export class ViewPurchaseComponent implements OnInit {
     try {
       const entry = {
         amount: Number(amount),
+        grossAmount: Number(amount),
+        netPayable: this.paymentTdsPreview.netPayable,
         mode: mode.trim(),
         transactionId: (this.newPayment.transactionId || '').trim(),
+        tdsEnabled: this.newPayment.tdsEnabled === true,
+        tdsInputMode: this.newPayment.tdsInputMode,
+        tdsRatePercent: this.newPayment.tdsInputMode === 'percent'
+          ? this.withholdingTaxService.percent(this.newPayment.tdsRatePercent)
+          : this.withholdingTaxService.percent(
+              Number(amount) > 0 ? (this.paymentTdsPreview.tdsAmount / Number(amount)) * 100 : 0
+            ),
+        tdsAmount: this.paymentTdsPreview.tdsAmount,
+        withholdingTax: this.withholdingTaxService.compute({
+          partyType: 'vendor',
+          grossAmount: amount,
+          enabled: this.newPayment.tdsEnabled === true,
+          ratePercent: this.newPayment.tdsInputMode === 'percent' ? this.newPayment.tdsRatePercent : 0,
+          amount: this.newPayment.tdsInputMode === 'amount' ? this.newPayment.tdsAmount : 0,
+          note: '',
+          referenceId: this.purchaseId,
+          referenceType: 'purchase-view-payment'
+        }),
         createdAt: Timestamp.now()
       };
       const updatedPayments = [...this.payments, entry];
@@ -208,7 +253,15 @@ export class ViewPurchaseComponent implements OnInit {
       await updateDoc(ref, { payments: updatedPayments, paidAmount });
       this.purchase.payments = updatedPayments;
       this.purchase.paidAmount = paidAmount;
-      this.newPayment = { amount: 0, mode: '', transactionId: '' };
+      this.newPayment = {
+        amount: 0,
+        mode: '',
+        transactionId: '',
+        tdsEnabled: false,
+        tdsInputMode: 'percent',
+        tdsRatePercent: 0,
+        tdsAmount: 0
+      };
       this.toast.show('Payment recorded', 'success');
     } catch (e: any) {
       console.error(e);

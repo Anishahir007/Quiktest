@@ -31,15 +31,15 @@
         <div class="summary-card">
           <div class="summary-icon summary-icon--liability"><i class="bi bi-credit-card-2-front"></i></div>
           <div>
-            <p class="summary-label">Total liabilities</p>
-            <h3 class="summary-value">{{ formatMoney(totalLiabilities) }}</h3>
+            <p class="summary-label">Total liabilities & equity</p>
+            <h3 class="summary-value">{{ formatMoney(liabilitiesAndEquity) }}</h3>
           </div>
         </div>
         <div class="summary-card">
           <div class="summary-icon summary-icon--equity"><i class="bi bi-building"></i></div>
           <div>
-            <p class="summary-label">Owner's equity</p>
-            <h3 class="summary-value">{{ formatMoney(ownersEquity) }}</h3>
+            <p class="summary-label">Current year P/L (derived)</p>
+            <h3 class="summary-value">{{ formatMoney(currentYearProfitLoss) }}</h3>
           </div>
         </div>
         <div class="summary-card">
@@ -53,17 +53,53 @@
         </div>
       </div>
 
-      <div class="bs-card">
-        <app-dynamic-table
-          [data]="statementRows"
-          [columns]="tableColumns"
-          [hasActions]="false"
-          [showAddButton]="false"
-          [filters]="[]"
-          [rememberState]="false"
-          [pageSize]="30"
-          [rowIdField]="'id'">
-        </app-dynamic-table>
+      <div class="bs-grid">
+        <div class="bs-card">
+          <h5 class="bs-title">Liabilities</h5>
+          <p class="bs-subtitle">Capital + reserves + loans + current liabilities</p>
+          @for (sec of liabilitySections; track sec.id) {
+            <div class="bs-row-header">{{ sec.title }}</div>
+            @for (line of sec.lines; track line.label) {
+              <div class="bs-row">
+                <span>{{ line.label }}</span>
+                <strong>{{ formatMoney(line.amount) }}</strong>
+              </div>
+            }
+            <div class="bs-total">
+              <span>Total {{ sec.title }}</span>
+              <strong>{{ formatMoney(sec.total) }}</strong>
+            </div>
+          }
+        </div>
+
+        <div class="bs-card">
+          <h5 class="bs-title">Assets</h5>
+          <p class="bs-subtitle">Fixed + investments + current assets</p>
+          @for (sec of assetSections; track sec.id) {
+            <div class="bs-row-header">{{ sec.title }}</div>
+            @for (line of sec.lines; track line.label) {
+              <div class="bs-row">
+                <span>{{ line.label }}</span>
+                <strong>{{ formatMoney(line.amount) }}</strong>
+              </div>
+            }
+            <div class="bs-total">
+              <span>Total {{ sec.title }}</span>
+              <strong>{{ formatMoney(sec.total) }}</strong>
+            </div>
+          }
+        </div>
+      </div>
+
+      <div class="bs-card mt-3">
+        <div class="bs-grand-total">
+          <span>Total Assets</span>
+          <strong>{{ formatMoney(totalAssets) }}</strong>
+        </div>
+        <div class="bs-grand-total">
+          <span>Total Liabilities & Equity</span>
+          <strong>{{ formatMoney(liabilitiesAndEquity) }}</strong>
+        </div>
       </div>
     }
   </div>

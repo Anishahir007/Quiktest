@@ -121,8 +121,9 @@
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label">Amount</label>
+            <label class="form-label">Gross Amount</label>
             <input type="number" min="0.01" step="0.01" class="form-control form-control-sm"
+                   [max]="selectedPurchasePending"
                    [(ngModel)]="paymentForm.amount" name="paymentAmount" />
           </div>
           <div class="col-md-2">
@@ -158,6 +159,52 @@
             <label class="form-label">Note</label>
             <input type="text" class="form-control form-control-sm"
                    [(ngModel)]="paymentForm.notes" name="paymentNotes" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label d-block">TDS</label>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" [(ngModel)]="paymentForm.tdsEnabled" name="paymentTdsEnabled" id="paymentTdsEnabled" />
+              <label class="form-check-label" for="paymentTdsEnabled">Cut TDS</label>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Input</label>
+            <select class="form-select form-select-sm" [(ngModel)]="paymentForm.tdsInputMode" name="paymentTdsInputMode" [disabled]="!paymentForm.tdsEnabled">
+              <option value="percent">By %</option>
+              <option value="amount">By amount</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS %</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="paymentForm.tdsRatePercent"
+              name="paymentTdsRatePercent"
+              [disabled]="!paymentForm.tdsEnabled || paymentForm.tdsInputMode === 'amount'"
+            />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Amount</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="paymentForm.tdsAmount"
+              name="paymentTdsAmount"
+              [disabled]="!paymentForm.tdsEnabled || paymentForm.tdsInputMode === 'percent'"
+            />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Net Payable</label>
+            <input type="text" class="form-control form-control-sm" [value]="formatMoney(paymentTdsPreview.netPayable)" disabled />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Cut</label>
+            <input type="text" class="form-control form-control-sm" [value]="formatMoney(paymentTdsPreview.tdsAmount)" disabled />
           </div>
           <div class="col-md-4 d-flex justify-content-end">
             <button type="button" class="btn btn-sm btn-success mt-3"

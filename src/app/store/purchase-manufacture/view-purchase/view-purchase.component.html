@@ -270,7 +270,7 @@
         <div class="card-body">
           <div class="mb-2 small text-muted">Pending: {{ currency(balancePending) }}</div>
           <div class="mb-2">
-            <label class="form-label small">Amount</label>
+            <label class="form-label small">Gross Amount</label>
             <input type="number" class="form-control form-control-sm" [(ngModel)]="newPayment.amount" min="0" [max]="balancePending" step="0.01" placeholder="0" />
           </div>
           <div class="mb-2">
@@ -287,6 +287,35 @@
           <div class="mb-3">
             <label class="form-label small">Transaction ID (optional)</label>
             <input type="text" class="form-control form-control-sm" [(ngModel)]="newPayment.transactionId" placeholder="Optional" />
+          </div>
+          <div class="mb-2">
+            <div class="form-check">
+              <input id="purchasePaymentTdsEnabled" type="checkbox" class="form-check-input" [(ngModel)]="newPayment.tdsEnabled" />
+              <label for="purchasePaymentTdsEnabled" class="form-check-label small">Cut TDS</label>
+            </div>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">TDS Input</label>
+            <select class="form-select form-select-sm" [(ngModel)]="newPayment.tdsInputMode" [disabled]="!newPayment.tdsEnabled">
+              <option value="percent">By %</option>
+              <option value="amount">By amount</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">TDS %</label>
+            <input type="number" class="form-control form-control-sm" [(ngModel)]="newPayment.tdsRatePercent" min="0" step="0.01" [disabled]="!newPayment.tdsEnabled || newPayment.tdsInputMode === 'amount'" />
+          </div>
+          <div class="mb-2">
+            <label class="form-label small">TDS Amount</label>
+            <input type="number" class="form-control form-control-sm" [(ngModel)]="newPayment.tdsAmount" min="0" step="0.01" [disabled]="!newPayment.tdsEnabled || newPayment.tdsInputMode === 'percent'" />
+          </div>
+          <div class="small text-muted mb-1 d-flex justify-content-between">
+            <span>TDS cut</span>
+            <strong>{{ currency(paymentTdsPreview.tdsAmount) }}</strong>
+          </div>
+          <div class="small text-muted mb-3 d-flex justify-content-between">
+            <span>Net payable</span>
+            <strong>{{ currency(paymentTdsPreview.netPayable) }}</strong>
           </div>
           <button class="btn btn-primary btn-sm w-100" (click)="recordPayment()" [disabled]="savingPayment || balancePending <= 0 || !newPayment.amount || !newPayment.mode">
             {{ savingPayment ? 'Saving…' : 'Record Payment' }}
@@ -305,6 +334,7 @@
             <li class="list-group-item d-flex justify-content-between align-items-center small" *ngFor="let p of payments">
               <div>
                 <strong>{{ currency(p.amount) }}</strong> · {{ p.mode }}
+                <span class="text-muted d-block">TDS: {{ currency(p.tdsAmount || p.withholdingTax?.taxAmount || 0) }} · Net: {{ currency(p.netPayable || (p.amount - (p.tdsAmount || p.withholdingTax?.taxAmount || 0))) }}</span>
                 <span *ngIf="p.transactionId" class="text-muted d-block">{{ p.transactionId }}</span>
               </div>
               <span class="text-muted">{{ formatDate(p.createdAt) }}</span>

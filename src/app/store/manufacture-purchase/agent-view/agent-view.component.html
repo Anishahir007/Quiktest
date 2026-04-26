@@ -148,8 +148,9 @@
         <h6 class="mb-2">Record Commission Payment (Optional)</h6>
         <div class="row g-2 align-items-end mb-3">
           <div class="col-md-2">
-            <label class="form-label">Amount</label>
+            <label class="form-label">Gross Amount</label>
             <input type="number" min="0.01" step="0.01" class="form-control form-control-sm"
+                   [max]="totalCommissionPending"
                    [(ngModel)]="newCommissionPayment.amount" name="newCommissionAmount" />
           </div>
           <div class="col-md-2">
@@ -188,6 +189,52 @@
             <input type="text" class="form-control form-control-sm"
                    [(ngModel)]="newCommissionPayment.notes" name="newCommissionNote" />
           </div>
+          <div class="col-md-3">
+            <label class="form-label d-block">TDS</label>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" [(ngModel)]="newCommissionPayment.tdsEnabled" name="newCommissionTdsEnabled" id="newCommissionTdsEnabled" />
+              <label class="form-check-label" for="newCommissionTdsEnabled">Cut TDS</label>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Input</label>
+            <select class="form-select form-select-sm" [(ngModel)]="newCommissionPayment.tdsInputMode" name="newCommissionTdsInputMode" [disabled]="!newCommissionPayment.tdsEnabled">
+              <option value="percent">By %</option>
+              <option value="amount">By amount</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS %</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="newCommissionPayment.tdsRatePercent"
+              name="newCommissionTdsRatePercent"
+              [disabled]="!newCommissionPayment.tdsEnabled || newCommissionPayment.tdsInputMode === 'amount'"
+            />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Amount</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="newCommissionPayment.tdsAmount"
+              name="newCommissionTdsAmount"
+              [disabled]="!newCommissionPayment.tdsEnabled || newCommissionPayment.tdsInputMode === 'percent'"
+            />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Net Payable</label>
+            <input type="text" class="form-control form-control-sm" [value]="formatMoney(newCommissionTdsPreview.netPayable)" disabled />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">TDS Cut</label>
+            <input type="text" class="form-control form-control-sm" [value]="formatMoney(newCommissionTdsPreview.tdsAmount)" disabled />
+          </div>
           <div class="col-12 d-flex justify-content-end">
             <button type="button" class="btn btn-sm btn-success"
                     [disabled]="paymentSaving" (click)="recordCommissionPayment()">
@@ -203,6 +250,8 @@
             <tr>
               <th>Date</th>
               <th>Amount</th>
+              <th>TDS</th>
+              <th>Net Paid</th>
               <th>Mode</th>
               <th>Bank</th>
               <th>Reference</th>
@@ -212,13 +261,15 @@
           <tbody>
             @if (!commissionPaymentRows.length) {
               <tr>
-                <td colspan="6" class="text-center text-muted py-3">No commission payment records yet.</td>
+                <td colspan="8" class="text-center text-muted py-3">No commission payment records yet.</td>
               </tr>
             } @else {
               @for (p of commissionPaymentRows; track $index) {
                 <tr>
                   <td>{{ p.paymentDate || '—' }}</td>
-                  <td>{{ formatMoney(p.amount || 0) }}</td>
+                  <td>{{ formatMoney(p.grossAmount || p.amount || 0) }}</td>
+                  <td>{{ formatMoney(p.tdsAmount || p.withholdingTax?.taxAmount || 0) }}</td>
+                  <td>{{ formatMoney(p.netPayable || ((p.grossAmount || p.amount || 0) - (p.tdsAmount || p.withholdingTax?.taxAmount || 0))) }}</td>
                   <td>{{ p.mode || '—' }}</td>
                   <td>{{ bankLabelById(p.bankAccountId || '') }}</td>
                   <td>{{ p.reference || '—' }}</td>
