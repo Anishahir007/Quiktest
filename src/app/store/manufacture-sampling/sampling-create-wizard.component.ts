@@ -12,6 +12,7 @@ import {
   doc,
   query,
   limit,
+  where,
   Timestamp,
   updateDoc,
 } from '@angular/fire/firestore';
@@ -205,6 +206,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   vendorOptions: string[] = [];
   private routeEventsSub?: Subscription;
   private autoDraftSaving = false;
+  private bypassExitGuard = false;
   private readonly localDraftKeyPrefix = 'sampling_wizard_local_draft_';
   private onWindowFocusHandler = () => {
     if (!this.storeId) return;
@@ -231,7 +233,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   designNo = '';
   sampleName = '';
   initiatedBy = '';
-  sku = '';
+  designNumberManuallyEdited = false;
+  checkingDesignNumberDuplicate = false;
+  designNumberDuplicate = false;
+  designNumberDuplicateMessage = '';
+  private designNumberCheckSeq = 0;
   buyer = '';
   image = '';
   colours = '';
@@ -324,7 +330,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     window.addEventListener('focus', this.onWindowFocusHandler);
     this.routeEventsSub = this.router.events.subscribe((evt) => {
       if (!(evt instanceof NavigationStart)) return;
-      void this.autoSaveDraftOnExit();
+      void this.handleExitNavigation(evt.url);
     });
   }
 
@@ -333,9 +339,44 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     this.routeEventsSub?.unsubscribe();
   }
 
-  @HostListener('window:beforeunload')
-  onBeforeUnloadBackupDraft(): void {
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnloadBackupDraft(event: BeforeUnloadEvent): void {
+    if (this.isUpdateMode || !this.hasDraftContent()) return;
     this.saveDraftToLocalCache();
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  private async handleExitNavigation(targetUrl: string): Promise<void> {
+    if (this.bypassExitGuard) return;
+    if (this.isUpdateMode) return;
+    if (this.saving || this.autoDraftSaving) return;
+    if (!this.hasDraftContent()) return;
+    const currentUrl = this.router.url || '';
+    if (!targetUrl || targetUrl === currentUrl) return;
+
+    this.bypassExitGuard = true;
+    try {
+      try {
+        await this.router.navigateByUrl(currentUrl, { replaceUrl: true });
+      } catch {
+        // Ignore cancellation errors while restoring current route.
+      }
+      const shouldSave = window.confirm('Save this sample as draft before exit?');
+      if (shouldSave) {
+        await this.autoSaveDraftOnExit();
+      } else {
+        const continueWithoutSave = window.confirm('Exit without saving draft?');
+        if (!continueWithoutSave) return;
+      }
+      try {
+        await this.router.navigateByUrl(targetUrl);
+      } catch {
+        // Ignore downstream route cancellation.
+      }
+    } finally {
+      this.bypassExitGuard = false;
+    }
   }
 
   private async initializeWizard(): Promise<void> {
@@ -348,7 +389,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     this.regenerateStyleCode();
     this.jobSlipDate = new Date().toISOString().split('T')[0];
     await this.loadVendorOptions();
-    this.sku = `SKU-${Math.floor(Math.random() * 9000) + 1000}`;
     this.loadSizeCharts();
     this.loadFabricMasters();
 
@@ -359,9 +399,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.currentStep = this.maxAccessibleStep;
       await this.loadSampleForUpdate(sampleId);
     } else {
-      this.restoreDraftFromLocalCache();
+      this.clearLocalDraftCache();
+      this.regenerateStyleCode();
       this.currentStep = Math.min(this.currentStep, this.maxAccessibleStep);
     }
+    void this.checkDesignNumberDuplicate();
   }
 
   private async loadSampleForUpdate(sampleId: string): Promise<void> {
@@ -385,7 +427,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         this.designNo = this.styleNo;
       }
       this.sampleName = String(d['sampleName'] ?? this.sampleName);
-      this.sku = String(d['sku'] ?? this.sku);
       this.buyer = String(d['buyer'] ?? this.buyer);
       this.initiatedBy = String(d['initiatedBy'] ?? this.initiatedBy);
       this.image = String(d['image'] ?? this.image);
@@ -933,11 +974,64 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     return '';
   }
 
+  private toDesignerCodeToken(name: string): string {
+    const cleaned = String(name || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    if (!cleaned) return 'DES';
+    return cleaned.slice(0, 4);
+  }
+
   regenerateStyleCode(): void {
     const y = new Date().getFullYear();
     const r = Math.floor(1000 + Math.random() * 9000);
-    this.styleNo = `DSG-${y}-${r}`;
+    const token = this.toDesignerCodeToken(this.initiatedBy);
+    this.styleNo = `DSG-${token}-${y}-${r}`;
     this.designNo = this.styleNo;
+    this.designNumberManuallyEdited = false;
+    void this.checkDesignNumberDuplicate();
+  }
+
+  onDesignerNameChange(): void {
+    if (!this.designNumberManuallyEdited && !this.isUpdateMode) {
+      this.regenerateStyleCode();
+      return;
+    }
+    void this.checkDesignNumberDuplicate();
+  }
+
+  onDesignNumberManualChange(): void {
+    this.styleNo = (this.styleNo || '').toUpperCase().replace(/\s+/g, '');
+    this.designNo = this.styleNo;
+    this.designNumberManuallyEdited = true;
+    void this.checkDesignNumberDuplicate();
+  }
+
+  private async checkDesignNumberDuplicate(): Promise<void> {
+    const code = (this.styleNo || '').trim();
+    this.designNumberDuplicate = false;
+    this.designNumberDuplicateMessage = '';
+    if (!this.storeId || !code) return;
+    const seq = ++this.designNumberCheckSeq;
+    this.checkingDesignNumberDuplicate = true;
+    try {
+      const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSamples`);
+      const [styleSnap, designSnap] = await Promise.all([
+        getDocs(query(ref, where('styleNo', '==', code), limit(5))),
+        getDocs(query(ref, where('designNo', '==', code), limit(5))),
+      ]);
+      if (seq !== this.designNumberCheckSeq) return;
+      const ids = new Set<string>([...styleSnap.docs, ...designSnap.docs].map((d) => d.id));
+      if (this.isUpdateMode && this.updateSampleId) ids.delete(this.updateSampleId);
+      this.designNumberDuplicate = ids.size > 0;
+      if (this.designNumberDuplicate) {
+        this.designNumberDuplicateMessage = `Design number "${code}" already exists. Please use a different number.`;
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      if (seq === this.designNumberCheckSeq) this.checkingDesignNumberDuplicate = false;
+    }
   }
 
   private generateFinalStyleNo(): string {
@@ -1861,6 +1955,14 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         this.toast.show('Category is required', 'error');
         return false;
       }
+      if (this.checkingDesignNumberDuplicate) {
+        this.toast.show('Checking design number availability, please wait', 'error');
+        return false;
+      }
+      if (this.designNumberDuplicate) {
+        this.toast.show('Design number already exists. Please use a different number.', 'error');
+        return false;
+      }
       return true;
     }
     return true;
@@ -1979,6 +2081,15 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     return `${this.localDraftKeyPrefix}${this.storeId || 'default'}`;
   }
 
+  private clearLocalDraftCache(): void {
+    if (!this.storeId) return;
+    try {
+      localStorage.removeItem(this.getLocalDraftKey());
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
   private saveDraftToLocalCache(): void {
     if (!this.storeId) return;
     if (!this.hasDraftContent()) return;
@@ -1989,7 +2100,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         designNo: codes.designNo,
         sampleName: this.sampleName,
         initiatedBy: this.initiatedBy,
-        sku: this.sku,
         buyer: this.buyer,
         category: this.category,
         season: this.season,
@@ -2017,6 +2127,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     try {
       const raw = localStorage.getItem(this.getLocalDraftKey());
       if (!raw) return;
+      const useSavedDraft = window.confirm('A saved draft is available. Do you want to continue with it?');
+      if (!useSavedDraft) {
+        localStorage.removeItem(this.getLocalDraftKey());
+        return;
+      }
       const d = JSON.parse(raw) as any;
       if (!d || typeof d !== 'object') return;
       if ((this.sampleName || '').trim()) return;
@@ -2024,7 +2139,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.designNo = String(d.designNo ?? this.designNo);
       this.sampleName = String(d.sampleName ?? this.sampleName);
       this.initiatedBy = String(d.initiatedBy ?? this.initiatedBy);
-      this.sku = String(d.sku ?? this.sku);
       this.buyer = String(d.buyer ?? this.buyer);
       this.category = String(d.category ?? this.category);
       this.season = String(d.season ?? this.season);
@@ -2049,7 +2163,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       styleNo: (codes.styleNo || '').trim(),
       designNo: (codes.designNo || '').trim(),
       sampleName: (this.sampleName || '').trim(),
-      sku: (this.sku || '').trim(),
       image: (this.image || '').trim(),
       buyer: (this.buyer || '').trim(),
       initiatedBy: (this.initiatedBy || '').trim(),
@@ -2136,6 +2249,14 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
 
   async submit(): Promise<void> {
     if (!this.storeId) return;
+    if (this.checkingDesignNumberDuplicate) {
+      this.toast.show('Checking design number availability, please wait', 'error');
+      return;
+    }
+    if (this.designNumberDuplicate) {
+      this.toast.show('Design number already exists. Please use a different number.', 'error');
+      return;
+    }
     if (this.isUpdateMode && this.updateSampleId) {
       const mergedColours = this.buildColoursFromComponents();
       const productComponents = this.buildProductComponentsPayload();
@@ -2172,6 +2293,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       this.saving = true;
       try {
         const transition = this.transitionForCurrentAction();
+        const previousStyleNo = String(this.styleNo || '').trim();
         const codes = this.resolveCodesForSave(transition.action);
         const timelineEntry = this.buildTimelineEntry(
           transition.action,
@@ -2180,6 +2302,20 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
           transition.stepNo,
           transition.note
         );
+        const extraCodeLifecycleEntries: WorkflowTimelineEntry[] = [];
+        if (transition.action === 'final_approved') {
+          if (this.isDesignNo(previousStyleNo) && this.isStyleNo(codes.styleNo)) {
+            extraCodeLifecycleEntries.push(
+              this.buildTimelineEntry(
+                'converted_design_to_style',
+                this.workflowStage || 'ready_for_founder',
+                this.workflowStage || 'ready_for_founder',
+                20,
+                `Design number ${previousStyleNo} converted to style number ${codes.styleNo}.`
+              )
+            );
+          }
+        }
       const isColorUpdateCycle =
         this.currentWorkflowRole === 'designer_master' &&
         String(this.workflowStage || '').toLowerCase() === 'color_update_requested';
@@ -2196,7 +2332,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             styleNo: codes.styleNo,
             designNo: codes.designNo,
             sampleName: this.sampleName.trim(),
-            sku: (this.sku || '').trim(),
             image: (this.image || '').trim(),
             buyer: (this.buyer || '').trim(),
             initiatedBy: this.initiatedBy?.trim() || 'Admin User',
@@ -2342,7 +2477,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             workflowStatus: transition.status,
             workflowStepNo: transition.stepNo,
             workflowStepTitle: getStepTitle(transition.stepNo),
-            workflowTimeline: [...(this.workflowTimeline || []), timelineEntry],
+            workflowTimeline: [...(this.workflowTimeline || []), ...extraCodeLifecycleEntries, timelineEntry],
             updatedAt: Timestamp.now(),
           },
           { merge: true }
@@ -2453,7 +2588,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       styleNo: codes.styleNo,
       designNo: codes.designNo,
       sampleName: this.sampleName.trim(),
-      sku: (this.sku || '').trim(),
       image: (this.image || '').trim(),
       buyer: (this.buyer || '').trim(),
       initiatedBy: this.initiatedBy?.trim() || 'Admin User',

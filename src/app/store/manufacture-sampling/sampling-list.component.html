@@ -15,6 +15,19 @@
     </button>
   </div>
 
+  @if (selectedCount > 0) {
+    <div class="bulk-actions-bar">
+      <span class="bulk-label">{{ selectedCount }} selected</span>
+      <select class="bulk-status-select" [(ngModel)]="bulkStatusValue">
+        <option value="Draft">Draft</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Submitted">Submitted</option>
+      </select>
+      <button type="button" class="btn btn-bulk enabled" (click)="applyBulkStatusUpdate()">Update Selected</button>
+      <button type="button" class="btn btn-delete-selected" (click)="deleteSelectedRows()">Delete Selected</button>
+    </div>
+  }
+
   @if (loading) {
     <p class="loading">Loading samples…</p>
   } @else {
@@ -22,7 +35,14 @@
       <table class="sampling-table">
         <thead>
           <tr>
-            <th class="check-col"><input type="checkbox" disabled /></th>
+            <th class="check-col">
+              <input
+                type="checkbox"
+                [checked]="isAllRowsSelected"
+                (change)="toggleSelectAllRows($any($event.target).checked)"
+                aria-label="Select all samples"
+              />
+            </th>
             <th>Photo</th>
             <th>Style Code</th>
             <th>Design Name</th>
@@ -41,8 +61,16 @@
             </tr>
           } @else {
             @for (sample of samples; track sample.id) {
-              <tr [class.row-selected]="selectedSample?.id === sample.id" (click)="selectSample(sample)">
-                <td class="check-col"><input type="checkbox" disabled /></td>
+              <tr [class.row-selected]="selectedSample?.id === sample.id || isRowSelected(sample.id)" (click)="selectSample(sample)">
+                <td class="check-col">
+                  <input
+                    type="checkbox"
+                    [checked]="isRowSelected(sample.id)"
+                    (click)="$event.stopPropagation()"
+                    (change)="toggleRowSelection(sample.id, $any($event.target).checked)"
+                    aria-label="Select sample row"
+                  />
+                </td>
                 <td>
                   <div class="thumb-wrap">
                     @if (sample.image) {

@@ -10,6 +10,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  deleteDoc,
   Timestamp,
 } from '@angular/fire/firestore';
 import { Storage, ref, uploadBytes, getDownloadURL } from '@angular/fire/storage';
@@ -72,6 +73,7 @@ export interface SampleRecord {
   totalQty: number;
   timeline: TimelineEvent[];
   createdAt?: Date;
+  updatedAt?: Date;
   /** Optional fields from create wizard / extended form */
   category?: string;
   season?: string;
@@ -154,6 +156,8 @@ export class SamplingListComponent implements OnInit {
   loading = false;
   samples: SampleRecord[] = [];
   selectedSample: SampleRecord | null = null;
+  selectedSampleIds = new Set<string>();
+  bulkStatusValue: 'Draft' | 'In Progress' | 'Submitted' = 'Draft';
   sizeCharts: { id: string; brandName: string; category: string; rows: { label: string; measurement: string }[] }[] = [];
 
   showModal = false;
@@ -317,7 +321,14 @@ export class SamplingListComponent implements OnInit {
       const snap = await getDocs(ref);
       const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       const mapped = rows.map((d) => this.mapDocToSample(d));
-      this.samples = mapped.filter((s) => this.isRealSample(s));
+      this.samples = mapped
+        .filter((s) => this.isRealSample(s))
+        .sort((a, b) => {
+          const aTime = a.updatedAt?.getTime() || a.createdAt?.getTime() || 0;
+          const bTime = b.updatedAt?.getTime() || b.createdAt?.getTime() || 0;
+          return bTime - aTime;
+        });
+      this.retainSelectedRowsAfterReload();
       if (!this.selectedSample && this.samples.length) this.selectedSample = this.samples[0];
       else if (this.selectedSample) {
         const match = this.samples.find((s) => s.id === this.selectedSample!.id);
@@ -335,6 +346,7 @@ export class SamplingListComponent implements OnInit {
 
   private mapDocToSample(d: any): SampleRecord {
     const created = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
+    const updated = d['updatedAt']?.toDate?.() ?? d['updatedAt'] ?? null;
     const mapMat = (list: any[]): MaterialEntry[] =>
       (list || []).map((m: any) => ({
         id: m.id || genId(),
@@ -381,6 +393,7 @@ export class SamplingListComponent implements OnInit {
       totalQty,
       timeline: [],
       createdAt: created ? new Date(created) : undefined,
+      updatedAt: updated ? new Date(updated) : undefined,
       category: d['category'] != null ? String(d['category']) : undefined,
       season: d['season'] != null ? String(d['season']) : undefined,
       targetPrice: d['targetPrice'] != null ? Number(d['targetPrice']) : undefined,
@@ -464,6 +477,79 @@ export class SamplingListComponent implements OnInit {
 
   selectSample(sample: SampleRecord): void {
     this.selectedSample = sample;
+  }
+
+  private retainSelectedRowsAfterReload(): void {
+    if (!this.selectedSampleIds.size) return;
+    const valid = new Set(this.samples.map((s) => s.id));
+    this.selectedSampleIds = new Set([...this.selectedSampleIds].filter((id) => valid.has(id)));
+  }
+
+  isRowSelected(sampleId: string): boolean {
+    return this.selectedSampleIds.has(sampleId);
+  }
+
+  get isAllRowsSelected(): boolean {
+    return this.samples.length > 0 && this.selectedSampleIds.size === this.samples.length;
+  }
+
+  toggleSelectAllRows(checked: boolean): void {
+    if (!checked) {
+      this.selectedSampleIds.clear();
+      return;
+    }
+    this.selectedSampleIds = new Set(this.samples.map((s) => s.id));
+  }
+
+  toggleRowSelection(sampleId: string, checked: boolean): void {
+    if (checked) {
+      this.selectedSampleIds.add(sampleId);
+    } else {
+      this.selectedSampleIds.delete(sampleId);
+    }
+  }
+
+  get selectedCount(): number {
+    return this.selectedSampleIds.size;
+  }
+
+  async deleteSelectedRows(): Promise<void> {
+    if (!this.storeId || !this.selectedSampleIds.size) return;
+    const count = this.selectedSampleIds.size;
+    const ok = window.confirm(`Delete ${count} selected sample(s)?`);
+    if (!ok) return;
+    try {
+      const ids = [...this.selectedSampleIds];
+      await Promise.all(ids.map((id) => deleteDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${id}`))));
+      this.selectedSampleIds.clear();
+      this.toast.show(`${count} sample(s) deleted`, 'success');
+      await this.loadSamples();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to delete selected samples', 'error');
+    }
+  }
+
+  async applyBulkStatusUpdate(): Promise<void> {
+    if (!this.storeId || !this.selectedSampleIds.size) return;
+    try {
+      const ids = [...this.selectedSampleIds];
+      const status = this.bulkStatusValue;
+      await Promise.all(
+        ids.map((id) =>
+          setDoc(
+            doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${id}`),
+            { samplingEntryStatus: status, updatedAt: Timestamp.now() },
+            { merge: true }
+          )
+        )
+      );
+      this.toast.show(`Status updated for ${ids.length} sample(s)`, 'success');
+      await this.loadSamples();
+    } catch (e) {
+      console.error(e);
+      this.toast.show('Failed to update selected samples', 'error');
+    }
   }
 
   openModal(mode: 'create' | 'edit' | 'view', sample?: SampleRecord): void {

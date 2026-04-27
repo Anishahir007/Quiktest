@@ -17,6 +17,39 @@
 .btn-bulk { background: #e2e8f0; color: #64748b; cursor: not-allowed; }
 .btn-bulk.enabled { background: #0d9488; color: #fff; cursor: pointer; }
 .btn-bulk.enabled:hover { background: #0f766e; }
+.bulk-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: -0.7rem 0 1rem;
+  padding: 0.6rem 0.8rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+}
+.bulk-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #334155;
+}
+.bulk-status-select {
+  min-width: 160px;
+  height: 34px;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.45rem;
+  padding: 0 0.55rem;
+  font-size: 0.82rem;
+  color: #0f172a;
+  background: #fff;
+}
+.btn-delete-selected {
+  background: #ef4444;
+  color: #fff;
+}
+.btn-delete-selected:hover {
+  background: #dc2626;
+}
 .btn-cancel { background: #fff; color: #64748b; border: 1px solid #e2e8f0; }
 .btn-cancel:hover { background: #f8fafc; color: #475569; }
 .btn-save { background: #02934D; color: #fff; }

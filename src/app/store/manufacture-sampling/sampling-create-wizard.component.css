@@ -301,6 +301,12 @@
   font-weight: 800;
   text-transform: uppercase;
 }
+.field-error {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: #dc2626;
+  font-weight: 700;
+}
 .hidden {
   position: absolute;
   width: 0;
