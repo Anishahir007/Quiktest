@@ -1,640 +1,578 @@
-<div class="dashboard-wrapper">
-  <div class="header-bar">
-    <div class="left">
-      <div class="filter-group">
-        <label>Range</label>
-        <button class="filter-button" (click)="toggleDatePicker()" aria-label="Open date range picker">
-          <span class="icon">📅</span>
-          <span>{{ startDate() | date:'MMM d, y' }} → {{ endDate() | date:'MMM d, y' }}</span>
-        </button>
-      </div>
+<div class="mdb">
 
-      <div class="compare-group">
-        <label>Compare to:</label>
-        <select [(ngModel)]="compareMode" (change)="recompute()" aria-label="Comparison window">
-          <option value="prevPeriod">Previous period</option>
-          <option value="prevYear">Previous year</option>
-        </select>
-      </div>
-
-      <div class="groupby-group">
-        <label>Group by:</label>
-        <select [(ngModel)]="intervalStr" (change)="setInterval(intervalStr)" aria-label="Group by interval">
-          <option value="day">Day</option>
-          <option value="week">Week</option>
-          <option value="month">Month</option>
-        </select>
+  <!-- ══════════ TOP BAR ══════════ -->
+  <div class="mdb-topbar">
+    <div class="mdb-topbar__brand">
+      <div class="mdb-brand-mark"><i class="bi bi-layers-fill"></i></div>
+      <div>
+        <span class="mdb-brand-title">Production Board</span>
+        <span class="mdb-brand-sub">Manufacturing Overview</span>
       </div>
     </div>
-
-    <div class="right">
-      <div class="currency-group">
-        <select [(ngModel)]="currency" (change)="onCurrencyChange()" aria-label="Currency selector">
+    <div class="mdb-topbar__controls">
+      <button class="mdb-range-btn" (click)="toggleDatePicker()">
+        <i class="bi bi-calendar3"></i>
+        <span>{{ startDate() | date:'d MMM' }}</span>
+        <span class="mdb-range-sep">—</span>
+        <span>{{ endDate() | date:'d MMM y' }}</span>
+        <i class="bi bi-chevron-down mdb-range-caret" [class.open]="dateRangeOpen"></i>
+      </button>
+      <div class="mdb-seg">
+        <button class="mdb-seg__btn" [class.on]="intervalStr==='day'"   (click)="setInterval('day')">Day</button>
+        <button class="mdb-seg__btn" [class.on]="intervalStr==='week'"  (click)="setInterval('week')">Wk</button>
+        <button class="mdb-seg__btn" [class.on]="intervalStr==='month'" (click)="setInterval('month')">Mo</button>
+      </div>
+      <div class="mdb-select-wrap">
+        <i class="bi bi-arrow-left-right mdb-select-wrap__icon"></i>
+        <select [(ngModel)]="compareMode" (change)="recompute()" class="mdb-select">
+          <option value="prevPeriod">vs prev period</option>
+          <option value="prevYear">vs prev year</option>
+        </select>
+        <i class="bi bi-chevron-down mdb-select-wrap__caret"></i>
+      </div>
+      <div class="mdb-select-wrap">
+        <i class="bi bi-currency-exchange mdb-select-wrap__icon"></i>
+        <select [(ngModel)]="currency" (change)="onCurrencyChange()" class="mdb-select">
           <option value="INR">₹ INR</option>
           <option value="USD">$ USD</option>
         </select>
+        <i class="bi bi-chevron-down mdb-select-wrap__caret"></i>
       </div>
+    </div>
+  </div>
 
-      @if (dateRangeOpen) {
-        <div class="daterange-popover" (click)="$event.stopPropagation()">
-          <div class="drp-left">
-            <ul class="preset-list">
-              <li (click)="applyPresetAndPreview('today')"     [class.active]="previewPreset==='today'">Today</li>
-              <li (click)="applyPresetAndPreview('yesterday')" [class.active]="previewPreset==='yesterday'">Yesterday</li>
-              <li (click)="applyPresetAndPreview('7d')"        [class.active]="previewPreset==='7d'">Last 7 days</li>
-              <li (click)="applyPresetAndPreview('30d')"       [class.active]="previewPreset==='30d'">Last 30 days</li>
-              <li (click)="applyPresetAndPreview('90d')"       [class.active]="previewPreset==='90d'">Last 90 days</li>
-              <li (click)="applyPresetAndPreview('365d')"      [class.active]="previewPreset==='365d'">Last 365 days</li>
-              <div class="sep"></div>
-              <li (click)="applyPresetAndPreview('lastWeek')"  [class.active]="previewPreset==='lastWeek'">Last week</li>
-              <li (click)="applyPresetAndPreview('lastMonth')" [class.active]="previewPreset==='lastMonth'">Last month</li>
-            </ul>
+  <!-- ══════════ DATE PICKER — FIXED OVERLAY (sits above bottom nav & header) ══════════ -->
+  @if (dateRangeOpen) {
+    <div class="mdb-dp-backdrop" (click)="cancelDatePicker()">
+      <div class="mdb-dp" (click)="$event.stopPropagation()">
+        <div class="mdb-dp__handle"></div>
+        <div class="mdb-dp__mobile-head">
+          <span class="mdb-dp__mobile-title">Select date range</span>
+          <button class="mdb-dp__close-btn" (click)="cancelDatePicker()"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="mdb-dp__body">
+          <div class="mdb-dp__sidebar">
+            <p class="mdb-dp__sidebar-label">Quick select</p>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='today'"     (click)="applyPresetAndPreview('today')">Today</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='yesterday'" (click)="applyPresetAndPreview('yesterday')">Yesterday</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='7d'"        (click)="applyPresetAndPreview('7d')">Last 7 days</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='30d'"       (click)="applyPresetAndPreview('30d')">Last 30 days</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='90d'"       (click)="applyPresetAndPreview('90d')">Last 90 days</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='365d'"      (click)="applyPresetAndPreview('365d')">Last 365 days</button>
+            <div class="mdb-dp__divider"></div>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='lastWeek'"  (click)="applyPresetAndPreview('lastWeek')">Last week</button>
+            <button class="mdb-dp__preset" [class.active]="previewPreset==='lastMonth'" (click)="applyPresetAndPreview('lastMonth')">Last month</button>
           </div>
-
-          <div class="drp-right">
-            <div class="drp-inputs">
-              <input type="date" [(ngModel)]="tempStartStr" aria-label="Start date">
-              <span>→</span>
-              <input type="date" [(ngModel)]="tempEndStr" aria-label="End date">
+          <div class="mdb-dp__main">
+            <div class="mdb-dp__inputs">
+              <input type="date" [(ngModel)]="tempStartStr" class="mdb-dp__date-input" />
+              <span class="mdb-dp__to">→</span>
+              <input type="date" [(ngModel)]="tempEndStr" class="mdb-dp__date-input" />
             </div>
-
-            <div class="drp-cal">
-              <div class="cal">
-                <div class="cal-head">
-                  <button class="nav" (click)="shiftPanelMonth(-1)" aria-label="Previous month">←</button>
-                  <div class="label">{{ panelMonth | date:'MMMM y' }}</div>
+            <div class="mdb-dp__calendars">
+              <div class="mdb-dp__cal">
+                <div class="mdb-dp__cal-nav">
+                  <button class="mdb-dp__nav-btn" (click)="shiftPanelMonth(-1)"><i class="bi bi-chevron-left"></i></button>
+                  <strong>{{ panelMonth | date:'MMMM y' }}</strong>
+                  <span></span>
                 </div>
-                <div class="cal-grid">
-                  @for (d of DOW; track d) { <div class="dow">{{ d }}</div> }
+                <div class="mdb-dp__grid">
+                  @for (d of DOW; track d) { <span class="mdb-dp__dow">{{ d }}</span> }
                   @for (cell of leftMonthCells; track $index) {
-                    <button class="day"
-                            [class.muted]="!cell.inMonth"
-                            [class.sel]="isSelected(cell.date)"
-                            [class.inrange]="inTempRange(cell.date)"
-                            [disabled]="!cell.date"
-                            (click)="pickTempDate(cell.date!)">
-                      {{ cell.date ? cell.date.getDate() : '' }}
-                    </button>
+                    <button class="mdb-dp__day" [class.muted]="!cell.inMonth" [class.sel]="isSelected(cell.date)" [class.rng]="inTempRange(cell.date)" [disabled]="!cell.date" (click)="pickTempDate(cell.date!)">{{ cell.date ? cell.date.getDate() : '' }}</button>
                   }
                 </div>
               </div>
-
-              <div class="cal">
-                <div class="cal-head">
-                  <div class="label">{{ nextPanelMonth | date:'MMMM y' }}</div>
-                  <button class="nav" (click)="shiftPanelMonth(1)" aria-label="Next month">→</button>
+              <div class="mdb-dp__cal">
+                <div class="mdb-dp__cal-nav">
+                  <span></span>
+                  <strong>{{ nextPanelMonth | date:'MMMM y' }}</strong>
+                  <button class="mdb-dp__nav-btn" (click)="shiftPanelMonth(1)"><i class="bi bi-chevron-right"></i></button>
                 </div>
-                <div class="cal-grid">
-                  @for (d of DOW; track d) { <div class="dow">{{ d }}</div> }
+                <div class="mdb-dp__grid">
+                  @for (d of DOW; track d) { <span class="mdb-dp__dow">{{ d }}</span> }
                   @for (cell of rightMonthCells; track $index) {
-                    <button class="day"
-                            [class.muted]="!cell.inMonth"
-                            [class.sel]="isSelected(cell.date)"
-                            [class.inrange]="inTempRange(cell.date)"
-                            [disabled]="!cell.date"
-                            (click)="pickTempDate(cell.date!)">
-                      {{ cell.date ? cell.date.getDate() : '' }}
-                    </button>
+                    <button class="mdb-dp__day" [class.muted]="!cell.inMonth" [class.sel]="isSelected(cell.date)" [class.rng]="inTempRange(cell.date)" [disabled]="!cell.date" (click)="pickTempDate(cell.date!)">{{ cell.date ? cell.date.getDate() : '' }}</button>
                   }
                 </div>
               </div>
             </div>
-
-            <div class="drp-actions">
-              <button class="btn ghost" (click)="cancelDatePicker()">Cancel</button>
-              <button class="btn primary" [disabled]="!tempStartStr || !tempEndStr" (click)="applyDatePicker()">Apply</button>
+            <div class="mdb-dp__footer">
+              <button class="mdb-dp__cancel" (click)="cancelDatePicker()">Cancel</button>
+              <button class="mdb-dp__apply" [disabled]="!tempStartStr||!tempEndStr" (click)="applyDatePicker()">Apply range</button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+
+  <!-- ══════════ KPI STRIP ══════════ -->
+  <div class="mdb-section-mobile-head">
+    <h2>Overview</h2>
+    <select [(ngModel)]="compareMode" (change)="recompute()" class="mdb-mobile-compare-select">
+      <option value="prevPeriod">vs prev period</option>
+      <option value="prevYear">vs prev year</option>
+    </select>
+  </div>
+
+  <div class="mdb-kpi-grid">
+    <div class="mdb-kpi">
+      <div class="mdb-kpi__top">
+        <div class="mdb-kpi__icon-wrap" style="--c:#009245"><i class="bi bi-briefcase-fill"></i></div>
+        <div class="mdb-kpi__delta" [class.pos]="activeJobsChange>=0" [class.neg]="activeJobsChange<0">
+          <i class="bi" [ngClass]="activeJobsChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ activeJobsChange | number:'1.1-1' }}%
+        </div>
+      </div>
+      <div class="mdb-kpi__value">{{ activeJobs }}</div>
+      <div class="mdb-kpi__label">Active Jobs</div>
+      <div class="mdb-kpi__compare">vs previous period</div>
+    </div>
+    <div class="mdb-kpi">
+      <div class="mdb-kpi__top">
+        <div class="mdb-kpi__icon-wrap" style="--c:#d97706"><i class="bi bi-lightning-charge-fill"></i></div>
+        <div class="mdb-kpi__delta" [class.pos]="totalWipQtyChange>=0" [class.neg]="totalWipQtyChange<0">
+          <i class="bi" [ngClass]="totalWipQtyChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ totalWipQtyChange | number:'1.1-1' }}%
+        </div>
+      </div>
+      <div class="mdb-kpi__value">{{ totalWipQty }}</div>
+      <div class="mdb-kpi__label">WIP Qty</div>
+      <div class="mdb-kpi__compare">pieces in flow</div>
+    </div>
+    <div class="mdb-kpi">
+      <div class="mdb-kpi__top">
+        <div class="mdb-kpi__icon-wrap" style="--c:#009245"><i class="bi bi-check-circle-fill"></i></div>
+        <div class="mdb-kpi__delta" [class.pos]="completedQtyChange>=0" [class.neg]="completedQtyChange<0">
+          <i class="bi" [ngClass]="completedQtyChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ completedQtyChange | number:'1.1-1' }}%
+        </div>
+      </div>
+      <div class="mdb-kpi__value">{{ completedQty }}</div>
+      <div class="mdb-kpi__label">Completed</div>
+      <div class="mdb-kpi__compare">vs previous period</div>
+    </div>
+    <div class="mdb-kpi" [class.mdb-kpi--alert]="onTimePercentage < 80">
+      <div class="mdb-kpi__top">
+        <div class="mdb-kpi__icon-wrap" style="--c:#7c3aed"><i class="bi bi-clock-fill"></i></div>
+        <div class="mdb-kpi__delta" [class.pos]="onTimePercentageChange>=0" [class.neg]="onTimePercentageChange<0">
+          <i class="bi" [ngClass]="onTimePercentageChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ onTimePercentageChange | number:'1.1-1' }}%
+        </div>
+      </div>
+      <div class="mdb-kpi__value">{{ onTimePercentage | number:'1.0-0' }}<sup>%</sup></div>
+      <div class="mdb-kpi__label">On-Time Rate</div>
+      <div class="mdb-kpi__compare">delivery performance</div>
+    </div>
+  </div>
+
+
+  <!-- ══════════ ALERTS STRIP ══════════ -->
+  @if (delayedJobs.length || dueNext3DaysJobs.length) {
+    <div class="mdb-section-mobile-head">
+      <h2>Alerts</h2>
+      <span class="mdb-badge">{{ delayedJobs.length + dueNext3DaysJobs.length }}</span>
+    </div>
+    <div class="mdb-alert-strip">
+      @for (job of delayedJobs.slice(0,3); track job.id) {
+        <div class="mdb-alert-card mdb-alert-card--red" (click)="navigateToJobSlipView(job.id)">
+          <div class="mdb-alert-card__chip mdb-alert-card__chip--red"><i class="bi bi-exclamation-circle-fill"></i> {{ job.daysDelayed }}d overdue</div>
+          <div class="mdb-alert-card__title">{{ job.jobSlipNo }}</div>
+          <div class="mdb-alert-card__meta">{{ job.process }} · {{ job.karigarName || '—' }}</div>
+          <div class="mdb-progress" style="margin-top:8px">
+            <div class="mdb-progress__bar"><div class="mdb-progress__fill mdb-progress__fill--red" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div>
+            <span class="mdb-progress__label">{{ job.receivedQty||0 }}/{{ job.issuedQty||0 }}</span>
+          </div>
+        </div>
+      }
+      @for (job of dueNext3DaysJobs.slice(0,3); track job.id) {
+        <div class="mdb-alert-card mdb-alert-card--amber" (click)="navigateToJobSlipView(job.id)">
+          <div class="mdb-alert-card__chip mdb-alert-card__chip--amber"><i class="bi bi-clock-history"></i> due {{ getFormattedDate(job.targetDueDate) }}</div>
+          <div class="mdb-alert-card__title">{{ job.jobSlipNo }}</div>
+          <div class="mdb-alert-card__meta">{{ job.process }} · {{ job.karigarName || '—' }}</div>
+          <div class="mdb-progress" style="margin-top:8px">
+            <div class="mdb-progress__bar"><div class="mdb-progress__fill" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div>
+            <span class="mdb-progress__label">{{ job.receivedQty||0 }}/{{ job.issuedQty||0 }}</span>
           </div>
         </div>
       }
     </div>
-  </div>
+  }
 
-  <div class="kpi-grid">
-    <div class="kpi-card">
-      <div class="kpi-title">ACTIVE JOBS</div>
-      <div class="kpi-value">{{ activeJobs }}</div>
-      <div class="kpi-change" [ngClass]="{ up: activeJobsChange >= 0, down: activeJobsChange < 0 }">
-        {{ activeJobsChange >= 0 ? '+' : '' }}{{ (activeJobsChange | number:'1.0-1') }}%
+
+  <!-- ══════════ WIP + PIPELINE ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Production</h2></div>
+  <div class="mdb-grid mdb-grid--half">
+    <div class="mdb-card">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#009245"><i class="bi bi-pie-chart-fill"></i></div>
+          <div><h3 class="mdb-card__title">WIP Status</h3><p class="mdb-card__subtitle">Job slip breakdown</p></div>
+        </div>
+      </div>
+      <div class="mdb-donut-wrap">
+        <canvas baseChart [type]="'doughnut'" [data]="wipStatusPieData" [options]="wipStatusPieOptions"></canvas>
       </div>
     </div>
-
-    <div class="kpi-card">
-      <div class="kpi-title">TOTAL WIP QTY</div>
-      <div class="kpi-value">{{ totalWipQty }}</div>
-      <div class="kpi-subtitle">Pcs in flow</div>
-      <div class="kpi-change" [ngClass]="{ up: totalWipQtyChange >= 0, down: totalWipQtyChange < 0 }">
-        {{ totalWipQtyChange >= 0 ? '+' : '' }}{{ (totalWipQtyChange | number:'1.0-1') }}%
+    <div class="mdb-card">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#7c3aed"><i class="bi bi-bar-chart-steps"></i></div>
+          <div><h3 class="mdb-card__title">Process Pipeline</h3><p class="mdb-card__subtitle">Load by station</p></div>
+        </div>
       </div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="kpi-title">COMPLETED QTY</div>
-      <div class="kpi-value">{{ completedQty }}</div>
-      <div class="kpi-change" [ngClass]="{ up: completedQtyChange >= 0, down: completedQtyChange < 0 }">
-        {{ completedQtyChange >= 0 ? '+' : '' }}{{ (completedQtyChange | number:'1.0-1') }}%
-      </div>
-    </div>
-
-    <div class="kpi-card">
-      <div class="kpi-title">ON-TIME %</div>
-      <div class="kpi-value">{{ onTimePercentage | number:'1.0-0' }}%</div>
-      <div class="kpi-change" [ngClass]="{ up: onTimePercentageChange >= 0, down: onTimePercentageChange < 0 }">
-        {{ onTimePercentageChange >= 0 ? '+' : '' }}{{ (onTimePercentageChange | number:'1.0-1') }}%
-      </div>
-    </div>
-  </div>
-
-  <!-- WIP Status and Process Pipeline Load Cards -->
-  <div class="wip-pipeline-grid">
-    <!-- WIP Status Card -->
-    <div class="main-card wip-status-card">
-      <div class="card-head">
-        <h5 class="section-title">WIP Status</h5>
-      </div>
-      <div class="wip-status-chart-container">
-        <canvas baseChart 
-                [type]="'pie'" 
-                [data]="wipStatusPieData" 
-                [options]="wipStatusPieOptions">
-        </canvas>
-      </div>
-    </div>
-
-    <!-- Process Pipeline Load Card -->
-    <div class="main-card process-pipeline-card">
-      <div class="card-head">
-        <h5 class="section-title">Process Pipeline Load</h5>
-      </div>
-      <div class="process-pipeline-chart">
-        @for (process of ['Cutting', 'Stitching', 'Embroidery', 'Handwork', 'Finishing', 'Packing']; track process) {
-          <div class="process-item">
-            <div class="process-label">{{ process }}</div>
-            <div class="process-bar-container">
-              <div 
-                class="process-bar" 
-                [style.width.%]="getProcessLoadPercentage(process)"
-                [title]="process + ': ' + processPipelineLoad[process] + ' pcs'">
-              </div>
-            </div>
-            <div class="process-value">{{ processPipelineLoad[process] }}</div>
+      <div class="mdb-pipeline">
+        @for (p of ['Cutting','Stitching','Embroidery','Handwork','Finishing','Packing']; track p) {
+          <div class="mdb-pipeline__row">
+            <span class="mdb-pipeline__name">{{ p }}</span>
+            <div class="mdb-pipeline__bar"><div class="mdb-pipeline__fill" [style.width.%]="getProcessLoadPercentage(p)"></div></div>
+            <span class="mdb-pipeline__count">{{ processPipelineLoad[p] }}</span>
           </div>
         }
       </div>
     </div>
   </div>
 
-  <!-- Karigar Load & Performance -->
-  <div class="karigar-load-container">
-    <div class="karigar-load-table-card">
-      <div class="card-head">
-        <h5 class="section-title">Karigar Load & Performance</h5>
+
+  <!-- ══════════ KARIGAR LOAD ══════════ -->
+  <div class="mdb-section-mobile-head">
+    <h2>Karigar Load</h2>
+    <span class="mdb-badge">{{ karigarLoadData.length }} active</span>
+  </div>
+  <div class="mdb-karigar-section">
+    <div class="mdb-card mdb-card--stretch">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#009245"><i class="bi bi-people-fill"></i></div>
+          <div><h3 class="mdb-card__title">Karigar Performance</h3><p class="mdb-card__subtitle">Tap a row to view details</p></div>
+        </div>
       </div>
-      <div class="table-responsive">
-        <table class="karigar-load-table">
-          <thead>
-            <tr>
-              <th>KARIGAR</th>
-              <th>PROCESS</th>
-              <th>ACTIVE JOBS</th>
-              <th>WIP QTY</th>
-              <th>DELAYED</th>
-              <th></th>
-            </tr>
-          </thead>
+      <div class="mdb-table-scroll mdb-karigar-table-desktop">
+        <table class="mdb-table">
+          <thead><tr><th>Karigar</th><th>Process</th><th>Active Jobs</th><th>WIP / Capacity</th><th>Delayed</th><th></th></tr></thead>
           <tbody>
-            @for (karigar of karigarLoadData; track karigar.karigarId) {
-              <tr 
-                [class.selected]="selectedKarigar?.karigarId === karigar.karigarId"
-                (click)="selectKarigar(karigar)">
-                <td>{{ karigar.karigarName }}</td>
-                <td>{{ karigar.process }}</td>
-                <td>{{ karigar.activeJobs }}</td>
+            @for (k of karigarLoadData; track k.karigarId) {
+              <tr [class.selected]="selectedKarigar?.karigarId===k.karigarId" (click)="selectKarigar(k)">
+                <td><div class="mdb-table__person"><div class="mdb-avatar">{{ k.karigarName.charAt(0) }}</div><span class="mdb-table__person-name">{{ k.karigarName }}</span></div></td>
+                <td><span class="mdb-tag">{{ k.process }}</span></td>
+                <td class="mdb-table__num">{{ k.activeJobs }}</td>
                 <td>
-                  <span [ngClass]="getKarigarWipQtyClass(karigar.wipQty, karigar.capacity)">
-                    {{ karigar.wipQty }}
-                  </span>
-                  <small class="text-muted">Cap: {{ karigar.capacity }}</small>
+                  <div class="mdb-capacity">
+                    <div class="mdb-capacity__bar"><div class="mdb-capacity__fill" [class.over]="k.wipQty > k.capacity" [style.width.%]="Math.min((k.wipQty / k.capacity) * 100, 100)"></div></div>
+                    <span [ngClass]="getKarigarWipQtyClass(k.wipQty, k.capacity)" class="mdb-capacity__text">{{ k.wipQty }}<span class="mdb-capacity__cap"> / {{ k.capacity }}</span></span>
+                  </div>
                 </td>
                 <td>
-                  <span *ngIf="karigar.delayed > 0" class="text-danger">{{ karigar.delayed }}</span>
-                  <span *ngIf="karigar.delayed === 0" class="text-muted">—</span>
+                  @if (k.delayed > 0) { <span class="mdb-alert-badge"><i class="bi bi-exclamation-circle-fill"></i> {{ k.delayed }}</span> }
+                  @else { <span class="mdb-ok-badge"><i class="bi bi-check2"></i> On track</span> }
                 </td>
-                <td>
-                  <i class="bi bi-chevron-right"></i>
-                </td>
+                <td><i class="bi bi-chevron-right mdb-table__arrow"></i></td>
               </tr>
             }
-            @if (karigarLoadData.length === 0) {
-              <tr>
-                <td colspan="6" class="text-center text-muted">No active karigars found</td>
-              </tr>
+            @if (!karigarLoadData.length) {
+              <tr><td colspan="6"><div class="mdb-empty-state"><i class="bi bi-inbox"></i><span>No active karigars</span></div></td></tr>
             }
           </tbody>
         </table>
       </div>
+      <div class="mdb-karigar-list-mobile">
+        @for (k of karigarLoadData; track k.karigarId) {
+          <div class="mdb-karigar-row" [class.mdb-karigar-row--selected]="selectedKarigar?.karigarId===k.karigarId" (click)="selectKarigar(k)">
+            <div class="mdb-karigar-row__avatar">{{ k.karigarName.charAt(0) }}</div>
+            <div class="mdb-karigar-row__body">
+              <div class="mdb-karigar-row__name">{{ k.karigarName }}</div>
+              <div class="mdb-karigar-row__meta"><span class="mdb-tag mdb-tag--sm">{{ k.process }}</span><span>{{ k.activeJobs }} jobs</span></div>
+              <div class="mdb-capacity" style="margin-top:6px">
+                <div class="mdb-capacity__bar" style="width:80px"><div class="mdb-capacity__fill" [class.over]="k.wipQty > k.capacity" [style.width.%]="Math.min((k.wipQty / k.capacity) * 100, 100)"></div></div>
+                <span [ngClass]="getKarigarWipQtyClass(k.wipQty, k.capacity)" class="mdb-capacity__text">{{ k.wipQty }}<span class="mdb-capacity__cap">/{{ k.capacity }}</span></span>
+              </div>
+            </div>
+            <div class="mdb-karigar-row__right">
+              @if (k.delayed > 0) { <span class="mdb-alert-badge"><i class="bi bi-exclamation-circle-fill"></i> {{ k.delayed }}</span> }
+              @else { <span class="mdb-ok-badge"><i class="bi bi-check2"></i> On track</span> }
+              <i class="bi bi-chevron-right" style="color:#d6d3d1;font-size:.65rem;margin-top:4px"></i>
+            </div>
+          </div>
+        }
+        @if (!karigarLoadData.length) {
+          <div class="mdb-empty-state mdb-empty-state--sm"><i class="bi bi-inbox"></i><span>No active karigars</span></div>
+        }
+      </div>
     </div>
 
     @if (selectedKarigar) {
-      <div class="karigar-detail-panel">
-        <div class="detail-panel-header">
-          <div>
-            <h4>{{ selectedKarigar.karigarName }}</h4>
-            <p class="text-muted" *ngIf="selectedKarigar.phone">{{ selectedKarigar.phone }}</p>
+      <div class="mdb-karigar-panel">
+        <div class="mdb-kp__top">
+          <div class="mdb-kp__identity">
+            <div class="mdb-avatar mdb-avatar--lg">{{ selectedKarigar.karigarName.charAt(0) }}</div>
+            <div>
+              <div class="mdb-kp__name">{{ selectedKarigar.karigarName }}</div>
+              @if (selectedKarigar.phone) { <div class="mdb-kp__contact"><i class="bi bi-telephone-fill"></i> {{ selectedKarigar.phone }}</div> }
+            </div>
           </div>
-          <button class="btn-close-panel" (click)="closeKarigarDetail()">×</button>
+          <button class="mdb-close-btn" (click)="closeKarigarDetail()"><i class="bi bi-x-lg"></i></button>
         </div>
-
-        <div class="detail-summary-cards">
-          <div class="detail-summary-card">
-            <div class="detail-summary-label">TOTAL WIP</div>
-            <div class="detail-summary-value blue">{{ selectedKarigar.wipQty }} pcs</div>
-          </div>
-          <div class="detail-summary-card">
-            <div class="detail-summary-label">DELAYED</div>
-            <div class="detail-summary-value orange">{{ selectedKarigar.delayed }} pcs</div>
-          </div>
+        <div class="mdb-kp__stats">
+          <div class="mdb-stat-tile"><span class="mdb-stat-tile__label">Total WIP</span><span class="mdb-stat-tile__value" style="color:#009245">{{ selectedKarigar.wipQty }}</span></div>
+          <div class="mdb-stat-tile mdb-stat-tile--warn"><span class="mdb-stat-tile__label">Delayed</span><span class="mdb-stat-tile__value" style="color:#d97706">{{ selectedKarigar.delayed }}</span></div>
         </div>
-
-        <div class="detail-section">
-          <h6>ACTIVE JOBSLIPS</h6>
-          <div class="jobslip-list">
-            @for (jobSlip of selectedKarigar.activeJobSlips; track jobSlip.id) {
-              <div class="jobslip-item">
-                <div class="jobslip-header">
-                  <strong>{{ jobSlip.jobSlipNo }}</strong>
-                  <span class="text-muted">{{ jobSlip.process }}</span>
-                </div>
-                <div class="jobslip-date">{{ getFormattedDate(jobSlip.jobSlipDate) }}</div>
-                <div class="jobslip-status">
-                  <span>Issued: {{ jobSlip.issuedQty || 0 }}</span>
-                  <span class="text-warning">Pending: {{ jobSlip.pendingQty || 0 }}</span>
-                </div>
+        <div class="mdb-kp__section-label"><i class="bi bi-clipboard-check"></i> Active Job Slips</div>
+        <div class="mdb-job-list">
+          @for (js of selectedKarigar.activeJobSlips; track js.id) {
+            <div class="mdb-job-card">
+              <div class="mdb-job-card__head"><strong>{{ js.jobSlipNo }}</strong><span class="mdb-tag mdb-tag--sm">{{ js.process }}</span></div>
+              <div class="mdb-job-card__meta">
+                <span><i class="bi bi-calendar3"></i> {{ getFormattedDate(js.jobSlipDate) }}</span>
+                <span>Issued: <strong>{{ js.issuedQty || 0 }}</strong></span>
+                <span class="text-warning">Pending: <strong>{{ js.pendingQty || 0 }}</strong></span>
               </div>
-            }
-            @if (!selectedKarigar.activeJobSlips || selectedKarigar.activeJobSlips.length === 0) {
-              <div class="text-muted text-center p-3">No active job slips</div>
-            }
-          </div>
+            </div>
+          }
+          @if (!selectedKarigar.activeJobSlips?.length) {
+            <div class="mdb-empty-state mdb-empty-state--sm"><i class="bi bi-clipboard-x"></i><span>No active job slips</span></div>
+          }
         </div>
-
-        <div class="detail-panel-footer">
-          <button class="btn btn-primary btn-full-width" (click)="openFullKhataLedger(selectedKarigar.karigarId)">
-            Open Full Khata Ledger
-          </button>
+        <div class="mdb-kp__actions">
+          @if (selectedKarigar.phone) {
+            <a [href]="'tel:' + selectedKarigar.phone" class="mdb-secondary-btn"><i class="bi bi-telephone-fill"></i> Call</a>
+          }
+          <button class="mdb-primary-btn" (click)="openFullKhataLedger(selectedKarigar.karigarId)"><i class="bi bi-journal-text"></i> Open Khata Ledger</button>
         </div>
       </div>
     }
   </div>
 
-  <!-- Delayed Jobs & Due Next 3 Days -->
-  <div class="main-card jobs-alert-card">
-    <div class="jobs-alert-tabs">
-      <button 
-        class="jobs-tab" 
-        [class.active]="jobsTab === 'dueNext3Days'"
-        (click)="jobsTab = 'dueNext3Days'">
-        Due Next 3 Days
-        <span class="tab-badge yellow" *ngIf="dueNext3DaysJobs.length > 0">{{ dueNext3DaysJobs.length }}</span>
+
+  <!-- ══════════ JOB SLIPS ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Job Slips</h2></div>
+  <div class="mdb-card">
+    <div class="mdb-tabs">
+      <button class="mdb-tab" [class.active]="jobsTab==='dueNext3Days'" (click)="jobsTab='dueNext3Days'">
+        <i class="bi bi-clock-history"></i> Due in 3 Days
+        @if (dueNext3DaysJobs.length) { <span class="mdb-count mdb-count--amber">{{ dueNext3DaysJobs.length }}</span> }
       </button>
-      <button 
-        class="jobs-tab" 
-        [class.active]="jobsTab === 'delayed'"
-        (click)="jobsTab = 'delayed'">
-        Delayed Jobs
-        <span class="tab-badge red" *ngIf="delayedJobs.length > 0">{{ delayedJobs.length }}</span>
+      <button class="mdb-tab" [class.active]="jobsTab==='delayed'" (click)="jobsTab='delayed'">
+        <i class="bi bi-exclamation-triangle-fill"></i> Delayed
+        @if (delayedJobs.length) { <span class="mdb-count mdb-count--red">{{ delayedJobs.length }}</span> }
       </button>
     </div>
 
-    <div class="jobs-table-container">
-      <table class="jobs-table">
-        <thead>
-          <tr>
-            <th>JOB NO / STYLE</th>
-            <th>PROCESS / KARIGAR</th>
-            <th>PROGRESS</th>
-            <th>DUE DATE</th>
-            <th>ACTIONS</th>
-          </tr>
-        </thead>
+    <div class="mdb-job-rows-mobile">
+      @if (jobsTab === 'dueNext3Days') {
+        @for (job of dueNext3DaysJobs; track job.id) {
+          <div class="mdb-job-row" (click)="navigateToJobSlipView(job.id)">
+            <div class="mdb-job-row__icon mdb-job-row__icon--amber"><i class="bi bi-file-earmark-text"></i></div>
+            <div class="mdb-job-row__body">
+              <div class="mdb-job-row__title">{{ job.jobSlipNo }}</div>
+              <div class="mdb-job-row__sub">{{ job.process || '—' }} · {{ job.karigarName || '—' }}</div>
+              <div class="mdb-progress" style="margin-top:6px">
+                <div class="mdb-progress__bar"><div class="mdb-progress__fill" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div>
+                <span class="mdb-progress__label">{{ job.receivedQty||0 }}/{{ job.issuedQty||0 }}</span>
+              </div>
+            </div>
+            <div class="mdb-job-row__right">
+              <span class="mdb-due-chip">{{ getFormattedDate(job.targetDueDate) }}</span>
+              @if (job.karigarPhone) { <a [href]="'tel:' + job.karigarPhone" (click)="$event.stopPropagation()" class="mdb-call-btn"><i class="bi bi-telephone-fill"></i></a> }
+            </div>
+          </div>
+        }
+        @if (!dueNext3DaysJobs.length) {
+          <div class="mdb-empty-state mdb-empty-state--sm"><i class="bi bi-check-circle-fill" style="color:#009245;opacity:1"></i><span>No jobs due in next 3 days</span></div>
+        }
+      }
+      @if (jobsTab === 'delayed') {
+        @for (job of delayedJobs; track job.id) {
+          <div class="mdb-job-row mdb-job-row--delayed" (click)="navigateToJobSlipView(job.id)">
+            <div class="mdb-job-row__icon mdb-job-row__icon--red"><i class="bi bi-exclamation-circle"></i></div>
+            <div class="mdb-job-row__body">
+              <div class="mdb-job-row__title">{{ job.jobSlipNo }}</div>
+              <div class="mdb-job-row__sub">{{ job.process || '—' }} · {{ job.karigarName || '—' }}</div>
+              <div class="mdb-overdue-badge" style="margin-top:4px"><i class="bi bi-clock-history"></i> {{ job.daysDelayed }}d overdue</div>
+              <div class="mdb-progress" style="margin-top:6px">
+                <div class="mdb-progress__bar"><div class="mdb-progress__fill mdb-progress__fill--red" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div>
+                <span class="mdb-progress__label">{{ job.receivedQty||0 }}/{{ job.issuedQty||0 }}</span>
+              </div>
+            </div>
+            <div class="mdb-job-row__right">
+              <span class="mdb-overdue-chip">{{ getFormattedDate(job.targetDueDate) }}</span>
+              @if (job.karigarPhone) { <a [href]="'tel:' + job.karigarPhone" (click)="$event.stopPropagation()" class="mdb-call-btn"><i class="bi bi-telephone-fill"></i></a> }
+            </div>
+          </div>
+        }
+        @if (!delayedJobs.length) {
+          <div class="mdb-empty-state mdb-empty-state--sm"><i class="bi bi-check-circle-fill" style="color:#009245;opacity:1"></i><span>No delayed jobs</span></div>
+        }
+      }
+    </div>
+
+    <div class="mdb-table-scroll mdb-jobs-table-desktop">
+      <table class="mdb-table mdb-table--jobs">
+        <thead><tr><th>Job / Style</th><th>Process · Karigar</th><th>Progress</th><th>Due Date</th><th>Actions</th></tr></thead>
         <tbody>
           @if (jobsTab === 'dueNext3Days') {
             @for (job of dueNext3DaysJobs; track job.id) {
               <tr>
-                <td>
-                  <div class="job-number">{{ job.jobSlipNo }}</div>
-                  <div class="job-style">{{ job.garmentStyle || job.style || '—' }}</div>
-                </td>
-                <td>
-                  <div>{{ job.process || '—' }}</div>
-                  <div class="text-muted">{{ job.karigarName || '—' }}</div>
-                </td>
-                <td>
-                  <div class="progress-container">
-                    <div class="progress-bar-wrapper">
-                      <div class="progress-bar-fill" [style.width.%]="getProgressPercentage(job.issuedQty || 0, job.receivedQty || 0)"></div>
-                    </div>
-                    <div class="progress-text">{{ job.receivedQty || 0 }} / {{ job.issuedQty || 0 }}</div>
-                    <div class="progress-label">Received: {{ job.receivedQty || 0 }}</div>
-                  </div>
-                </td>
-                <td>
-                  <div [class.text-danger]="getDaysUntilDue(job.targetDueDate) < 0">
-                    {{ getFormattedDate(job.targetDueDate) }}
-                  </div>
-                  @if (job.priority === 'High' || job.priority === 'Urgent') {
-                    <div class="priority-badge">
-                      <i class="bi bi-exclamation-triangle"></i>
-                      <span class="text-danger">{{ job.priority }} PRIORITY</span>
-                    </div>
-                  }
-                </td>
-                <td>
-                  <div class="action-buttons">
-                    <button class="btn-icon" title="Call" (click)="callKarigar(job.karigarPhone || '')">
-                      <i class="bi bi-telephone"></i>
-                    </button>
-                    <button class="btn-view" (click)="navigateToJobSlipView(job.id)">
-                      View →
-                    </button>
-                  </div>
-                </td>
+                <td><div class="mdb-table__strong">{{ job.jobSlipNo }}</div><div class="mdb-table__sub">{{ job.garmentStyle || job.style || '—' }}</div></td>
+                <td><div class="mdb-table__strong">{{ job.process || '—' }}</div><div class="mdb-table__sub">{{ job.karigarName || '—' }}</div></td>
+                <td><div class="mdb-progress"><div class="mdb-progress__bar"><div class="mdb-progress__fill" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div><span class="mdb-progress__label">{{ job.receivedQty||0 }} / {{ job.issuedQty||0 }}</span></div></td>
+                <td><div [class.text-danger]="getDaysUntilDue(job.targetDueDate) < 0"><i class="bi bi-calendar3"></i> {{ getFormattedDate(job.targetDueDate) }}</div>@if (job.priority==='High' || job.priority==='Urgent') { <div class="mdb-priority-badge"><i class="bi bi-exclamation-triangle-fill"></i> {{ job.priority }}</div> }</td>
+                <td><div class="mdb-actions"><button class="mdb-icon-btn" (click)="callKarigar(job.karigarPhone||'')"><i class="bi bi-telephone-fill"></i></button><button class="mdb-view-btn" (click)="navigateToJobSlipView(job.id)">View <i class="bi bi-arrow-right"></i></button></div></td>
               </tr>
             }
-            @if (dueNext3DaysJobs.length === 0) {
-              <tr>
-                <td colspan="5" class="text-center text-muted">No jobs due in next 3 days</td>
-              </tr>
-            }
+            @if (!dueNext3DaysJobs.length) { <tr><td colspan="5"><div class="mdb-empty-state"><i class="bi bi-check-circle-fill"></i><span>No jobs due soon</span></div></td></tr> }
           }
-          
           @if (jobsTab === 'delayed') {
             @for (job of delayedJobs; track job.id) {
-              <tr>
-                <td>
-                  <div class="job-number">{{ job.jobSlipNo }}</div>
-                  <div class="job-style">{{ job.garmentStyle || job.style || '—' }}</div>
-                  <div class="delayed-badge text-danger">Delayed by {{ job.daysDelayed }} day{{ job.daysDelayed > 1 ? 's' : '' }}</div>
-                </td>
-                <td>
-                  <div>{{ job.process || '—' }}</div>
-                  <div class="text-muted">{{ job.karigarName || '—' }}</div>
-                </td>
-                <td>
-                  <div class="progress-container">
-                    <div class="progress-bar-wrapper">
-                      <div class="progress-bar-fill delayed" [style.width.%]="getProgressPercentage(job.issuedQty || 0, job.receivedQty || 0)"></div>
-                    </div>
-                    <div class="progress-text">{{ job.receivedQty || 0 }} / {{ job.issuedQty || 0 }}</div>
-                    <div class="progress-label">Received: {{ job.receivedQty || 0 }}</div>
-                  </div>
-                </td>
-                <td>
-                  <div class="text-danger">{{ getFormattedDate(job.targetDueDate) }}</div>
-                  @if (job.priority === 'High' || job.priority === 'Urgent') {
-                    <div class="priority-badge">
-                      <i class="bi bi-exclamation-triangle"></i>
-                      <span class="text-danger">{{ job.priority }} PRIORITY</span>
-                    </div>
-                  }
-                </td>
-                <td>
-                  <div class="action-buttons">
-                    <button class="btn-icon" title="Call" (click)="callKarigar(job.karigarPhone || '')">
-                      <i class="bi bi-telephone"></i>
-                    </button>
-                    <button class="btn-view" (click)="navigateToJobSlipView(job.id)">
-                      View →
-                    </button>
-                  </div>
-                </td>
+              <tr class="mdb-table__row--delayed">
+                <td><div class="mdb-table__strong">{{ job.jobSlipNo }}</div><div class="mdb-table__sub">{{ job.garmentStyle || job.style || '—' }}</div><div class="mdb-overdue-badge"><i class="bi bi-clock-history"></i> {{ job.daysDelayed }}d overdue</div></td>
+                <td><div class="mdb-table__strong">{{ job.process || '—' }}</div><div class="mdb-table__sub">{{ job.karigarName || '—' }}</div></td>
+                <td><div class="mdb-progress"><div class="mdb-progress__bar"><div class="mdb-progress__fill mdb-progress__fill--red" [style.width.%]="getProgressPercentage(job.issuedQty||0, job.receivedQty||0)"></div></div><span class="mdb-progress__label">{{ job.receivedQty||0 }} / {{ job.issuedQty||0 }}</span></div></td>
+                <td><div class="text-danger"><i class="bi bi-calendar-x-fill"></i> {{ getFormattedDate(job.targetDueDate) }}</div>@if (job.priority==='High' || job.priority==='Urgent') { <div class="mdb-priority-badge"><i class="bi bi-exclamation-triangle-fill"></i> {{ job.priority }}</div> }</td>
+                <td><div class="mdb-actions"><button class="mdb-icon-btn" (click)="callKarigar(job.karigarPhone||'')"><i class="bi bi-telephone-fill"></i></button><button class="mdb-view-btn" (click)="navigateToJobSlipView(job.id)">View <i class="bi bi-arrow-right"></i></button></div></td>
               </tr>
             }
-            @if (delayedJobs.length === 0) {
-              <tr>
-                <td colspan="5" class="text-center text-muted">No delayed jobs</td>
-              </tr>
-            }
+            @if (!delayedJobs.length) { <tr><td colspan="5"><div class="mdb-empty-state"><i class="bi bi-check-circle-fill"></i><span>No delayed jobs</span></div></td></tr> }
           }
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="main-grid">
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Total sales over time</h5>
-      </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'line'" [data]="overviewLineData" [options]="overviewLineOptions"></canvas>
-      </div>
-    </div>
 
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Total sales breakdown</h5>
-      </div>
-      <div class="table-wrap">
-        <table class="sales-breakdown-table">
-          <tbody>
-            <tr>
-              <td>Gross sales</td>
-              <td>{{ curSymbol }}{{ fx(totalRevenue) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': revenueChange>=0, 'change-down': revenueChange<0 }">{{ revenueChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Discounts</td>
-              <td>{{ curSymbol }}{{ fx(totalDiscounts) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': discountsChange>=0, 'change-down': discountsChange<0 }">{{ discountsChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Returns</td>
-              <td>{{ curSymbol }}{{ fx(totalReturns) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': returnsChange>=0, 'change-down': returnsChange<0 }">{{ returnsChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Net sales</td>
-              <td>{{ curSymbol }}{{ fx(netSales) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': netSalesChange>=0, 'change-down': netSalesChange<0 }">{{ netSalesChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Shipping charges</td>
-              <td>{{ curSymbol }}{{ fx(totalShipping) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': shippingChange>=0, 'change-down': shippingChange<0 }">{{ shippingChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td>Return fees</td>
-              <td>{{ curSymbol }}{{ fx(totalReturnFees) | number:'1.2-2' }}</td>
-              <td></td>
-            </tr>
-            <tr>
-              <td>Taxes</td>
-              <td>{{ curSymbol }}{{ fx(totalTaxes) | number:'1.2-2' }}</td>
-              <td><span [ngClass]="{ 'change-up': taxChange>=0, 'change-down': taxChange<0 }">{{ taxChange | number:'1.0-1' }}%</span></td>
-            </tr>
-            <tr>
-              <td><strong>Total sales</strong></td>
-              <td><strong>{{ curSymbol }}{{ fx(totalSales) | number:'1.2-2' }}</strong></td>
-              <td><span [ngClass]="{ 'change-up': totalSalesChange>=0, 'change-down': totalSalesChange<0 }">{{ totalSalesChange | number:'1.0-1' }}%</span></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Average order value over time</h5>
-        <div class="value-delta-pill">
-          <span>{{ curSymbol }}{{ fx(avgOrderValue) | number:'1.2-2' }}</span>
-          <span [ngClass]="{ up: avgOrderChange >= 0, down: avgOrderChange < 0 }">
-            {{ avgOrderChange >= 0 ? '▲' : '▼' }} {{ avgOrderChange | number:'1.0-1' }}%
-          </span>
+  <!-- ══════════ SALES CHARTS ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Sales</h2></div>
+  <div class="mdb-grid mdb-grid--6-4">
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#009245"><i class="bi bi-graph-up-arrow"></i></div>
+          <div><h3 class="mdb-card__title">Total Sales Over Time</h3><p class="mdb-card__subtitle">Revenue trend vs comparison period</p></div>
+        </div>
+        <div class="mdb-chart-legend">
+          <span class="mdb-legend-dot mdb-legend-dot--solid"></span><span>Current</span>
+          <span class="mdb-legend-dot mdb-legend-dot--dashed"></span><span>Previous</span>
         </div>
       </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'line'" [data]="aovLineData" [options]="aovLineOptions"></canvas>
+      <div class="mdb-chart-area mdb-chart-area--grow"><canvas baseChart [type]="'line'" [data]="overviewLineData" [options]="overviewLineOptions"></canvas></div>
+    </div>
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#7c3aed"><i class="bi bi-receipt-cutoff"></i></div>
+          <div><h3 class="mdb-card__title">Sales Breakdown</h3><p class="mdb-card__subtitle">Revenue components</p></div>
+        </div>
+      </div>
+      <div class="mdb-breakdown">
+        <div class="mdb-breakdown__row"><span class="mdb-breakdown__label">Gross sales</span><span class="mdb-breakdown__value">{{ curSymbol }}{{ fx(totalRevenue) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="revenueChange>=0?'up':'dn'"><i class="bi" [ngClass]="revenueChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ revenueChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--sub"><span class="mdb-breakdown__label">Discounts</span><span class="mdb-breakdown__value mdb-breakdown__value--muted">−{{ curSymbol }}{{ fx(totalDiscounts) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="discountsChange>=0?'up':'dn'">{{ discountsChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--sub"><span class="mdb-breakdown__label">Returns</span><span class="mdb-breakdown__value mdb-breakdown__value--muted">−{{ curSymbol }}{{ fx(totalReturns) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="returnsChange>=0?'up':'dn'">{{ returnsChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__divider"></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--highlight"><span class="mdb-breakdown__label">Net sales</span><span class="mdb-breakdown__value">{{ curSymbol }}{{ fx(netSales) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="netSalesChange>=0?'up':'dn'">{{ netSalesChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--sub"><span class="mdb-breakdown__label">Shipping</span><span class="mdb-breakdown__value mdb-breakdown__value--muted">{{ curSymbol }}{{ fx(totalShipping) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="shippingChange>=0?'up':'dn'">{{ shippingChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--sub"><span class="mdb-breakdown__label">Taxes</span><span class="mdb-breakdown__value mdb-breakdown__value--muted">{{ curSymbol }}{{ fx(totalTaxes) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="taxChange>=0?'up':'dn'">{{ taxChange | number:'1.1-1' }}%</span></div>
+        <div class="mdb-breakdown__divider"></div>
+        <div class="mdb-breakdown__row mdb-breakdown__row--total"><span class="mdb-breakdown__label">Total sales</span><span class="mdb-breakdown__value">{{ curSymbol }}{{ fx(totalSales) | number:'1.0-0' }}</span><span class="mdb-breakdown__change" [ngClass]="totalSalesChange>=0?'up':'dn'">{{ totalSalesChange | number:'1.1-1' }}%</span></div>
       </div>
     </div>
-<div class="main-card large-chart-card">
-  <div class="card-head">
-    <h5 class="section-title">Top Products (by Revenue)</h5>
   </div>
 
-  <div class="product-list">
-    @if (topProducts.length) {
-      @for (p of topProducts; track p.id) {
-        <div class="product-item">
-          <div class="product-left">
-            <img [src]="p.photo" alt="{{ p.name }}" class="product-thumb" />
-            <div class="product-meta">
-              <div class="product-name" title="{{ p.name }}">{{ p.name }}</div>
-              <div class="product-qty">{{ p.qty }} sold</div>
+
+  <!-- ══════════ AOV + TOP PRODUCTS ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Products &amp; Orders</h2></div>
+  <div class="mdb-grid mdb-grid--half">
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#d97706"><i class="bi bi-basket2-fill"></i></div>
+          <div><h3 class="mdb-card__title">Average Order Value</h3><p class="mdb-card__subtitle">AOV trend over period</p></div>
+        </div>
+        <div class="mdb-inline-stat">
+          <span class="mdb-inline-stat__value">{{ curSymbol }}{{ fx(avgOrderValue) | number:'1.0-0' }}</span>
+          <span class="mdb-inline-stat__delta" [class.pos]="avgOrderChange>=0" [class.neg]="avgOrderChange<0"><i class="bi" [ngClass]="avgOrderChange>=0?'bi-arrow-up-right':'bi-arrow-down-right'"></i>{{ avgOrderChange | number:'1.1-1' }}%</span>
+        </div>
+      </div>
+      <div class="mdb-chart-area mdb-chart-area--grow"><canvas baseChart [type]="'line'" [data]="aovLineData" [options]="aovLineOptions"></canvas></div>
+    </div>
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#009245"><i class="bi bi-box-seam-fill"></i></div>
+          <div><h3 class="mdb-card__title">Top Products</h3><p class="mdb-card__subtitle">By revenue</p></div>
+        </div>
+      </div>
+      @if (topProducts.length) {
+        <div class="mdb-products">
+          @for (p of topProducts.slice(0,5); track p.id; let i=$index) {
+            <div class="mdb-product">
+              <span class="mdb-product__rank" [class.gold]="i===0">#{{ i+1 }}</span>
+              <img [src]="p.photo" alt="" class="mdb-product__img" />
+              <div class="mdb-product__info"><div class="mdb-product__name" [title]="p.name">{{ p.name }}</div><div class="mdb-product__qty">{{ p.qty }} sold</div></div>
+              <div class="mdb-product__rev">{{ curSymbol }}{{ fx(p.revenue) | number:'1.0-0' }}</div>
             </div>
-          </div>
-
-          <div class="product-bar" [style.width.%]="p.percent">
-            {{ curSymbol }}{{ fx(p.revenue) | number:'1.0-0' }}
-          </div>
+          }
         </div>
+      } @else {
+        <div class="mdb-empty-state"><i class="bi bi-inbox"></i><span>No products in range</span></div>
       }
-    } @else {
-      <div class="empty-state">
-        <p>No top products in this range.</p>
-      </div>
-    }
+    </div>
   </div>
-</div>
 
 
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Cohort analysis (monthly)</h5>
-      </div>
-      @if (!cohortRows.length) {
-        <div class="muted">Not enough data to build cohorts.</div>
-      } @else {
-        <div class="cohort-table-wrap">
-          <table class="cohort-table">
-            <thead>
-              <tr>
-                <th>Cohort</th>
-                <th>Size</th>
-                @for (m of cohortMonths; track m) { <th>{{ m }}</th> }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of cohortRows; track row.cohort) {
-                <tr>
-                  <td>{{ row.cohort }}</td>
-                  <td>{{ row.size }}</td>
-                  @for (pct of row.retention; let j = $index; track j) {
-                    <td>
-                      <div class="cohort-cell" [style.--pct]="pct">{{ pct }}%</div>
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
+  <!-- ══════════ RFM + HOUR AOV ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Customers</h2></div>
+  <div class="mdb-grid mdb-grid--half">
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#d97706"><i class="bi bi-diagram-3-fill"></i></div>
+          <div><h3 class="mdb-card__title">RFM Segments</h3><p class="mdb-card__subtitle">Customer value grouping</p></div>
         </div>
-      }
-    </div>
-
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Average LTV by cohort</h5>
+        <span class="mdb-badge">{{ rfmTotals.customers }} customers</span>
       </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'bar'" [data]="cohortLtvData" [options]="cohortLtvOptions"></canvas>
-      </div>
-    </div>
-
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">RFM segments</h5>
-        <div class="value-delta-pill">
-          <span>{{ rfmTotals.customers }} customers</span><span>•</span>
-          <span>{{ curSymbol }}{{ fx(rfmTotals.revenue) | number:'1.0-0' }}</span>
-        </div>
-      </div>
-      @if (!rfmSegments.length) {
-        <div class="muted">No segments available yet.</div>
-      } @else {
-        <div class="rfm-grid">
+      @if (!rfmSegments.length) { <div class="mdb-empty-state"><i class="bi bi-people"></i><span>No segments yet</span></div> }
+      @else {
+        <div class="mdb-rfm">
           @for (seg of rfmSegments; track seg.key) {
-            <div class="rfm-tile">
-              <div class="rfm-name">{{ seg.name }}</div>
-              <div class="rfm-metrics">
-                <div><strong>{{ seg.count }}</strong> customers</div>
-                <div><strong>{{ curSymbol }}{{ fx(seg.revenue) | number:'1.0-0' }}</strong> revenue</div>
-              </div>
-              <div class="rfm-bar">
-                <div class="rfm-bar-fill" [style.width.%]="(seg.revenue / (rfmTotals.revenue || 1)) * 100"></div>
-              </div>
-            </div>
+            <div class="mdb-rfm__row"><span class="mdb-rfm__name">{{ seg.name }}</span><div class="mdb-rfm__bar"><div class="mdb-rfm__fill" [style.width.%]="(seg.revenue/(rfmTotals.revenue||1))*100"></div></div><span class="mdb-rfm__count">{{ seg.count }}</span></div>
           }
         </div>
       }
     </div>
-
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Orders heatmap (weekday × hour)</h5>
-        <div class="value-delta-pill">
-          <span>Total orders: <strong>{{ heatmap.total }}</strong></span>
+    <div class="mdb-card mdb-card--flex">
+      <div class="mdb-card__header">
+        <div class="mdb-card__title-group">
+          <div class="mdb-card__icon" style="--ic:#7c3aed"><i class="bi bi-clock-fill"></i></div>
+          <div><h3 class="mdb-card__title">AOV by Hour</h3><p class="mdb-card__subtitle">Average order value across 24 hours</p></div>
         </div>
       </div>
-      @if (!heatmap.total) {
-        <div class="muted">No orders in this range.</div>
-      } @else {
-        <div class="heatmap-grid" role="table" aria-label="Orders heatmap">
-          <div class="heatmap-cell heatmap-corner"></div>
-          @for (h of heatmap.cols; track h) {
-            <div class="heatmap-cell heatmap-header">{{ h }}</div>
-          }
-          @for (row of heatmap.rows; let r = $index; track row) {
-            <div class="heatmap-cell heatmap-header">{{ row }}</div>
-            @for (h of heatmap.cols; let c = $index; track c) {
-              <div class="heatmap-cell"
-                   [attr.title]="row + ' ' + h + ': ' + heatmap.matrix[r][c] + ' orders'"
-                   [style.--intensity]="heatmap.max ? (heatmap.matrix[r][c] / heatmap.max) : 0">
-                {{ heatmap.matrix[r][c] || '' }}
-              </div>
+      <div class="mdb-chart-area mdb-chart-area--grow"><canvas baseChart [type]="'line'" [data]="hourAovLineData" [options]="hourAovOptions"></canvas></div>
+    </div>
+  </div>
+
+
+  <!-- ══════════ HEATMAP ══════════ -->
+  <div class="mdb-section-mobile-head"><h2>Activity</h2></div>
+  <div class="mdb-card">
+    <div class="mdb-card__header">
+      <div class="mdb-card__title-group">
+        <div class="mdb-card__icon" style="--ic:#009245"><i class="bi bi-calendar-week-fill"></i></div>
+        <div><h3 class="mdb-card__title">Orders Heatmap</h3><p class="mdb-card__subtitle">Weekday × hour activity</p></div>
+      </div>
+      <span class="mdb-badge">{{ heatmap.total | number }} orders</span>
+    </div>
+    @if (!heatmap.total) { <div class="mdb-empty-state"><i class="bi bi-grid-3x3-gap"></i><span>No orders in range</span></div> }
+    @else {
+      <div class="mdb-heatmap-scroll-wrap">
+        <div class="mdb-heatmap">
+          <div></div>
+          @for (h of heatmap.cols; track h) { <div class="mdb-heatmap__col-head">{{ h }}</div> }
+          @for (row of heatmap.rows; let r=$index; track row) {
+            <div class="mdb-heatmap__row-head">{{ row }}</div>
+            @for (h of heatmap.cols; let c=$index; track c) {
+              <div class="mdb-heatmap__cell" [title]="row+' '+h+':00 — '+heatmap.matrix[r][c]+' orders'" [style.--i]="heatmap.max?(heatmap.matrix[r][c]/heatmap.max):0">{{ heatmap.matrix[r][c] || '' }}</div>
             }
           }
         </div>
-      }
-    </div>
-
-    <div class="main-card large-chart-card">
-      <div class="card-head">
-        <h5 class="section-title">Hour-of-day AOV</h5>
       </div>
-      <div class="chart-wrap">
-        <canvas baseChart [type]="'line'" [data]="hourAovLineData" [options]="hourAovOptions"></canvas>
-      </div>
-    </div>
+    }
   </div>
+
 </div>

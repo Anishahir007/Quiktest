@@ -184,7 +184,7 @@
               (ngModelChange)="onAddAgencySelect($event)"
               name="agencyId"
             >
-              <option value="">Select agent</option>
+              <option value="">None</option>
               @for (ag of agentsList; track ag.id) {
                 <option [value]="ag.id">{{ ag.name }}</option>
               }

@@ -135,6 +135,7 @@ export class PosComponent implements OnInit, OnDestroy {
 
   // Mobile size picker (product for which size selection is open)
   sizePickerProduct: any = null;
+  formCollapsed = true;
 
   // Product Search
   productSearch = '';
@@ -634,6 +635,28 @@ export class PosComponent implements OnInit, OnDestroy {
       console.error('Error loading locations:', error);
     }
   }
+
+
+
+onLocationChange(loc: any): void {
+  this.selectedLocation = loc;
+  this.allProducts = this.allProducts.map(p => this.attachSizeOptions({ ...p }));
+  this.filteredProducts = this.filteredProducts.map(p => this.attachSizeOptions({ ...p }));
+  for (const item of this.orderItems) {
+    if (!item.originalProduct) continue;
+    const option = item.sizeOptions.find(o => o.id === item.selectedOptionId);
+    if (!option) continue;
+    const firstSize = option.sizes?.[0] || option.label;
+    const newPrice = this.resolveSizePriceForCurrentLocation(
+      item.originalProduct,
+      firstSize,
+      option.variantId
+    );
+    item.price = newPrice;
+    item.total = newPrice * item.qty;
+  }
+  this.calculateTotals();
+}
 
   async loadSalesPersons(): Promise<void> {
     try {
@@ -2039,80 +2062,76 @@ export class PosComponent implements OnInit, OnDestroy {
     return options;
   }
 
-  /** One POS line per color · size; optional color · set from variant.setConfig (or legacy product.setConfig). */
-  private buildColorVariantSizeOptions(product: any): SizeOption[] {
-    const basePrice = Number(product.price ?? 0);
-    const options: SizeOption[] = [];
-    const isManufacturer = this.storeType === 'manufacturer';
+ private buildColorVariantSizeOptions(product: any): SizeOption[] {
+  const options: SizeOption[] = [];
+  const isManufacturer = this.storeType === 'manufacturer';
 
-    for (const v of product.colorVariants as any[]) {
-      const variantCfg =
-        v.setConfig?.enabled &&
-        Array.isArray(v.setConfig?.setLabels) &&
-        v.setConfig.setLabels.length >= 3
-          ? v.setConfig
-          : product.setConfig?.enabled &&
-              Array.isArray(product.setConfig?.setLabels) &&
-              product.setConfig.setLabels.length >= 3
-            ? product.setConfig
-            : null;
-      const configuredSetLabels: string[] =
-        variantCfg && Array.isArray(variantCfg.setLabels) ? [...variantCfg.setLabels] : [];
+  for (const v of product.colorVariants as any[]) {
+    const variantCfg =
+      v.setConfig?.enabled &&
+      Array.isArray(v.setConfig?.setLabels) &&
+      v.setConfig.setLabels.length >= 3
+        ? v.setConfig
+        : product.setConfig?.enabled &&
+            Array.isArray(product.setConfig?.setLabels) &&
+            product.setConfig.setLabels.length >= 3
+          ? product.setConfig
+          : null;
+    const configuredSetLabels: string[] =
+      variantCfg && Array.isArray(variantCfg.setLabels) ? [...variantCfg.setLabels] : [];
 
-      const rows = Array.isArray(v?.sizes) ? v.sizes : [];
-      let active = rows.filter((s: any) => Number(s?.inventory ?? 0) > 0);
-      if (!active.length) active = rows;
-      const sorted = [...active].sort(
-        (a: any, b: any) => this.getSizeIndex(a.label) - this.getSizeIndex(b.label)
-      );
+    const rows = Array.isArray(v?.sizes) ? v.sizes : [];
+    let active = rows.filter((s: any) => Number(s?.inventory ?? 0) > 0);
+    if (!active.length) active = rows;
+    const sorted = [...active].sort(
+      (a: any, b: any) => this.getSizeIndex(a.label) - this.getSizeIndex(b.label)
+    );
 
-      const used = new Set<string>();
+    const used = new Set<string>();
 
-      if (configuredSetLabels.length && v.id) {
-        const allPresent = configuredSetLabels.every((lbl) => rows.some((s: any) => s.label === lbl));
-        if (allPresent) {
-          let price = configuredSetLabels.reduce((sum, lbl) => {
-            const match = rows.find((s: any) => s.label === lbl);
-            return sum + Number(match?.price ?? basePrice);
-          }, 0);
-          if (variantCfg?.pricePerSet > 0) {
-            price = Number(variantCfg.pricePerSet);
-          }
-          const color = (v.color || '').trim() || 'Color';
-          options.push({
-            id: `cvset:${v.id}:${configuredSetLabels.join('|')}`,
-            label: `${color} · Set ${configuredSetLabels[0]}–${configuredSetLabels[configuredSetLabels.length - 1]}`,
-            type: 'set',
-            sizes: [...configuredSetLabels],
-            price,
-            variantId: String(v.id),
-            color
-          });
-          if (isManufacturer) {
-            configuredSetLabels.forEach((lbl) => used.add(lbl));
-          }
+    if (configuredSetLabels.length && v.id) {
+      const allPresent = configuredSetLabels.every((lbl) => rows.some((s: any) => s.label === lbl));
+      if (allPresent) {
+        let price = configuredSetLabels.reduce(
+          (sum, lbl) => sum + this.resolveSizePriceForCurrentLocation(product, lbl, String(v.id)),
+          0
+        );
+        if (variantCfg?.pricePerSet > 0) {
+          price = Number(variantCfg.pricePerSet);
         }
-      }
-
-      sorted.forEach((size: any) => {
-        const label = size.label;
-        if (!label || !v.id || used.has(label)) return;
-        const price = Number(size.price ?? basePrice);
         const color = (v.color || '').trim() || 'Color';
         options.push({
-          id: variantStockKey(String(v.id), String(label)),
-          label: `${color} · ${label}`,
-          type: 'single',
-          sizes: [label],
+          id: `cvset:${v.id}:${configuredSetLabels.join('|')}`,
+          label: `${color} · Set ${configuredSetLabels[0]}–${configuredSetLabels[configuredSetLabels.length - 1]}`,
+          type: 'set',
+          sizes: [...configuredSetLabels],
           price,
           variantId: String(v.id),
           color
         });
-      });
+        if (isManufacturer) {
+          configuredSetLabels.forEach((lbl) => used.add(lbl));
+        }
+      }
     }
-    return options;
-  }
 
+    sorted.forEach((size: any) => {
+      const label = size.label;
+      if (!label || !v.id || used.has(label)) return;
+      const color = (v.color || '').trim() || 'Color';
+      options.push({
+        id: variantStockKey(String(v.id), String(label)),
+        label: `${color} · ${label}`,
+        type: 'single',
+        sizes: [label],
+        price: this.resolveSizePriceForCurrentLocation(product, label, String(v.id)),
+        variantId: String(v.id),
+        color
+      });
+    });
+  }
+  return options;
+}
   private getSelectedOption(item: OrderItem): SizeOption | undefined {
     return item.sizeOptions.find(option => option.id === item.selectedOptionId);
   }
@@ -2329,6 +2348,34 @@ export class PosComponent implements OnInit, OnDestroy {
 
     return undefined; // No inventory tracking for this size
   }
+
+private resolveSizePriceForCurrentLocation(
+  product: any,
+  sizeLabel: string,
+  variantId?: string
+): number {
+  const locId = this.selectedLocation?.id || null;
+  const anyP = product as any;
+
+  if (locId && locId !== 'primary' && anyP.locationPrices?.[locId]) {
+    const key = variantId
+      ? variantStockKey(String(variantId), String(sizeLabel))
+      : sizeLabel;
+    const override = anyP.locationPrices[locId][key];
+    if (override !== undefined && Number(override) > 0) return Number(override);
+  }
+
+  if (variantId && Array.isArray(anyP.colorVariants)) {
+    const v = anyP.colorVariants.find((x: any) => String(x.id) === String(variantId));
+    const s = (v?.sizes || []).find((x: any) => x.label === sizeLabel);
+    return Number(s?.price ?? anyP.price ?? 0);
+  }
+
+  const s = (anyP.sizes || []).find((x: any) => x.label === sizeLabel);
+  return Number(s?.price ?? anyP.price ?? 0);
+}
+
+
 
   updateQuantity(item: OrderItem, change: number): void {
     const newQty = Math.max(1, item.qty + change);
@@ -3106,6 +3153,11 @@ export class PosComponent implements OnInit, OnDestroy {
       if (!ok) return;
     }
 
+    // Mandate payment proof screenshot
+if (!this.paymentProofFile) {
+  this.toast.show('Please upload a payment proof screenshot before proceeding.', 'error');
+  return;
+}
     this.loading = true;
     const appliedCreditNotes = this.appliedCreditNotes;
     const creditNoteDeduction = this.creditNoteDeduction;
@@ -3663,5 +3715,94 @@ export class PosComponent implements OnInit, OnDestroy {
     if (words.length <= 2) return title;
     return words.slice(0, 2).join(' ') + '...';
   }
+
+  /** Group _sizeOptions by color (for color-variant products). Returns null for plain products. */
+getGroupedSizeOptions(product: any): { color: string; options: SizeOption[] }[] | null {
+  const opts: SizeOption[] = product._sizeOptions || [];
+  if (!product.useColorVariants || !opts.length) return null;
+  const map = new Map<string, SizeOption[]>();
+  for (const opt of opts) {
+    const color = opt.color || 'Default';
+    if (!map.has(color)) map.set(color, []);
+    map.get(color)!.push(opt);
+  }
+  return Array.from(map.entries()).map(([color, options]) => ({ color, options }));
+}
+
+/** True if any option has a color (i.e. product uses color variants) */
+hasColorVariants(product: any): boolean {
+  return !!(product.useColorVariants && (product._sizeOptions || []).some((o: SizeOption) => o.color));
+}
+
+getSetsFromOptions(product: any): SizeOption[] {
+  return (product._sizeOptions || []).filter((o: SizeOption) => o.type === 'set');
+}
+getSinglesFromOptions(product: any): SizeOption[] {
+  return (product._sizeOptions || []).filter((o: SizeOption) => o.type === 'single');
+}
+
+
+
+
+// Product detail sidebar
+sidebarProduct: any = null;
+sidebarSelectedColor: string | null = null;
+
+openProductSidebar(product: any): void {
+  this.sidebarProduct = product;
+  // Auto-select first color if color variants exist
+  const groups = this.getGroupedSizeOptions(product);
+  this.sidebarSelectedColor = groups?.length ? groups[0].color : null;
+}
+
+closeSidebar(): void {
+  this.sidebarProduct = null;
+  this.sidebarSelectedColor = null;
+}
+
+getSidebarOptions(): SizeOption[] {
+  if (!this.sidebarProduct) return [];
+  const groups = this.getGroupedSizeOptions(this.sidebarProduct);
+  if (groups) {
+    const group = groups.find(g => g.color === this.sidebarSelectedColor) || groups[0];
+    return group?.options || [];
+  }
+  return this.sidebarProduct._sizeOptions || [];
+}
+
+getSidebarColors(): string[] {
+  if (!this.sidebarProduct) return [];
+  const groups = this.getGroupedSizeOptions(this.sidebarProduct);
+  return groups ? groups.map(g => g.color) : [];
+}
+
+addFromSidebar(option: SizeOption): void {
+  if (!this.sidebarProduct) return;
+  this.addProductToOrder(this.sidebarProduct, option);
+  // Keep sidebar open so user can add more qty or another size
+}
+
+getSidebarSets(): SizeOption[] {
+  return this.getSidebarOptions().filter(o => o.type === 'set');
+}
+
+getSidebarSingles(): SizeOption[] {
+  return this.getSidebarOptions().filter(o => o.type === 'single');
+}
+
+getCartQtyForOption(productId: string, optionId: string): number {
+  const item = this.orderItems.find(i => i.productId === productId && i.selectedOptionId === optionId);
+  return item?.qty || 0;
+}
+
+getVariantPhotoForColor(product: any, color: string): string {
+  if (!product?.useColorVariants || !Array.isArray(product.colorVariants)) return product?.photos?.[0] || '';
+  const v = product.colorVariants.find((x: any) =>
+    (x.color || '').trim().toLowerCase() === color.trim().toLowerCase()
+  );
+  return v?.photos?.[0] || product?.photos?.[0] || '';
+}
+
+
 }
 

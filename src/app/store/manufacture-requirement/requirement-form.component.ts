@@ -27,6 +27,7 @@ type RequirementMode = 'create' | 'view' | 'edit';
 interface RequirementComponentRow {
   id: number;
   category: 'FABRIC' | 'TRIMS' | 'ACCESSORIES' | 'PACKAGING';
+  partComponent: string;
   description: string;
   color: string;
   unit: string;
@@ -36,11 +37,18 @@ interface RequirementComponentRow {
   agreedW: number | '';
   agreedL: number | '';
   targetVendor: string;
+  etd: string;
+  lots: number | '';
+  rolls: number | '';
   drop: boolean;
 }
 
 function roundQty(n: number): number {
   return Math.round(n * 1000) / 1000;
+}
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 /** Map sample UOM to requirement sheet unit dropdown values */
@@ -68,6 +76,7 @@ interface SalesOrderStyleOption {
   styleNo: string;
   name: string;
   totalQty: number;
+  buyerEntity: string;
 }
 
 @Component({
@@ -101,7 +110,6 @@ export class RequirementFormComponent implements OnInit, OnChanges {
   status: 'DRAFT' | 'APPROVED' = 'DRAFT';
 
   // Options
-  salesOrders: { id: string; soNumber: string; buyerEntity: string }[] = [];
   styleOptions: SalesOrderStyleOption[] = [];
 
   components: RequirementComponentRow[] = [];
@@ -130,7 +138,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       this.toast.show('Invalid store', 'error');
       return;
     }
-    this.loadSalesOrders();
+    this.loadSamplingStyles();
     this.loadInventory();
     if (this.mode === 'view' || this.mode === 'edit') {
       if (this.sheetId) this.loadSheet();
@@ -148,15 +156,20 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     );
   }
 
-  async loadSalesOrders(): Promise<void> {
-    const ref = collection(this.firestore, `stores/${this.storeId}/salesOrders`);
+  async loadSamplingStyles(): Promise<void> {
+    const ref = collection(this.firestore, `stores/${this.storeId}/manufactureSamples`);
     try {
       const snap = await getDocs(ref);
-      this.salesOrders = snap.docs.map(d => ({ id: d.id, ...d.data() as any })).map((d) => ({
-        id: d['id'],
-        soNumber: String(d['soNumber'] ?? ''),
-        buyerEntity: String(d['buyerEntity'] ?? d['buyerName'] ?? ''),
-      }));
+      this.styleOptions = snap.docs
+        .map(d => ({ id: d.id, ...d.data() as any }))
+        .map((d) => ({
+          id: String(d['id']),
+          styleNo: String(d['styleNo'] ?? ''),
+          name: String(d['sampleName'] ?? d['styleName'] ?? ''),
+          totalQty: Number(d['totalQty']) || 0,
+          buyerEntity: String(d['buyerEntity'] ?? d['buyer'] ?? d['buyerName'] ?? ''),
+        }))
+        .filter((x) => !!x.styleNo);
     } catch(e) { console.error(e); }
   }
 
@@ -180,36 +193,15 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     }
   }
 
-  async onSalesOrderChange(): Promise<void> {
-    const so = this.salesOrders.find((o) => o.id === this.salesOrderId);
-    if (!so) return;
-    this.salesOrderNumber = so.soNumber;
-    this.buyerEntity = so.buyerEntity;
-
-    if (!this.storeId || !this.salesOrderId) return;
-    const snap = await getDoc(doc(this.firestore, `stores/${this.storeId}/salesOrders/${this.salesOrderId}`));
-    if (!snap.exists()) return;
-    const d = snap.data() as any;
-    const styles = d['styles'] || [];
-    this.styleOptions = styles.map((s: any, idx: number) => ({
-      id: String(s['sampleId'] ?? s['id'] ?? idx),
-      styleNo: String(s['styleNo'] ?? ''),
-      name: String(s['sampleName'] ?? ''),
-      totalQty: Number(s['totalQty']) || 0,
-    }));
-    // Reset style selection when order changes
-    this.styleId = '';
-    this.styleNo = '';
-    this.styleName = '';
-    this.targetQty = 0;
-  }
-
   async onStyleChange(): Promise<void> {
     const st = this.styleOptions.find((s) => s.id === this.styleId);
     if (!st) return;
+    this.salesOrderId = '';
+    this.salesOrderNumber = '';
     this.styleNo = st.styleNo;
     this.styleName = st.name;
     this.targetQty = st.totalQty || 0;
+    this.buyerEntity = st.buyerEntity || this.buyerEntity || '';
     if (this.mode === 'view') return;
     if (!this.styleId || !this.storeId) return;
     await this.populateComponentsFromSample(this.styleId);
@@ -239,12 +231,38 @@ export class RequirementFormComponent implements OnInit, OnChanges {
         return;
       }
       const d = snap.data() as any;
+      const sampleFabricRequirements: any[] = Array.isArray(d['sampleFabricRequirements']) ? d['sampleFabricRequirements'] : [];
       const fabrics: any[] = Array.isArray(d['fabrics']) ? d['fabrics'] : [];
       const trims: any[] = Array.isArray(d['trims']) ? d['trims'] : [];
       const accessories: any[] = Array.isArray(d['accessories']) ? d['accessories'] : [];
 
       const rows: RequirementComponentRow[] = [];
       let nid = 0;
+      if (sampleFabricRequirements.length) {
+        for (const r of sampleFabricRequirements) {
+          const materialName = String(r?.materialName ?? '').trim();
+          const qty = Number(r?.quantity ?? 0) || 0;
+          if (!materialName && qty <= 0) continue;
+          nid += 1;
+          rows.push({
+            id: nid,
+            category: 'FABRIC',
+            partComponent: String(r?.partComponent ?? ''),
+            description: materialName || '(Unnamed material)',
+            color: '',
+            unit: normalizeRequirementUnit(String(r?.uom ?? 'METERS')),
+            avgConsumption: '',
+            netRequirement: qty,
+            agreedW: '',
+            agreedL: '',
+            targetVendor: String(r?.vendorName ?? ''),
+            etd: todayIsoDate(),
+            lots: r?.lots == null || r?.lots === '' ? '' : Number(r?.lots),
+            rolls: r?.rolls == null || r?.rolls === '' ? '' : Number(r?.rolls),
+            drop: false,
+          });
+        }
+      }
       const pushRows = (category: 'FABRIC' | 'TRIMS' | 'ACCESSORIES', list: any[]) => {
         for (const m of list) {
           const name = String(m?.name ?? '').trim();
@@ -255,6 +273,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
           rows.push({
             id: nid,
             category,
+            partComponent: '',
             description: name || '(Unnamed material)',
             color: '',
             unit: normalizeRequirementUnit(m?.uom),
@@ -263,13 +282,18 @@ export class RequirementFormComponent implements OnInit, OnChanges {
             agreedW: '',
             agreedL: '',
             targetVendor: '',
+            etd: todayIsoDate(),
+            lots: '',
+            rolls: '',
             drop: false,
           });
         }
       };
-      pushRows('FABRIC', fabrics);
-      pushRows('TRIMS', trims);
-      pushRows('ACCESSORIES', accessories);
+      if (!rows.length) {
+        pushRows('FABRIC', fabrics);
+        pushRows('TRIMS', trims);
+        pushRows('ACCESSORIES', accessories);
+      }
 
       if (rows.length === 0) {
         this.toast.show('No BOM on this sample — add materials manually', 'info');
@@ -330,6 +354,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
             ? comps.map((c: any, idx: number) => ({
                 id: idx + 1,
                 category: (String(c['category'] ?? '').toUpperCase() as any) || 'FABRIC',
+                partComponent: String(c['partComponent'] ?? ''),
                 description: String(c['description'] ?? ''),
                 color: String(c['color'] ?? ''),
                 unit: String(c['unit'] ?? 'M'),
@@ -343,6 +368,9 @@ export class RequirementFormComponent implements OnInit, OnChanges {
                 agreedL:
                   (c['agreedL'] ?? c.agreedL) !== undefined ? Number(c['agreedL'] ?? c.agreedL) : '',
                 targetVendor: String(c['targetVendor'] ?? ''),
+                etd: String(c['etd'] ?? ''),
+                lots: (c['lots'] ?? c.lots) !== undefined && (c['lots'] ?? c.lots) !== '' ? Number(c['lots'] ?? c.lots) : '',
+                rolls: (c['rolls'] ?? c.rolls) !== undefined && (c['rolls'] ?? c.rolls) !== '' ? Number(c['rolls'] ?? c.rolls) : '',
                 drop: !!c['drop'],
               }))
             : [];
@@ -359,6 +387,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
     this.components.push({
       id: nextId,
       category: 'FABRIC',
+      partComponent: '',
       description: '',
       color: '',
       unit: 'M',
@@ -367,6 +396,9 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       agreedW: '',
       agreedL: '',
       targetVendor: '',
+      etd: todayIsoDate(),
+      lots: '',
+      rolls: '',
       drop: false,
     });
   }
@@ -395,6 +427,7 @@ export class RequirementFormComponent implements OnInit, OnChanges {
   private buildPayload(): any {
     const components = this.components.map((r) => ({
       category: r.category,
+      partComponent: r.partComponent,
       description: r.description,
       color: r.color,
       unit: r.unit,
@@ -403,6 +436,9 @@ export class RequirementFormComponent implements OnInit, OnChanges {
       agreedW: r.agreedW === '' ? 0 : Number(r.agreedW),
       agreedL: r.agreedL === '' ? 0 : Number(r.agreedL),
       targetVendor: r.targetVendor,
+      etd: r.etd || '',
+      lots: r.lots === '' ? null : Number(r.lots),
+      rolls: r.rolls === '' ? null : Number(r.rolls),
       drop: r.drop,
     }));
     return {
@@ -419,12 +455,8 @@ export class RequirementFormComponent implements OnInit, OnChanges {
   }
 
   commit(): void {
-    if (!this.salesOrderId || !this.salesOrderNumber) {
-      this.toast.show('Select a Sales Order', 'error');
-      return;
-    }
     if (!this.styleId || !this.styleNo) {
-      this.toast.show('Select a Style from the order', 'error');
+      this.toast.show('Select a Style Number from Sampling', 'error');
       return;
     }
     if (this.targetQty <= 0) {

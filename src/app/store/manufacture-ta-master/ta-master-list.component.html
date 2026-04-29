@@ -1,61 +1,108 @@
-<div class="ta-page" (click)="false">
+<div class="ta-page">
+
+  <!-- ═══ HEADER ═══ -->
   <div class="ta-header">
     <div class="ta-title-block">
-      <h1 class="ta-title">T&A Master (Order-Wise Critical Path)</h1>
-      <p class="ta-subtitle">Order-wise time & action planning and critical path</p>
+      <h1 class="ta-title">T&amp;A Master</h1>
+      <p class="ta-subtitle">Order-wise time &amp; action planning and critical path</p>
     </div>
-    <div class="ta-actions">
-      <input
-        type="text"
-        class="ta-search"
-        placeholder="Search T&A, sales order, buyer..."
-        [(ngModel)]="searchQuery"
-      />
-      <button type="button" class="btn-create" (click)="openCreateModal()">+ Create Order T&A Sheet</button>
+    <div class="ta-header-actions">
+      <div class="ta-search-wrap">
+        <i class="bi bi-search ta-search-icon"></i>
+        <input
+          type="text"
+          class="ta-search"
+          placeholder="Search T&A, order, buyer…"
+          [(ngModel)]="searchQuery"
+        />
+      </div>
+      <button type="button" class="ta-btn" (click)="openCreateModal()">
+        + Create T&amp;A Sheet
+      </button>
     </div>
   </div>
 
+  <!-- ═══ LOADING ═══ -->
   @if (loading) {
-    <p class="ta-loading">Loading T&A sheets…</p>
-  } @else {
-    <div class="ta-table-wrap">
-      <table class="ta-table">
-        <thead>
-          <tr>
-            <th>T&A NO</th>
-            <th>SALES ORDER</th>
-            <th>LINKED STYLES</th>
-            <th>BUYER</th>
-            <th>DEADLINE</th>
-            <th>ACTIONS</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (sheet of filteredSheets; track sheet.id) {
-            <tr>
-              <td>
-                <button type="button" class="ta-link btn-link" (click)="openViewModal(sheet)">{{ sheet.taNumber }}</button>
-              </td>
-              <td>{{ sheet.salesOrderNumber }}</td>
-              <td class="ta-styles">{{ sheet.linkedStyles }}</td>
-              <td>{{ sheet.buyerEntity }}</td>
-              <td>{{ sheet.deadline }}</td>
-              <td class="ta-actions-cell">
-                <button type="button" class="btn-link" (click)="openViewModal(sheet)">View</button>
-                <button type="button" class="btn-link" (click)="openEditModal(sheet)">Edit</button>
-                <button type="button" class="btn-link" (click)="downloadSheet(sheet)">Download</button>
-                <button type="button" class="btn-link text-danger" (click)="deleteSheet(sheet, $event)">Delete</button>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      @if (filteredSheets.length === 0) {
-        <p class="ta-empty">No T&A sheets yet. Create one to get started.</p>
-      }
+    <div class="ta-loading">
+      <div class="ta-spinner"></div>
+      <span>Loading T&amp;A sheets…</span>
     </div>
   }
 
+  <!-- ═══ EMPTY ═══ -->
+  @else if (filteredSheets.length === 0 && !searchQuery) {
+    <div class="ta-empty">
+      <span class="ta-empty-icon">📋</span>
+      <h5>No T&amp;A sheets yet</h5>
+      <p>Create your first order-wise time &amp; action sheet to get started.</p>
+      <button type="button" class="ta-btn" style="margin-top:4px" (click)="openCreateModal()">
+        + Create T&amp;A Sheet
+      </button>
+    </div>
+  }
+
+  <!-- ═══ TABLE ═══ -->
+  @else {
+    <div class="ta-card">
+      <div class="ta-card-header">
+        <span class="ta-card-label">T&amp;A Sheets</span>
+        <span class="ta-count-chip">{{ filteredSheets.length }} records</span>
+      </div>
+      <div class="ta-table-wrap">
+        <table class="ta-table">
+          <thead>
+            <tr>
+              <th>T&amp;A No.</th>
+              <th>Sales Order</th>
+              <th>Linked Styles</th>
+              <th>Buyer</th>
+              <th>Deadline</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (filteredSheets.length === 0) {
+              <tr>
+                <td colspan="6" style="text-align:center;padding:32px;color:var(--ta-muted)">
+                  No results for "{{ searchQuery }}"
+                </td>
+              </tr>
+            }
+            @for (sheet of filteredSheets; track sheet.id) {
+              <tr (click)="openViewModal(sheet)">
+                <td>
+                  <button
+                    type="button"
+                    class="ta-number-btn"
+                    (click)="openViewModal(sheet); $event.stopPropagation()"
+                  >{{ sheet.taNumber }}</button>
+                </td>
+                <td>
+                  <span class="ta-so-badge">{{ sheet.salesOrderNumber }}</span>
+                </td>
+                <td class="ta-styles-cell" [title]="sheet.linkedStyles">{{ sheet.linkedStyles }}</td>
+                <td>{{ sheet.buyerEntity || '—' }}</td>
+                <td>
+                  <span class="ta-deadline">{{ sheet.deadline || '—' }}</span>
+                </td>
+                <td (click)="$event.stopPropagation()">
+                  <div class="ta-action-cell">
+                    <button type="button" class="ta-action-btn view" (click)="openViewModal(sheet)">View</button>
+                    <button type="button" class="ta-action-btn edit" (click)="openEditModal(sheet)">Edit</button>
+                    <button type="button" class="ta-action-btn" (click)="downloadSheet(sheet)">↓</button>
+                    <button type="button" class="ta-action-btn delete" (click)="deleteSheet(sheet, $event)">Delete</button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+
+  <!-- ═══ CREATE MODAL ═══ -->
   @if (showCreateModal) {
     <div class="ta-modal-overlay" (click)="closeCreateModal()">
       <div class="ta-modal-box" (click)="$event.stopPropagation()">
@@ -70,6 +117,7 @@
     </div>
   }
 
+  <!-- ═══ VIEW MODAL ═══ -->
   @if (showViewModal && viewSheetId) {
     <div class="ta-modal-overlay" (click)="closeViewModal()">
       <div class="ta-modal-box" (click)="$event.stopPropagation()">
@@ -84,6 +132,7 @@
     </div>
   }
 
+  <!-- ═══ EDIT MODAL ═══ -->
   @if (showEditModal && editSheetId) {
     <div class="ta-modal-overlay" (click)="closeEditModal()">
       <div class="ta-modal-box" (click)="$event.stopPropagation()">
@@ -98,4 +147,5 @@
       </div>
     </div>
   }
+
 </div>

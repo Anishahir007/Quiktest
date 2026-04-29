@@ -85,6 +85,14 @@ export interface SampleRecord {
   workflowTimeline?: any[];
 }
 
+interface WorkflowTimelineEntry {
+  action?: string;
+  byLabel?: string;
+  note?: string;
+  at?: any;
+  createdAt?: any;
+}
+
 interface FabricMasterEntry {
   id: string;
   fabricCode: string;
@@ -174,6 +182,8 @@ export class SamplingListComponent implements OnInit {
 
   uploadingImage = false;
   imagePreviewUrl = '';
+  showTimelineModal = false;
+  timelineSample: SampleRecord | null = null;
   canCreateSamplingEntry = true;
   @ViewChild('fileInput') fileInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('costSheetPdfContent') costSheetPdfRef?: ElementRef<HTMLElement>;
@@ -453,6 +463,11 @@ export class SamplingListComponent implements OnInit {
     this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'create']);
   }
 
+  goToTimelineTab(): void {
+    if (!this.storeId) return;
+    this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'timeline']);
+  }
+
   goToUpdateWizard(sample: SampleRecord): void {
     if (!this.storeId || !sample?.id) return;
     this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'update', sample.id]);
@@ -661,6 +676,95 @@ export class SamplingListComponent implements OnInit {
 
   closeImagePreview(): void {
     this.imagePreviewUrl = '';
+  }
+
+  openWorkflowTimeline(sample: SampleRecord): void {
+    this.goToTimelineModule(sample);
+  }
+
+  closeWorkflowTimeline(): void {
+    this.showTimelineModal = false;
+    this.timelineSample = null;
+  }
+
+  goToTimelineModule(sample: SampleRecord): void {
+    if (!this.storeId || !sample?.id) return;
+    this.router.navigate(['/stores', this.storeId, 'manufacture-sampling', 'timeline', sample.id]);
+  }
+
+  get timelineEntriesForUi(): WorkflowTimelineEntry[] {
+    const list = Array.isArray(this.timelineSample?.workflowTimeline) ? [...this.timelineSample!.workflowTimeline] : [];
+    list.sort((a: any, b: any) => this.timelineAtMs(b) - this.timelineAtMs(a));
+    return list;
+  }
+
+  formatTimelineAt(entry: WorkflowTimelineEntry): string {
+    const raw = entry?.at ?? entry?.createdAt ?? null;
+    if (!raw) return '—';
+    if (raw?.toDate && typeof raw.toDate === 'function') {
+      const d = raw.toDate();
+      return this.formatDateTime(d);
+    }
+    if (typeof raw === 'number') {
+      return this.formatDateTime(new Date(raw));
+    }
+    if (typeof raw === 'string') {
+      const dt = new Date(raw);
+      if (!Number.isNaN(dt.getTime())) return this.formatDateTime(dt);
+      return raw;
+    }
+    if (typeof raw === 'object' && typeof (raw as any).seconds === 'number') {
+      return this.formatDateTime(new Date((raw as any).seconds * 1000));
+    }
+    return '—';
+  }
+
+  formatTimelineAction(action: string | null | undefined): string {
+    const normalized = String(action || '').trim().toLowerCase();
+    if (!normalized) return 'Updated';
+    const map: Record<string, string> = {
+      created: 'Sample Created',
+      updated: 'Sample Updated',
+      submitted_for_designer_master: 'Sent To Designer Master',
+      submitted_for_production_master: 'Sent To Production Manager',
+      submitted_for_founder: 'Sent To Founder',
+      sent_for_updation: 'Send For Updation',
+      color_update_requested: 'Color Update Requested',
+      color_updated: 'Color Updated',
+      final_approved: 'Final Approved',
+      final_rejected: 'Final Rejected',
+      draft_saved: 'Draft Saved',
+    };
+    if (map[normalized]) return map[normalized];
+    return normalized
+      .split('_')
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+      .join(' ');
+  }
+
+  private formatDateTime(d: Date): string {
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+
+  private timelineAtMs(entry: any): number {
+    const raw = entry?.at ?? entry?.createdAt ?? null;
+    if (!raw) return 0;
+    if (raw?.toDate && typeof raw.toDate === 'function') return raw.toDate().getTime() || 0;
+    if (typeof raw === 'number') return raw;
+    if (typeof raw === 'string') {
+      const dt = new Date(raw);
+      return Number.isNaN(dt.getTime()) ? 0 : dt.getTime();
+    }
+    if (typeof raw === 'object' && typeof raw.seconds === 'number') return raw.seconds * 1000;
+    return 0;
   }
 
   addMaterial(type: 'fabrics' | 'trims' | 'accessories'): void {

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -24,6 +24,7 @@ interface SizeMasterChart {
   imports: [CommonModule, FormsModule],
   templateUrl: './size-master-list.component.html',
   styleUrls: ['./size-master-list.component.css'],
+  encapsulation: ViewEncapsulation.None
 })
 export class SizeMasterListComponent implements OnInit {
   storeId = '';

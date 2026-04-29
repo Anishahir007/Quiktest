@@ -13,6 +13,9 @@
     <button type="button" class="btn btn-cost" [class.disabled]="!selectedSample" [disabled]="!selectedSample" (click)="openCostSheet()">
       <span class="btn-dollar">₹</span> Generate Cost Sheet
     </button>
+    <button type="button" class="btn btn-timeline-tab" (click)="goToTimelineTab()">
+      <span class="btn-icon">🕘</span> Timeline Tab
+    </button>
   </div>
 
   @if (selectedCount > 0) {
@@ -97,7 +100,7 @@
                 </td>
                 <td>{{ sample.date || '—' }}</td>
                 <td class="actions-col" (click)="$event.stopPropagation()">
-                  <button type="button" class="icon-btn" title="View timeline" (click)="selectSample(sample)">👁</button>
+                  <button type="button" class="icon-btn" title="View timeline" (click)="openWorkflowTimeline(sample)">🕘</button>
                   <button type="button" class="icon-btn" title="Update details" (click)="goToUpdateWizard(sample)">✏️</button>
                   <button type="button" class="icon-btn" title="Generate cost sheet" (click)="selectSample(sample); openCostSheet()">₹</button>
                 </td>
@@ -522,6 +525,40 @@
           ✕
         </button>
         <img [src]="imagePreviewUrl" alt="Image preview" class="raw-preview-popup-image" />
+      </div>
+    </div>
+  }
+
+  @if (showTimelineModal && timelineSample) {
+    <div class="modal-backdrop" (click)="closeWorkflowTimeline()">
+      <div class="timeline-modal-box" (click)="$event.stopPropagation()">
+        <div class="timeline-modal-header">
+          <div>
+            <h2 class="timeline-modal-title">Sample Timeline</h2>
+            <p class="timeline-modal-subtitle">
+              Design Code: {{ timelineSample.styleNo || '—' }} · {{ timelineSample.sampleName || '—' }}
+            </p>
+          </div>
+          <button type="button" class="modal-close" (click)="closeWorkflowTimeline()">✕</button>
+        </div>
+
+        <div class="timeline-modal-body">
+          @if (!timelineEntriesForUi.length) {
+            <div class="timeline-empty">No timeline activity yet.</div>
+          } @else {
+            <div class="sampling-timeline-list">
+              @for (ev of timelineEntriesForUi; track $index) {
+                <div class="sampling-timeline-item">
+                  <div class="sampling-timeline-title">{{ formatTimelineAction(ev.action) }}</div>
+                  <div class="sampling-timeline-meta">
+                    {{ ev.byLabel || 'System' }} · {{ formatTimelineAt(ev) }}
+                  </div>
+                  <div class="sampling-timeline-note">{{ ev.note || '—' }}</div>
+                </div>
+              }
+            </div>
+          }
+        </div>
       </div>
     </div>
   }

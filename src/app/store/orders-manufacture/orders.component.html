@@ -1,17 +1,16 @@
 @if (storeId) {
+<div class="order-layout">
+
+  <!-- ═══════════════════ SUMMARY CARDS ═══════════════════ -->
   <div class="order-summary-grid">
-    <div
-      class="summary-card all-orders"
-      [class.summary-card--active]="kpiFilter === 'all'"
-      role="button"
-      tabindex="0"
-      (click)="setKpiFilter('all')"
-      (keydown.enter)="setKpiFilter('all')"
-      (keydown.space)="$event.preventDefault(); setKpiFilter('all')"
-    >
-      <div class="summary-icon">
-        <i class="bi bi-receipt"></i>
-      </div>
+
+    <div class="summary-card all-orders"
+         [class.summary-card--active]="kpiFilter === 'all'"
+         role="button" tabindex="0"
+         (click)="setKpiFilter('all')"
+         (keydown.enter)="setKpiFilter('all')"
+         (keydown.space)="$event.preventDefault(); setKpiFilter('all')">
+      <div class="summary-icon"><i class="bi bi-receipt"></i></div>
       <div>
         <p class="summary-label">All Orders</p>
         <h3 class="summary-value">{{ orderSummary.total.count }}</h3>
@@ -19,122 +18,302 @@
       </div>
     </div>
 
-    <div
-      class="summary-card pending-orders"
-      [class.summary-card--active]="kpiFilter === 'pending'"
-      role="button"
-      tabindex="0"
-      (click)="setKpiFilter('pending')"
-      (keydown.enter)="setKpiFilter('pending')"
-      (keydown.space)="$event.preventDefault(); setKpiFilter('pending')"
-    >
-      <div class="summary-icon">
-        <i class="bi bi-hourglass-split"></i>
-      </div>
+    <div class="summary-card pending-orders"
+         [class.summary-card--active]="kpiFilter === 'pending'"
+         role="button" tabindex="0"
+         (click)="setKpiFilter('pending')"
+         (keydown.enter)="setKpiFilter('pending')"
+         (keydown.space)="$event.preventDefault(); setKpiFilter('pending')">
+      <div class="summary-icon"><i class="bi bi-hourglass-split"></i></div>
       <div>
-        <p class="summary-label">Pending Orders</p>
+        <p class="summary-label">Pending</p>
         <h3 class="summary-value">{{ orderSummary.pending.count }}</h3>
         <small class="summary-trend text-warning">+{{ orderSummary.pending.delta }} this week</small>
       </div>
     </div>
 
-    <div
-      class="summary-card pending-stock"
-      [class.summary-card--active]="kpiFilter === 'pendingStock'"
-      role="button"
-      tabindex="0"
-      (click)="setKpiFilter('pendingStock')"
-      (keydown.enter)="setKpiFilter('pendingStock')"
-      (keydown.space)="$event.preventDefault(); setKpiFilter('pendingStock')"
-    >
-      <div class="summary-icon">
-        <i class="bi bi-box-seam"></i>
-      </div>
+    <div class="summary-card pending-stock"
+         [class.summary-card--active]="kpiFilter === 'pendingStock'"
+         role="button" tabindex="0"
+         (click)="setKpiFilter('pendingStock')"
+         (keydown.enter)="setKpiFilter('pendingStock')"
+         (keydown.space)="$event.preventDefault(); setKpiFilter('pendingStock')">
+      <div class="summary-icon"><i class="bi bi-box-seam"></i></div>
       <div class="summary-card-body">
         <p class="summary-label">Pending Stock</p>
         <h3 class="summary-value">{{ orderSummary.pendingStock.count }}</h3>
         <small class="summary-trend text-warning">+{{ orderSummary.pendingStock.delta }} this week</small>
         <div class="stock-bar-wrap" (click)="$event.stopPropagation()">
           <div class="stock-bar" aria-hidden="true">
-            <span
-              class="stock-bar-seg stock-bar-seg--pending"
-              [style.width.%]="orderSummary.stockBreakdown.pendingPct"
-              [attr.title]="
-                'Pending: ' +
-                orderSummary.stockBreakdown.pendingPct +
-                '% (' +
-                orderSummary.stockBreakdown.pending +
-                ')'
-              "
-            ></span>
-            <span
-              class="stock-bar-seg stock-bar-seg--partial"
-              [style.width.%]="orderSummary.stockBreakdown.partialPct"
-              [attr.title]="
-                'Dispatched: ' +
-                orderSummary.stockBreakdown.partialPct +
-                '% (' +
-                orderSummary.stockBreakdown.partial +
-                ')'
-              "
-            ></span>
-            <span
-              class="stock-bar-seg stock-bar-seg--complete"
-              [style.width.%]="orderSummary.stockBreakdown.completePct"
-              [attr.title]="
-                'Complete: ' +
-                orderSummary.stockBreakdown.completePct +
-                '% (' +
-                orderSummary.stockBreakdown.complete +
-                ')'
-              "
-            ></span>
+            <span class="stock-bar-seg stock-bar-seg--pending"
+                  [style.width.%]="orderSummary.stockBreakdown.pendingPct"
+                  [title]="'Pending: ' + orderSummary.stockBreakdown.pendingPct + '%'"></span>
+            <span class="stock-bar-seg stock-bar-seg--partial"
+                  [style.width.%]="orderSummary.stockBreakdown.partialPct"
+                  [title]="'Dispatched: ' + orderSummary.stockBreakdown.partialPct + '%'"></span>
+            <span class="stock-bar-seg stock-bar-seg--complete"
+                  [style.width.%]="orderSummary.stockBreakdown.completePct"
+                  [title]="'Complete: ' + orderSummary.stockBreakdown.completePct + '%'"></span>
+          </div>
+          <div class="stock-legend">
+            <span class="stock-legend__item">
+              <span class="stock-legend__dot stock-legend__dot--pending"></span>
+              Pending {{ orderSummary.stockBreakdown.pendingPct }}%
+            </span>
+            <span class="stock-legend__item">
+              <span class="stock-legend__dot stock-legend__dot--partial"></span>
+              Dispatched {{ orderSummary.stockBreakdown.partialPct }}%
+            </span>
+            <span class="stock-legend__item">
+              <span class="stock-legend__dot stock-legend__dot--complete"></span>
+              Complete {{ orderSummary.stockBreakdown.completePct }}%
+            </span>
           </div>
         </div>
       </div>
     </div>
 
     <div class="summary-card returned-orders">
-      <div class="summary-icon">
-        <i class="bi bi-arrow-return-left"></i>
-      </div>
+      <div class="summary-icon"><i class="bi bi-arrow-return-left"></i></div>
       <div>
-        <p class="summary-label">Returned Orders</p>
+        <p class="summary-label">Returned</p>
         <h3 class="summary-value">{{ orderSummary.returned.count }}</h3>
         <small class="summary-trend text-danger">+{{ orderSummary.returned.delta }} this week</small>
       </div>
     </div>
 
     <div class="summary-card abandoned-orders">
-      <div class="summary-icon">
-        <i class="bi bi-cart-x"></i>
-      </div>
+      <div class="summary-icon"><i class="bi bi-cart-x"></i></div>
       <div>
-        <p class="summary-label">Abandoned Orders</p>
+        <p class="summary-label">Abandoned</p>
         <h3 class="summary-value">{{ orderSummary.abandoned.count }}</h3>
         <small class="summary-trend text-primary">+{{ orderSummary.abandoned.delta }} this week</small>
       </div>
     </div>
+
   </div>
 
-  <app-dynamic-table
-    [data]="displayOrders"
-    [filters]="orderFilters"
-    [columns]="tableColumns"
-    [defaultVisibleColumns]="defaultOrderVisibleColumns"
-    [pageSize]="pageSize"
-    [serverMode]="true"
-    [totalItems]="totalOrders"
-    [pageIndex]="currentPageIndex"
-    (pageChange)="onPageChange($event)"
-    (queryChange)="onQueryChange($event)"
-    [rememberState]="false"
-    [buttonLabel]="'Add Order'"
-    [buttonRoute]="addOrderRoute"
-    [rowRouteBase]="rowRouteBase"
-    [rowIdField]="'id'"
-    [hasActions]="true"
-    [customActions]="orderActions"
-    [showAddButton]="['store-admin','sales-person'].includes(userRole || '')">
-  </app-dynamic-table>
+  <!-- ═══════════════════ DESKTOP TABLE ═══════════════════ -->
+  <div class="d-none d-md-block">
+    <app-dynamic-table
+      [data]="displayOrders"
+      [filters]="orderFilters"
+      [columns]="tableColumns"
+      [defaultVisibleColumns]="defaultOrderVisibleColumns"
+      [pageSize]="pageSize"
+      [serverMode]="true"
+      [totalItems]="totalOrders"
+      [pageIndex]="currentPageIndex"
+      (pageChange)="onPageChange($event)"
+      (queryChange)="onQueryChange($event)"
+      [rememberState]="false"
+      [buttonLabel]="'Add Order'"
+      [buttonRoute]="addOrderRoute"
+      [rowRouteBase]="rowRouteBase"
+      [rowIdField]="'id'"
+      [hasActions]="true"
+      [customActions]="orderActions"
+      [showAddButton]="['store-admin','sales-person'].includes(userRole || '')">
+    </app-dynamic-table>
+  </div>
+
+  <!-- ═══════════════════ MOBILE ORDER LIST ═══════════════════ -->
+  <div class="d-block d-md-none mobile-orders-section">
+
+    <!-- Search bar + Add button -->
+    <div class="mobile-orders-toolbar">
+      <div class="mobile-search-bar">
+        <i class="bi bi-search mobile-search-icon"></i>
+        <input type="text" class="mobile-search-input"
+               placeholder="Search order ID, customer…"
+               [(ngModel)]="mobileSearchQuery"
+               (ngModelChange)="onMobileSearch($event)" />
+        @if (mobileSearchQuery) {
+          <button class="mobile-search-clear" type="button"
+                  (click)="mobileSearchQuery = ''; onMobileSearch('')">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        }
+      </div>
+      @if (['store-admin','sales-person'].includes(userRole || '')) {
+        <a [routerLink]="addOrderRoute" class="mobile-add-btn" aria-label="Add order">
+          <i class="bi bi-plus-lg"></i>
+        </a>
+      }
+    </div>
+
+    <!-- Loading indicator -->
+    @if (isLoading) {
+      <div class="mobile-loading">
+        <div class="mobile-spinner"></div>
+        <span>Loading orders…</span>
+      </div>
+    }
+
+    <!-- Empty state -->
+    @if (!isLoading && !displayOrders.length) {
+      <div class="mobile-empty-state">
+        <i class="bi bi-receipt"></i>
+        <p>No orders found</p>
+        <small>Try a different filter or add a new order</small>
+      </div>
+    }
+
+    <!-- ── Order cards ── -->
+    @for (order of displayOrders; track order.id) {
+      <a class="mobile-order-card" (click)="navigateToView(order.id); order['_menuOpen'] = false">
+
+        <!-- Avatar: initials coloured by status -->
+        <div class="mobile-order-avatar" [ngClass]="getOrderAvatarClass(order)">
+          {{ getOrderInitials(order) }}
+        </div>
+
+        <!-- Info block -->
+        <div class="mobile-order-info">
+
+          <!-- Row 1: order ID (monospace) + customer name -->
+          <div class="mobile-order-top-row">
+            <span class="mobile-order-id">#{{ order.id.slice(-6).toUpperCase() }}</span>
+            <span class="mobile-order-customer">{{ order.customerName }}</span>
+          </div>
+
+          <!-- Row 2: date · items · channel chips -->
+          <div class="mobile-order-meta">
+            @if (order.createdAt) {
+              <span class="mobile-meta-chip">
+                <i class="bi bi-calendar3" style="font-size:.58rem;margin-right:2px;opacity:.5"></i>
+                {{ order.createdAt | date:'d MMM, yy' }}
+              </span>
+            }
+            @if (order.itemCount > 0) {
+              <span class="mobile-meta-chip">
+                {{ order.itemCount }} item{{ order.itemCount === 1 ? '' : 's' }}
+              </span>
+            }
+            @if (order.channel && order.channel !== 'Manual') {
+              <span class="mobile-meta-chip">{{ order.channel }}</span>
+            }
+            @if (order.agentName && order.agentName !== '—' && isManufacturerStore) {
+              <span class="mobile-meta-chip mobile-meta-chip--agent">
+                <i class="bi bi-person" style="font-size:.58rem;margin-right:2px;opacity:.5"></i>
+                {{ order.agentName }}
+              </span>
+            }
+          </div>
+
+          <!-- Row 3: order status · payment status · amount · dots -->
+          <div class="mobile-order-bottom-row">
+            <!-- Order status pill -->
+            <span class="mobile-order-status" [ngClass]="getOrderStatusClass(order)">
+              {{ order.status }}
+            </span>
+
+            <!-- Payment status badge -->
+            <span class="mobile-pay-status" [ngClass]="getPaymentStatusClass(order)">
+              {{ order.paymentStatusLabel }}
+            </span>
+
+            <!-- Amount — pushed right -->
+            <span class="mobile-order-amount">
+              ₹{{ order.total | number:'1.0-0' }}
+            </span>
+
+            <!-- Three-dot action menu -->
+            <div class="mobile-actions-wrap">
+              <button class="mobile-action-dots" type="button"
+                      (click)="$event.stopPropagation(); $event.preventDefault();
+                               order['_menuOpen'] = !order['_menuOpen']"
+                      title="More actions"
+                      [attr.aria-expanded]="order['_menuOpen']">
+                <i class="bi bi-three-dots-vertical"></i>
+              </button>
+
+              @if (order['_menuOpen']) {
+                <div class="mobile-menu-backdrop"
+                     (click)="order['_menuOpen'] = false"></div>
+                <div class="mobile-action-menu">
+
+                  <!-- Always: View Details -->
+     <a class="mobile-action-item"
+   (click)="navigateToView(order.id); order['_menuOpen'] = false"
+   style="cursor: pointer;">
+  <i class="bi bi-eye"></i>
+  View Details
+</a>
+                  <!-- Dispatch progress row (if any items) -->
+                  @if (order.dispatchQtyTotal > 0) {
+                    <div class="mobile-dispatch-row">
+                      <span class="mobile-dispatch-label">
+                        Dispatched {{ order.dispatchQtyShipped }}/{{ order.dispatchQtyTotal }}
+                      </span>
+                      <div class="mobile-dispatch-bar">
+                        <div class="mobile-dispatch-fill"
+                             [style.width.%]="order.dispatchProgressPct"></div>
+                      </div>
+                    </div>
+                  }
+
+                  <!-- Dynamic actions (e.g. Return Items) -->
+                  @for (action of orderActions; track action.label) {
+                    @if (!action.visible || action.visible(order)) {
+                      @if (action.route) {
+                        <a class="mobile-action-item"
+                           [routerLink]="getActionRoute(action, order)"
+                           (click)="order['_menuOpen'] = false">
+                          <i class="bi" [ngClass]="action.icon?.replace('me-1','')?.trim()"></i>
+                          {{ action.label }}
+                        </a>
+                      } @else if (action.click) {
+                        <button class="mobile-action-item" type="button"
+                                (click)="action.click(order); order['_menuOpen'] = false">
+                          <i class="bi" [ngClass]="action.icon?.replace('me-1','')?.trim()"></i>
+                          {{ action.label }}
+                        </button>
+                      }
+                    }
+                  }
+
+                </div>
+              }
+            </div>
+
+          </div><!-- /bottom-row -->
+
+          <!-- Dispatch mini-bar (always visible below row 3, only if items exist) -->
+          @if (order.dispatchQtyTotal > 0) {
+            <div class="mobile-dispatch-inline">
+              <div class="mobile-dispatch-track">
+                <div class="mobile-dispatch-fill"
+                     [style.width.%]="order.dispatchProgressPct"></div>
+              </div>
+              <span class="mobile-dispatch-pct">{{ order.dispatchProgressPct }}%</span>
+            </div>
+          }
+
+        </div><!-- /info -->
+      </a>
+    }
+
+    <!-- Pagination -->
+    @if (totalOrders > pageSize) {
+      <div class="mobile-pagination">
+        <button class="mobile-page-btn" type="button"
+                [disabled]="currentPageIndex === 0"
+                (click)="onPageChangeMobile(currentPageIndex - 1)">
+          <i class="bi bi-chevron-left"></i> Prev
+        </button>
+        <span class="mobile-page-label">
+          {{ currentPageIndex + 1 }} / {{ totalPages }}
+        </span>
+        <button class="mobile-page-btn" type="button"
+                [disabled]="currentPageIndex >= totalPages - 1"
+                (click)="onPageChangeMobile(currentPageIndex + 1)">
+          Next <i class="bi bi-chevron-right"></i>
+        </button>
+      </div>
+    }
+
+  </div><!-- /mobile-orders-section -->
+
+</div>
 }

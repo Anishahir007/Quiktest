@@ -1,518 +1,422 @@
-<div class="">
+<div class="vod-wrap">
   @if (order) {
-    <div
-      class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3 border-bottom pb-3"
-    >
-      <div>
-        <h5 class="fw-semibold mb-1">Order #{{ orderId }}</h5>
-        <div class="text-muted small">
-          {{ order.createdAt?.toDate() | date: "MMM d, y 'at' h:mm a" }} ·
-          Online Order
-          @if (order.returnStatus && order.returnStatus !== 'none') {
-            · <span class="badge" [ngClass]="{
-              'bg-warning text-dark': order.returnStatus === 'partial',
-              'bg-danger': order.returnStatus === 'full'
-            }">
-              {{ order.returnStatus === 'partial' ? 'Partially Returned' : 'Fully Returned' }}
-            </span>
-          }
+
+    <!-- ═══════════════════ HEADER ═══════════════════ -->
+    <div class="vod-header">
+      <div class="vod-header-top">
+        <div class="vod-title-group">
+          <h1 class="vod-title">Order <span class="vod-order-id">#{{ orderId }}</span></h1>
+          <div class="vod-meta">
+            {{ order.createdAt?.toDate() | date: "MMM d, y 'at' h:mm a" }}&nbsp;·&nbsp;Online Order
+            @if (order.returnStatus && order.returnStatus !== 'none') {
+              <span class="vod-return-badge"
+                [class.vod-return-badge--partial]="order.returnStatus === 'partial'"
+                [class.vod-return-badge--full]="order.returnStatus === 'full'">
+                {{ order.returnStatus === 'partial' ? 'Partially Returned' : 'Fully Returned' }}
+              </span>
+            }
+          </div>
+        </div>
+
+        <!-- Status selects -->
+        <div class="vod-status-selects">
+          <select class="vod-select" [ngModel]="order.status" (ngModelChange)="updateOrderStatus($event)">
+            @for (status of statuses; track status) {
+              <option [value]="status" [disabled]="!isStatusSelectable(status)">{{ status }}</option>
+            }
+          </select>
+          <select class="vod-select" [ngModel]="order.paymentStatus || 'pending'" (ngModelChange)="updatePaymentStatus($event)">
+            <option value="pending">Pmt: Pending</option>
+            <option value="partial">Pmt: Partial</option>
+            <option value="complete">Pmt: Complete</option>
+          </select>
         </div>
       </div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <select
-          class="form-select form-select-sm w-auto"
-          [ngModel]="order.status"
-          (ngModelChange)="updateOrderStatus($event)"
-        >
-          @for (status of statuses; track status) {
-            <option
-              [value]="status"
-              [disabled]="!isStatusSelectable(status)"
-              >{{ status }}</option
-            >
-          }
-        </select>
-        <span
-          class="badge bg-light border text-dark px-3 py-2"
-          >💳 {{ order.paymentMethod }}</span
-        >
-        <select
-          class="form-select form-select-sm w-auto"
-          [ngModel]="order.paymentStatus || 'pending'"
-          (ngModelChange)="updatePaymentStatus($event)"
-        >
-          <option value="pending">Payment: Pending</option>
-          <option value="partial">Payment: Partial</option>
-          <option value="complete">Payment: Complete</option>
-        </select>
-        <select class="form-select form-select-sm w-auto" [(ngModel)]="selectedInvoiceFormat" (change)="recalculateAndSetTotals()">
+
+      <!-- Action toolbar — horizontally scrollable on mobile -->
+      <div class="vod-actions-bar">
+        <span class="vod-badge-pill">
+          <i class="bi bi-credit-card"></i>&nbsp;{{ order.paymentMethod }}
+        </span>
+
+        <select class="vod-select vod-select--sm" [(ngModel)]="selectedInvoiceFormat" (change)="recalculateAndSetTotals()">
           <option value="format1">GST Invoice</option>
           <option value="format3">Non-GST Invoice</option>
         </select>
+
         @if (order.dispatches?.length > 0) {
-          <select
-            class="form-select form-select-sm w-auto"
-            title="Which shipment tax invoice to print"
-            [(ngModel)]="selectedDispatchWaveIndex"
-          >
+          <select class="vod-select vod-select--sm" title="Shipment wave" [(ngModel)]="selectedDispatchWaveIndex">
             @for (d of order.dispatches; track d.dispatchId) {
-              <option [ngValue]="$index">{{ d.invoiceNumber }} · {{ d.dispatchedAt?.toDate?.() | date: "dd MMM y" }}</option>
+              <option [ngValue]="$index">{{ d.invoiceNumber }} · {{ d.dispatchedAt?.toDate?.() | date:'d MMM y' }}</option>
             }
           </select>
         }
+
         @if (showPartialDispatchUi) {
-          <button
-            type="button"
-            class="btn btn-warning btn-sm"
-            (click)="openPartialDispatchModal()"
-            title="Ship in-stock quantity; separate tax invoice + GST row per shipment"
-          >
-            📦 Partial dispatch
+          <button type="button" class="vod-btn vod-btn--warning" (click)="openPartialDispatchModal()">
+            <i class="bi bi-box-seam"></i><span>Partial Dispatch</span>
           </button>
         }
-        <button
-          class="btn btn-outline-secondary btn-sm"
-          data-bs-toggle="modal"
-          data-bs-target="#paymentModal"
-          [disabled]="getAmountDueForPayment() <= 0"
-        >
-          ➕ Record Payment
+
+        <button class="vod-btn vod-btn--outline"
+                data-bs-toggle="modal" data-bs-target="#paymentModal"
+                [disabled]="getAmountDueForPayment() <= 0">
+          <i class="bi bi-plus-circle"></i><span>Record Payment</span>
         </button>
-        <button
-          class="btn btn-outline-info btn-sm"
-          data-bs-toggle="modal"
-          data-bs-target="#tcsModal"
-          (click)="prepareTcsFormFromOrder()"
-        >
-          🧾 Record TCS
+
+        <button class="vod-btn vod-btn--outline"
+                data-bs-toggle="modal" data-bs-target="#tcsModal"
+                (click)="prepareTcsFormFromOrder()">
+          <i class="bi bi-receipt"></i><span>TCS</span>
         </button>
-        <button
-          type="button"
-          class="btn btn-outline-secondary btn-sm"
-          (click)="printInvoice()"
-          [disabled]="!canIssueTaxInvoice"
-          [title]="canIssueTaxInvoice ? 'Download tax invoice PDF' : 'Available after dispatch (manufacturer POS)'"
-        >
-          🖨️ Print Invoice
+
+        <button type="button" class="vod-btn vod-btn--outline"
+                (click)="printInvoice()"
+                [disabled]="!canIssueTaxInvoice"
+                [title]="canIssueTaxInvoice ? 'Download tax invoice PDF' : 'Available after dispatch'">
+          <i class="bi bi-printer"></i><span>Print</span>
         </button>
-        <button
-          type="button"
-          class="btn btn-success btn-sm"
-          (click)="shareInvoiceViaWhatsApp()"
-          [disabled]="!order?.phone || !canIssueTaxInvoice"
-          title="Share invoice via WhatsApp"
-        >
-          💬 WhatsApp
+
+        <button type="button" class="vod-btn vod-btn--whatsapp"
+                (click)="shareInvoiceViaWhatsApp()"
+                [disabled]="!order?.phone || !canIssueTaxInvoice">
+          <i class="bi bi-whatsapp"></i><span>WhatsApp</span>
         </button>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          (click)="shareInvoiceViaEmail()"
-          [disabled]="!order?.email || !canIssueTaxInvoice"
-          title="Send invoice via Email"
-        >
-          ✉️ Email
+
+        <button type="button" class="vod-btn vod-btn--primary"
+                (click)="shareInvoiceViaEmail()"
+                [disabled]="!order?.email || !canIssueTaxInvoice">
+          <i class="bi bi-envelope"></i><span>Email</span>
         </button>
-        <input
-          type="file"
-          id="orderAttachmentInput"
-          accept="image/*,.pdf,application/pdf"
-          class="d-none"
-          (change)="onAttachmentSelected($event)"
-        />
-        <button
-          class="btn btn-outline-secondary btn-sm"
-          type="button"
-          (click)="triggerAttachmentUpload()"
-          [disabled]="uploadingAttachment"
-          title="Upload image or PDF for this order"
-        >
-          {{ uploadingAttachment ? 'Uploading…' : '📎 Upload document' }}
+
+        <input type="file" id="orderAttachmentInput"
+               accept="image/*,.pdf,application/pdf"
+               class="d-none" (change)="onAttachmentSelected($event)" />
+        <button class="vod-btn vod-btn--outline" type="button"
+                (click)="triggerAttachmentUpload()"
+                [disabled]="uploadingAttachment">
+          <i class="bi bi-paperclip"></i>
+          <span>{{ uploadingAttachment ? 'Uploading…' : 'Upload' }}</span>
         </button>
       </div>
-    </div>
-    @if (attachmentError) {
-      <div class="alert alert-danger py-2 mb-0 mt-2 small">{{ attachmentError }}</div>
-    }
 
-    <div class="row gx-4">
-      <div class="col-lg-8">
-        <div class="shopify-card mb-4">
-          <div
-            class="card-header d-flex justify-content-between align-items-center bg-light"
-          >
-            <div class="fw-semibold small">
-              @if (order.status === "Pending") {
-                <span class="badge bg-secondary text-white">🕒 Pending</span>
-              } @else if (order.status === "Accepted") {
-                <span class="badge bg-primary text-white">✅ Accepted</span>
-              } @else if (order.status === "Fulfilled") {
-                <span class="badge bg-success text-white">📦 Fulfilled</span>
-              } @else if (order.status === "Processed") {
-                <span class="badge bg-info text-white">⚙️ Processed</span>
-              } @else if (order.status === "Partially Dispatched") {
-                <span class="badge bg-warning text-dark">📦 Partially dispatched</span>
-                @if (order.stockPending) {
-                  <span class="badge bg-secondary ms-1">Stock backlog</span>
-                }
-                <div class="mt-2 small text-muted">
-                  {{ order.dispatches?.length || 0 }} shipment invoice(s) — each in GST on shipment date. Use toolbar to re-print.
-                </div>
-                @if (isManufacturerStore) {
-                  <div class="mt-2">
-                    <button
-                      type="button"
-                      class="btn btn-outline-primary btn-sm"
-                      (click)="openBiltyOnlyModal()"
-                      title="Save transport and bilty tracking for partial dispatch"
-                    >
-                      🚚 Send / update Bilty
+      @if (attachmentError) {
+        <div class="vod-alert vod-alert--danger">{{ attachmentError }}</div>
+      }
+    </div>
+
+    <!-- ═══════════════════ BODY ═══════════════════ -->
+    <div class="vod-body">
+
+      <!-- ── MAIN COLUMN ── -->
+      <div class="vod-main">
+
+        <!-- ORDER ITEMS CARD -->
+        <div class="vod-card">
+          <div class="vod-card-header">
+            <div class="vod-card-status-group">
+
+              @if (order.status === 'Pending') {
+                <span class="vod-status-pill vod-status-pill--pending">
+                  <i class="bi bi-clock"></i> Pending
+                </span>
+              } @else if (order.status === 'Accepted') {
+                <span class="vod-status-pill vod-status-pill--accepted">
+                  <i class="bi bi-check-circle"></i> Accepted
+                </span>
+              } @else if (order.status === 'Fulfilled') {
+                <span class="vod-status-pill vod-status-pill--fulfilled">
+                  <i class="bi bi-box-seam"></i> Fulfilled
+                </span>
+              } @else if (order.status === 'Processed') {
+                <span class="vod-status-pill vod-status-pill--processed">
+                  <i class="bi bi-gear"></i> Processed
+                </span>
+              } @else if (order.status === 'Partially Dispatched') {
+                <div class="vod-status-block">
+                  <span class="vod-status-pill vod-status-pill--partial-dispatch">
+                    <i class="bi bi-truck"></i> Partially Dispatched
+                  </span>
+                  @if (order.stockPending) {
+                    <span class="vod-sub-badge">Stock backlog</span>
+                  }
+                  <p class="vod-status-note">
+                    {{ order.dispatches?.length || 0 }} shipment invoice(s) — GST applied on each dispatch date. Use toolbar to re-print.
+                  </p>
+                  @if (isManufacturerStore) {
+                    <button type="button" class="vod-btn vod-btn--outline vod-btn--sm" (click)="openBiltyOnlyModal()">
+                      <i class="bi bi-truck"></i> Send / Update Bilty
                     </button>
-                  </div>
-                }
-                @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
-                  <div class="mt-2 small border rounded p-2 bg-light">
-                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Bilty &amp; transport</div>
-                    @for (b of biltyDispatches; track $index) {
-                      <div class="border rounded p-2 mb-2 bg-white">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                          <strong>Bilty #{{ $index + 1 }}</strong>
-                          <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" (click)="openBiltyOnlyModal($index)">Edit</button>
-                        </div>
-                        @if (b?.lrNo) {
-                          <div><strong>LR/Bilty No:</strong> {{ b.lrNo }}</div>
-                        }
-                        @if (b?.biltyInvoiceNumber) {
-                          <div><strong>Tax invoice:</strong> {{ b.biltyInvoiceNumber }}</div>
-                        }
-                        @if (b?.biltyUrl) {
-                          <div><strong>Bilty file:</strong> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View Bilty' }}</a></div>
-                        }
-                        <div><strong>Mode:</strong> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
-                        <div><strong>Bilty status:</strong> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
-                      </div>
-                    }
-                  </div>
-                }
-              } @else if (order.status === "Dispatched") {
-                <span class="badge bg-warning text-dark">🚚 Dispatched</span>
-                @if (order.trackingNumber || order.trackingLink) {
-                  <div class="mt-2 small">
-                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Courier / dispatch tracking</div>
-                    @if (order.trackingNumber) {
-                      <div><strong>Tracking Number:</strong> {{ order.trackingNumber }}</div>
-                    }
-                    @if (order.trackingLink) {
-                      <div>
-                        <strong>Tracking Link:</strong>
-                        <a [href]="order.trackingLink" target="_blank" class="text-primary">{{ order.trackingLink }}</a>
-                      </div>
-                    }
-                  </div>
-                }
-                @if (order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl) {
-                  <div class="mt-2 small text-muted border-top pt-2">
-                    <div class="fw-semibold mb-1">Earlier bilty/transport (legacy)</div>
-                    @if (order.transporterName) {
-                      <div><strong>Courier:</strong> {{ order.transporterName }}</div>
-                    }
-                    @if (order.transporterGstNo) {
-                      <div><strong>Transport GST No:</strong> {{ order.transporterGstNo }}</div>
-                    }
-                    @if (order.lrNo) {
-                      <div><strong>LR/Bilty No:</strong> {{ order.lrNo }}</div>
-                    }
-                    @if (order.biltyUrl) {
-                      <div><strong>Bilty:</strong> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View Bilty' }}</a></div>
-                    }
-                  </div>
-                }
-              } @else if (order.status === "Delivered") {
-                <span class="badge bg-dark text-white">📬 Delivered</span>
-                @if (isManufacturerStore) {
-                  <div class="mt-2">
-                    <button
-                      type="button"
-                      class="btn btn-outline-primary btn-sm"
-                      (click)="openBiltyOnlyModal()"
-                      title="Save transport and bilty tracking (order stays Delivered)"
-                    >
-                      🚚 Send / update Bilty
-                    </button>
-                  </div>
-                }
-                @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
-                  <div class="mt-2 small border rounded p-2 bg-light">
-                    <div class="text-muted text-uppercase fw-semibold mb-1" style="font-size: 0.7rem">Bilty &amp; transport</div>
-                    @if (order.address || order.city || order.state || order.pin) {
-                      <div class="mb-2 pb-2 border-bottom small">
-                        <strong>Ship to:</strong>
-                        @if (order.address) {
-                          <div>{{ order.address }}</div>
-                        }
-                        <div>
-                          {{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}
-                        </div>
-                      </div>
-                    }
-                    @for (b of biltyDispatches; track $index) {
-                      <div class="border rounded p-2 mb-2 bg-white">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                          <strong>Bilty #{{ $index + 1 }}</strong>
-                          <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" (click)="openBiltyOnlyModal($index)">Edit</button>
-                        </div>
-                        @if (b?.transporterName) {
-                          <div><strong>Courier:</strong> {{ b.transporterName }}</div>
-                        }
-                        @if (b?.transporterGstNo) {
-                          <div><strong>Transport GST No:</strong> {{ b.transporterGstNo }}</div>
-                        }
-                        @if (b?.lrNo) {
-                          <div><strong>LR/Bilty No:</strong> {{ b.lrNo }}</div>
-                        }
-                        @if (b?.biltyInvoiceNumber) {
-                          <div><strong>Tax invoice:</strong> {{ b.biltyInvoiceNumber }}</div>
-                        }
-                        @if (b?.biltyUrl) {
-                          <div><strong>Bilty file:</strong> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View Bilty' }}</a></div>
-                        }
-                        @if (b?.biltyTrackingNumber) {
-                          <div><strong>Bilty tracking no.:</strong> {{ b.biltyTrackingNumber }}</div>
-                        }
-                        @if (b?.biltyTrackingLink) {
-                          <div>
-                            <strong>Bilty tracking link:</strong>
-                            <a [href]="b.biltyTrackingLink" target="_blank" class="text-primary">{{ b.biltyTrackingLink }}</a>
+                  }
+                  @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
+                    <div class="vod-bilty-box">
+                      <div class="vod-bilty-label">Bilty & Transport</div>
+                      @for (b of biltyDispatches; track $index) {
+                        <div class="vod-bilty-entry">
+                          <div class="vod-bilty-entry-head">
+                            <strong>Bilty #{{ $index + 1 }}</strong>
+                            <button type="button" class="vod-btn vod-btn--outline vod-btn--xs" (click)="openBiltyOnlyModal($index)">Edit</button>
                           </div>
-                        }
-                        <div><strong>Mode:</strong> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
-                        <div><strong>Bilty status:</strong> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
-                      </div>
-                    }
-                  </div>
-                }
-              } @else if (order.status === "Partially Returned") {
-                <span class="badge bg-warning text-dark">🔄 Partially Returned</span>
-              } @else if (order.status === "Fully Returned") {
-                <span class="badge bg-danger text-white">🔄 Fully Returned</span>
+                          @if (b?.lrNo) { <div class="vod-bilty-row"><span>LR/Bilty No:</span> {{ b.lrNo }}</div> }
+                          @if (b?.biltyInvoiceNumber) { <div class="vod-bilty-row"><span>Tax Invoice:</span> {{ b.biltyInvoiceNumber }}</div> }
+                          @if (b?.biltyUrl) { <div class="vod-bilty-row"><span>Bilty file:</span> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View' }}</a></div> }
+                          <div class="vod-bilty-row"><span>Mode:</span> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
+                          <div class="vod-bilty-row"><span>Status:</span> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+              } @else if (order.status === 'Dispatched') {
+                <div class="vod-status-block">
+                  <span class="vod-status-pill vod-status-pill--dispatched">
+                    <i class="bi bi-truck"></i> Dispatched
+                  </span>
+                  @if (order.trackingNumber || order.trackingLink) {
+                    <div class="vod-tracking-info">
+                      <div class="vod-bilty-label">Courier / Dispatch Tracking</div>
+                      @if (order.trackingNumber) { <div class="vod-bilty-row"><span>Tracking Number:</span> {{ order.trackingNumber }}</div> }
+                      @if (order.trackingLink) { <div class="vod-bilty-row"><span>Link:</span> <a [href]="order.trackingLink" target="_blank" class="vod-link">{{ order.trackingLink }}</a></div> }
+                    </div>
+                  }
+                  @if (order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl) {
+                    <div class="vod-bilty-box vod-bilty-box--legacy">
+                      <div class="vod-bilty-label">Earlier Bilty / Transport (Legacy)</div>
+                      @if (order.transporterName) { <div class="vod-bilty-row"><span>Courier:</span> {{ order.transporterName }}</div> }
+                      @if (order.transporterGstNo) { <div class="vod-bilty-row"><span>Transport GST:</span> {{ order.transporterGstNo }}</div> }
+                      @if (order.lrNo) { <div class="vod-bilty-row"><span>LR/Bilty No:</span> {{ order.lrNo }}</div> }
+                      @if (order.biltyUrl) { <div class="vod-bilty-row"><span>Bilty:</span> <a [href]="order.biltyUrl" target="_blank">{{ order.biltyName || 'View' }}</a></div> }
+                    </div>
+                  }
+                </div>
+
+              } @else if (order.status === 'Delivered') {
+                <div class="vod-status-block">
+                  <span class="vod-status-pill vod-status-pill--delivered">
+                    <i class="bi bi-check-circle-fill"></i> Delivered
+                  </span>
+                  @if (isManufacturerStore) {
+                    <button type="button" class="vod-btn vod-btn--outline vod-btn--sm" (click)="openBiltyOnlyModal()">
+                      <i class="bi bi-truck"></i> Send / Update Bilty
+                    </button>
+                  }
+                  @if (biltyDispatches.length || order.transporterName || order.transporterGstNo || order.lrNo || order.biltyUrl || order?.biltyTrackingNumber || order?.biltyTrackingLink || order?.biltyInvoiceNumber || order?.biltyStatus || order?.biltyDispatchMode || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
+                    <div class="vod-bilty-box">
+                      <div class="vod-bilty-label">Bilty & Transport</div>
+                      @if (order.address || order.city || order.state || order.pin) {
+                        <div class="vod-ship-address">
+                          <strong>Ship to:</strong>
+                          @if (order.address) { <div>{{ order.address }}</div> }
+                          <div>{{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}</div>
+                        </div>
+                      }
+                      @for (b of biltyDispatches; track $index) {
+                        <div class="vod-bilty-entry">
+                          <div class="vod-bilty-entry-head">
+                            <strong>Bilty #{{ $index + 1 }}</strong>
+                            <button type="button" class="vod-btn vod-btn--outline vod-btn--xs" (click)="openBiltyOnlyModal($index)">Edit</button>
+                          </div>
+                          @if (b?.transporterName) { <div class="vod-bilty-row"><span>Courier:</span> {{ b.transporterName }}</div> }
+                          @if (b?.transporterGstNo) { <div class="vod-bilty-row"><span>Transport GST:</span> {{ b.transporterGstNo }}</div> }
+                          @if (b?.lrNo) { <div class="vod-bilty-row"><span>LR/Bilty No:</span> {{ b.lrNo }}</div> }
+                          @if (b?.biltyInvoiceNumber) { <div class="vod-bilty-row"><span>Tax Invoice:</span> {{ b.biltyInvoiceNumber }}</div> }
+                          @if (b?.biltyUrl) { <div class="vod-bilty-row"><span>Bilty file:</span> <a [href]="b.biltyUrl" target="_blank">{{ b.biltyName || 'View' }}</a></div> }
+                          @if (b?.biltyTrackingNumber) { <div class="vod-bilty-row"><span>Tracking No:</span> {{ b.biltyTrackingNumber }}</div> }
+                          @if (b?.biltyTrackingLink) { <div class="vod-bilty-row"><span>Tracking link:</span> <a [href]="b.biltyTrackingLink" target="_blank" class="vod-link">{{ b.biltyTrackingLink }}</a></div> }
+                          <div class="vod-bilty-row"><span>Mode:</span> {{ getBiltyDispatchModeLabel(b?.biltyDispatchMode) }}</div>
+                          <div class="vod-bilty-row"><span>Status:</span> {{ getBiltyStatusLabel(b?.biltyStatus) }}</div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+              } @else if (order.status === 'Partially Returned') {
+                <span class="vod-status-pill vod-status-pill--partial-return">
+                  <i class="bi bi-arrow-return-left"></i> Partially Returned
+                </span>
+              } @else if (order.status === 'Fully Returned') {
+                <span class="vod-status-pill vod-status-pill--full-return">
+                  <i class="bi bi-arrow-return-left"></i> Fully Returned
+                </span>
               }
+
             </div>
-            @if (order.status === "Pending") {
-              <button
-                class="btn btn-outline-primary btn-sm"
-                (click)="isEditingItems = !isEditingItems"
-              >
-                {{ isEditingItems ? "Done" : "Edit Items" }}
+            @if (order.status === 'Pending') {
+              <button class="vod-btn vod-btn--outline vod-btn--sm" (click)="isEditingItems = !isEditingItems">
+                <i class="bi" [class.bi-pencil]="!isEditingItems" [class.bi-check-lg]="isEditingItems"></i>
+                {{ isEditingItems ? 'Done' : 'Edit Items' }}
               </button>
             }
           </div>
-          <div class="card-body">
+
+          <div class="vod-items-list">
             @for (item of order.items; track $index) {
-              <div
-                class="d-flex justify-content-between align-items-center border rounded p-3 mb-3"
-              >
-                <div class="d-flex align-items-center gap-3">
-                  <img
-                    [src]="item.photos?.[0] || fallbackImage"
-                    width="60"
-                    height="60"
-                    class="rounded border"
-                  />
-                  <div>
-                    <div class="fw-semibold">{{ item.name }}</div>
-                    @if (getOrderLineColorLabel(item)) {
-                      <div class="text-muted small">Color: {{ getOrderLineColorLabel(item) }}</div>
-                    }
-                    <div class="text-muted small">
-                      {{ item.selectedSetSizes?.join(", ") }}
-                    </div>
-                    <div class="text-muted small">
-                      ₹{{ item.unitPrice }} × {{ item.quantity }}
-                    </div>
-                  </div>
+              <div class="vod-item-row">
+                <img [src]="item.photos?.[0] || fallbackImage" class="vod-item-img" alt="" />
+                <div class="vod-item-info">
+                  <div class="vod-item-name">{{ item.name }}</div>
+                  @if (getOrderLineColorLabel(item)) {
+                    <div class="vod-item-attr">Color: {{ getOrderLineColorLabel(item) }}</div>
+                  }
+                  @if (item.selectedSetSizes?.length) {
+                    <div class="vod-item-attr">{{ item.selectedSetSizes?.join(', ') }}</div>
+                  }
+                  <div class="vod-item-price">₹{{ item.unitPrice }} × {{ item.quantity }}</div>
                 </div>
-                <div class="text-end">
+                <div class="vod-item-right">
                   @if (isEditingItems) {
-                    <div class="input-group input-group-sm" style="width: 120px">
-                      <button
-                        class="btn btn-outline-secondary"
-                        (click)="decreaseQty(item)"
-                      >
-                        −
-                      </button>
-                      <input
-                        type="number"
-                        class="form-control text-center"
-                        [(ngModel)]="item.quantity"
-                        min="1"
-                      />
-                      <button
-                        class="btn btn-outline-secondary"
-                        (click)="increaseQty(item)"
-                      >
-                        +
-                      </button>
+                    <div class="vod-qty-ctrl">
+                      <button class="vod-qty-btn" type="button" (click)="decreaseQty(item)">−</button>
+                      <input type="number" class="vod-qty-input" [(ngModel)]="item.quantity" min="1" />
+                      <button class="vod-qty-btn" type="button" (click)="increaseQty(item)">+</button>
                     </div>
                   } @else {
-                    <div class="fw-semibold">
-                      ₹{{ item.unitPrice * item.quantity }}
-                    </div>
+                    <span class="vod-item-total">₹{{ item.unitPrice * item.quantity }}</span>
                   }
                 </div>
               </div>
             }
-
             @if (isEditingItems) {
-              <div class="text-end mt-3">
-                <button
-                  class="btn btn-success btn-sm px-4"
-                  (click)="saveEditedItems()"
-                >
-                  Save Changes
+              <div class="vod-save-row">
+                <button class="vod-btn vod-btn--primary" (click)="saveEditedItems()">
+                  <i class="bi bi-floppy"></i> Save Changes
                 </button>
               </div>
             }
           </div>
         </div>
 
-        <div class="shopify-card mb-4">
-          <h6 class="fw-semibold mb-3">💳 Payment Summary</h6>
-          <div class="d-flex justify-content-between small mb-1">
-            <span>Subtotal</span><span>₹{{ getInvoiceSubtotal() | number: "1.0-2" }}</span> </div>
-          
-          @if (getInvoiceDiscount() > 0) { 
-            <div class="d-flex justify-content-between small mb-1 text-danger fw-medium">
-              <span>
-                Discount
-                @if (order.couponCode) {
-                  <span class="text-muted">({{ order.couponCode }})</span>
-                }
-              </span>
-              <span>- ₹{{ getInvoiceDiscount() | number: "1.0-2" }}</span>
+        <!-- PAYMENT SUMMARY CARD -->
+        <div class="vod-card">
+          <div class="vod-card-title">
+            <i class="bi bi-credit-card"></i> Payment Summary
+          </div>
+          <div class="vod-summary-rows">
+            <div class="vod-summary-row">
+              <span>Subtotal</span><span>₹{{ getInvoiceSubtotal() | number:'1.0-2' }}</span>
             </div>
-          }
-          @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
-            <div class="d-flex justify-content-between small mb-1 text-success fw-medium">
-              <span>Credit Note Applied ({{ order.creditNoteAdjustment?.creditNoteId }})</span>
-              <span>₹{{ order.creditNoteAdjustment?.creditNoteAmount | number: "1.0-2" }}</span>
+            @if (getInvoiceDiscount() > 0) {
+              <div class="vod-summary-row vod-summary-row--discount">
+                <span>
+                  Discount
+                  @if (order.couponCode) { <span class="vod-coupon">{{ order.couponCode }}</span> }
+                </span>
+                <span>−&nbsp;₹{{ getInvoiceDiscount() | number:'1.0-2' }}</span>
+              </div>
+            }
+            @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
+              <div class="vod-summary-row vod-summary-row--credit">
+                <span>Credit Note <span class="vod-coupon">{{ order.creditNoteAdjustment?.creditNoteId }}</span></span>
+                <span>₹{{ order.creditNoteAdjustment?.creditNoteAmount | number:'1.0-2' }}</span>
+              </div>
+            }
+            <div class="vod-summary-row">
+              <span>Shipping</span><span>₹{{ getInvoiceShipping() || 0.00 | number:'1.0-2' }}</span>
             </div>
-          }
-          
-          <div class="d-flex justify-content-between small mb-1">
-            <span>Shipping</span><span>₹{{ getInvoiceShipping() || 0.00 | number: "1.0-2" }}</span>
+            <div class="vod-summary-row">
+              <span>GST</span><span>₹{{ getInvoiceTax() | number:'1.0-2' }}</span>
+            </div>
+            <div class="vod-summary-divider"></div>
+            <div class="vod-summary-row vod-summary-row--total">
+              <span>Total</span><span>₹{{ getInvoiceTotal() | number:'1.0-2' }}</span>
+            </div>
+            <div class="vod-summary-row vod-summary-row--muted">
+              <span>Paid</span><span>₹{{ getInvoicePaid() | number:'1.0-2' }}</span>
+            </div>
+            <div class="vod-summary-row vod-summary-row--muted">
+              <span>Balance</span><span>₹{{ getInvoiceBalance() | number:'1.0-2' }}</span>
+            </div>
+            <div class="vod-summary-row vod-summary-row--muted">
+              <span>TCS Status</span>
+              <span>{{ order?.tcsRecord?.buyerTcsDeducted ? 'Cut by buyer' : 'Not cut' }}</span>
+            </div>
+            <div class="vod-summary-row vod-summary-row--muted">
+              <span>TCS Amount</span>
+              <span>₹{{ order?.tcsRecord?.amount || 0 | number:'1.0-2' }}</span>
+            </div>
           </div>
-          <div class="d-flex justify-content-between small mb-1">
-            <span>GST</span
-            ><span>₹{{ getInvoiceTax() | number: "1.0-2" }}</span>
-          </div>
-          <hr />
-          <div class="d-flex justify-content-between fw-semibold small">
-            <span>Total</span
-            ><span>₹{{ getInvoiceTotal() | number: "1.0-2" }}</span>
-          </div>
-          <div class="d-flex justify-content-between text-muted small">
-            <span>Paid</span
-            ><span>₹{{ getInvoicePaid() | number: "1.0-2" }}</span>
-          </div>
-          <div class="d-flex justify-content-between text-muted small">
-            <span>Balance</span
-            ><span>₹{{ getInvoiceBalance() | number: "1.0-2" }}</span>
-          </div>
-          <div class="d-flex justify-content-between text-muted small mt-1">
-            <span>TCS status</span>
-            <span>{{ order?.tcsRecord?.buyerTcsDeducted ? 'Cut by buyer' : 'Not cut' }}</span>
-          </div>
-          <div class="d-flex justify-content-between text-muted small">
-            <span>TCS amount</span>
-            <span>₹{{ order?.tcsRecord?.amount || 0 | number: "1.0-2" }}</span>
-          </div>
-          <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
-            <span class="small fw-medium">Payment Status:</span>
-            <select
-              class="form-select form-select-sm w-auto"
-              style="max-width: 150px;"
-              [ngModel]="order.paymentStatus || 'pending'"
-              (ngModelChange)="updatePaymentStatus($event)"
-            >
-              <option value="pending">Pending</option>
-              <option value="partial">Partial</option>
-              <option value="complete">Complete</option>
-            </select>
-          </div>
-          <div class="mt-2 d-flex justify-content-end">
-            <button
-              type="button"
-              class="btn btn-outline-danger btn-sm"
-              [disabled]="getDebitNoteMaxAmount() <= 0"
-              (click)="raiseDebitNote()"
-              [title]="getDebitNoteMaxAmount() > 0 ? 'Create debit note for pending amount' : 'No outstanding amount available'"
-            >
-              Raise Debit Note
-            </button>
+          <div class="vod-summary-footer">
+            <div class="vod-payment-status-row">
+              <span class="vod-summary-label">Payment Status</span>
+              <select class="vod-select vod-select--sm"
+                      [ngModel]="order.paymentStatus || 'pending'"
+                      (ngModelChange)="updatePaymentStatus($event)">
+                <option value="pending">Pending</option>
+                <option value="partial">Partial</option>
+                <option value="complete">Complete</option>
+              </select>
+            </div>
+            <div class="vod-debit-row">
+              <button type="button" class="vod-btn vod-btn--danger vod-btn--sm"
+                      [disabled]="getDebitNoteMaxAmount() <= 0"
+                      (click)="raiseDebitNote()">
+                <i class="bi bi-journal-x"></i> Raise Debit Note
+              </button>
+            </div>
           </div>
         </div>
 
+        <!-- RETURN REQUESTS CARD -->
         @if (loadingReturnRequests || returnRequests.length > 0) {
-          <div class="shopify-card mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h6 class="fw-semibold mb-0">🛎️ Return Requests</h6>
+          <div class="vod-card">
+            <div class="vod-card-title-row">
+              <span class="vod-card-title"><i class="bi bi-bell"></i> Return Requests</span>
               @if (!loadingReturnRequests) {
-                <span class="badge bg-secondary text-white">{{ returnRequests.length }}</span>
+                <span class="vod-count-badge">{{ returnRequests.length }}</span>
               }
             </div>
             @if (loadingReturnRequests) {
-              <div class="text-muted small">Loading requests…</div>
+              <div class="vod-loading-row"><div class="vod-spinner"></div> Loading requests…</div>
             } @else if (returnRequests.length === 0) {
-              <div class="text-muted small">No customer return requests yet.</div>
+              <p class="vod-empty-text">No customer return requests yet.</p>
             } @else {
               @for (request of returnRequests; track request.id) {
-                <div class="border rounded p-3 mb-3">
-                  <div class="d-flex justify-content-between align-items-start mb-2">
+                <div class="vod-return-entry">
+                  <div class="vod-return-entry-head">
                     <div>
                       <strong>Request #{{ request.id }}</strong>
-                      <div class="text-muted small">
-                        {{ request.createdAt?.toDate() | date: "short" }}
-                      </div>
-                      <div class="text-muted small">
-                        {{ request.customerName || request.customerEmail || request.customerPhone }}
-                      </div>
+                      <div class="vod-sub-meta">{{ request.createdAt?.toDate() | date:'short' }}</div>
+                      <div class="vod-sub-meta">{{ request.customerName || request.customerEmail || request.customerPhone }}</div>
                     </div>
-                    <span class="badge"
-                      [ngClass]="{
-                        'bg-warning text-dark': request.status === 'pending',
-                        'bg-primary': request.status === 'approved',
-                        'bg-success': request.status === 'processed',
-                        'bg-danger': request.status === 'rejected'
-                      }"
-                    >
+                    <span class="vod-request-badge"
+                      [class.vod-request-badge--pending]="request.status === 'pending'"
+                      [class.vod-request-badge--approved]="request.status === 'approved'"
+                      [class.vod-request-badge--processed]="request.status === 'processed'"
+                      [class.vod-request-badge--rejected]="request.status === 'rejected'">
                       {{ request.status | titlecase }}
                     </span>
                   </div>
-                  <ul class="list-unstyled small mb-2">
+                  <ul class="vod-return-items">
                     @for (item of request.items || []; track item.orderItemId) {
-                      <li class="d-flex justify-content-between">
+                      <li>
                         <span>{{ item.productName }} × {{ item.quantity }}</span>
-                        <span class="text-muted">{{ item.reason | titlecase }}</span>
+                        <span class="vod-sub-meta">{{ item.reason | titlecase }}</span>
                       </li>
                     }
                   </ul>
                   @if (request.notes) {
-                    <div class="text-muted small mb-2">Customer note: {{ request.notes }}</div>
+                    <div class="vod-note-block">Customer note: {{ request.notes }}</div>
                   }
                   @if (request.decisionNotes) {
-                    <div class="text-muted small mb-2">Decision note: {{ request.decisionNotes }}</div>
+                    <div class="vod-note-block">Decision note: {{ request.decisionNotes }}</div>
                   }
-                  <div class="d-flex gap-2 flex-wrap">
+                  <div class="vod-action-row">
                     @if (request.status === 'pending') {
-                      <button class="btn btn-sm btn-primary" (click)="approveReturnRequest(request)">Accept & Process</button>
-                      <button class="btn btn-sm btn-outline-danger" (click)="rejectReturnRequest(request)">Reject</button>
+                      <button class="vod-btn vod-btn--primary vod-btn--sm" (click)="approveReturnRequest(request)">Accept & Process</button>
+                      <button class="vod-btn vod-btn--danger vod-btn--sm" (click)="rejectReturnRequest(request)">Reject</button>
                     } @else if (request.status === 'approved') {
-                      <button class="btn btn-sm btn-primary" (click)="openReturnForm(request)">Open return form</button>
-                      <button class="btn btn-sm btn-outline-danger" (click)="rejectReturnRequest(request)">Reject</button>
+                      <button class="vod-btn vod-btn--primary vod-btn--sm" (click)="openReturnForm(request)">Open Return Form</button>
+                      <button class="vod-btn vod-btn--danger vod-btn--sm" (click)="rejectReturnRequest(request)">Reject</button>
                     } @else if (request.status === 'processed') {
-                      <div class="text-success small">Processed via return {{ request.returnEntryId }}</div>
+                      <span class="vod-status-inline vod-status-inline--success">
+                        <i class="bi bi-check-circle"></i> Processed via return {{ request.returnEntryId }}
+                      </span>
                     } @else if (request.status === 'rejected') {
-                      <div class="text-danger small">Request rejected</div>
+                      <span class="vod-status-inline vod-status-inline--danger">
+                        <i class="bi bi-x-circle"></i> Request rejected
+                      </span>
                     }
                   </div>
                 </div>
@@ -521,182 +425,149 @@
           </div>
         }
 
+        <!-- RETURN HISTORY CARD -->
         @if (order.returnHistory && order.returnHistory.length > 0) {
-          <div class="shopify-card mb-4">
-            <h6 class="fw-semibold mb-3">🔄 Return History</h6>
+          <div class="vod-card">
+            <div class="vod-card-title"><i class="bi bi-arrow-repeat"></i> Return History</div>
             @for (returnEntry of order.returnHistory; track returnEntry.id) {
-              <div class="border rounded p-3 mb-3">
-                <div class="d-flex justify-content-between align-items-start mb-2">
+              <div class="vod-return-entry">
+                <div class="vod-return-entry-head">
                   <div>
                     <strong>Return #{{ returnEntry.id }}</strong>
-                    <div class="text-muted small">
-                      {{ returnEntry.createdAt?.toDate() | date: "short" }}
-                    </div>
+                    <div class="vod-sub-meta">{{ returnEntry.createdAt?.toDate() | date:'short' }}</div>
                   </div>
-                  <div class="text-end">
-                    <div class="fw-semibold text-danger">₹{{ returnEntry.returnTotal | number: "1.0-2" }}</div>
-                    <div class="text-muted small">via {{ returnEntry.refundMethod }}</div>
+                  <div class="vod-text-right">
+                    <div class="vod-amount-danger">₹{{ returnEntry.returnTotal | number:'1.0-2' }}</div>
+                    <div class="vod-sub-meta">via {{ returnEntry.refundMethod }}</div>
                   </div>
                 </div>
-                <div class="small mb-2">
+                <div class="vod-return-items">
                   @for (item of returnEntry.returnItems; track item.id) {
-                    <div class="mb-1 d-flex justify-content-between">
-                      <span>
-                        {{ item.productName }} × {{ item.quantity }}
-                      </span>
-                      <span class="text-muted ms-2">
-                        {{ getReturnReasonLabel(item.reason) }}
-                      </span>
-                    </div>
+                    <li>
+                      <span>{{ item.productName }} × {{ item.quantity }}</span>
+                      <span class="vod-sub-meta">{{ getReturnReasonLabel(item.reason) }}</span>
+                    </li>
                   }
                 </div>
                 @if (returnEntry.notes) {
-                  <div class="small text-muted mt-2">
-                    <strong>Notes:</strong> {{ returnEntry.notes }}
-                  </div>
+                  <div class="vod-note-block"><strong>Notes:</strong> {{ returnEntry.notes }}</div>
                 }
               </div>
             }
           </div>
         }
 
+        <!-- CREDIT NOTES CARD -->
         @if (order.creditNotes && order.creditNotes.length > 0) {
-          <div class="shopify-card mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h6 class="fw-semibold mb-0">🧾 Credit Notes</h6>
-              <span class="badge bg-secondary text-white">{{ order.creditNotes.length }}</span>
+          <div class="vod-card">
+            <div class="vod-card-title-row">
+              <span class="vod-card-title"><i class="bi bi-receipt"></i> Credit Notes</span>
+              <span class="vod-count-badge">{{ order.creditNotes.length }}</span>
             </div>
             @for (note of order.creditNotes; track note.id) {
-              <div class="border rounded p-3 mb-2">
-                <div class="d-flex justify-content-between align-items-start">
+              <div class="vod-note-entry">
+                <div class="vod-note-entry-head">
                   <div>
                     <strong>{{ note.id }}</strong>
-                    <div class="text-muted small">
-                      {{ note.createdAt?.toDate() | date: "short" }}
-                    </div>
-                    <div class="text-muted small">
-                      Ref Return: {{ note.returnId }}
-                    </div>
+                    <div class="vod-sub-meta">{{ note.createdAt?.toDate() | date:'short' }}</div>
+                    <div class="vod-sub-meta">Ref Return: {{ note.returnId }}</div>
                   </div>
-                  <div class="text-end">
-                    <div class="fw-semibold">₹{{ note.amount | number: "1.0-2" }}</div>
-                    <button class="btn btn-outline-primary btn-sm mt-2" (click)="downloadCreditNote(note)">
-                      Download
+                  <div class="vod-text-right">
+                    <div class="vod-amount-strong">₹{{ note.amount | number:'1.0-2' }}</div>
+                    <button class="vod-btn vod-btn--outline vod-btn--sm" (click)="downloadCreditNote(note)">
+                      <i class="bi bi-download"></i> Download
                     </button>
                   </div>
                 </div>
                 @if (note.notes) {
-                  <div class="small text-muted mt-2">
-                    {{ note.notes }}
-                  </div>
+                  <div class="vod-note-block">{{ note.notes }}</div>
                 }
               </div>
             }
           </div>
         }
 
+        <!-- DEBIT NOTES CARD -->
         @if (order.debitNotes && order.debitNotes.length > 0) {
-          <div class="shopify-card mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h6 class="fw-semibold mb-0">📘 Debit Notes</h6>
-              <span class="badge bg-danger text-white">{{ order.debitNotes.length }}</span>
+          <div class="vod-card">
+            <div class="vod-card-title-row">
+              <span class="vod-card-title"><i class="bi bi-journal-minus"></i> Debit Notes</span>
+              <span class="vod-count-badge vod-count-badge--danger">{{ order.debitNotes.length }}</span>
             </div>
             @for (note of order.debitNotes; track note.id) {
-              <div class="border rounded p-3 mb-2">
-                <div class="d-flex justify-content-between align-items-start">
+              <div class="vod-note-entry">
+                <div class="vod-note-entry-head">
                   <div>
                     <strong>{{ note.id }}</strong>
-                    <div class="text-muted small">
-                      {{ note.createdAt?.toDate ? (note.createdAt.toDate() | date: "short") : (note.createdAt | date: "short") }}
-                    </div>
-                    <div class="text-muted small">
-                      Reason: {{ note.reason || 'Pending amount against invoice' }}
-                    </div>
+                    <div class="vod-sub-meta">{{ note.createdAt?.toDate ? (note.createdAt.toDate() | date:'short') : (note.createdAt | date:'short') }}</div>
+                    <div class="vod-sub-meta">{{ note.reason || 'Pending amount against invoice' }}</div>
                   </div>
-                  <div class="text-end">
-                    <div class="fw-semibold text-danger">₹{{ note.amount | number: "1.0-2" }}</div>
-                    <button class="btn btn-outline-primary btn-sm mt-2" (click)="downloadDebitNote(note)">
-                      Download
+                  <div class="vod-text-right">
+                    <div class="vod-amount-danger">₹{{ note.amount | number:'1.0-2' }}</div>
+                    <button class="vod-btn vod-btn--outline vod-btn--sm" (click)="downloadDebitNote(note)">
+                      <i class="bi bi-download"></i> Download
                     </button>
                   </div>
                 </div>
                 @if (note.notes) {
-                  <div class="small text-muted mt-2">
-                    {{ note.notes }}
-                  </div>
+                  <div class="vod-note-block">{{ note.notes }}</div>
                 }
               </div>
             }
           </div>
         }
 
+        <!-- PAYMENT HISTORY CARD -->
         @if (orderPaymentHistoryRows.length > 0) {
-          <div class="shopify-card mb-4">
-            <h6 class="fw-semibold mb-3">📋 Payment History</h6>
+          <div class="vod-card">
+            <div class="vod-card-title"><i class="bi bi-clock-history"></i> Payment History</div>
             @for (payment of orderPaymentHistoryRows; track payment.approvedFromPendingId || payment.id || payment.createdAt?.seconds || $index) {
-              <div
-                class="border rounded p-2 mb-2 d-flex justify-content-between small"
-              >
-                <div>
-                  <div>
-                    <strong>₹{{ payment.amount }}</strong> via
-                    {{ payment.mode }}
-                  </div>
+              <div class="vod-payment-row">
+                <div class="vod-payment-row-left">
+                  <div class="vod-payment-amount">₹{{ payment.amount }}</div>
+                  <div class="vod-sub-meta">via {{ payment.mode }}</div>
                   @if (payment.transactionId) {
-                    <div class="text-muted">
-                      Txn ID: {{ payment.transactionId }}
-                    </div>
+                    <div class="vod-sub-meta">Txn: {{ payment.transactionId }}</div>
                   }
-                  <div class="text-muted">
-                    {{ payment.buyerTcsDeducted ? 'TCS cut by buyer' : 'No TCS cut by buyer' }}
-                  </div>
+                  <div class="vod-sub-meta">{{ payment.buyerTcsDeducted ? 'TCS cut by buyer' : 'No TCS cut' }}</div>
                   @if (payment.bankAccountName || payment.bankName || payment.bankAccountMasked) {
-                    <div class="text-muted">
-                      Bank:
-                      {{ payment.bankAccountName || payment.bankName }}
-                      @if (payment.bankAccountMasked) {
-                        ({{ payment.bankAccountMasked }})
-                      }
+                    <div class="vod-sub-meta">
+                      Bank: {{ payment.bankAccountName || payment.bankName }}
+                      @if (payment.bankAccountMasked) { ({{ payment.bankAccountMasked }}) }
                     </div>
                   }
                 </div>
-                <div class="text-muted">
-                  {{ payment.createdAt?.toDate() | date: "short" }}
-                </div>
+                <div class="vod-sub-meta">{{ payment.createdAt?.toDate() | date:'short' }}</div>
               </div>
             }
           </div>
         }
 
+        <!-- PAYMENT REQUESTS CARD (manufacturer only) -->
         @if (isManufacturerStore && order.pendingPayments?.length > 0) {
-          <div class="shopify-card mb-4">
-            <h6 class="fw-semibold mb-3">⏳ Payment Requests</h6>
+          <div class="vod-card">
+            <div class="vod-card-title"><i class="bi bi-hourglass-split"></i> Payment Requests</div>
             @for (req of order.pendingPayments; track req.id || req.createdAt?.seconds || $index) {
-              <div class="border rounded p-2 mb-2 d-flex justify-content-between align-items-center small">
-                <div>
-                  <div>
-                    <strong>₹{{ req.amount }}</strong> via {{ req.mode }}
-                    @if (req.transactionId) {
-                      <span class="text-muted"> • Txn: {{ req.transactionId }}</span>
-                    }
-                  </div>
-                  <div class="text-muted">{{ req.buyerTcsDeducted ? 'TCS cut by buyer' : 'No TCS cut by buyer' }}</div>
-                  <div class="text-muted">
-                    {{ req.createdAt?.toDate() | date:'short' }} • Status:
+              <div class="vod-payment-row">
+                <div class="vod-payment-row-left">
+                  <div class="vod-payment-amount">₹{{ req.amount }}</div>
+                  <div class="vod-sub-meta">via {{ req.mode }}</div>
+                  @if (req.transactionId) { <div class="vod-sub-meta">Txn: {{ req.transactionId }}</div> }
+                  <div class="vod-sub-meta">{{ req.buyerTcsDeducted ? 'TCS cut by buyer' : 'No TCS cut' }}</div>
+                  <div class="vod-sub-meta">
+                    {{ req.createdAt?.toDate() | date:'short' }} ·
                     <span
-                      [class.text-warning]="req.status === 'pending'"
-                      [class.text-success]="req.status === 'approved'"
-                      [class.text-danger]="req.status === 'rejected'"
-                      class="fw-semibold"
-                    >
+                      [class.vod-status-text--warning]="req.status === 'pending'"
+                      [class.vod-status-text--success]="req.status === 'approved'"
+                      [class.vod-status-text--danger]="req.status === 'rejected'">
                       {{ req.status || 'pending' }}
                     </span>
                   </div>
                 </div>
                 @if (canApprovePaymentRequests && req.status === 'pending') {
-                  <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-success" (click)="approvePaymentRequest(req)">Approve</button>
-                    <button class="btn btn-sm btn-outline-danger" (click)="rejectPaymentRequest(req)">Reject</button>
+                  <div class="vod-action-row">
+                    <button class="vod-btn vod-btn--primary vod-btn--sm" (click)="approvePaymentRequest(req)">Approve</button>
+                    <button class="vod-btn vod-btn--danger vod-btn--sm" (click)="rejectPaymentRequest(req)">Reject</button>
                   </div>
                 }
               </div>
@@ -704,281 +575,241 @@
           </div>
         }
 
-        <div class="shopify-card mb-4">
-          <h6 class="fw-semibold mb-3">📜 Timeline</h6>
-          @for (entry of order.timeline; track entry.createdAt?.seconds) {
-            <div class="d-flex align-items-start gap-2 mb-2 small">
-              <span class="badge bg-light border text-dark"
-                >{{ entry.type === "return" ? "🔄" : entry.type === "status-update" ? "📦" : entry.type === "bilty-update" ? "🚚" : "✏️" }}</span
-              >
-              <div>
-                {{ entry.message }} –
-                <span class="text-muted">{{
-                  entry.createdAt?.toDate() | date: "short"
-                }}</span>
+        <!-- TIMELINE CARD -->
+        <div class="vod-card">
+          <div class="vod-card-title"><i class="bi bi-clock"></i> Timeline</div>
+          <div class="vod-timeline">
+            @for (entry of order.timeline; track entry.createdAt?.seconds) {
+              <div class="vod-timeline-item">
+                <div class="vod-timeline-icon">
+                  <i class="bi"
+                     [class.bi-arrow-repeat]="entry.type === 'return'"
+                     [class.bi-box-seam]="entry.type === 'status-update'"
+                     [class.bi-truck]="entry.type === 'bilty-update'"
+                     [class.bi-pencil]="entry.type !== 'return' && entry.type !== 'status-update' && entry.type !== 'bilty-update'">
+                  </i>
+                </div>
+                <div class="vod-timeline-body">
+                  <span class="vod-timeline-msg">{{ entry.message }}</span>
+                  <span class="vod-timeline-date">{{ entry.createdAt?.toDate() | date:'short' }}</span>
+                </div>
               </div>
-            </div>
-          }
+            }
+          </div>
         </div>
 
-        <div class="shopify-card mb-4">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <h6 class="fw-semibold mb-0">📎 Order attachments</h6>
-            <button
-              class="btn btn-outline-primary btn-sm"
-              type="button"
-              (click)="triggerAttachmentUpload()"
-              [disabled]="uploadingAttachment"
-            >
-              {{ uploadingAttachment ? 'Uploading…' : '+ Upload' }}
+        <!-- ATTACHMENTS CARD -->
+        <div class="vod-card">
+          <div class="vod-card-title-row">
+            <span class="vod-card-title"><i class="bi bi-paperclip"></i> Order Attachments</span>
+            <button class="vod-btn vod-btn--outline vod-btn--sm" type="button"
+                    (click)="triggerAttachmentUpload()" [disabled]="uploadingAttachment">
+              <i class="bi bi-upload"></i>
+              {{ uploadingAttachment ? 'Uploading…' : 'Upload' }}
             </button>
           </div>
           @if (!order.attachments?.length) {
-            <div class="text-muted small">No documents uploaded yet. Use “Upload document” above or “+ Upload” to add an image or PDF.</div>
+            <p class="vod-empty-text">No documents uploaded yet.</p>
           } @else {
-            <ul class="list-unstyled mb-0">
+            <div class="vod-attachment-list">
               @for (att of order.attachments; track att.url) {
-                <li class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
-                  <div class="d-flex align-items-center gap-2 small">
+                <div class="vod-attachment-row">
+                  <div class="vod-attachment-left">
                     @if (att.type === 'image') {
-                      <img [src]="att.url" alt="" class="rounded" style="width: 40px; height: 40px; object-fit: cover;" />
+                      <img [src]="att.url" alt="" class="vod-attachment-thumb" />
                     } @else {
-                      <span class="text-danger">📄</span>
+                      <div class="vod-attachment-icon"><i class="bi bi-file-earmark-pdf"></i></div>
                     }
-                    <span class="text-break">{{ att.name }}</span>
-                    <span class="text-muted">{{ att.uploadedAt?.toDate() | date: 'short' }}</span>
+                    <div>
+                      <div class="vod-attachment-name">{{ att.name }}</div>
+                      <div class="vod-sub-meta">{{ att.uploadedAt?.toDate() | date:'short' }}</div>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    class="btn btn-outline-primary btn-sm"
-                    (click)="viewAttachment(att)"
-                  >
-                    View
+                  <button type="button" class="vod-btn vod-btn--outline vod-btn--sm" (click)="viewAttachment(att)">
+                    <i class="bi bi-eye"></i> View
                   </button>
-                </li>
+                </div>
               }
-            </ul>
+            </div>
           }
         </div>
-      </div>
 
-      <div class="col-lg-4">
-        <div class="shopify-card mb-4">
-          <h6 class="fw-semibold mb-2">👤 Customer Info</h6>
-          <div class="small text-muted">
-            <div class="fw-semibold mb-1">
-              {{ order.firstName }} {{ order.lastName }}
-            </div>
-            <div>Email: {{ order.email || "Not provided" }}</div>
-            <div>Phone: {{ order.phone }}</div>
-            <hr />
-            <div class="fw-semibold">Shipping Address:</div>
-            <address class="text-muted">
-              {{ order.firstName }} {{ order.lastName }}<br />
-              {{ order.apartment }}<br />
-              {{ order.address }}<br />
-              {{ order.city }}, {{ order.state }} – {{ order.pin }}<br />
-              India<br />
-              {{ order.phone }}
-            </address>
+      </div><!-- /vod-main -->
+
+      <!-- ── SIDEBAR ── -->
+      <div class="vod-sidebar">
+
+        <!-- CUSTOMER CARD -->
+        <div class="vod-card">
+          <div class="vod-card-title"><i class="bi bi-person-circle"></i> Customer Info</div>
+          <div class="vod-customer-name">{{ order.firstName }} {{ order.lastName }}</div>
+          <div class="vod-customer-detail">
+            <div class="vod-detail-row"><i class="bi bi-envelope"></i> {{ order.email || 'Not provided' }}</div>
+            <div class="vod-detail-row"><i class="bi bi-telephone"></i> {{ order.phone }}</div>
           </div>
+          <div class="vod-divider"></div>
+          <div class="vod-address-label">Shipping Address</div>
+          <address class="vod-address">
+            {{ order.firstName }} {{ order.lastName }}<br>
+            @if (order.apartment) { {{ order.apartment }}<br> }
+            {{ order.address }}<br>
+            {{ order.city }}, {{ order.state }} – {{ order.pin }}<br>
+            India<br>
+            {{ order.phone }}
+          </address>
         </div>
+
         @if (order.notes) {
-          <div class="shopify-card mb-4">
-            <h6 class="fw-semibold mb-2">📝 Order Notes</h6>
-            <div class="small text-muted" style="white-space: pre-wrap;">
-              {{ order.notes }}
-            </div>
+          <div class="vod-card">
+            <div class="vod-card-title"><i class="bi bi-sticky"></i> Order Notes</div>
+            <div class="vod-order-notes">{{ order.notes }}</div>
           </div>
         }
+
+      </div><!-- /vod-sidebar -->
+
+    </div><!-- /vod-body -->
+
+  }<!-- /@if order -->
+
+
+  <!-- ═══════════════════ HIDDEN INVOICE ═══════════════════ -->
+  @if (order) {
+    <div id="invoicePrint" style="display:none; font-family: Inter, sans-serif;">
+      <div style="max-width:800px;margin:0 auto;padding:24px;border:1px solid #ddd;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;">
+          <div>
+            <h2 style="margin:0;font-size:20px;">{{ order.location?.name || storeProfile?.brandName || storeCustomisation?.storeName }}</h2>
+            <div style="font-size:12px;color:#666;margin-top:6px;">
+              @if (order.location?.address) {
+                {{ order.location.address }}<br/>
+                @if (order.location.city || order.location.state) {
+                  {{ order.location.city }}{{ order.location.city && order.location.state ? ', ' : '' }}{{ order.location.state }}<br/>
+                }
+                Phone: {{ order.location.phone || storeProfile?.contactNo }} · Email: {{ order.location.email || storeProfile?.email }}<br/>
+                GST: {{ order.location.gstin || storeProfile?.gstNo || 'N/A' }}
+              } @else {
+                {{ storeProfile?.companyName }}<br/>
+                {{ storeProfile?.address }}<br/>
+                Phone: {{ storeProfile?.contactNo }} · Email: {{ storeProfile?.email }}<br/>
+                GST: {{ storeProfile?.gstNo || 'N/A' }}
+              }
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <h3 style="margin:0;font-size:22px;">INVOICE</h3>
+            <div style="font-size:12px;color:#666;">
+              Order #: {{ orderId }}<br/>
+              Date: {{ order.createdAt?.toDate() | date:'mediumDate' }}
+            </div>
+          </div>
+        </div>
+        <div style="margin-bottom:20px;">
+          <h4 style="margin-bottom:6px;font-size:14px;">Bill To:</h4>
+          <div style="font-size:13px;color:#333;">
+            {{ order.firstName }} {{ order.lastName }}<br/>
+            {{ order.address }}, {{ order.city }}, {{ order.state }} - {{ order.pin }}<br/>
+            Phone: {{ order.phone }}<br/>
+            Email: {{ order.email || 'N/A' }}
+          </div>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+          <thead>
+            <tr style="background:#f5f5f5;">
+              <th style="border:1px solid #ddd;padding:8px;text-align:left;">Item</th>
+              <th style="border:1px solid #ddd;padding:8px;text-align:left;">Qty</th>
+              <th style="border:1px solid #ddd;padding:8px;text-align:left;">Unit Price</th>
+              <th style="border:1px solid #ddd;padding:8px;text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of getInvoiceItems(); track item.id) {
+              <tr>
+                <td style="border:1px solid #ddd;padding:8px;">
+                  {{ item.name }}
+                  <div style="color:#777;font-size:12px;">{{ item.selectedSetSizes?.join(', ') }}</div>
+                </td>
+                <td style="border:1px solid #ddd;padding:8px;">{{ item.quantity }}</td>
+                <td style="border:1px solid #ddd;padding:8px;">₹{{ item.unitPrice }}</td>
+                <td style="border:1px solid #ddd;padding:8px;text-align:right;">₹{{ item.unitPrice * item.quantity }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <div style="text-align:right;font-size:13px;margin-bottom:20px;">
+          <div>Subtotal: ₹{{ getInvoiceSubtotal() | number:'1.0-2' }}</div>
+          @if (getInvoiceDiscount() > 0) {
+            <div style="color:#c00;">Discount: −₹{{ getInvoiceDiscount() | number:'1.0-2' }}</div>
+          }
+          @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
+            <div style="color:#0d6efd;">Credit Note: −₹{{ order.creditNoteAdjustment?.creditNoteAmount | number:'1.0-2' }}</div>
+          }
+          <div>Shipping: ₹{{ getInvoiceShipping() | number:'1.0-2' }}</div>
+          <div>GST: ₹{{ getInvoiceTax() | number:'1.0-2' }}</div>
+          <div><strong>Total: ₹{{ getInvoiceTotal() | number:'1.0-2' }}</strong></div>
+          <div>Paid: ₹{{ getInvoicePaid() | number:'1.0-2' }}</div>
+          <div><strong>Balance: ₹{{ getInvoiceBalance() | number:'1.0-2' }}</strong></div>
+        </div>
+        <div style="font-size:12px;margin-bottom:30px;"><em>{{ amountInWords(getInvoiceTotal()) }}</em></div>
+        <div style="text-align:center;font-size:12px;color:#999;border-top:1px solid #ddd;padding-top:10px;">
+          Thank you for shopping with us!
+        </div>
       </div>
     </div>
   }
 
 
-  @if (order) {
-  <div id="invoicePrint" style="display: none; font-family: Inter, sans-serif;">
-    <div style="max-width: 800px; margin: 0 auto; padding: 24px; border: 1px solid #ddd;">
-      
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px;">
-        <div>
-          <h2 style="margin: 0; font-size: 20px;">{{ order.location?.name || storeProfile?.brandName || storeCustomisation?.storeName }}</h2>
-          <div style="font-size: 12px; color: #666; margin-top: 6px;">
-            @if (order.location?.address) {
-              {{ order.location.address }}<br />
-              @if (order.location.city || order.location.state) {
-                {{ order.location.city }}{{ order.location.city && order.location.state ? ', ' : '' }}{{ order.location.state }}<br />
-              }
-              Phone: {{ order.location.phone || storeProfile?.contactNo }} · Email: {{ order.location.email || storeProfile?.email }}<br />
-              GST: {{ order.location.gstin || storeProfile?.gstNo || 'N/A' }}
-            } @else {
-              {{ storeProfile?.companyName }}<br />
-              {{ storeProfile?.address }}<br />
-              Phone: {{ storeProfile?.contactNo }} · Email: {{ storeProfile?.email }}<br />
-              GST: {{ storeProfile?.gstNo || 'N/A' }}
-            }
-          </div>
-        </div>
-        <div style="text-align: right;">
-          <h3 style="margin: 0; font-size: 22px;">INVOICE</h3>
-          <div style="font-size: 12px; color: #666;">
-            Order #: {{ orderId }}<br />
-            Date: {{ order.createdAt?.toDate() | date: 'mediumDate' }}
-          </div>
-        </div>
-      </div>
-
-      <div style="margin-bottom: 20px;">
-        <h4 style="margin-bottom: 6px; font-size: 14px;">Bill To:</h4>
-        <div style="font-size: 13px; color: #333;">
-          {{ order.firstName }} {{ order.lastName }}<br />
-          {{ order.address }}, {{ order.city }}, {{ order.state }} - {{ order.pin }}<br />
-          Phone: {{ order.phone }}<br />
-          Email: {{ order.email || 'N/A' }}
-        </div>
-      </div>
-
-      <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px;">
-        <thead>
-          <tr style="background: #f5f5f5;">
-            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Item</th>
-            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Qty</th>
-            <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">Unit Price</th>
-            <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (item of getInvoiceItems(); track item.id) {
-            <tr>
-              <td style="border: 1px solid #ddd; padding: 8px;">
-                {{ item.name }}
-                <div style="color: #777; font-size: 12px;">
-                  {{ item.selectedSetSizes?.join(', ') }}
-                </div>
-              </td>
-              <td style="border: 1px solid #ddd; padding: 8px;">{{ item.quantity }}</td>
-              <td style="border: 1px solid #ddd; padding: 8px;">₹{{ item.unitPrice }}</td>
-              <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">
-                ₹{{ item.unitPrice * item.quantity }}
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-
-      <div style="text-align: right; font-size: 13px; margin-bottom: 20px;">
-        <div>Subtotal: ₹{{ getInvoiceSubtotal() | number: "1.0-2" }}</div> 
-        
-        @if (getInvoiceDiscount() > 0) { 
-          <div style="color: #c00;">
-            Discount
-            @if (order.couponCode) {
-              <span style="color: #666;">({{ order.couponCode }})</span>
-            }
-            : - ₹{{ getInvoiceDiscount() | number:'1.0-2' }}
-          </div>
-        }
-        @if (order.creditNoteAdjustment?.creditNoteAmount > 0) {
-        <div style="color: #0d6efd;">
-          Credit Note ({{ order.creditNoteAdjustment?.creditNoteId }}): - ₹{{ order.creditNoteAdjustment?.creditNoteAmount | number:'1.0-2' }}
-        </div>
-        }
-        
-        <div>Shipping: ₹{{ getInvoiceShipping() | number:'1.0-2' }}</div>
-        <div>GST: ₹{{ getInvoiceTax() | number:'1.0-2' }}</div>
-        <div><strong>Total: ₹{{ getInvoiceTotal() | number:'1.0-2' }}</strong></div>
-        <div>Paid: ₹{{ getInvoicePaid() | number:'1.0-2' }}</div>
-        <div><strong>Balance: ₹{{ getInvoiceBalance() | number:'1.0-2' }}</strong></div>
-      </div>
-
-      <div style="font-size: 12px; margin-bottom: 30px;">
-        <em>{{ amountInWords(getInvoiceTotal()) }}</em>
-      </div>
-
-      <div style="text-align: center; font-size: 12px; color: #999; border-top: 1px solid #ddd; padding-top: 10px;">
-        Thank you for shopping with us!
-      </div>
-    </div>
-  </div>
-}
-
-
+  <!-- ═══════════════════ MODAL: RECORD PAYMENT ═══════════════════ -->
   <div class="modal fade" id="paymentModal" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h6 class="modal-title">➕ Record Payment</h6>
-          <button
-            type="button"
-            class="btn-close"
-            data-bs-dismiss="modal"
-          ></button>
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content vod-modal">
+        <div class="vod-modal-header">
+          <div class="vod-modal-title"><i class="bi bi-plus-circle"></i> Record Payment</div>
+          <button type="button" class="vod-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
         </div>
-        <div class="modal-body small">
-          <div class="alert alert-light border py-2 mb-3 small">
-            <div class="d-flex justify-content-between align-items-baseline gap-2">
+        <div class="vod-modal-body">
+          <div class="vod-payment-summary-box">
+            <div class="vod-payment-summary-row">
               <span>Payable total</span>
-              <strong>₹{{ getInvoiceTotal() | number: "1.0-2" }}</strong>
+              <strong>₹{{ getInvoiceTotal() | number:'1.0-2' }}</strong>
             </div>
-            <div class="d-flex justify-content-between align-items-baseline gap-2 mt-1">
+            <div class="vod-payment-summary-row">
               <span>Paid so far</span>
-              <strong class="text-success">₹{{ getInvoicePaid() | number: "1.0-2" }}</strong>
+              <strong class="vod-color-success">₹{{ getInvoicePaid() | number:'1.0-2' }}</strong>
             </div>
-            <div class="d-flex justify-content-between align-items-baseline gap-2 mt-1 border-top pt-1">
+            <div class="vod-payment-summary-row vod-payment-summary-row--border">
               <span>Balance due</span>
-              <strong [class.text-danger]="getInvoiceBalance() > 0.01" [class.text-success]="getInvoiceBalance() <= 0.01">
-                ₹{{ getInvoiceBalance() | number: "1.0-2" }}
+              <strong [class.vod-color-danger]="getInvoiceBalance() > 0.01" [class.vod-color-success]="getInvoiceBalance() <= 0.01">
+                ₹{{ getInvoiceBalance() | number:'1.0-2' }}
               </strong>
             </div>
             @if (getInvoiceBalance() <= 0.01) {
-              <div class="text-muted mt-1 mb-0">Fully paid — no amount left to record.</div>
+              <div class="vod-sub-meta">Fully paid — no amount left to record.</div>
             }
           </div>
-          <div class="mb-3">
-            <label class="form-label">Amount</label>
-            <input
-              type="number"
-              class="form-control form-control-sm"
-              [(ngModel)]="newPayment.amount"
-              min="1"
-              [attr.max]="getAmountDueForPayment()"
-            />
+          <div class="vod-form-field">
+            <label class="vod-label">Amount</label>
+            <input type="number" class="vod-input" [(ngModel)]="newPayment.amount" min="1" [attr.max]="getAmountDueForPayment()" />
           </div>
-          <div class="mb-3">
-            <label class="form-label">Mode</label>
-            <select
-              class="form-select form-select-sm"
-              [(ngModel)]="newPayment.mode"
-            >
-              <option value="">Select</option>
+          <div class="vod-form-field">
+            <label class="vod-label">Mode</label>
+            <select class="vod-select vod-select--full" [(ngModel)]="newPayment.mode">
+              <option value="">Select mode</option>
               <option value="UPI">UPI</option>
               <option value="Cash">Cash</option>
               <option value="Bank Transfer">Bank Transfer</option>
               <option value="Card">Card</option>
             </select>
           </div>
-          <div class="mb-3">
-            <label class="form-label">Transaction ID (optional)</label>
-            <input
-              type="text"
-              class="form-control form-control-sm"
-              [(ngModel)]="newPayment.transactionId"
-            />
+          <div class="vod-form-field">
+            <label class="vod-label">Transaction ID <span class="vod-optional">(optional)</span></label>
+            <input type="text" class="vod-input" [(ngModel)]="newPayment.transactionId" />
           </div>
         </div>
-        <div class="modal-footer">
-          <button
-            class="btn btn-secondary btn-sm"
-            data-bs-dismiss="modal"
-          >
-            Cancel
-          </button>
-          <button
-            class="btn btn-dark btn-sm"
-            (click)="submitPaymentEntry()"
-            [disabled]="getAmountDueForPayment() <= 0"
-            data-bs-dismiss="modal"
-          >
+        <div class="vod-modal-footer">
+          <button class="vod-btn vod-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+          <button class="vod-btn vod-btn--primary" (click)="submitPaymentEntry()"
+                  [disabled]="getAmountDueForPayment() <= 0" data-bs-dismiss="modal">
             {{ isManufacturerStore ? 'Submit for Approval' : 'Add Payment' }}
           </button>
         </div>
@@ -986,140 +817,100 @@
     </div>
   </div>
 
+
+  <!-- ═══════════════════ MODAL: TCS ═══════════════════ -->
   <div class="modal fade" id="tcsModal" tabindex="-1">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h6 class="modal-title">🧾 Record TCS</h6>
-          <button
-            type="button"
-            class="btn-close"
-            data-bs-dismiss="modal"
-          ></button>
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content vod-modal">
+        <div class="vod-modal-header">
+          <div class="vod-modal-title"><i class="bi bi-receipt"></i> Record TCS</div>
+          <button type="button" class="vod-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
         </div>
-        <div class="modal-body small">
-          <div class="form-check mb-3">
-            <input
-              id="buyerTcsCutManufacture"
-              type="checkbox"
-              class="form-check-input"
-              [(ngModel)]="tcsForm.buyerTcsDeducted"
-            />
-            <label class="form-check-label" for="buyerTcsCutManufacture">
-              Buyer ne TCS cut kiya hai
-            </label>
+        <div class="vod-modal-body">
+          <div class="vod-form-field vod-form-field--check">
+            <input id="buyerTcsCutManufacture" type="checkbox" class="vod-checkbox" [(ngModel)]="tcsForm.buyerTcsDeducted" />
+            <label class="vod-label" for="buyerTcsCutManufacture">Buyer ne TCS cut kiya hai</label>
           </div>
-          <div class="mb-3">
-            <label class="form-label">TCS Base (Excl GST)</label>
-            <input
-              type="number"
-              class="form-control form-control-sm"
-              [ngModel]="getTcsBaseAmountExcludingGst()"
-              disabled
-            />
-            <div class="form-text">TCS hamesha GST ke bina amount par calculate hoga.</div>
+          <div class="vod-form-field">
+            <label class="vod-label">TCS Base (Excl GST)</label>
+            <input type="number" class="vod-input" [ngModel]="getTcsBaseAmountExcludingGst()" disabled />
+            <span class="vod-hint">TCS hamesha GST ke bina amount par calculate hoga.</span>
           </div>
-          <div class="mb-3">
-            <label class="form-label">TCS %</label>
-            <input
-              type="number"
-              class="form-control form-control-sm"
-              [(ngModel)]="tcsForm.ratePercent"
-              [disabled]="!tcsForm.buyerTcsDeducted"
-              min="0"
-              step="0.01"
-              placeholder="Enter TCS percentage"
-            />
+          <div class="vod-form-field">
+            <label class="vod-label">TCS %</label>
+            <input type="number" class="vod-input" [(ngModel)]="tcsForm.ratePercent"
+                   [disabled]="!tcsForm.buyerTcsDeducted" min="0" step="0.01" placeholder="Enter TCS percentage" />
           </div>
-          <div class="mb-3">
-            <label class="form-label">TCS Amount (Auto)</label>
-            <input
-              type="number"
-              class="form-control form-control-sm"
-              [ngModel]="getTcsComputedAmount()"
-              disabled
-            />
+          <div class="vod-form-field">
+            <label class="vod-label">TCS Amount (Auto)</label>
+            <input type="number" class="vod-input" [ngModel]="getTcsComputedAmount()" disabled />
           </div>
-          <div class="mb-2">
-            <label class="form-label">Note (optional)</label>
-            <textarea
-              class="form-control form-control-sm"
-              rows="2"
-              [(ngModel)]="tcsForm.note"
-              placeholder="Optional remark for accounts"
-            ></textarea>
+          <div class="vod-form-field">
+            <label class="vod-label">Note <span class="vod-optional">(optional)</span></label>
+            <textarea class="vod-input vod-textarea" rows="2" [(ngModel)]="tcsForm.note"
+                      placeholder="Optional remark for accounts"></textarea>
           </div>
         </div>
-        <div class="modal-footer">
-          <button
-            class="btn btn-secondary btn-sm"
-            data-bs-dismiss="modal"
-          >
-            Cancel
-          </button>
-          <button
-            class="btn btn-dark btn-sm"
-            (click)="saveTcsRecord()"
-            data-bs-dismiss="modal"
-          >
-            Save TCS
-          </button>
+        <div class="vod-modal-footer">
+          <button class="vod-btn vod-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+          <button class="vod-btn vod-btn--primary" (click)="saveTcsRecord()" data-bs-dismiss="modal">Save TCS</button>
         </div>
       </div>
     </div>
   </div>
 
+
+  <!-- ═══════════════════ MODAL: PARTIAL DISPATCH ═══════════════════ -->
   @if (showPartialDispatchModal && order) {
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5)">
+    <div class="modal fade show d-block vod-modal-overlay" tabindex="-1">
       <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h6 class="modal-title">Partial dispatch</h6>
-            <button type="button" class="btn-close" (click)="closePartialDispatchModal()"></button>
+        <div class="modal-content vod-modal">
+          <div class="vod-modal-header">
+            <div class="vod-modal-title"><i class="bi bi-box-seam"></i> Partial Dispatch</div>
+            <button type="button" class="vod-modal-close" (click)="closePartialDispatchModal()"><i class="bi bi-x-lg"></i></button>
           </div>
-          <div class="modal-body small">
-            <p class="text-muted mb-1">
-              Ship up to <strong>available stock</strong> per line (FIFO — oldest orders dispatched first).
+          <div class="vod-modal-body">
+            <div class="vod-alert vod-alert--info">
+              Ship up to <strong>available stock</strong> per line (FIFO — oldest orders first).
               Each wave generates a separate tax invoice (<code>-D01</code>, <code>-D02</code>, …).
-              Final wave sets status <strong>Dispatched</strong> and clears the pending-stock flag.
-            </p>
-            <p class="text-muted small mb-2">
-              Lines marked <span class="badge bg-warning text-dark">Awaiting stock</span> have no inventory yet — add stock to the product first, then come back here to dispatch.
-            </p>
-            <div class="table-responsive">
-              <table class="table table-sm align-middle">
+            </div>
+            <div class="vod-alert vod-alert--warning">
+              Lines marked <strong>Awaiting stock</strong> have no inventory yet — add stock to the product first.
+            </div>
+            <div class="vod-table-wrap">
+              <table class="vod-table">
                 <thead>
                   <tr>
                     <th>Product</th>
                     <th class="text-end">Pending</th>
                     <th class="text-end">Max now</th>
-                    <th class="text-end">Ship</th>
+                    <th class="text-end">Ship qty</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (item of order.items; track $index) {
                     @if (remainingQtyForItemIndex($index) > 0) {
-                      <tr [class.table-secondary]="maxShippableNow($index) === 0" [class.text-muted]="maxShippableNow($index) === 0">
+                      <tr [class.vod-table-row--muted]="maxShippableNow($index) === 0">
                         <td>
                           {{ item.name }}
-                          @if (item.selectedSize) { <span class="badge bg-light text-dark ms-1">{{ item.selectedSize }}</span> }
+                          @if (item.selectedSize) {
+                            <span class="vod-size-badge">{{ item.selectedSize }}</span>
+                          }
                           @if (maxShippableNow($index) === 0) {
-                            <span class="badge bg-warning text-dark ms-1">Awaiting stock</span>
+                            <span class="vod-stock-badge">Awaiting stock</span>
                           }
                         </td>
                         <td class="text-end">{{ remainingQtyForItemIndex($index) }}</td>
-                        <td class="text-end fw-semibold" [class.text-success]="maxShippableNow($index) > 0" [class.text-danger]="maxShippableNow($index) === 0">
+                        <td class="text-end"
+                            [class.vod-color-success]="maxShippableNow($index) > 0"
+                            [class.vod-color-danger]="maxShippableNow($index) === 0">
                           {{ maxShippableNow($index) }}
                         </td>
-                        <td class="text-end" style="max-width: 6rem">
-                          <input
-                            type="number"
-                            class="form-control form-control-sm text-end"
-                            min="0"
-                            [max]="maxShippableNow($index)"
-                            [(ngModel)]="partialDispatchQty[$index]"
-                            [disabled]="maxShippableNow($index) === 0"
-                          />
+                        <td class="text-end" style="max-width:80px;">
+                          <input type="number" class="vod-input vod-input--sm text-end"
+                                 min="0" [max]="maxShippableNow($index)"
+                                 [(ngModel)]="partialDispatchQty[$index]"
+                                 [disabled]="maxShippableNow($index) === 0" />
                         </td>
                       </tr>
                     }
@@ -1127,26 +918,23 @@
                 </tbody>
               </table>
             </div>
-            <div class="row g-2 mt-2">
-              <div class="col-md-6">
-                <label class="form-label">Tracking no. <span class="text-muted">(optional)</span></label>
-                <input class="form-control form-control-sm" [(ngModel)]="partialDispatchTracking.trackingNumber" />
+            <div class="vod-form-row">
+              <div class="vod-form-field">
+                <label class="vod-label">Tracking No <span class="vod-optional">(optional)</span></label>
+                <input class="vod-input" [(ngModel)]="partialDispatchTracking.trackingNumber" />
               </div>
-              <div class="col-md-6">
-                <label class="form-label">Tracking link <span class="text-muted">(optional)</span></label>
-                <input class="form-control form-control-sm" [(ngModel)]="partialDispatchTracking.trackingLink" />
+              <div class="vod-form-field">
+                <label class="vod-label">Tracking Link <span class="vod-optional">(optional)</span></label>
+                <input class="vod-input" [(ngModel)]="partialDispatchTracking.trackingLink" />
               </div>
             </div>
           </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-light btn-sm" (click)="closePartialDispatchModal()">Cancel</button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              (click)="submitPartialDispatch()"
-              [disabled]="savingPartialDispatch"
-            >
-              {{ savingPartialDispatch ? "Saving…" : "Save & download invoice" }}
+          <div class="vod-modal-footer">
+            <button type="button" class="vod-btn vod-btn--ghost" (click)="closePartialDispatchModal()">Cancel</button>
+            <button type="button" class="vod-btn vod-btn--primary"
+                    (click)="submitPartialDispatch()" [disabled]="savingPartialDispatch">
+              <i class="bi bi-download"></i>
+              {{ savingPartialDispatch ? 'Saving…' : 'Save & Download Invoice' }}
             </button>
           </div>
         </div>
@@ -1154,225 +942,165 @@
     </div>
   }
 
-  <!-- Tracking Details Modal -->
+
+  <!-- ═══════════════════ MODAL: TRACKING / BILTY ═══════════════════ -->
   @if (showTrackingModal) {
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+    <div class="modal fade show d-block vod-modal-overlay" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h6 class="modal-title">
-              @if (dispatchModalMode === 'bilty-only') {
-                🚚 Bilty &amp; transport details
-              } @else {
-                🚚 Courier tracking (dispatch)
-              }
-            </h6>
-            <button
-              type="button"
-              class="btn-close"
-              (click)="closeTrackingModal()"
-            ></button>
+        <div class="modal-content vod-modal">
+          <div class="vod-modal-header">
+            <div class="vod-modal-title">
+              <i class="bi bi-truck"></i>
+              {{ dispatchModalMode === 'bilty-only' ? 'Bilty & Transport Details' : 'Courier Tracking (Dispatch)' }}
+            </div>
+            <button type="button" class="vod-modal-close" (click)="closeTrackingModal()"><i class="bi bi-x-lg"></i></button>
           </div>
-          <div class="modal-body small">
+          <div class="vod-modal-body">
+
             @if (dispatchModalMode === 'bilty-only') {
-              <div class="mb-3">
-                <label class="form-label">Bilty entry</label>
-                <select
-                  class="form-select form-select-sm"
-                  [ngModel]="selectedBiltyDispatchIdx"
-                  (ngModelChange)="onBiltyEntrySelectionChange($event)"
-                >
+
+              <!-- Bilty entry selector -->
+              <div class="vod-form-field">
+                <label class="vod-label">Bilty Entry</label>
+                <select class="vod-select vod-select--full"
+                        [ngModel]="selectedBiltyDispatchIdx"
+                        (ngModelChange)="onBiltyEntrySelectionChange($event)">
                   <option [ngValue]="-1">+ Add new bilty</option>
                   @for (b of biltyDispatches; track $index) {
-                    <option [ngValue]="$index">
-                      Bilty #{{ $index + 1 }}{{ b?.biltyInvoiceNumber ? ' - ' + b.biltyInvoiceNumber : '' }}
-                    </option>
+                    <option [ngValue]="$index">Bilty #{{ $index + 1 }}{{ b?.biltyInvoiceNumber ? ' - ' + b.biltyInvoiceNumber : '' }}</option>
                   }
                 </select>
-                <div class="form-text">Existing bilty select karke received status edit kar sakte ho.</div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">Courier / Transport Name</label>
-                <input
-                  type="text"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.transporterName"
-                  placeholder="e.g. FastTrack Logistics"
-                />
+              <div class="vod-form-field">
+                <label class="vod-label">Courier / Transport Name</label>
+                <input type="text" class="vod-input" [(ngModel)]="trackingData.transporterName" placeholder="e.g. FastTrack Logistics" />
               </div>
-              <div class="row g-2 mb-3">
-                <div class="col-6">
-                  <label class="form-label">Transport GST No</label>
-                  <input
-                    type="text"
-                    class="form-control form-control-sm"
-                    [(ngModel)]="trackingData.transporterGstNo"
-                    placeholder="GST of transporter"
-                  />
+              <div class="vod-form-row">
+                <div class="vod-form-field">
+                  <label class="vod-label">Transport GST No</label>
+                  <input type="text" class="vod-input" [(ngModel)]="trackingData.transporterGstNo" placeholder="GST of transporter" />
                 </div>
-                <div class="col-6">
-                  <label class="form-label">LR / Bilty No</label>
-                  <input
-                    type="text"
-                    class="form-control form-control-sm"
-                    [(ngModel)]="trackingData.lrNo"
-                    placeholder="LR/Bilty number"
-                  />
+                <div class="vod-form-field">
+                  <label class="vod-label">LR / Bilty No</label>
+                  <input type="text" class="vod-input" [(ngModel)]="trackingData.lrNo" placeholder="LR/Bilty number" />
                 </div>
               </div>
+
               @if (order?.address || order?.city || order?.state || order?.pin || order?.phone) {
-                <div class="mb-3 small border rounded p-2 bg-light">
-                  <div class="fw-semibold mb-1">Shipping address (bilty consignment)</div>
-                  <div class="text-muted">
-                    @if (order.address) {
-                      <div>{{ order.address }}</div>
-                    }
+                <div class="vod-info-box">
+                  <div class="vod-info-box-label">Shipping Address (Bilty Consignment)</div>
+                  <div class="vod-info-box-text">
+                    @if (order.address) { <div>{{ order.address }}</div> }
                     @if (order.city || order.state || order.pin) {
-                      <div>
-                        {{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}
-                      </div>
+                      <div>{{ order.city }}{{ order.city && order.state ? ', ' : '' }}{{ order.state }}{{ order.pin ? ' – ' + order.pin : '' }}</div>
                     }
-                    @if (order.phone) {
-                      <div>Phone: {{ order.phone }}</div>
-                    }
+                    @if (order.phone) { <div>Phone: {{ order.phone }}</div> }
                   </div>
                 </div>
               }
-              <div class="mb-3">
-                <label class="form-label">Tax Invoice (Bilty reference)</label>
-                <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyInvoiceNumber">
+
+              <div class="vod-form-field">
+                <label class="vod-label">Tax Invoice (Bilty Reference)</label>
+                <select class="vod-select vod-select--full" [(ngModel)]="trackingData.biltyInvoiceNumber">
                   <option value="">Select tax invoice</option>
                   @for (inv of biltyInvoiceOptions; track inv.value) {
                     <option [value]="inv.value">{{ inv.label }}</option>
                   }
                 </select>
               </div>
-              <div class="mb-3">
-                <label class="form-label">Select Bilty Document</label>
-                <input
-                  id="biltyFileInput"
-                  type="file"
-                  class="d-none"
-                  accept="image/*,application/pdf"
-                  (change)="onBiltyFileSelected($event)"
-                />
-                <div class="d-flex gap-2 mb-2">
-                  <button type="button" class="btn btn-outline-secondary btn-sm" (click)="triggerBiltyFileUpload()" [disabled]="uploadingBiltyFile">
-                    {{ uploadingBiltyFile ? 'Uploading...' : 'Upload Bilty File' }}
+
+              <div class="vod-form-field">
+                <label class="vod-label">Bilty Document</label>
+                <input id="biltyFileInput" type="file" class="d-none"
+                       accept="image/*,application/pdf" (change)="onBiltyFileSelected($event)" />
+                <div class="vod-file-row">
+                  <button type="button" class="vod-btn vod-btn--outline vod-btn--sm"
+                          (click)="triggerBiltyFileUpload()" [disabled]="uploadingBiltyFile">
+                    <i class="bi bi-upload"></i>
+                    {{ uploadingBiltyFile ? 'Uploading…' : 'Upload Bilty File' }}
                   </button>
                   @if (trackingData.biltyUrl) {
-                    <a class="btn btn-outline-primary btn-sm" [href]="trackingData.biltyUrl" target="_blank">View selected</a>
+                    <a class="vod-btn vod-btn--outline vod-btn--sm" [href]="trackingData.biltyUrl" target="_blank">
+                      <i class="bi bi-eye"></i> View
+                    </a>
                   }
                 </div>
                 @if (biltyUploadError) {
-                  <div class="text-danger small mb-2">{{ biltyUploadError }}</div>
+                  <div class="vod-alert vod-alert--danger">{{ biltyUploadError }}</div>
                 }
-                <select
-                  class="form-select form-select-sm"
-                  [ngModel]="trackingData.biltyUrl"
-                  (ngModelChange)="onBiltySelection($event)"
-                >
+                <select class="vod-select vod-select--full"
+                        [ngModel]="trackingData.biltyUrl" (ngModelChange)="onBiltySelection($event)">
                   <option value="">Select uploaded bilty (optional)</option>
                   @for (att of biltyAttachments; track att.url) {
                     <option [value]="att.url">{{ att.name }}</option>
                   }
                 </select>
               </div>
-              <div class="row g-2 mb-3">
-                <div class="col-6">
-                  <label class="form-label">Bilty status</label>
-                  <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyStatus">
+
+              <div class="vod-form-row">
+                <div class="vod-form-field">
+                  <label class="vod-label">Bilty Status</label>
+                  <select class="vod-select vod-select--full" [(ngModel)]="trackingData.biltyStatus">
                     <option value="pending">Pending</option>
                     <option value="not_received">Dispatched</option>
                     <option value="received">Received</option>
                   </select>
                 </div>
-                <div class="col-6">
-                  <label class="form-label">Dispatch mode</label>
-                  <select class="form-select form-select-sm" [(ngModel)]="trackingData.biltyDispatchMode">
+                <div class="vod-form-field">
+                  <label class="vod-label">Dispatch Mode</label>
+                  <select class="vod-select vod-select--full" [(ngModel)]="trackingData.biltyDispatchMode">
                     <option value="courier">Courier</option>
-                    <option value="by_hand">By hand</option>
+                    <option value="by_hand">By Hand</option>
                   </select>
                 </div>
               </div>
-              <div class="mb-3">
-                <label class="form-label">Bilty tracking number <span class="text-muted">(optional)</span></label>
-                <input
-                  type="text"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.biltyTrackingNumber"
-                  placeholder="LR / transporter tracking number"
-                />
+
+              <div class="vod-form-field">
+                <label class="vod-label">Bilty Tracking Number <span class="vod-optional">(optional)</span></label>
+                <input type="text" class="vod-input" [(ngModel)]="trackingData.biltyTrackingNumber" placeholder="LR / transporter tracking number" />
               </div>
-              <div class="mb-3">
-                <label class="form-label">Bilty tracking link <span class="text-muted">(optional)</span></label>
-                <input
-                  type="url"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.biltyTrackingLink"
-                  placeholder="https://..."
-                />
+              <div class="vod-form-field">
+                <label class="vod-label">Bilty Tracking Link <span class="vod-optional">(optional)</span></label>
+                <input type="url" class="vod-input" [(ngModel)]="trackingData.biltyTrackingLink" placeholder="https://…" />
               </div>
-              <div class="alert alert-info small mb-0">
-                <strong>Note:</strong> Bilty save karne se order status same rehta hai (<strong>{{ order?.status || 'Current status' }}</strong>). Email customer ke address par jayegi — bilty is shipping address ke liye. Courier dispatch tracking alag hai (Dispatched par).
+
+              <div class="vod-alert vod-alert--info">
+                <i class="bi bi-info-circle"></i>
+                Bilty save karne se order status same rehta hai (<strong>{{ order?.status || 'Current status' }}</strong>).
               </div>
+
             } @else {
-              <div class="mb-3">
-                <label class="form-label">Tracking Number <span class="text-muted">(required — at least one)</span></label>
-                <input
-                  type="text"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.trackingNumber"
-                  placeholder="Enter tracking number"
-                />
+              <!-- Simple dispatch tracking -->
+              <div class="vod-form-field">
+                <label class="vod-label">Tracking Number <span class="vod-optional">(required — at least one)</span></label>
+                <input type="text" class="vod-input" [(ngModel)]="trackingData.trackingNumber" placeholder="Enter tracking number" />
               </div>
-              <div class="mb-3">
-                <label class="form-label">Tracking Link</label>
-                <input
-                  type="url"
-                  class="form-control form-control-sm"
-                  [(ngModel)]="trackingData.trackingLink"
-                  placeholder="https://tracking.example.com/..."
-                />
+              <div class="vod-form-field">
+                <label class="vod-label">Tracking Link</label>
+                <input type="url" class="vod-input" [(ngModel)]="trackingData.trackingLink" placeholder="https://tracking.example.com/…" />
               </div>
-              <div class="alert alert-info small mb-0">
-                <strong>Note:</strong> Save par order <strong>Dispatched</strong> hoga aur customer ko courier tracking email jayegi.
+              <div class="vod-alert vod-alert--info">
+                <i class="bi bi-info-circle"></i>
+                Save par order <strong>Dispatched</strong> hoga aur customer ko courier tracking email jayegi.
               </div>
             }
+
           </div>
-          <div class="modal-footer">
-            <button
-              class="btn btn-secondary btn-sm"
-              (click)="closeTrackingModal()"
-              [disabled]="savingTracking"
-            >
-              Cancel
-            </button>
+          <div class="vod-modal-footer">
+            <button class="vod-btn vod-btn--ghost" (click)="closeTrackingModal()" [disabled]="savingTracking">Cancel</button>
             @if (dispatchModalMode === 'bilty-only') {
-              <button
-                class="btn btn-primary btn-sm"
-                type="button"
-                (click)="saveBiltyOnlyDetails()"
-                [disabled]="savingTracking || !canSaveBiltyOnlyDetails"
-              >
-                @if (savingTracking) {
-                  <span>Saving...</span>
-                } @else {
-                  <span>Save &amp; email Bilty</span>
-                }
+              <button class="vod-btn vod-btn--primary" type="button"
+                      (click)="saveBiltyOnlyDetails()"
+                      [disabled]="savingTracking || !canSaveBiltyOnlyDetails">
+                <i class="bi bi-floppy"></i>
+                {{ savingTracking ? 'Saving…' : 'Save & Email Bilty' }}
               </button>
             } @else {
-              <button
-                class="btn btn-primary btn-sm"
-                type="button"
-                (click)="saveTrackingDetails()"
-                [disabled]="savingTracking || !canSaveDispatchDetails"
-              >
-                @if (savingTracking) {
-                  <span>Saving...</span>
-                } @else {
-                  <span>Save &amp; Dispatch</span>
-                }
+              <button class="vod-btn vod-btn--primary" type="button"
+                      (click)="saveTrackingDetails()"
+                      [disabled]="savingTracking || !canSaveDispatchDetails">
+                <i class="bi bi-truck"></i>
+                {{ savingTracking ? 'Saving…' : 'Save & Dispatch' }}
               </button>
             }
           </div>
@@ -1380,4 +1108,5 @@
       </div>
     </div>
   }
-</div>
+
+</div><!-- /vod-wrap -->

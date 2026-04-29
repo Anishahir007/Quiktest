@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import {
   Firestore, collection, query, orderBy, doc, getDoc, getDocs,
   limit, startAfter, where, getCountFromServer,
@@ -11,10 +11,11 @@ import { DynamicTableComponent } from '../dynamic-table/dynamic-table.component'
 import { AuthService } from '../../services/auth.service';
 import { getOrderPaymentStatusLabel } from '../orders/order-payment-status.util';
 
+
 @Component({
   selector: 'app-orders',
   standalone: true,
-  imports: [CommonModule, FormsModule, DynamicTableComponent],
+  imports: [CommonModule, FormsModule, DynamicTableComponent, RouterLink],
   templateUrl: './orders.component.html',
   styleUrls: ['./orders.component.css']
 })
@@ -27,6 +28,22 @@ export class OrdersComponent implements OnInit {
   isLoading = false;
 
   kpiFilter: 'all' | 'pending' | 'pendingStock' = 'all';
+
+  // ─── Mobile search ────────────────────────────────────────────────────────
+  mobileSearchQuery = '';
+
+  get totalPages(): number {
+    return Math.max(1, Math.ceil(this.totalOrders / this.pageSize));
+  }
+
+  /** Delegate mobile search to the existing onQueryChange pipeline */
+  onMobileSearch(query: string): void {
+    this.activeSearchText = query;
+    this.pageCursors = [];
+    this.currentPageIndex = 0;
+    this.loadTotalCount();
+    this.loadPage(0);
+  }
 
   orderSummary = {
     total: { count: 0, delta: 0 },
@@ -41,14 +58,14 @@ export class OrdersComponent implements OnInit {
   };
 
   rowRouteBase = '';
+  rowRouteBaseNew=''
   addOrderRoute = '';
   userRole: string | null = null;
   storeType: 'retailer' | 'manufacturer' | 'wholesaler' | string = 'retailer';
 
-  /** KPI client-side filter on current page's orders */
   get displayOrders(): any[] {
     if (this.kpiFilter === 'pendingStock') return this.orders.filter(o => this.hasPendingStockFlag(o));
-    if (this.kpiFilter === 'pending') return this.orders.filter(o => this.isPendingStatus((o.status || '').toLowerCase()));
+    if (this.kpiFilter === 'pending')      return this.orders.filter(o => this.isPendingStatus((o.status || '').toLowerCase()));
     return this.orders;
   }
 
@@ -61,18 +78,15 @@ export class OrdersComponent implements OnInit {
     return (order.status || '').toLowerCase().includes('partially dispatch');
   }
 
-  /** Cursor for each page */
   private pageCursors: QueryDocumentSnapshot<DocumentData>[] = [];
 
-  /** Active filter state */
-  private activeStatusFilter = '';
-  private activePaymentFilter = '';
-  private activeChannelFilter = '';
-  private activeFromDate = '';
-  private activeToDate = '';
-  private activeSearchText = '';
-  private activeAgentFilter = '';
-  /** Client-side on loaded page only (not a Firestore field). */
+  private activeStatusFilter      = '';
+  private activePaymentFilter     = '';
+  private activeChannelFilter     = '';
+  private activeFromDate          = '';
+  private activeToDate            = '';
+  private activeSearchText        = '';
+  private activeAgentFilter       = '';
   private activePaymentStatusFilter = '';
 
   tableColumns: Array<{ label: string; field: string }> = [];
@@ -85,15 +99,8 @@ export class OrdersComponent implements OnInit {
   }[] = [];
 
   defaultOrderVisibleColumns: string[] = [
-    'id',
-    'createdAt',
-    'customerName',
-    'subtotal',
-    'total',
-    'paymentStatusLabel',
-    'status',
-    'dispatchProgress',
-    'itemCount'
+    'id', 'createdAt', 'customerName', 'subtotal', 'total',
+    'paymentStatusLabel', 'status', 'dispatchProgress', 'itemCount'
   ];
 
   orderActions: Array<{
@@ -108,6 +115,7 @@ export class OrdersComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private firestore: Firestore,
+    private router: Router,
     private authSvc: AuthService
   ) {}
 
@@ -116,8 +124,9 @@ export class OrdersComponent implements OnInit {
     if (!slug) { alert('Invalid store ID'); return; }
     this.storeId = slug;
 
-    this.rowRouteBase = `stores/${this.storeId}/orders/view`;
-    this.addOrderRoute = `/stores/${this.storeId}/orders/add`;
+  this.rowRouteBase  = `stores/${this.storeId}/orders/view`;
+  this.rowRouteBaseNew = 'view';
+  this.addOrderRoute = `/stores/${this.storeId}/orders/add`;
 
     this.setupOrderActions();
     await this.loadUserRole();
@@ -139,28 +148,26 @@ export class OrdersComponent implements OnInit {
       if (!storeSnap.exists()) return;
       const data: any = storeSnap.data();
       const type = String(data?.type || data?.storeType || data?.businessType || '').toLowerCase();
-      if (type.includes('manufactur')) this.storeType = 'manufacturer';
+      if (type.includes('manufactur'))  this.storeType = 'manufacturer';
       else if (type.includes('wholesale')) this.storeType = 'wholesaler';
       else this.storeType = 'retailer';
-    } catch {
-      this.storeType = 'retailer';
-    }
+    } catch { this.storeType = 'retailer'; }
   }
 
   private configureTableColumns(): void {
     const baseColumns: Array<{ label: string; field: string }> = [
-      { label: 'Order ID', field: 'id' },
-      { label: 'Date', field: 'createdAt' },
-      { label: 'Customer', field: 'customerName' },
-      { label: 'Channel', field: 'channel' },
-      { label: 'Payment Method', field: 'paymentMethod' },
-      { label: 'Payment status', field: 'paymentStatusLabel' },
-      { label: 'Subtotal (₹)', field: 'subtotal' },
-      { label: 'Discount (₹)', field: 'discount' },
-      { label: 'Tax (₹)', field: 'taxTotal' },
-      { label: 'Total (₹)', field: 'total' },
-      { label: 'Status', field: 'status' },
-      { label: 'Items', field: 'itemCount' }
+      { label: 'Order ID',        field: 'id' },
+      { label: 'Date',            field: 'createdAt' },
+      { label: 'Customer',        field: 'customerName' },
+      { label: 'Channel',         field: 'channel' },
+      { label: 'Payment Method',  field: 'paymentMethod' },
+      { label: 'Payment status',  field: 'paymentStatusLabel' },
+      { label: 'Subtotal (₹)',    field: 'subtotal' },
+      { label: 'Discount (₹)',    field: 'discount' },
+      { label: 'Tax (₹)',         field: 'taxTotal' },
+      { label: 'Total (₹)',       field: 'total' },
+      { label: 'Status',          field: 'status' },
+      { label: 'Items',           field: 'itemCount' }
     ];
     if (this.isManufacturerStore) {
       baseColumns.splice(3, 0, { label: 'Agent', field: 'agentName' });
@@ -197,26 +204,22 @@ export class OrdersComponent implements OnInit {
   private round(value: number): number { return Math.round(value * 100) / 100; }
   private money(n: any) { return this.round(Number(n || 0)); }
 
-  // ─── Count ────────────────────────────────────────────────────────────────
   private async loadTotalCount(): Promise<void> {
     try {
       const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
       const snap = await getCountFromServer(query(ordersRef));
       this.totalOrders = snap.data().count;
       this.orderSummary.total.count = this.totalOrders;
-    } catch (e) {
-      console.error('Failed to get order count', e);
-    }
+    } catch (e) { console.error('Failed to get order count', e); }
   }
 
-  // ─── Cursor-based pagination ───────────────────────────────────────────────
   async loadPage(pageIndex: number): Promise<void> {
     this.isLoading = true;
     try {
-      const ordersRef = collection(this.firestore, `stores/${this.storeId}/orders`);
+      const ordersRef  = collection(this.firestore, `stores/${this.storeId}/orders`);
       const constraints: QueryConstraint[] = [orderBy('createdAt', 'desc')];
 
-      if (this.activeStatusFilter) constraints.push(where('status', '==', this.activeStatusFilter));
+      if (this.activeStatusFilter)  constraints.push(where('status', '==', this.activeStatusFilter));
       if (this.activePaymentFilter) constraints.push(where('paymentMethod', '==', this.activePaymentFilter));
       if (this.activeChannelFilter) constraints.push(where('channel', '==', this.activeChannelFilter));
 
@@ -241,7 +244,6 @@ export class OrdersComponent implements OnInit {
         this.pageCursors[pageIndex] = snap.docs[snap.docs.length - 1];
       }
 
-      // Keep Firestore document id as primary row id (payload `id` must not override this).
       let orders = snap.docs.map(d => this.normalizeOrder({ ...d.data(), id: d.id }));
 
       if (this.activeSearchText) {
@@ -257,7 +259,11 @@ export class OrdersComponent implements OnInit {
         orders = orders.filter(o => String(o.agentName || '').toLowerCase().includes(a));
       }
 
-      this.orders = orders;
+   this.orders = orders.sort((a, b) => {
+  const aTime = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+  const bTime = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+  return bTime - aTime;
+});
       this.currentPageIndex = pageIndex;
       this.computeOrderSummary();
     } catch (e: any) {
@@ -269,55 +275,57 @@ export class OrdersComponent implements OnInit {
         this.activeChannelFilter = '';
         await this.loadPage(0);
       }
-    } finally {
-      this.isLoading = false;
-    }
+    } finally { this.isLoading = false; }
   }
 
   onPageChange(event: { pageIndex: number; pageSize: number }): void {
     this.loadPage(event.pageIndex);
   }
 
-  onQueryChange(event: { searchText: string; columnFilters: any; fromDate: string; toDate: string }): void {
-    this.activeSearchText = event.searchText || '';
-    this.activeFromDate = event.fromDate || '';
-    this.activeToDate = event.toDate || '';
-    this.activeStatusFilter = event.columnFilters?.['status'] || '';
-    this.activePaymentFilter = event.columnFilters?.['paymentMethod'] || '';
-    this.activeChannelFilter = event.columnFilters?.['channel'] || '';
-    this.activeAgentFilter = event.columnFilters?.['agentName'] || '';
-    this.activePaymentStatusFilter =
-      event.columnFilters?.['paymentStatusLabel'] || '';
+  /** Also called by mobile pagination buttons with a plain number */
+  onPageChangeMobile(pageIndex: number): void {
+    this.loadPage(pageIndex);
+  }
 
-    this.pageCursors = [];
+  onQueryChange(event: { searchText: string; columnFilters: any; fromDate: string; toDate: string }): void {
+    this.activeSearchText       = event.searchText || '';
+    this.activeFromDate         = event.fromDate   || '';
+    this.activeToDate           = event.toDate     || '';
+    this.activeStatusFilter     = event.columnFilters?.['status']            || '';
+    this.activePaymentFilter    = event.columnFilters?.['paymentMethod']     || '';
+    this.activeChannelFilter    = event.columnFilters?.['channel']           || '';
+    this.activeAgentFilter      = event.columnFilters?.['agentName']         || '';
+    this.activePaymentStatusFilter = event.columnFilters?.['paymentStatusLabel'] || '';
+
+    this.pageCursors     = [];
     this.currentPageIndex = 0;
     this.loadTotalCount();
     this.loadPage(0);
   }
 
-  // ─── Normalization ────────────────────────────────────────────────────────
+  // ─── Normalisation ────────────────────────────────────────────────────────
   normalizeOrder(order: any): any {
     if (order.customer && !order.firstName) {
       const c = order.customer;
       Object.assign(order, {
-        firstName: c.firstName || '',
-        lastName: c.lastName || '',
-        email: c.email || '',
-        phone: c.phone || '',
-        city: c.city || '',
-        state: c.state || '',
-        address: order.address || c.address || '',
-        pin: order.pin || c.pin || ''
+        firstName:  c.firstName || '',
+        lastName:   c.lastName  || '',
+        email:      c.email     || '',
+        phone:      c.phone     || '',
+        city:       c.city      || '',
+        state:      c.state     || '',
+        address:    order.address || c.address || '',
+        pin:        order.pin   || c.pin || ''
       });
     }
 
-    const fullName = `${order.firstName || ''} ${order.lastName || ''}`.trim();
-    const netSubtotal = this.money(order.subtotal);
-    const discount = this.money(order.discount || 0);
-    const taxTotal = this.money(order.tax?.total || 0);
-    const total = this.money(order.total);
-    const itemCount = this.getItemCount(order);
-    const dispatch = this.computeDispatchProgress(order);
+    const fullName     = `${order.firstName || ''} ${order.lastName || ''}`.trim();
+    const netSubtotal  = this.money(order.subtotal);
+    const discount     = this.money(order.discount || 0);
+    const taxTotal     = this.money(order.tax?.total || 0);
+    const total        = this.money(order.total);
+    const itemCount    = this.getItemCount(order);
+    const dispatch     = this.computeDispatchProgress(order);
     const biltyStatusLabel = this.getBiltyStatusLabel(order);
 
     const createdAt: Date | null =
@@ -328,26 +336,26 @@ export class OrdersComponent implements OnInit {
     return {
       ...order,
       createdAt,
-      customerName: fullName || order.customerName || '—',
-      agentName: String(order.agentName || order.assignedToName || order.assignedTo || '').trim() || '—',
-      channel: order.channel || 'Manual',
-      paymentMethod: order.paymentMethod || 'Unknown',
-      subtotal: netSubtotal,
+      customerName:      fullName || order.customerName || '—',
+      agentName:         String(order.agentName || order.assignedToName || order.assignedTo || '').trim() || '—',
+      channel:           order.channel       || 'Manual',
+      paymentMethod:     order.paymentMethod || 'Unknown',
+      subtotal:          netSubtotal,
       discount,
       taxTotal,
       total,
       itemCount,
-      status: order.status || 'Pending',
+      status:            order.status || 'Pending',
       biltyStatusLabel,
-      dispatchQtyTotal: dispatch.qtyTotal,
+      dispatchQtyTotal:   dispatch.qtyTotal,
       dispatchQtyShipped: dispatch.qtyShipped,
       dispatchProgressPct: dispatch.pct,
       paymentStatusLabel: getOrderPaymentStatusLabel({
         paymentStatus: order.paymentStatus,
-        paidAmount: order.paidAmount,
+        paidAmount:    order.paidAmount,
         total,
-        balance: order.balance,
-        status: order.status
+        balance:       order.balance,
+        status:        order.status
       })
     };
   }
@@ -356,26 +364,18 @@ export class OrdersComponent implements OnInit {
     const items = Array.isArray(order.items) ? order.items : [];
     let qtyTotal = 0, qtyShipped = 0;
     for (const it of items) {
-      qtyTotal += Math.max(0, Number(it.quantity ?? 1));
+      qtyTotal  += Math.max(0, Number(it.quantity         ?? 1));
       qtyShipped += Math.max(0, Number(it.quantityDispatched ?? 0));
     }
-    // Some flows (e.g. draft->challan->convert) persist dispatches without writing
-    // quantityDispatched on each item consistently. Fall back to dispatch waves.
     if (qtyShipped <= 0) {
       const waves = Array.isArray(order.dispatches) ? order.dispatches : [];
       let byWaves = 0;
       for (const w of waves) {
         const direct = Number(w?.dispatchQty || 0);
-        if (direct > 0) {
-          byWaves += Math.max(0, direct);
-          continue;
-        }
+        if (direct > 0) { byWaves += Math.max(0, direct); continue; }
         const waveItems = Array.isArray(w?.items) ? w.items : [];
         for (const wi of waveItems) {
-          byWaves += Math.max(
-            0,
-            Number(wi?.qty ?? wi?.quantity ?? wi?.dispatchQty ?? 0)
-          );
+          byWaves += Math.max(0, Number(wi?.qty ?? wi?.quantity ?? wi?.dispatchQty ?? 0));
         }
       }
       if (byWaves > 0) qtyShipped = byWaves;
@@ -396,10 +396,10 @@ export class OrdersComponent implements OnInit {
     if (entries.length > 0) return entries[entries.length - 1];
     if (order?.biltyUrl || order?.biltyInvoiceNumber || order?.biltyDispatchStatus || order?.biltyReceivedStatus) {
       return {
-        biltyUrl: order?.biltyUrl,
-        biltyInvoiceNumber: order?.biltyInvoiceNumber,
-        biltyDispatchStatus: order?.biltyDispatchStatus,
-        biltyReceivedStatus: order?.biltyReceivedStatus
+        biltyUrl:             order?.biltyUrl,
+        biltyInvoiceNumber:   order?.biltyInvoiceNumber,
+        biltyDispatchStatus:  order?.biltyDispatchStatus,
+        biltyReceivedStatus:  order?.biltyReceivedStatus
       };
     }
     return null;
@@ -410,11 +410,11 @@ export class OrdersComponent implements OnInit {
     const latest = this.getLatestBiltyEntry(order);
     if (!latest) return 'Pending';
     const received = String(latest?.biltyReceivedStatus || '').trim().toLowerCase();
-    if (received === 'received') return 'Received';
+    if (received === 'received')     return 'Received';
     if (received === 'not_received') return 'Not received';
     const dispatch = String(latest?.biltyDispatchStatus || '').trim().toLowerCase();
     if (dispatch === 'not_dispatched') return 'Not dispatched';
-    if (dispatch === 'dispatched') return 'Dispatched';
+    if (dispatch === 'dispatched')     return 'Dispatched';
     return latest?.biltyUrl ? 'Dispatched' : 'Pending';
   }
 
@@ -422,26 +422,19 @@ export class OrdersComponent implements OnInit {
     return order.items?.reduce((sum: number, item: any) => sum + (item.quantity || 1), 0) || 0;
   }
 
-  // ─── Filters (predefined) ─────────────────────────────────────────────────
   generateOrderFilters() {
     const filters: {
-      field: string;
-      label: string;
+      field: string; label: string;
       type: 'select' | 'text' | 'dateRange' | 'multiselect';
       options?: string[];
     }[] = [
-      { field: 'status', label: 'Order Status', type: 'select', options: ['Pending', 'Processing', 'Confirmed', 'Dispatched', 'Partially Dispatched', 'Shipped', 'Delivered', 'Fulfilled', 'Cancelled', 'Returned', 'Draft'] },
-      { field: 'paymentMethod', label: 'Payment Method', type: 'select', options: ['Cash', 'Card', 'UPI', 'Bank Transfer', 'Credit', 'Online', 'Unknown'] },
-      {
-        field: 'paymentStatusLabel',
-        label: 'Payment status',
-        type: 'select',
-        options: ['Pending', 'Partially paid', 'Paid']
-      },
+      { field: 'status',             label: 'Order Status',    type: 'select', options: ['Pending','Processing','Confirmed','Dispatched','Partially Dispatched','Shipped','Delivered','Fulfilled','Cancelled','Returned','Draft'] },
+      { field: 'paymentMethod',      label: 'Payment Method',  type: 'select', options: ['Cash','Card','UPI','Bank Transfer','Credit','Online','Unknown'] },
+      { field: 'paymentStatusLabel', label: 'Payment status',  type: 'select', options: ['Pending','Partially paid','Paid'] },
       ...(this.isManufacturerStore
-        ? [{ field: 'biltyStatusLabel', label: 'Bilty status', type: 'select' as const, options: ['Pending', 'Dispatched', 'Not dispatched', 'Not received', 'Received'] }]
+        ? [{ field: 'biltyStatusLabel', label: 'Bilty status', type: 'select' as const, options: ['Pending','Dispatched','Not dispatched','Not received','Received'] }]
         : []),
-      { field: 'channel', label: 'Channel', type: 'select', options: ['Manual', 'Online', 'WhatsApp', 'Abandoned'] },
+      { field: 'channel',   label: 'Channel',    type: 'select',    options: ['Manual','Online','WhatsApp','Abandoned'] },
       { field: 'createdAt', label: 'Order Date', type: 'dateRange' }
     ];
     if (this.isManufacturerStore) {
@@ -450,32 +443,30 @@ export class OrdersComponent implements OnInit {
     this.orderFilters = filters;
   }
 
-  // ─── Summary ──────────────────────────────────────────────────────────────
   private computeOrderSummary() {
     const weekAgo = this.daysAgo(7);
     let totalDelta = 0, pending = 0, pendingDelta = 0, pendingStock = 0, pendingStockDelta = 0;
     let returned = 0, returnedDelta = 0, abandoned = 0, abandonedDelta = 0;
 
     for (const order of this.orders) {
-      const createdAt = order.createdAt instanceof Date ? order.createdAt : order.createdAt?.toDate?.() || null;
-      const isRecent = !!createdAt && createdAt >= weekAgo;
-      const status = (order.status || '').toLowerCase();
-
-      const pendingFlag = this.isPendingStatus(status);
-      const pendingStockFlag = this.hasPendingStockFlag(order);
-      const returnedFlag = this.isReturnedOrder(order);
+      const createdAt     = order.createdAt instanceof Date ? order.createdAt : order.createdAt?.toDate?.() || null;
+      const isRecent      = !!createdAt && createdAt >= weekAgo;
+      const status        = (order.status || '').toLowerCase();
+      const pendingFlag   = this.isPendingStatus(status);
+      const psFlag        = this.hasPendingStockFlag(order);
+      const returnedFlag  = this.isReturnedOrder(order);
       const abandonedFlag = this.isAbandonedOrder(order);
 
       if (isRecent) {
         totalDelta++;
-        if (pendingFlag) pendingDelta++;
-        if (pendingStockFlag) pendingStockDelta++;
-        if (returnedFlag) returnedDelta++;
+        if (pendingFlag)   pendingDelta++;
+        if (psFlag)        pendingStockDelta++;
+        if (returnedFlag)  returnedDelta++;
         if (abandonedFlag) abandonedDelta++;
       }
-      if (pendingFlag) pending++;
-      if (pendingStockFlag) pendingStock++;
-      if (returnedFlag) returned++;
+      if (pendingFlag)   pending++;
+      if (psFlag)        pendingStock++;
+      if (returnedFlag)  returned++;
       if (abandonedFlag) abandoned++;
     }
 
@@ -487,20 +478,81 @@ export class OrdersComponent implements OnInit {
     const n = this.orders.length;
 
     this.orderSummary = {
-      total: { count: this.totalOrders, delta: totalDelta },
-      pending: { count: pending, delta: pendingDelta },
-      pendingStock: { count: pendingStock, delta: pendingStockDelta },
-      returned: { count: returned, delta: returnedDelta },
-      abandoned: { count: abandoned, delta: abandonedDelta },
+      total:        { count: this.totalOrders, delta: totalDelta },
+      pending:      { count: pending,          delta: pendingDelta },
+      pendingStock: { count: pendingStock,      delta: pendingStockDelta },
+      returned:     { count: returned,          delta: returnedDelta },
+      abandoned:    { count: abandoned,         delta: abandonedDelta },
       stockBreakdown: {
-        pending: sbPending, partial: sbPartial, complete: sbComplete,
-        pendingPct: n ? Math.round((sbPending / n) * 1000) / 10 : 0,
-        partialPct: n ? Math.round((sbPartial / n) * 1000) / 10 : 0,
+        pending:     sbPending,  partial:     sbPartial,    complete:    sbComplete,
+        pendingPct:  n ? Math.round((sbPending  / n) * 1000) / 10 : 0,
+        partialPct:  n ? Math.round((sbPartial  / n) * 1000) / 10 : 0,
         completePct: n ? Math.round((sbComplete / n) * 1000) / 10 : 0
       }
     };
   }
 
+  // ─── Mobile card helpers ──────────────────────────────────────────────────
+
+  /**
+   * Returns a CSS class for the coloured avatar bubble.
+   * Matches against the exact status strings produced by normalizeOrder().
+   */
+  getOrderAvatarClass(order: any): string {
+    const s = (order.status || '').toLowerCase();
+    if (s.includes('deliver') || s.includes('fulfil') || s === 'processed') return 'order-avatar--delivered';
+    if (s.includes('dispatch') && s.includes('partial'))                    return 'order-avatar--dispatched';
+    if (s.includes('dispatch') || s.includes('ship'))                       return 'order-avatar--dispatched';
+    if (s.includes('confirm'))                                              return 'order-avatar--confirmed';
+    if (s.includes('return') || s.includes('cancel'))                       return 'order-avatar--returned';
+    if (s === 'draft')                                                      return 'order-avatar--cancelled';
+    if (s.includes('pending') || s.includes('process') || s.includes('new') || s.includes('await')) return 'order-avatar--pending';
+    return 'order-avatar--default';
+  }
+
+  /**
+   * 1–2 uppercase initials from customerName, or last 2 chars of the order id.
+   */
+  getOrderInitials(order: any): string {
+    const name = String(order.customerName || '').trim().replace(/^—$/, '');
+    if (name) {
+      const parts = name.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      return name.substring(0, 2).toUpperCase();
+    }
+    return String(order.id || '??').slice(-2).toUpperCase();
+  }
+
+  /**
+   * Returns a CSS class for the status pill in row 3 of each card.
+   */
+  getOrderStatusClass(order: any): string {
+    const s = (order.status || '').toLowerCase();
+    if (s.includes('deliver') || s.includes('fulfil') || s === 'processed') return 'status--delivered';
+    if (s.includes('dispatch') && s.includes('partial'))                    return 'status--dispatched';
+    if (s.includes('dispatch') || s.includes('ship'))                       return 'status--dispatched';
+    if (s.includes('confirm'))                                              return 'status--confirmed';
+    if (s.includes('return'))                                               return 'status--returned';
+    if (s.includes('cancel') || s === 'draft')                              return 'status--cancelled';
+    return 'status--pending';
+  }
+
+  /**
+   * Returns payment status pill class.
+   */
+  getPaymentStatusClass(order: any): string {
+    const label = (order.paymentStatusLabel || '').toLowerCase();
+    if (label === 'paid')            return 'pay-status--paid';
+    if (label.includes('partial'))   return 'pay-status--partial';
+    return 'pay-status--pending';
+  }
+
+  // ─── Route helper for action menu ─────────────────────────────────────────
+  getActionRoute(action: any, order: any): string | null {
+    return action.route ? action.route(order) : null;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
   private isPendingStatus(status: string): boolean {
     return ['pending', 'processing', 'awaiting', 'new'].some(flag => status.includes(flag));
   }
@@ -514,7 +566,7 @@ export class OrdersComponent implements OnInit {
   }
 
   private isAbandonedOrder(order: any): boolean {
-    const status = (order.status || '').toLowerCase();
+    const status  = (order.status  || '').toLowerCase();
     const channel = (order.channel || '').toLowerCase();
     return status.includes('abandon') || channel.includes('abandon');
   }
@@ -525,4 +577,10 @@ export class OrdersComponent implements OnInit {
     d.setDate(d.getDate() - days);
     return d;
   }
+
+  navigateToView(orderId: string) {
+  // 'view' matches the path in your orderRoutes: { path: 'view/:id', ... }
+  this.router.navigate(['view', orderId], { relativeTo: this.route });
+}
+
 }

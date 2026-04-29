@@ -1,22 +1,23 @@
 @if (storeId) {
-  <div class="card shadow-sm expense-form-card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <h5 class="mb-0">Add Expense</h5>
-      <small class="text-muted">GST and non-GST expenses</small>
+  <div class="exp-form-page">
+    <div class="exp-form-header">
+      <div>
+        <h1 class="exp-form-title">Add Expense</h1>
+        <p class="exp-form-subtitle">GST and non-GST expenses</p>
+      </div>
     </div>
-    <div class="card-body">
-      <div class="row g-3">
-        <div class="col-md-3">
-          <label class="form-label">Date</label>
-          <input
-            type="date"
-            class="form-control"
-            [(ngModel)]="expenseDate" />
+
+    <div class="exp-form-card expense-form-card">
+      <div class="exp-form-grid">
+
+        <div class="exp-field">
+          <label class="exp-label form-label">Date</label>
+          <input type="date" class="exp-input" [(ngModel)]="expenseDate" />
         </div>
 
-        <div class="col-md-4">
-          <label class="form-label">Expense type</label>
-          <select class="form-select" [(ngModel)]="type" (ngModelChange)="onTypeChange()">
+        <div class="exp-field">
+          <label class="exp-label form-label">Expense type</label>
+          <select class="exp-input" [(ngModel)]="type" (ngModelChange)="onTypeChange()">
             @for (t of expenseTypes; track t) {
               <option [ngValue]="t">{{ t }}</option>
             }
@@ -24,114 +25,116 @@
         </div>
 
         @if (type === 'Manual') {
-          <div class="col-md-5">
-            <label class="form-label">Custom type</label>
+          <div class="exp-field">
+            <label class="exp-label form-label">Custom type</label>
             <input
               type="text"
-              class="form-control"
+              class="exp-input"
               placeholder="e.g. Office Rent"
               [(ngModel)]="customType" />
           </div>
         }
 
-        <div class="col-md-6">
-          <label class="form-label">Expense name</label>
+        <div class="exp-field exp-field--wide">
+          <label class="exp-label form-label">Expense name</label>
           <input
             type="text"
-            class="form-control"
+            class="exp-input"
             placeholder="Short description e.g. October GST payment"
             [(ngModel)]="name" />
         </div>
 
-        <div class="col-md-3">
-          <label class="form-label">GST type</label>
-          <select
-            class="form-select"
-            [(ngModel)]="gstCategory"
-            [disabled]="isNoGstType">
+        <div class="exp-field">
+          <label class="exp-label form-label">GST type</label>
+          <select class="exp-input" [(ngModel)]="gstCategory" [disabled]="isNoGstType">
             <option [ngValue]="'GST'">GST expense</option>
             <option [ngValue]="'NON_GST'">No GST / Exempt</option>
           </select>
           @if (isNoGstType) {
-            <small class="text-muted">This type is always treated as non-GST.</small>
+            <span class="exp-hint">This type is always treated as non-GST.</span>
           }
         </div>
 
         @if (!isNoGstType && gstCategory === 'GST') {
-          <div class="col-md-3">
-            <label class="form-label">GST %</label>
-            <select class="form-select" [(ngModel)]="gstRate">
+          <div class="exp-field">
+            <label class="exp-label form-label">GST %</label>
+            <select class="exp-input" [(ngModel)]="gstRate">
               @for (r of gstRates; track r) {
                 <option [ngValue]="r">{{ r === 'Manual' ? 'Manual' : r + '%' }}</option>
               }
             </select>
           </div>
+
           @if (gstRate === 'Manual') {
-            <div class="col-md-2">
-              <label class="form-label">Custom %</label>
+            <div class="exp-field">
+              <label class="exp-label form-label">Custom %</label>
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                class="form-control"
+                class="exp-input"
                 [(ngModel)]="gstRateManual" />
             </div>
           }
         }
 
-        <div class="col-md-3">
-          <label class="form-label">Amount (before GST)</label>
+        <div class="exp-field">
+          <label class="exp-label form-label">Amount (before GST)</label>
           <input
             type="number"
             min="0"
             step="0.01"
-            class="form-control"
+            class="exp-input"
             [(ngModel)]="amount" />
         </div>
 
-        <div class="col-md-6">
-          <label class="form-label">Notes (optional)</label>
+        <div class="exp-field exp-field--wide">
+          <label class="exp-label form-label">Notes (optional)</label>
           <textarea
             rows="2"
-            class="form-control"
+            class="exp-input exp-textarea"
             placeholder="Any extra details for this expense"
-            [(ngModel)]="notes"></textarea>
+            [(ngModel)]="notes">
+          </textarea>
         </div>
+
       </div>
 
-      <div class="row mt-4">
-        <div class="col-md-6">
-          <div class="alert alert-light border expense-summary-card">
-            <div class="d-flex justify-content-between">
-              <span>Base amount</span>
-              <strong>{{ computedTotals.base | number:'1.2-2' }}</strong>
-            </div>
-            <div class="d-flex justify-content-between" *ngIf="gstCategory === 'GST' && effectiveGstRate > 0">
-              <span>GST ({{ effectiveGstRate }}%)</span>
-              <strong>{{ computedTotals.gstAmount | number:'1.2-2' }}</strong>
-            </div>
-            <hr class="my-2" />
-            <div class="d-flex justify-content-between">
-              <span>Total</span>
-              <strong>{{ computedTotals.total | number:'1.2-2' }}</strong>
-            </div>
+      <!-- Live summary -->
+      <div class="exp-summary expense-summary-card">
+        <div class="exp-summary-row">
+          <span class="exp-summary-label">Base amount</span>
+          <strong class="exp-summary-value">{{ computedTotals.base | number:'1.2-2' }}</strong>
+        </div>
+        @if (gstCategory === 'GST' && effectiveGstRate > 0) {
+          <div class="exp-summary-row">
+            <span class="exp-summary-label">GST ({{ effectiveGstRate }}%)</span>
+            <strong class="exp-summary-value">{{ computedTotals.gstAmount | number:'1.2-2' }}</strong>
           </div>
+        }
+        <div class="exp-summary-divider"></div>
+        <div class="exp-summary-row exp-summary-total">
+          <span class="exp-summary-label">Total</span>
+          <strong class="exp-summary-value">{{ computedTotals.total | number:'1.2-2' }}</strong>
         </div>
       </div>
 
-      <div class="mt-3 d-flex justify-content-end gap-2">
+      <!-- Footer -->
+      <div class="exp-form-footer">
         <button
           type="button"
-          class="btn btn-outline-secondary btn-sm"
+          class="exp-btn exp-btn--ghost"
           [routerLink]="['/stores', storeId, 'expenses']">
           Cancel
         </button>
-        <button type="button" class="btn btn-success btn-sm btn-animated" (click)="save()">
-          <i class="bi bi-check2-circle me-1"></i>
+        <button
+          type="button"
+          class="exp-btn exp-btn--primary btn-animated"
+          (click)="save()">
+          <i class="bi bi-check2-circle"></i>
           Save Expense
         </button>
       </div>
     </div>
   </div>
 }
-

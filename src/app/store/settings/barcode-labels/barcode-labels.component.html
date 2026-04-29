@@ -1,96 +1,506 @@
-<div class="barcode-labels-page container py-3">
-  <div class="shopify-card p-4">
-    <h2 class="h5 mb-1">Barcode labels (purchase &amp; products)</h2>
-    <p class="text-muted small mb-4">
-      Labels downloaded from <strong>Purchase</strong> and <strong>Products</strong> (manufacture) use these options.
-      Sticker size and which lines print (name, color, size, barcode, SKU, price) apply after you save.
-    </p>
+<div class="bl-page">
 
-    @if (loading) {
-      <p class="text-muted">Loading…</p>
-    } @else {
-      <div class="row g-4">
-        <div class="col-md-6">
-          <label class="form-label fw-semibold">Label size (width × height)</label>
-          <select class="form-select" [(ngModel)]="settings.labelSize" name="labelSize">
-            <option value="small">Small — 38 × 21 mm</option>
-            <option value="medium">Medium — 50 × 30 mm</option>
-            <option value="large">Large — 62 × 38 mm</option>
-          </select>
-        </div>
-        <div class="col-md-6 d-flex align-items-end">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="lpu" [(ngModel)]="settings.labelsPerUnit" name="labelsPerUnit" />
-            <label class="form-check-label" for="lpu">One label per unit (repeat by quantity)</label>
-          </div>
-        </div>
+  <div class="bl-header">
+    <div class="bl-header-left">
+      <div class="bl-header-icon"><i class="bi bi-upc-scan"></i></div>
+      <div>
+        <h1 class="bl-title">Barcode Label Designer</h1>
+        <p class="bl-subtitle">Configure sticker layout, content and print options</p>
       </div>
-
-      <hr class="my-4" />
-      <p class="fw-semibold mb-2">Label generation mode (Products)</p>
-      <div class="row g-2 mb-3">
-        <div class="col-sm-6">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="lsz" [(ngModel)]="settings.enableSizeWise" name="enableSizeWise" />
-            <label class="form-check-label" for="lsz">Size-wise labels</label>
-          </div>
-        </div>
-        <div class="col-sm-6">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="lst" [(ngModel)]="settings.enableSetWise" name="enableSetWise" />
-            <label class="form-check-label" for="lst">Set-wise labels</label>
-          </div>
-        </div>
-      </div>
-
-      <p class="fw-semibold mb-2">Show on each label</p>
-      <div class="row g-2">
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="sb" [(ngModel)]="settings.showBarcode" name="showBarcode" />
-            <label class="form-check-label" for="sb">Barcode</label>
-          </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="ss" [(ngModel)]="settings.showSku" name="showSku" />
-            <label class="form-check-label" for="ss">SKU text</label>
-          </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="sp" [(ngModel)]="settings.showPrice" name="showPrice" />
-            <label class="form-check-label" for="sp">Price (MRP / cost on line)</label>
-          </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="sn" [(ngModel)]="settings.showProductName" name="showProductName" />
-            <label class="form-check-label" for="sn">Product name</label>
-          </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="sz" [(ngModel)]="settings.showSize" name="showSize" />
-            <label class="form-check-label" for="sz">Size</label>
-          </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" id="sc" [(ngModel)]="settings.showColor" name="showColor" />
-            <label class="form-check-label" for="sc">Color</label>
-          </div>
-        </div>
-      </div>
-
-      <div class="mt-4 d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-primary" (click)="save()" [disabled]="saving">
-          {{ saving ? 'Saving…' : 'Save settings' }}
-        </button>
-        <button type="button" class="btn btn-outline-secondary" (click)="resetDefaults()" [disabled]="saving">
-          Reset to defaults
-        </button>
-      </div>
-    }
+    </div>
+    <div class="bl-header-actions">
+      <button type="button" class="bl-btn bl-btn-ghost" (click)="resetDefaults()" [disabled]="saving">
+        <i class="bi bi-arrow-counterclockwise"></i> Reset
+      </button>
+      <button type="button" class="bl-btn bl-btn-ghost" (click)="openPrintPreview()" [disabled]="saving || loading">
+        <i class="bi bi-printer"></i> Test PDF
+      </button>
+      <button type="button" class="bl-btn bl-btn-primary" (click)="save()" [disabled]="saving || loading">
+        @if (saving) { <span class="bl-spinner"></span> Saving… }
+        @else { <i class="bi bi-check2"></i> Save }
+      </button>
+    </div>
   </div>
+
+  @if (loading) {
+    <div class="bl-loading">
+      <span class="bl-spinner bl-spinner-lg"></span><span>Loading…</span>
+    </div>
+  } @else {
+    <div class="bl-body">
+
+      <!-- ══ LEFT: config ══ -->
+      <div class="bl-config">
+
+        <!-- ROW 1: Label size + Print mode -->
+        <div class="bl-row-2">
+
+          <div class="bl-card">
+            <div class="bl-card-head"><i class="bi bi-aspect-ratio"></i> Label size</div>
+            <div class="bl-size-cards">
+              @for (sz of sizeOptions; track sz.value) {
+                <label class="bl-size-card" [class.selected]="settings.labelSize === sz.value"
+                       [class.bl-size-card-custom]="sz.value === 'custom'">
+                  <input type="radio" name="labelSize" [value]="sz.value"
+                         [(ngModel)]="settings.labelSize" (ngModelChange)="onSettingChange()" class="d-none" />
+                  @if (sz.value === 'custom') {
+                    <div class="bl-size-vis bl-size-vis-custom" [style.width.px]="sz.pw" [style.height.px]="sz.ph">
+                      <i class="bi bi-pencil-square"></i>
+                    </div>
+                  } @else {
+                    <div class="bl-size-vis" [style.width.px]="sz.pw" [style.height.px]="sz.ph">
+                      <div class="bl-size-bar"></div>
+                    </div>
+                  }
+                  <div class="bl-size-name">{{ sz.label }}</div>
+                  <div class="bl-size-dim">{{ sz.dim }}</div>
+                </label>
+              }
+            </div>
+
+            @if (settings.labelSize === 'custom') {
+              <div class="bl-custom-dims-wrap">
+                <div class="bl-custom-dims-label"><i class="bi bi-rulers"></i> Enter label dimensions</div>
+                <div class="bl-custom-dims">
+                  <div class="bl-dim-field">
+                    <label class="bl-dim-lbl">Width</label>
+                    <div class="bl-dim-input-wrap">
+                      <input type="number" min="15" max="250" step="0.5"
+                             [(ngModel)]="settings.customLabelWidthMm" (ngModelChange)="onSettingChange()" placeholder="50" />
+                      <span class="bl-dim-unit">mm</span>
+                    </div>
+                  </div>
+                  <span class="bl-dim-x">×</span>
+                  <div class="bl-dim-field">
+                    <label class="bl-dim-lbl">Height</label>
+                    <div class="bl-dim-input-wrap">
+                      <input type="number" min="10" max="250" step="0.5"
+                             [(ngModel)]="settings.customLabelHeightMm" (ngModelChange)="onSettingChange()" placeholder="30" />
+                      <span class="bl-dim-unit">mm</span>
+                    </div>
+                  </div>
+                  <div class="bl-dim-result">
+                    <span class="bl-dim-result-val">{{ (settings.customLabelWidthMm || 50) }}×{{ (settings.customLabelHeightMm || 30) }} mm</span>
+                    <span class="bl-dim-result-lbl">custom label</span>
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+
+          <div class="bl-card">
+            <div class="bl-card-head"><i class="bi bi-layers"></i> Print mode</div>
+            <label class="bl-radio-row" [class.selected]="!settings.labelsPerUnit">
+              <input type="radio" name="pm" [value]="false" [(ngModel)]="settings.labelsPerUnit" (ngModelChange)="onSettingChange()" />
+              <div><div class="bl-radio-title">1 per product line</div><div class="bl-radio-desc">Single sticker per row</div></div>
+            </label>
+            <label class="bl-radio-row" [class.selected]="settings.labelsPerUnit">
+              <input type="radio" name="pm" [value]="true" [(ngModel)]="settings.labelsPerUnit" (ngModelChange)="onSettingChange()" />
+              <div><div class="bl-radio-title">1 per unit (× qty)</div><div class="bl-radio-desc">Repeats by quantity</div></div>
+            </label>
+            <div class="bl-divider"></div>
+            <div class="bl-card-head" style="border:none;padding-top:0"><i class="bi bi-collection"></i> Generation mode</div>
+            <div class="bl-checks-inline">
+              <label class="bl-check-pill" [class.on]="settings.enableSizeWise">
+                <input type="checkbox" [(ngModel)]="settings.enableSizeWise" (ngModelChange)="onSettingChange()" /> Size-wise
+              </label>
+              <label class="bl-check-pill" [class.on]="settings.enableSetWise">
+                <input type="checkbox" [(ngModel)]="settings.enableSetWise" (ngModelChange)="onSettingChange()" /> Set-wise
+              </label>
+            </div>
+            @if (!settings.enableSizeWise && !settings.enableSetWise) {
+              <p class="bl-warn"><i class="bi bi-exclamation-triangle"></i> Enable at least one mode.</p>
+            }
+          </div>
+        </div>
+
+        <!-- ROW 2: Barcode -->
+        <div class="bl-card">
+          <div class="bl-card-head"><i class="bi bi-upc"></i> Barcode</div>
+          <div class="bl-fields-grid">
+            <div class="bl-field">
+              <div class="bl-switch-row">
+                <label class="bl-switch">
+                  <input type="checkbox" [(ngModel)]="settings.showBarcode" (ngModelChange)="onSettingChange()" />
+                  <span class="bl-track"></span>
+                </label>
+                <span class="bl-switch-lbl">Show barcode</span>
+              </div>
+            </div>
+            @if (settings.showBarcode) {
+              <div class="bl-field">
+                <label class="bl-lbl">Format</label>
+                <select class="bl-sel" [(ngModel)]="settings.barcodeFormat" (ngModelChange)="onSettingChange()">
+                  <option value="CODE128">CODE128 — alphanumeric (recommended)</option>
+                  <option value="CODE39">CODE39 — uppercase A-Z, 0-9</option>
+                  <option value="EAN13">EAN-13 — exactly 13 digits</option>
+                </select>
+                <div class="bl-field-hint">
+                  @if (settings.barcodeFormat === 'CODE128') { CODE128 encodes any ASCII. Best for SKUs. }
+                  @if (settings.barcodeFormat === 'CODE39')  { CODE39 is widely supported. Letters + numbers only. }
+                  @if (settings.barcodeFormat === 'EAN13')  { EAN-13 requires exactly 13 numeric digits in the SKU. }
+                </div>
+              </div>
+              <div class="bl-field">
+                <label class="bl-lbl">Bar height — {{ settings.barcodeHeightMm }} mm</label>
+                <input type="range" min="6" max="28" step="1"
+                       [(ngModel)]="settings.barcodeHeightMm" (ngModelChange)="onSettingChange()" />
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- ROW 3: Content toggles -->
+        <div class="bl-card">
+          <div class="bl-card-head"><i class="bi bi-card-text"></i> Label content</div>
+          <div class="bl-content-list">
+            @for (row of contentRows; track row.key) {
+              <div class="bl-content-item" [class.on]="getContentEnabled(row.key)">
+                <label class="bl-switch bl-switch-sm">
+                  <input type="checkbox" [checked]="getContentEnabled(row.key)"
+                         (change)="toggleContent(row.key, $any($event.target).checked)" />
+                  <span class="bl-track"></span>
+                </label>
+                <i class="bi {{ row.icon }} bl-ci-icon"></i>
+                <div class="bl-ci-text">
+                  <span class="bl-ci-label">{{ row.label }}</span>
+                  <span class="bl-ci-desc">{{ row.desc }}</span>
+                </div>
+                @if (row.key === 'showStoreName' && settings.showStoreName) {
+                  <input class="bl-inline-input" [(ngModel)]="settings.customStoreName"
+                         (ngModelChange)="onSettingChange()" placeholder="Brand / store name" />
+                }
+                @if (row.key === 'showCustomText' && settings.showCustomText) {
+                  <input class="bl-inline-input" [(ngModel)]="settings.customText"
+                         (ngModelChange)="onSettingChange()" placeholder="e.g. Made in India" />
+                }
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- ROW 4: Typography + Border -->
+        <div class="bl-row-2">
+          <div class="bl-card">
+            <div class="bl-card-head"><i class="bi bi-type"></i> Typography</div>
+            <div class="bl-slider-list">
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Name</span>
+                <input type="range" min="4" max="10" step="0.5" [(ngModel)]="settings.fontSizeName" (ngModelChange)="onSettingChange()" />
+                <span class="bl-sl-val">{{ settings.fontSizeName }}pt</span>
+              </div>
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Meta</span>
+                <input type="range" min="4" max="9" step="0.5" [(ngModel)]="settings.fontSizeMeta" (ngModelChange)="onSettingChange()" />
+                <span class="bl-sl-val">{{ settings.fontSizeMeta }}pt</span>
+              </div>
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">SKU</span>
+                <input type="range" min="4" max="9" step="0.5" [(ngModel)]="settings.fontSizeBot" (ngModelChange)="onSettingChange()" />
+                <span class="bl-sl-val">{{ settings.fontSizeBot }}pt</span>
+              </div>
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Weight</span>
+                <div class="bl-pill-group">
+                  <label [class.on]="settings.fontWeightName === 'normal'">
+                    <input type="radio" name="fwn" value="normal" [(ngModel)]="settings.fontWeightName" (ngModelChange)="onSettingChange()" /> Normal
+                  </label>
+                  <label [class.on]="settings.fontWeightName === 'bold'">
+                    <input type="radio" name="fwn" value="bold" [(ngModel)]="settings.fontWeightName" (ngModelChange)="onSettingChange()" /> Bold
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bl-card">
+            <div class="bl-card-head"><i class="bi bi-border-style"></i> Border &amp; padding</div>
+            <div class="bl-slider-list">
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Border</span>
+                <select class="bl-sel-sm" [(ngModel)]="settings.borderStyle" (ngModelChange)="onSettingChange()">
+                  <option value="solid">Solid</option>
+                  <option value="dashed">Dashed</option>
+                  <option value="dotted">Dotted</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Radius</span>
+                <input type="range" min="0" max="4" step="0.5" [(ngModel)]="settings.cornerRadius" (ngModelChange)="onSettingChange()" />
+                <span class="bl-sl-val">{{ settings.cornerRadius }}mm</span>
+              </div>
+              <div class="bl-slrow">
+                <span class="bl-sl-lbl">Padding</span>
+                <input type="range" min="0.5" max="3" step="0.25" [(ngModel)]="settings.paddingMm" (ngModelChange)="onSettingChange()" />
+                <span class="bl-sl-val">{{ settings.paddingMm }}mm</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ROW 5: Page / sheet -->
+        <div class="bl-card">
+          <div class="bl-card-head"><i class="bi bi-file-earmark"></i> Page &amp; sheet layout</div>
+          <div class="bl-fields-grid bl-fields-grid-3">
+            <div class="bl-field">
+              <label class="bl-lbl">Page / printer size</label>
+              <select class="bl-sel" [(ngModel)]="settings.pageSize" (ngModelChange)="onSettingChange()">
+                <option value="a4">A4 — 210 × 297 mm</option>
+                <option value="a5">A5 — 148 × 210 mm</option>
+                <option value="letter">Letter — 216 × 279 mm</option>
+                <option value="custom">Custom — enter below</option>
+              </select>
+            </div>
+            <div class="bl-field">
+              <label class="bl-lbl">Gap between labels — {{ settings.labelGapMm }} mm</label>
+              <input type="range" min="0" max="12" step="0.5"
+                     [(ngModel)]="settings.labelGapMm" (ngModelChange)="onSettingChange()"
+                     [disabled]="settings.autoFitGap && settings.columnsOverride != null" />
+              @if (settings.autoFitGap && settings.columnsOverride != null) {
+                <div class="bl-field-hint" style="color:#059669">Auto-fit: {{ getEffectiveGapDisplay() }}</div>
+              }
+            </div>
+            <div class="bl-field">
+              <label class="bl-lbl">Page margin — {{ settings.pageMarginMm }} mm</label>
+              <input type="range" min="3" max="15" step="1"
+                     [(ngModel)]="settings.pageMarginMm" (ngModelChange)="onSettingChange()" />
+            </div>
+          </div>
+
+          @if (settings.pageSize === 'custom') {
+            <div class="bl-custom-dims-wrap bl-custom-dims-wrap-page">
+              <div class="bl-custom-dims-label"><i class="bi bi-file-earmark-ruled"></i> Enter page / printer dimensions</div>
+              <div class="bl-custom-dims">
+                <div class="bl-dim-field">
+                  <label class="bl-dim-lbl">Width</label>
+                  <div class="bl-dim-input-wrap">
+                    <input type="number" min="50" max="1000" step="0.5"
+                           [(ngModel)]="settings.customPageWidthMm" (ngModelChange)="onSettingChange()" placeholder="210" />
+                    <span class="bl-dim-unit">mm</span>
+                  </div>
+                </div>
+                <span class="bl-dim-x">×</span>
+                <div class="bl-dim-field">
+                  <label class="bl-dim-lbl">Height</label>
+                  <div class="bl-dim-input-wrap">
+                    <input type="number" min="0" max="1000" step="0.5"
+                           [(ngModel)]="settings.customPageHeightMm" (ngModelChange)="onSettingChange()" placeholder="297" />
+                    <span class="bl-dim-unit">mm</span>
+                  </div>
+                </div>
+                <div class="bl-dim-presets">
+                  <span class="bl-dim-presets-lbl">Quick pick:</span>
+                  <button type="button" class="bl-preset-btn" (click)="applyPagePreset(58, 0)">58 mm roll</button>
+                  <button type="button" class="bl-preset-btn" (click)="applyPagePreset(80, 0)">80 mm roll</button>
+                  <button type="button" class="bl-preset-btn" (click)="applyPagePreset(100, 150)">4×6 in</button>
+                </div>
+              </div>
+              @if (isRollPaper()) {
+                <div class="bl-roll-info">
+                  <i class="bi bi-info-circle"></i>
+                  Roll paper — labels print continuously without a fixed page break.
+                </div>
+              }
+            </div>
+          }
+
+          <!-- ── GRID LAYOUT CONTROLS (new section) ── -->
+          <div class="bl-grid-controls">
+            <div class="bl-grid-controls-head">
+              <i class="bi bi-layout-three-columns"></i> Grid layout
+            </div>
+
+            <!-- Orientation -->
+            <div class="bl-grid-row">
+              <span class="bl-grid-lbl">Orientation</span>
+              <div class="bl-pill-group">
+                <label [class.on]="settings.labelOrientation === 'portrait'">
+                  <input type="radio" name="orient" value="portrait"
+                         [(ngModel)]="settings.labelOrientation" (ngModelChange)="onSettingChange()" />
+                  <i class="bi bi-phone"></i> Portrait
+                </label>
+                <label [class.on]="settings.labelOrientation === 'landscape'">
+                  <input type="radio" name="orient" value="landscape"
+                         [(ngModel)]="settings.labelOrientation" (ngModelChange)="onSettingChange()" />
+                  <i class="bi bi-tablet-landscape"></i> Landscape
+                </label>
+              </div>
+              <span class="bl-grid-hint">
+                @if (settings.labelOrientation === 'landscape') { Label W↔H swapped (rotated 90°) }
+                @else { Default upright orientation }
+              </span>
+            </div>
+
+            <!-- Columns per row -->
+            <div class="bl-grid-row">
+              <span class="bl-grid-lbl">Columns / row</span>
+              <div class="bl-override-group">
+                <input type="number" class="bl-override-input" min="1" max="50" step="1"
+                       [value]="settings.columnsOverride ?? ''"
+                       (change)="onColumnsChange($any($event.target).value)"
+                       placeholder="Auto" />
+                @if (settings.columnsOverride != null) {
+                  <button type="button" class="bl-auto-btn" (click)="clearColumnsOverride()" title="Reset to auto">
+                    <i class="bi bi-x"></i> Auto
+                  </button>
+                } @else {
+                  <span class="bl-auto-tag">Auto ({{ getLabelsPerRow() }} cols now)</span>
+                }
+              </div>
+            </div>
+
+            <!-- Rows per page -->
+            <div class="bl-grid-row">
+              <span class="bl-grid-lbl">Rows / page</span>
+              <div class="bl-override-group">
+                <input type="number" class="bl-override-input" min="1" max="200" step="1"
+                       [value]="settings.rowsOverride ?? ''"
+                       (change)="onRowsChange($any($event.target).value)"
+                       placeholder="Auto"
+                       [disabled]="isRollPaper()" />
+                @if (settings.rowsOverride != null && !isRollPaper()) {
+                  <button type="button" class="bl-auto-btn" (click)="clearRowsOverride()" title="Reset to auto">
+                    <i class="bi bi-x"></i> Auto
+                  </button>
+                } @else {
+                  <span class="bl-auto-tag">
+                    @if (isRollPaper()) { Roll — unlimited rows }
+                    @else { Auto ({{ getLabelsPerCol() }} rows now) }
+                  </span>
+                }
+              </div>
+            </div>
+
+            <!-- Auto-fit gap -->
+            <div class="bl-grid-row">
+              <label class="bl-switch bl-switch-sm">
+                <input type="checkbox" [(ngModel)]="settings.autoFitGap" (ngModelChange)="onSettingChange()"
+                       [disabled]="settings.columnsOverride == null" />
+                <span class="bl-track"></span>
+              </label>
+              <span class="bl-grid-lbl" [class.bl-grid-lbl--dim]="settings.columnsOverride == null">
+                Auto-fit gap — distribute space evenly across the row
+              </span>
+              @if (settings.columnsOverride == null) {
+                <span class="bl-grid-hint">Set columns first to enable</span>
+              }
+            </div>
+
+            <!-- Center on page -->
+            <div class="bl-grid-row">
+              <label class="bl-switch bl-switch-sm">
+                <input type="checkbox" [(ngModel)]="settings.centerLabelsOnPage" (ngModelChange)="onSettingChange()" />
+                <span class="bl-track"></span>
+              </label>
+              <span class="bl-grid-lbl">Centre label grid on page</span>
+              <span class="bl-grid-hint">
+                @if (isRollPaper()) { X-axis only for roll paper }
+                @else { Both axes }
+              </span>
+            </div>
+          </div>
+
+          <!-- Cutting guides -->
+          <div class="bl-field" style="padding: 0 14px 10px;">
+            <div class="bl-switch-row">
+              <label class="bl-switch">
+                <input type="checkbox" [(ngModel)]="settings.showCuttingGuides" (ngModelChange)="onSettingChange()" />
+                <span class="bl-track"></span>
+              </label>
+              <span class="bl-switch-lbl">Show cutting guides (faint corner marks between labels)</span>
+            </div>
+          </div>
+
+          <!-- Sheet stats -->
+          <div class="bl-sheet-stats">
+            <div class="bl-sstat">
+              <span class="bl-sstat-n">{{ getLabelsPerRow() }}</span>
+              <span class="bl-sstat-l">cols</span>
+            </div>
+            <span class="bl-sstat-x">×</span>
+            <div class="bl-sstat">
+              <span class="bl-sstat-n">{{ getLabelsPerCol() || '∞' }}</span>
+              <span class="bl-sstat-l">rows</span>
+            </div>
+            <span class="bl-sstat-eq">=</span>
+            <div class="bl-sstat bl-sstat-total">
+              <span class="bl-sstat-n">{{ isRollPaper() ? '∞' : getLabelsPerPage() }}</span>
+              <span class="bl-sstat-l">labels / page</span>
+            </div>
+            <div class="bl-sstat-div"></div>
+            <div class="bl-sstat">
+              <span class="bl-sstat-n">{{ getLabelDims().w }}×{{ getLabelDims().h }}</span>
+              <span class="bl-sstat-l">mm {{ settings.labelOrientation }}</span>
+            </div>
+            <div class="bl-sstat">
+              <span class="bl-sstat-n">{{ getPageDimsDisplay() }}</span>
+              <span class="bl-sstat-l">page</span>
+            </div>
+            <div class="bl-sstat">
+              <span class="bl-sstat-n">{{ getEffectiveGapDisplay() }}</span>
+              <span class="bl-sstat-l">gap</span>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /bl-config -->
+
+      <!-- ══ RIGHT: preview ══ -->
+      <div class="bl-preview-col">
+        <div class="bl-preview-toolbar">
+          <span class="bl-preview-title"><i class="bi bi-eye"></i> Preview</span>
+          <div class="bl-zoom">
+            <button type="button" (click)="zoomOut()">−</button>
+            <span>{{ previewScalePct }}%</span>
+            <button type="button" (click)="zoomIn()">+</button>
+          </div>
+        </div>
+
+        <div class="bl-preview-stage">
+          @for (sample of previewSamples; track sample.sku; let i = $index) {
+            <div class="bl-lp" [ngStyle]="getLabelPreviewStyle()">
+              @if (settings.showProductName && sample.productName) {
+                <div class="bl-lp-name" [ngStyle]="getNameStyle()">{{ sample.productName }}</div>
+              }
+              @if (settings.showStoreName && settings.customStoreName) {
+                <div class="bl-lp-store" [ngStyle]="getStoreStyle()">{{ settings.customStoreName }}</div>
+              }
+              @if ((settings.showColor && sample.color) || (settings.showSize && sample.sizeLabel)) {
+                <div class="bl-lp-meta" [ngStyle]="getMetaStyle()">{{ buildMeta(sample) }}</div>
+              }
+              @if (settings.showBarcode) {
+                <div class="bl-lp-barcode" [style.height.px]="getBarcodePreviewPx()">
+                  <svg [id]="'prev-bc-' + i" style="width:100%;height:100%;display:block"></svg>
+                </div>
+              }
+              @if (settings.showSku) {
+                <div class="bl-lp-sku" [ngStyle]="getBotStyle()">{{ sample.sku }}</div>
+              }
+              @if (settings.showPrice && sample.price) {
+                <div class="bl-lp-price" [ngStyle]="getPriceStyle()">₹{{ sample.price }}</div>
+              }
+              @if (settings.showCustomText && settings.customText) {
+                <div class="bl-lp-custom" [ngStyle]="getCustomStyle()">{{ settings.customText }}</div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="bl-test-section">
+          <div class="bl-test-head"><i class="bi bi-pencil-square"></i> Edit preview data</div>
+          @for (s of previewSamples; track s.sku; let i = $index) {
+            <div class="bl-test-row">
+              <input class="bl-ti" [(ngModel)]="previewSamples[i].productName" (ngModelChange)="onSettingChange()" placeholder="Name" />
+              <input class="bl-ti bl-ti-sku" [(ngModel)]="previewSamples[i].sku" (ngModelChange)="onSettingChange()" placeholder="SKU" />
+              <input class="bl-ti bl-ti-xs" [(ngModel)]="previewSamples[i].sizeLabel" (ngModelChange)="onSettingChange()" placeholder="Sz" />
+              <input class="bl-ti bl-ti-xs" [(ngModel)]="previewSamples[i].color" (ngModelChange)="onSettingChange()" placeholder="Col" />
+              <input class="bl-ti bl-ti-xs" type="number" [(ngModel)]="previewSamples[i].price" (ngModelChange)="onSettingChange()" placeholder="₹" />
+            </div>
+          }
+        </div>
+      </div>
+
+    </div>
+  }
 </div>

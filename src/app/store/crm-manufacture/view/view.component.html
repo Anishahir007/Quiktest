@@ -1,584 +1,608 @@
-<div class="crm wrapper">
-  <div class="">
-    <div class="crm-view-back-row mb-2">
-      <button type="button" class="btn btn-outline-secondary btn-sm" (click)="backToAllLeads()">
-        <i class="bi bi-arrow-left me-1"></i> Back to All Leads
-      </button>
+<div class="cv">
+
+  <!-- ══ BACK ══ -->
+  <div class="cv-back">
+    <button type="button" class="cv-back-btn" (click)="backToAllLeads()">
+      <i class="bi bi-arrow-left"></i> All Leads
+    </button>
+  </div>
+
+  <!-- ══ PROFILE HEADER ══ -->
+  <div class="cv-header">
+    <div class="cv-header__left">
+      <div class="cv-avatar">{{ getInitials((customer?.firstName || '') + ' ' + (customer?.lastName || '')) }}</div>
+      <div class="cv-ident">
+        <div class="cv-ident__top">
+          <h1 class="cv-name">{{ customer?.firstName }} {{ customer?.lastName }}</h1>
+          <span class="cv-score-chip" [ngClass]="leadChipClass(leadScore)">
+            <i class="bi bi-stars"></i> {{ leadScore }}
+          </span>
+        </div>
+
+        <div class="cv-contact-row">
+          @if (customer?.email) {
+            <span class="cv-contact-item"><i class="bi bi-envelope"></i> {{ customer.email }}</span>
+          }
+          @if (customer?.phone) {
+            <span class="cv-contact-item"><i class="bi bi-telephone"></i> {{ customer.phone }}</span>
+          }
+          @if (customer?.city) {
+            <span class="cv-contact-item"><i class="bi bi-geo-alt"></i> {{ customer.city }}@if (customer?.pin) {, {{ customer.pin }}}</span>
+          }
+        </div>
+
+        <!-- Status pills -->
+        <div class="cv-pills">
+          @if ((clv || 0) > 20000)          { <span class="cv-pill cv-pill--vip">💎 VIP</span> }
+          @if ((orders?.length || 0) >= 4)  { <span class="cv-pill cv-pill--freq">🔁 Frequent</span> }
+          @if (isDormant())                  { <span class="cv-pill cv-pill--dorm">🛑 Dormant</span> }
+        </div>
+
+        <!-- Owner row -->
+        <div class="cv-owner-row">
+          <span class="cv-owner-label">Owner:</span>
+          @if (assignedToUserId) {
+            <span class="cv-owner-pill"><i class="bi bi-person-check"></i> {{ assignedToName || 'Unknown' }}</span>
+            @if (canManageLeadOwner) {
+              <button class="cv-link-btn" (click)="openAssignModal()">Change</button>
+              <button class="cv-link-btn cv-link-btn--danger" (click)="unassignLead()">Unassign</button>
+            }
+            @if (assignedAt) {
+              <small class="cv-owner-date">since {{ assignedAt | date:'dd MMM yy' }}</small>
+            }
+          } @else {
+            @if (canManageLeadOwner) {
+              <button class="cv-btn cv-btn--ghost cv-btn--sm" (click)="openAssignModal()">+ Assign Owner</button>
+            } @else {
+              <span class="cv-owner-date">Unassigned</span>
+            }
+          }
+        </div>
+      </div>
     </div>
-    <header class="header1">
-      <div class="id-block">
-        <div class="avatar">{{ getInitials((customer?.firstName || '') + ' ' + (customer?.lastName || '')) }}</div>
-        <div class="id-meta">
-          <div class="title-row">
-            <h3 class="title">{{ customer?.firstName }} {{ customer?.lastName }}</h3>
-            <span class="chip" [ngClass]="leadChipClass(leadScore)">
-              <i class="bi bi-stars me-1"></i> Lead: {{ leadScore }}
+
+    <!-- Metrics strip -->
+    <div class="cv-metrics">
+      <div class="cv-metric">
+        <span class="cv-metric__label">CLV</span>
+        <strong class="cv-metric__value">₹{{ clv | number }}</strong>
+      </div>
+      <div class="cv-metric">
+        <span class="cv-metric__label">AOV</span>
+        <strong class="cv-metric__value">₹{{ aov | number }}</strong>
+      </div>
+      <div class="cv-metric">
+        <span class="cv-metric__label">Orders</span>
+        <strong class="cv-metric__value">{{ orders?.length || 0 }}</strong>
+      </div>
+      <div class="cv-metric">
+        <span class="cv-metric__label">Last Purchase</span>
+        <strong class="cv-metric__value cv-metric__value--sm">{{ lastPurchaseDate || 'N/A' }}</strong>
+      </div>
+      <div class="cv-metric">
+        <span class="cv-metric__label">Est. Close</span>
+        <strong class="cv-metric__value">{{ estCloseDays }}d</strong>
+        <small class="cv-metric__hint">{{ estCloseText }}</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ EXTRA DETAILS (collapsible on mobile) ══ -->
+  @if (customer) {
+    <div class="cv-details-grid">
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Customer GSTIN</span>
+        <span class="cv-detail-value">{{ displayCustomerGstin(customer) }}</span>
+      </div>
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Transporter</span>
+        <span class="cv-detail-value">{{ customer?.transporterName || '—' }}</span>
+      </div>
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Transporter GSTIN</span>
+        <span class="cv-detail-value">{{ customer?.gstNumber || '—' }}</span>
+      </div>
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Agency</span>
+        <span class="cv-detail-value">{{ customer?.agencyName || '—' }}</span>
+      </div>
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Date of Birth</span>
+        <span class="cv-detail-value">{{ customer?.dateOfBirth || '—' }}</span>
+      </div>
+      <div class="cv-detail-item">
+        <span class="cv-detail-label">Anniversary</span>
+        <span class="cv-detail-value">{{ customer?.anniversaryDate || '—' }}</span>
+      </div>
+    </div>
+  }
+
+  <!-- ══════════════════════════════
+       MAIN CONTENT — 2-col grid
+  ══════════════════════════════════ -->
+  <div class="cv-body">
+
+    <!-- ─── LEFT COLUMN ─── -->
+    <div class="cv-col">
+
+      <!-- Pipeline -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Pipeline</h2>
+          <div class="cv-card__actions">
+            <button class="cv-btn cv-btn--ghost cv-btn--sm" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Reminder</button>
+            <button class="cv-btn cv-btn--ghost cv-btn--sm" (click)="addNoteFromQuick()">+ Note</button>
+          </div>
+        </div>
+
+        <!-- DNP button -->
+        <button
+          type="button"
+          class="cv-dnp-btn"
+          [class.cv-dnp-btn--active]="hasDnpActivity()"
+          (click)="markDnpActivity()">
+          <i class="bi bi-x-circle"></i>
+          DNP / Call Back
+          @if (hasDnpActivity()) {
+            <i class="bi bi-check-circle cv-dnp-btn__check"></i>
+          }
+        </button>
+
+        <!-- Stage bar -->
+        <div class="cv-stage-bar">
+          @for (s of ['new','contacted','qualified','won','lost']; track s) {
+            <div class="cv-stage" [class.cv-stage--active]="pipelineStage===s">
+              {{ s | titlecase }}
+            </div>
+          }
+        </div>
+
+        <!-- Stage select -->
+        <div class="cv-inline-ctrl">
+          <label class="cv-label">Change stage</label>
+          <select class="cv-select" [(ngModel)]="pipelineStage" (change)="savePipelineStage()" [disabled]="!canChangeLeadStage">
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="qualified">Qualified</option>
+            <option value="won">Won</option>
+            <option value="lost">Lost</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- DNP Activity -->
+      @if (getTotalDnpCount() > 0) {
+        <div class="cv-card">
+          <div class="cv-card__head">
+            <h2 class="cv-card__title">DNP / Call Back</h2>
+            <span class="cv-badge cv-badge--red">{{ getTotalDnpCount() }} total</span>
+          </div>
+          <div class="cv-dnp-summary">
+            <div class="cv-dnp-summary__row">
+              <span>Current stage ({{ getStoreStageLabel(pipelineStage) }})</span>
+              <span class="cv-badge cv-badge--amber">{{ getDnpCountForCurrentStage() }}x</span>
+            </div>
+          </div>
+          <div class="cv-dnp-stages">
+            @for (entry of getDnpCountByStageEntries(); track entry.stage) {
+              <div class="cv-dnp-stage-row" [style.border-left-color]="getStoreStageColor(entry.stage)">
+                <span class="cv-dnp-stage-pill" [style.background]="getStoreStageColor(entry.stage)">
+                  {{ getStoreStageLabel(entry.stage) }}
+                </span>
+                @if (entry.stage === pipelineStage) {
+                  <span class="cv-badge cv-badge--amber cv-badge--xs">Current</span>
+                }
+                <span class="cv-dnp-stage-count">{{ entry.count }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Discount -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Lead Discount</h2>
+          <div class="cv-discount-status-row">
+            <span class="cv-discount-chip">{{ activeDiscountPercent }}%</span>
+            <span class="cv-status-pill" [class.cv-status-pill--pending]="discountStatusLabel==='Pending Approval'" [class.cv-status-pill--approved]="discountStatusLabel==='Approved'">
+              {{ discountStatusLabel }}
             </span>
           </div>
-
-          <div class="sub">
-            <span><i class="bi bi-envelope me-1"></i>{{ customer?.email || '—' }}</span>
-            <span class="dot">•</span>
-            <span><i class="bi bi-telephone me-1"></i>{{ customer?.phone || '—' }}</span>
-            <span class="dot">•</span>
-            <span><i class="bi bi-geo-alt me-1"></i>{{ customer?.address || '—' }}, {{ customer?.city || '—' }} ({{ customer?.pin || '—' }})</span>
-          </div>
-
-          @if (customer) {
-            <div class="lead-extra-grid">
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Customer GSTIN</div>
-                <div class="lead-extra-value">{{ displayCustomerGstin(customer) }}</div>
-              </div>
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Transporter</div>
-                <div class="lead-extra-value">{{ customer?.transporterName || '—' }}</div>
-              </div>
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Transporter GSTIN</div>
-                <div class="lead-extra-value">{{ customer?.gstNumber || '—' }}</div>
-              </div>
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Agency</div>
-                <div class="lead-extra-value">{{ customer?.agencyName || '—' }}</div>
-              </div>
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Date of Birth</div>
-                <div class="lead-extra-value">{{ customer?.dateOfBirth || '—' }}</div>
-              </div>
-              <div class="lead-extra-item">
-                <div class="lead-extra-label">Anniversary</div>
-                <div class="lead-extra-value">{{ customer?.anniversaryDate || '—' }}</div>
-              </div>
+        </div>
+        @if (canManageLeadDiscount) {
+          <div class="cv-form-row">
+            <div class="cv-field">
+              <label class="cv-label">Discount %</label>
+              <input class="cv-input" type="number" [(ngModel)]="discountForm.percent" min="0" max="100" step="0.01" />
             </div>
-          }
-
-          <div class="pill-row">
-            @if ((clv || 0) > 20000) { <span class="pill vip">💎 VIP</span> }
-            @if ((orders?.length || 0) >= 4) { <span class="pill frequent">🔁 Frequent</span> }
-            @if (isDormant()) { <span class="pill dormant">🛑 Dormant</span> }
+            <div class="cv-field cv-field--grow">
+              <label class="cv-label">Note</label>
+              <input class="cv-input" type="text" [(ngModel)]="discountForm.note" placeholder="Reason / remarks" />
+            </div>
           </div>
-
-          <div class="assignee-row">
-            <span class="label">Owner:</span>
-            @if (assignedToUserId) {
-              <span class="assignee-pill">
-                <i class="bi bi-person-check me-1"></i>{{ assignedToName || 'Unknown' }}
-              </span>
-              @if (canManageLeadOwner) {
-                <button class="btn tiny ghost ms-2" (click)="openAssignModal()">Change</button>
-                <button class="btn tiny danger ghost ms-1" (click)="unassignLead()">Unassign</button>
-              }
-            } @else {
-              @if (canManageLeadOwner) {
-                <button class="btn tiny primary" (click)="openAssignModal()">+ Assign Owner</button>
-              }
+          <div class="cv-card__foot">
+            <button class="cv-btn cv-btn--primary cv-btn--sm" (click)="requestDiscountSave()">
+              <i class="bi bi-save"></i>
+              {{ isAdminRole ? 'Save Discount' : 'Save as Pending' }}
+            </button>
+            @if (isAdminRole && discountStatusLabel === 'Pending Approval') {
+              <button class="cv-btn cv-btn--success cv-btn--sm" (click)="approvePendingDiscount()">
+                <i class="bi bi-check2-circle"></i> Approve
+              </button>
             }
-            <small class="muted ms-2" *ngIf="assignedAt">since {{ assignedAt | date:'dd MMM yyyy, h:mm a' }}</small>
           </div>
-        </div>
-      </div>
-
-      <div class="metrics">
-        <div class="metric"><span>CLV</span><strong>₹{{ clv | number }}</strong></div>
-        <div class="metric"><span>AOV</span><strong>₹{{ aov | number }}</strong></div>
-        <div class="metric"><span>Orders</span><strong>{{ (orders?.length || 0) }}</strong></div>
-        <div class="metric"><span>Last Purchase</span><strong>{{ lastPurchaseDate || 'N/A' }}</strong></div>
-        <div class="metric">
-          <span>Est. Close</span>
-          <strong>{{ estCloseDays }}d</strong>
-          <small>{{ estCloseText }}</small>
-        </div>
-      </div>
-    </header>
-
-    <section class="card mb-3">
-      <div class="card-head">
-        <h5>Lead Discount</h5>
-      </div>
-
-      <div class="discount-summary-row">
-        <span class="discount-chip">{{ activeDiscountPercent }}%</span>
-        <span class="discount-status" [class.pending]="discountStatusLabel === 'Pending Approval'" [class.approved]="discountStatusLabel === 'Approved'">
-          {{ discountStatusLabel }}
-        </span>
-      </div>
-
-      @if (canManageLeadDiscount) {
-        <div class="discount-form-grid">
-          <div>
-            <label class="form-label">Discount %</label>
-            <input class="form-control" type="number" [(ngModel)]="discountForm.percent" min="0" max="100" step="0.01" />
-          </div>
-          <div>
-            <label class="form-label">Note</label>
-            <input class="form-control" type="text" [(ngModel)]="discountForm.note" placeholder="Reason / remarks" />
-          </div>
-        </div>
-        <div class="d-flex gap-2 justify-content-end mt-2">
-          <button class="btn tiny primary" (click)="requestDiscountSave()">
-            <i class="bi bi-save me-1"></i>
-            {{ isAdminRole ? 'Save Discount' : 'Save as Pending' }}
-          </button>
-          @if (isAdminRole && discountStatusLabel === 'Pending Approval') {
-            <button class="btn tiny success" (click)="approvePendingDiscount()">
-              <i class="bi bi-check2-circle me-1"></i> Approve
-            </button>
-          }
-        </div>
-      } @else {
-        <p class="muted small mb-0">Any logged-in user can request discount and only Admin can approve it.</p>
-      }
-    </section>
-
-    <section class="card mb-3">
-      <div class="card-head">
-        <h5>Lead Credit Plan</h5>
-      </div>
-
-      <div class="discount-summary-row">
-        <span class="discount-chip">Adv {{ activeAdvancePercent | number:'1.0-2' }}%</span>
-        <span class="discount-status" [class.pending]="creditPlanStatusLabel === 'Pending Approval'" [class.approved]="creditPlanStatusLabel === 'Approved'">
-          {{ creditPlanStatusLabel }}
-        </span>
-      </div>
-
-      @if (canManageDiscount) {
-        <div class="discount-form-grid">
-          <div>
-            <label class="form-label">Advance (%)</label>
-            <input class="form-control" type="number" [(ngModel)]="creditPlanForm.advancePercent" min="0" max="100" step="0.01" />
-          </div>
-          <div style="grid-column: 1 / -1;">
-            <label class="form-label">Note</label>
-            <input class="form-control" type="text" [(ngModel)]="creditPlanForm.note" placeholder="Terms / remarks" />
-          </div>
-        </div>
-        <div class="d-flex gap-2 justify-content-end mt-2">
-          <button class="btn tiny primary" (click)="requestCreditPlanSave()">
-            <i class="bi bi-save me-1"></i>
-            {{ isSalesManagerRole ? 'Save as Pending' : 'Save Credit Plan' }}
-          </button>
-          @if (isAdminRole && creditPlanStatusLabel === 'Pending Approval') {
-            <button class="btn tiny success" (click)="approvePendingCreditPlan()">
-              <i class="bi bi-check2-circle me-1"></i> Approve
-            </button>
-          }
-        </div>
-      } @else {
-        <p class="muted small mb-0">Only Sales Manager can request and Admin can approve credit plan.</p>
-      }
-    </section>
-
-    <section class="card mb-3">
-      <div class="card-head">
-        <h5>Lead Assignment</h5>
-      </div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        @if (assignedToUserId) {
-          <span class="assignee-pill">
-            <i class="bi bi-person-check me-1"></i>{{ assignedToName || 'Unknown' }}
-          </span>
-          @if (canManageLeadOwner) {
-            <button class="btn tiny ghost" (click)="openAssignModal()">Change Owner</button>
-            <button class="btn tiny danger ghost" (click)="unassignLead()">Unassign</button>
-          }
-          <small class="muted" *ngIf="assignedAt">Assigned on {{ assignedAt | date:'dd MMM yyyy, h:mm a' }}</small>
         } @else {
-          @if (canManageLeadOwner) {
-            <button class="btn tiny primary" (click)="openAssignModal()">+ Assign Lead Owner</button>
-          }
+          <p class="cv-hint-text">Any logged-in user can request a discount. Only Admin can approve.</p>
         }
       </div>
-    </section>
 
-    <main class="grid">
-      <section class="col">
-        <div class="card">
-          <div class="card-head">
-            <h5>Pipeline</h5>
-            <div class="row-actions">
-              <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Reminder</button>
-              <button style="margin-left: 5px !important;" class="btn ghost" (click)="addNoteFromQuick()">+ Note</button>
-            </div>
-          </div>
-
-          <div class="activity-buttons" style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #e5e7eb;">
-            <button
-              type="button"
-              class="btn"
-              [class.btn-secondary]="!hasDnpActivity()"
-              [class.btn-outline-secondary]="hasDnpActivity()"
-              (click)="markDnpActivity()"
-            >
-              <i class="bi bi-x-circle me-1"></i>
-              DNP / Call Back
-              @if (hasDnpActivity()) {
-                <i class="bi bi-check-circle ms-1" style="color: #10b981;"></i>
-              }
-            </button>
-          </div>
-
-          <div class="pipeline">
-            <div class="stage" [class.active]="pipelineStage==='new'">New</div>
-            <div class="stage" [class.active]="pipelineStage==='contacted'">Contacted</div>
-            <div class="stage" [class.active]="pipelineStage==='qualified'">Qualified</div>
-            <div class="stage" [class.active]="pipelineStage==='won'">Won</div>
-            <div class="stage" [class.active]="pipelineStage==='lost'">Lost</div>
-          </div>
-
-          <div class="inline-controls">
-            <label>Stage</label>
-            <select [(ngModel)]="pipelineStage" (change)="savePipelineStage()" [disabled]="!canChangeLeadStage">
-              <option value="new">New</option>
-              <option value="contacted">Contacted</option>
-              <option value="qualified">Qualified</option>
-              <option value="won">Won</option>
-              <option value="lost">Lost</option>
-            </select>
+      <!-- Credit Plan -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Credit Plan</h2>
+          <div class="cv-discount-status-row">
+            <span class="cv-discount-chip">Adv {{ activeAdvancePercent | number:'1.0-2' }}%</span>
+            <span class="cv-status-pill" [class.cv-status-pill--pending]="creditPlanStatusLabel==='Pending Approval'" [class.cv-status-pill--approved]="creditPlanStatusLabel==='Approved'">
+              {{ creditPlanStatusLabel }}
+            </span>
           </div>
         </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h5>DNP / Call Back Activity</h5>
+        @if (canManageDiscount) {
+          <div class="cv-form-row">
+            <div class="cv-field">
+              <label class="cv-label">Advance %</label>
+              <input class="cv-input" type="number" [(ngModel)]="creditPlanForm.advancePercent" min="0" max="100" step="0.01" />
+            </div>
+            <div class="cv-field cv-field--grow">
+              <label class="cv-label">Note</label>
+              <input class="cv-input" type="text" [(ngModel)]="creditPlanForm.note" placeholder="Terms / remarks" />
+            </div>
           </div>
-          <div class="dnp-activity-content" style="padding: 0 4px 8px;">
-            @if (getTotalDnpCount() > 0) {
-              <div class="dnp-summary mb-3">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                  <span class="fw-bold">Total DNP Count:</span>
-                  <span class="badge bg-danger text-white px-3 py-2">
-                    <i class="bi bi-x-circle me-1"></i>{{ getTotalDnpCount() }}
-                  </span>
-                </div>
-                <div class="mb-2">
-                  <span class="fw-bold">Current stage ({{ getStoreStageLabel(pipelineStage) }}):</span>
-                  <span class="badge bg-warning text-dark ms-2 px-2 py-1">
-                    {{ getDnpCountForCurrentStage() }} time(s)
-                  </span>
-                </div>
-              </div>
-              <div class="dnp-breakdown">
-                <div class="fw-bold mb-2" style="font-size: 13px; color: #6b7280;">DNP count by stage</div>
-                <div class="stage-dnp-list">
-                  @for (stageEntry of getDnpCountByStageEntries(); track stageEntry.stage) {
-                    <div
-                      class="stage-dnp-item d-flex justify-content-between align-items-center mb-2 px-3 py-2 rounded"
-                      style="background: #f9fafb; border-left: 3px solid;"
-                      [style.border-left-color]="getStoreStageColor(stageEntry.stage)"
-                    >
-                      <div class="d-flex align-items-center gap-2">
-                        <span
-                          class="badge text-white"
-                          [style.background-color]="getStoreStageColor(stageEntry.stage)"
-                          style="font-size: 11px;"
-                        >{{ getStoreStageLabel(stageEntry.stage) }}</span>
-                        @if (stageEntry.stage === pipelineStage) {
-                          <span class="badge bg-warning text-dark" style="font-size: 10px;">Current</span>
-                        }
-                      </div>
-                      <span class="badge bg-danger text-white px-2 py-1">
-                        <i class="bi bi-x-circle me-1"></i>{{ stageEntry.count }}
-                      </span>
-                    </div>
-                  }
-                </div>
-              </div>
+          <div class="cv-card__foot">
+            <button class="cv-btn cv-btn--primary cv-btn--sm" (click)="requestCreditPlanSave()">
+              <i class="bi bi-save"></i>
+              {{ isSalesManagerRole ? 'Save as Pending' : 'Save Credit Plan' }}
+            </button>
+            @if (isAdminRole && creditPlanStatusLabel === 'Pending Approval') {
+              <button class="cv-btn cv-btn--success cv-btn--sm" (click)="approvePendingCreditPlan()">
+                <i class="bi bi-check2-circle"></i> Approve
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="cv-hint-text">Only Sales Manager can request and Admin can approve credit plans.</p>
+        }
+      </div>
+
+      <!-- Lead Assignment -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Lead Assignment</h2>
+        </div>
+        <div class="cv-assign-row">
+          @if (assignedToUserId) {
+            <span class="cv-owner-pill"><i class="bi bi-person-check"></i> {{ assignedToName || 'Unknown' }}</span>
+            @if (canManageLeadOwner) {
+              <button class="cv-btn cv-btn--ghost cv-btn--sm" (click)="openAssignModal()">Change Owner</button>
+              <button class="cv-btn cv-btn--danger cv-btn--sm" (click)="unassignLead()">Unassign</button>
+            }
+            @if (assignedAt) {
+              <small class="cv-owner-date">Assigned {{ assignedAt | date:'dd MMM yy, h:mm a' }}</small>
+            }
+          } @else {
+            @if (canManageLeadOwner) {
+              <button class="cv-btn cv-btn--primary cv-btn--sm" (click)="openAssignModal()">+ Assign Lead Owner</button>
             } @else {
-              <div class="text-center py-3">
-                <i class="bi bi-inbox fs-4 d-block mb-2" style="color: #9ca3af;"></i>
-                <p class="muted small mb-0">No DNP / Call Back activity marked yet</p>
-              </div>
+              <span class="cv-hint-text">Unassigned</span>
             }
-          </div>
+          }
         </div>
+      </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h5>Reminders</h5>
-            <div class="toggle">
-              <label>List</label>
+      <!-- Reminders -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Reminders</h2>
+          <div class="cv-card__actions">
+            <label class="cv-toggle">
+              <span>List</span>
               <input type="checkbox" [(ngModel)]="showCalendarView" />
-              <label>Calendar</label>
-            </div>
+              <span class="cv-toggle__track"></span>
+              <span>Calendar</span>
+            </label>
+            <button class="cv-btn cv-btn--ghost cv-btn--sm" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Add</button>
           </div>
-
-          @if (showCalendarView) {
-            <div id="calendar" class="calendar"></div>
-          } @else {
-            <div class="list">
-              <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#reminderModal">+ Add</button>
-
-              @for (reminder of reminders; track reminder.id) {
-                <div class="item">
-                  <div class="left">
-                    <span class="avatar mini">📅</span>
-                    <div class="txt">
-                      <div class="line">{{ reminder.text }}</div>
-                      <small class="muted">Type: {{ reminder.type || 'general' }} • Due: {{ formatDate(reminder.dueDate) }}</small>
-                    </div>
-                  </div>
-                  <div class="right">
-                    <button class="btn tiny" (click)="snoozeReminder(reminder.id, 7)">⏳ 7d</button>
-                    <button class="btn tiny ghost" (click)="openReminder(reminder)">Edit</button>
-                  </div>
-                </div>
-              }
-
-              @if ((reminders?.length || 0) === 0) {
-                <p class="muted small">No reminders yet.</p>
-              }
-            </div>
-          }
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h5>Notes</h5>
-            <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#noteModal">+ Add</button>
-          </div>
-
-          <ul class="timeline">
-            @for (note of notes; track note.id) {
-              <li class="tl-item">
-                <span class="avatar mini">✍️</span>
-                <div class="bubble">
-                  <div class="line">{{ note.text }}</div>
-                  <small class="muted">{{ formatDate(note.createdAt) }} • <span class="tag light">{{ note.type || 'General' }}</span></small>
+        @if (showCalendarView) {
+          <div id="calendar" class="cv-calendar"></div>
+        } @else {
+          <div class="cv-list">
+            @for (reminder of reminders; track reminder.id) {
+              <div class="cv-list-item">
+                <div class="cv-list-item__icon">📅</div>
+                <div class="cv-list-item__body">
+                  <div class="cv-list-item__text">{{ reminder.text }}</div>
+                  <div class="cv-list-item__meta">{{ reminder.type || 'general' }} · Due: {{ formatDate(reminder.dueDate) }}</div>
                 </div>
-              </li>
+                <div class="cv-list-item__actions">
+                  <button class="cv-btn cv-btn--ghost cv-btn--xs" (click)="snoozeReminder(reminder.id, 7)">⏳ 7d</button>
+                  <button class="cv-btn cv-btn--ghost cv-btn--xs" (click)="openReminder(reminder)">Edit</button>
+                </div>
+              </div>
             }
-          </ul>
-
-          @if ((notes?.length || 0) === 0) {
-            <p class="muted small">No notes yet.</p>
-          }
-        </div>
-
-       <div class="card">
-          <div class="card-head">
-            <h5>Tags</h5> <button class="btn ghost" data-bs-toggle="modal" data-bs-target="#manualTagModal">+ Add Manual Tag</button>
+            @if (!reminders?.length) {
+              <div class="cv-empty"><i class="bi bi-bell-slash"></i><span>No reminders yet</span></div>
+            }
           </div>
-          
-          @if ((autoTags?.length || 0) === 0) {
-            <p class="muted small">No tags</p>
-          } @else {
-            <div class="tags">
-              @for (tag of autoTags; track tag) { 
-                <span class="tag">{{ tag }}</span> 
-              }
-            </div>
-          }
-        </div>
-      </section>
+        }
+      </div>
 
-      <section class="col">
-        <div class="grid two">
-          <div class="card">
-            <div class="card-head"><h5>Lead Score</h5></div>
-            <div class="gauge">
-              <canvas
-                baseChart
-                [type]="'doughnut'"
-                [data]="leadGaugeData"
-                [options]="leadGaugeOptions"
-                height="220">
-              </canvas>
-              <div class="gauge-center">
-                <div class="big">{{ leadScore }}</div>
-                <div class="muted tiny">out of 100</div>
+      <!-- Notes -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Notes</h2>
+          <button class="cv-btn cv-btn--ghost cv-btn--sm" data-bs-toggle="modal" data-bs-target="#noteModal">+ Add</button>
+        </div>
+        <div class="cv-timeline">
+          @for (note of notes; track note.id) {
+            <div class="cv-tl-item">
+              <div class="cv-tl-dot">✍️</div>
+              <div class="cv-tl-bubble">
+                <div class="cv-tl-bubble__text">{{ note.text }}</div>
+                <div class="cv-tl-bubble__meta">{{ formatDate(note.createdAt) }} · <span class="cv-tag">{{ note.type || 'General' }}</span></div>
               </div>
             </div>
-            <p class="muted tiny mt-2">Stage, recency, engagement & value blended.</p>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h5>Payment Breakdown</h5></div>
-            <div class="mini-metrics">
-              <div class="metric"><span>Received</span><strong>₹{{ paymentReceived | number }}</strong></div>
-              <div class="metric"><span>Pending</span><strong>₹{{ paymentPending | number }}</strong></div>
-            </div>
-            <div class="chart-wrap">
-              <canvas baseChart [type]="'doughnut'" [data]="paymentDoughnutData" [options]="doughnutOptions" height="220"></canvas>
-            </div>
-          </div>
-        </div>
-        
-        <div class="card">
-          <div class="card-head">
-            <h5>Revenue Over Time</h5>
-            <button class="btn tiny" (click)="toggleChartType()">
-              Switch to {{ chartType === 'line' ? 'Bar' : 'Line' }}
-            </button>
-          </div>
-          @if (chartLoading) {
-            <div class="center pad"><div class="spinner-border text-primary" role="status"></div></div>
-          } @else {
-            <div class="chart-wrap">
-              <canvas baseChart [data]="revenueChartData" [options]="revenueChartOptions" [type]="chartType" height="260"></canvas>
-            </div>
+          }
+          @if (!notes?.length) {
+            <div class="cv-empty"><i class="bi bi-journal-x"></i><span>No notes yet</span></div>
           }
         </div>
+      </div>
 
-        <div class="card">
-          <div class="card-head"><h5>Forecast Probability</h5></div>
-          <div class="chart-wrap">
-            <canvas
-              baseChart
-              [type]="'bar'"
-              [data]="forecastBarData"
-              [options]="forecastBarOptions"
-              height="220">
-            </canvas>
+      <!-- Tags -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Tags</h2>
+          <button class="cv-btn cv-btn--ghost cv-btn--sm" data-bs-toggle="modal" data-bs-target="#manualTagModal">+ Add Tag</button>
+        </div>
+        @if (autoTags?.length) {
+          <div class="cv-tags">
+            @for (tag of autoTags; track tag) {
+              <span class="cv-tag cv-tag--pill">{{ tag }}</span>
+            }
+          </div>
+        } @else {
+          <div class="cv-empty cv-empty--sm"><i class="bi bi-tags"></i><span>No tags</span></div>
+        }
+      </div>
+
+    </div>
+
+    <!-- ─── RIGHT COLUMN ─── -->
+    <div class="cv-col">
+
+      <!-- Score + Payment row -->
+      <div class="cv-two-grid">
+
+        <div class="cv-card">
+          <div class="cv-card__head"><h2 class="cv-card__title">Lead Score</h2></div>
+          <div class="cv-gauge">
+            <canvas baseChart [type]="'doughnut'" [data]="leadGaugeData" [options]="leadGaugeOptions" height="200"></canvas>
+            <div class="cv-gauge__center">
+              <div class="cv-gauge__num">{{ leadScore }}</div>
+              <div class="cv-gauge__sub">/ 100</div>
+            </div>
+          </div>
+          <p class="cv-hint-text cv-hint-text--center">Stage · recency · engagement · value</p>
+        </div>
+
+        <div class="cv-card">
+          <div class="cv-card__head"><h2 class="cv-card__title">Payments</h2></div>
+          <div class="cv-mini-metrics">
+            <div class="cv-mini-metric cv-mini-metric--green">
+              <span>Received</span>
+              <strong>₹{{ paymentReceived | number }}</strong>
+            </div>
+            <div class="cv-mini-metric cv-mini-metric--red">
+              <span>Pending</span>
+              <strong>₹{{ paymentPending | number }}</strong>
+            </div>
+          </div>
+          <div class="cv-chart-wrap">
+            <canvas baseChart [type]="'doughnut'" [data]="paymentDoughnutData" [options]="doughnutOptions" height="160"></canvas>
           </div>
         </div>
-      </section>
-    </main>
+
+      </div>
+
+      <!-- Revenue Chart -->
+      <div class="cv-card">
+        <div class="cv-card__head">
+          <h2 class="cv-card__title">Revenue Over Time</h2>
+          <button class="cv-btn cv-btn--ghost cv-btn--sm" (click)="toggleChartType()">
+            {{ chartType === 'line' ? '▦ Bar' : '╱ Line' }}
+          </button>
+        </div>
+        @if (chartLoading) {
+          <div class="cv-loading"><div class="cv-spinner"></div></div>
+        } @else {
+          <div class="cv-chart-wrap">
+            <canvas baseChart [data]="revenueChartData" [options]="revenueChartOptions" [type]="chartType" height="240"></canvas>
+          </div>
+        }
+      </div>
+
+      <!-- Forecast -->
+      <div class="cv-card">
+        <div class="cv-card__head"><h2 class="cv-card__title">Forecast Probability</h2></div>
+        <div class="cv-chart-wrap">
+          <canvas baseChart [type]="'bar'" [data]="forecastBarData" [options]="forecastBarOptions" height="200"></canvas>
+        </div>
+      </div>
+
+    </div>
   </div>
 </div>
 
-<div class="modal fade" id="noteModal" tabindex="-1" aria-labelledby="noteModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="noteModalLabel">Add Note</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
 
-      <div class="modal-body">
-        <label class="form-label">Note</label>
-        <textarea
-          [(ngModel)]="newNote"
-          class="form-control"
-          rows="4"
-          placeholder="Type your note..."></textarea>
+<!-- ══ MODAL: ADD NOTE ══ -->
+<div class="cv-modal-backdrop" id="noteModalBackdrop" style="display:none"></div>
+<div class="modal fade" id="noteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content cv-modal-content">
+      <div class="cv-modal-head">
+        <h3 class="cv-modal-title">Add Note</h3>
+        <button type="button" class="cv-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
       </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button class="btn btn-sm btn-primary"
-                (click)="addNote()"
-                data-bs-dismiss="modal"
-                [disabled]="!(newNote?.trim()?.length)">
-          Save Note
-        </button>
+      <div class="cv-modal-body">
+        <label class="cv-label">Note</label>
+        <textarea class="cv-textarea" [(ngModel)]="newNote" rows="4" placeholder="Type your note…"></textarea>
+      </div>
+      <div class="cv-modal-foot">
+        <button class="cv-btn cv-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="cv-btn cv-btn--primary" (click)="addNote()" data-bs-dismiss="modal" [disabled]="!(newNote?.trim()?.length)">Save Note</button>
       </div>
     </div>
   </div>
 </div>
 
+<!-- ══ MODAL: ASSIGN OWNER ══ -->
 <div class="modal fade" id="assignOwnerModal" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title">Assign Lead Owner</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <label class="form-label">Select User</label>
-        <select [(ngModel)]="selectedAssigneeId" class="form-select">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content cv-modal-content">
+      <div class="cv-modal-head">
+        <h3 class="cv-modal-title">Assign Lead Owner</h3>
+        <button type="button" class="cv-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="cv-modal-body">
+        <label class="cv-label">Select user</label>
+        <select class="cv-select cv-select--full" [(ngModel)]="selectedAssigneeId">
           <option [ngValue]="''">— Select —</option>
           @for (u of teamUsers; track u.id) {
             <option [ngValue]="u.id">{{ u.name }} — {{ u.roleDisplay || u.role || 'User' }}</option>
           }
         </select>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button class="btn btn-sm btn-primary" (click)="assignLead()" [disabled]="!selectedAssigneeId || !canManageLeadOwner" data-bs-dismiss="modal">Assign</button>
+      <div class="cv-modal-foot">
+        <button class="cv-btn cv-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="cv-btn cv-btn--primary" (click)="assignLead()" [disabled]="!selectedAssigneeId || !canManageLeadOwner" data-bs-dismiss="modal">Assign</button>
       </div>
     </div>
   </div>
 </div>
 
+<!-- ══ MODAL: ADD REMINDER ══ -->
 <div class="modal fade" id="reminderModal" tabindex="-1">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title">Add Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <label class="form-label">Reminder Text</label>
-        <textarea [(ngModel)]="newReminder" class="form-control mb-3" rows="3" placeholder="Reminder text..."></textarea>
-
-        <label class="form-label">Type</label>
-        <select [(ngModel)]="newReminderType" class="form-select mb-3">
-          <option value="follow-up">📞 Follow-up</option>
-          <option value="payment">💸 Payment</option>
-          <option value="meeting">📅 Meeting</option>
-          <option value="issue">🛠 Issue</option>
-          <option value="general">📝 General</option>
-        </select>
-
-        <label class="form-label">Due Date</label>
-        <input [(ngModel)]="reminderDate" type="datetime-local" class="form-control" />
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content cv-modal-content">
+      <div class="cv-modal-head">
+        <h3 class="cv-modal-title">Add Reminder</h3>
+        <button type="button" class="cv-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button class="btn btn-sm btn-primary" (click)="addReminder()" data-bs-dismiss="modal">Save</button>
+      <div class="cv-modal-body">
+        <div class="cv-field">
+          <label class="cv-label">Reminder text</label>
+          <textarea class="cv-textarea" [(ngModel)]="newReminder" rows="3" placeholder="Reminder text…"></textarea>
+        </div>
+        <div class="cv-form-row cv-form-row--mt">
+          <div class="cv-field">
+            <label class="cv-label">Type</label>
+            <select class="cv-select cv-select--full" [(ngModel)]="newReminderType">
+              <option value="follow-up">📞 Follow-up</option>
+              <option value="payment">💸 Payment</option>
+              <option value="meeting">📅 Meeting</option>
+              <option value="issue">🛠 Issue</option>
+              <option value="general">📝 General</option>
+            </select>
+          </div>
+          <div class="cv-field">
+            <label class="cv-label">Due date</label>
+            <input class="cv-input" [(ngModel)]="reminderDate" type="datetime-local" />
+          </div>
+        </div>
+      </div>
+      <div class="cv-modal-foot">
+        <button class="cv-btn cv-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="cv-btn cv-btn--primary" (click)="addReminder()" data-bs-dismiss="modal">Save</button>
       </div>
     </div>
   </div>
 </div>
 
+<!-- ══ MODAL: EDIT REMINDER ══ -->
 <div class="modal fade" id="viewReminderModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title">Edit Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <label class="form-label">Text</label>
-        <textarea [(ngModel)]="selectedReminder.text" class="form-control mb-3" rows="3"></textarea>
-
-        <label class="form-label">Type</label>
-        <select [(ngModel)]="selectedReminder.type" class="form-select mb-3">
-          <option value="follow-up">📞 Follow-up</option>
-          <option value="payment">💸 Payment</option>
-          <option value="meeting">📅 Meeting</option>
-          <option value="issue">🛠 Issue</option>
-          <option value="general">📝 General</option>
-        </select>
-
-        <label class="form-label">Due Date</label>
-        <input [(ngModel)]="selectedReminderDate" type="datetime-local" class="form-control" />
+    <div class="modal-content cv-modal-content">
+      <div class="cv-modal-head">
+        <h3 class="cv-modal-title">Edit Reminder</h3>
+        <button type="button" class="cv-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-sm btn-danger me-auto" (click)="deleteReminder()" data-bs-dismiss="modal">🗑 Delete</button>
-        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button class="btn btn-sm btn-primary" (click)="updateReminder()" data-bs-dismiss="modal">Save</button>
+      <div class="cv-modal-body">
+        <div class="cv-field">
+          <label class="cv-label">Text</label>
+          <textarea class="cv-textarea" [(ngModel)]="selectedReminder.text" rows="3"></textarea>
+        </div>
+        <div class="cv-form-row cv-form-row--mt">
+          <div class="cv-field">
+            <label class="cv-label">Type</label>
+            <select class="cv-select cv-select--full" [(ngModel)]="selectedReminder.type">
+              <option value="follow-up">📞 Follow-up</option>
+              <option value="payment">💸 Payment</option>
+              <option value="meeting">📅 Meeting</option>
+              <option value="issue">🛠 Issue</option>
+              <option value="general">📝 General</option>
+            </select>
+          </div>
+          <div class="cv-field">
+            <label class="cv-label">Due date</label>
+            <input class="cv-input" [(ngModel)]="selectedReminderDate" type="datetime-local" />
+          </div>
+        </div>
+      </div>
+      <div class="cv-modal-foot">
+        <button class="cv-btn cv-btn--danger cv-btn--sm" (click)="deleteReminder()" data-bs-dismiss="modal">
+          <i class="bi bi-trash"></i> Delete
+        </button>
+        <div style="flex:1"></div>
+        <button class="cv-btn cv-btn--ghost" data-bs-dismiss="modal">Cancel</button>
+        <button class="cv-btn cv-btn--primary" (click)="updateReminder()" data-bs-dismiss="modal">Save</button>
       </div>
     </div>
   </div>
 </div>
 
-<div class="modal fade" id="manualTagModal" tabindex="-1" aria-labelledby="manualTagModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="manualTagModalLabel">Add Manual Tag</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+<!-- ══ MODAL: MANUAL TAGS ══ -->
+<div class="modal fade" id="manualTagModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content cv-modal-content">
+      <div class="cv-modal-head">
+        <h3 class="cv-modal-title">Manage Tags</h3>
+        <button type="button" class="cv-modal-close" data-bs-dismiss="modal"><i class="bi bi-x-lg"></i></button>
       </div>
-
-      <div class="modal-body">
-        <label class="form-label">New Tag (Press Enter to add)</label>
-        <div class="form-control d-flex flex-wrap align-items-center gap-2 p-2">
+      <div class="cv-modal-body">
+        <label class="cv-label">Tags (press Enter to add)</label>
+        <div class="cv-tag-input-wrap">
           @for (tag of manualTags; track tag) {
-            <span class="tag-badge manual-tag-badge">
+            <span class="cv-tag cv-tag--pill cv-tag--removable">
               {{ tag }}
-              <button type="button" class="btn-close" (click)="removeManualTag(tag)">×</button>
+              <button type="button" class="cv-tag__remove" (click)="removeManualTag(tag)">×</button>
             </span>
           }
-          <input type="text"
-                 class="border-0 flex-grow-1 bg-transparent"
-                 style="min-width: 120px; outline: none;"
-                 placeholder="Type tag name"
-                 [(ngModel)]="manualTagInput"
-                 (keydown.enter)="addManualTag($event)"
-                 autocomplete="off" />
+          <input
+            type="text"
+            class="cv-tag-input"
+            placeholder="Type tag name…"
+            [(ngModel)]="manualTagInput"
+            (keydown.enter)="addManualTag($event)"
+            autocomplete="off" />
         </div>
-        <small class="text-muted d-block mt-2">These tags are manually assigned by you and saved separately on the customer record.</small>
+        <p class="cv-hint-text" style="margin-top:8px">Manual tags are saved on the customer record.</p>
       </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
-        <button class="btn btn-sm btn-primary" (click)="saveManualTags()" data-bs-dismiss="modal">
-          Save Tags
-        </button>
+      <div class="cv-modal-foot">
+        <button class="cv-btn cv-btn--ghost" data-bs-dismiss="modal">Close</button>
+        <button class="cv-btn cv-btn--primary" (click)="saveManualTags()" data-bs-dismiss="modal">Save Tags</button>
       </div>
     </div>
   </div>

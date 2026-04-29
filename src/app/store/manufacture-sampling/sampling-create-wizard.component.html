@@ -418,15 +418,6 @@
                   </div>
                 </div>
                 <div class="mat-cell">
-                  <label class="mat-label">Job requirement</label>
-                  <select class="form-input" [(ngModel)]="fr.jobRequirement" [disabled]="!canEditSampleFabricRequirements">
-                    <option value="">Select process</option>
-                    @for (jr of sampleJobRequirementOptions; track jr) {
-                      <option [value]="jr">{{ jr }}</option>
-                    }
-                  </select>
-                </div>
-                <div class="mat-cell">
                   <label class="mat-label">Quantity</label>
                   <input
                     type="number"
@@ -555,16 +546,17 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('pattern', d.id)">✕</button>
                   </div>
                 }
-                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
-                  <div class="approval-card">
-                    <label class="form-label">Production manager approval</label>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  @if (isUpdateMode && currentWorkflowRole === 'production_master') {
                     <div class="approval-row">
                       <button type="button" class="approval-btn" [class.active]="patternApproval==='APPROVED'" (click)="setProcessApproval('pattern','APPROVED')">Approved</button>
                       <button type="button" class="approval-btn" [class.reject]="patternApproval==='REJECTED'" [class.active]="patternApproval==='REJECTED'" (click)="setProcessApproval('pattern','REJECTED')">Rejected</button>
                       <button type="button" class="approval-btn" [class.active]="patternApproval==='REWORK'" (click)="setProcessApproval('pattern','REWORK')">Rework</button>
                     </div>
-                  </div>
-                }
+                  }
+                  <div class="approval-status-line">Status: {{ getApprovalStatusLabel(patternApproval) }}</div>
+                </div>
               </div>
             </div>
           }
@@ -613,16 +605,17 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('embroidery', d.id)">✕</button>
                   </div>
                 }
-                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
-                  <div class="approval-card">
-                    <label class="form-label">Production manager approval</label>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  @if (isUpdateMode && currentWorkflowRole === 'production_master') {
                     <div class="approval-row">
                       <button type="button" class="approval-btn" [class.active]="embroideryApproval==='APPROVED'" (click)="setProcessApproval('embroidery','APPROVED')">Approved</button>
                       <button type="button" class="approval-btn" [class.reject]="embroideryApproval==='REJECTED'" [class.active]="embroideryApproval==='REJECTED'" (click)="setProcessApproval('embroidery','REJECTED')">Rejected</button>
                       <button type="button" class="approval-btn" [class.active]="embroideryApproval==='REWORK'" (click)="setProcessApproval('embroidery','REWORK')">Rework</button>
                     </div>
-                  </div>
-                }
+                  }
+                  <div class="approval-status-line">Status: {{ getApprovalStatusLabel(embroideryApproval) }}</div>
+                </div>
               </div>
             </div>
           }
@@ -671,16 +664,17 @@
                     <button type="button" class="mat-remove" (click)="removeProcessCustomDetail('mockPunch', d.id)">✕</button>
                   </div>
                 }
-                @if (isUpdateMode && currentWorkflowRole === 'production_master') {
-                  <div class="approval-card">
-                    <label class="form-label">Production manager approval</label>
+                <div class="approval-card">
+                  <label class="form-label">Production manager approval</label>
+                  @if (isUpdateMode && currentWorkflowRole === 'production_master') {
                     <div class="approval-row">
                       <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='APPROVED'" (click)="setProcessApproval('mockPunch','APPROVED')">Approved</button>
                       <button type="button" class="approval-btn" [class.reject]="mockPunchApproval==='REJECTED'" [class.active]="mockPunchApproval==='REJECTED'" (click)="setProcessApproval('mockPunch','REJECTED')">Rejected</button>
                       <button type="button" class="approval-btn" [class.active]="mockPunchApproval==='REWORK'" (click)="setProcessApproval('mockPunch','REWORK')">Rework</button>
                     </div>
-                  </div>
-                }
+                  }
+                  <div class="approval-status-line">Status: {{ getApprovalStatusLabel(mockPunchApproval) }}</div>
+                </div>
                 @if (isUpdateMode && (currentWorkflowRole === 'designer_master' || currentWorkflowRole === 'production_master') && additionalColors.length) {
                   <div class="wiz-section mat-top">
                     <div class="section-head">
@@ -700,22 +694,28 @@
                                 (click)="openRawMaterialPreview(c.imageUrl)"
                                 title="Click to preview image"
                               />
-                              <button
-                                type="button"
-                                class="raw-material-remove-btn"
-                                (click)="removeMockPunchColorImageByColor(c.colorName, c.colorValue)"
-                                title="Remove image"
-                                aria-label="Remove image"
-                              >
-                                ✕
-                              </button>
+                              @if (canEditMockPunchColorImageUploads) {
+                                <button
+                                  type="button"
+                                  class="raw-material-remove-btn"
+                                  (click)="removeMockPunchColorImageByColor(c.colorName, c.colorValue)"
+                                  title="Remove image"
+                                  aria-label="Remove image"
+                                >
+                                  ✕
+                                </button>
+                              }
                             </div>
                           }
                         </div>
-                        <input #mockColorInput type="file" accept="image/*" class="hidden" (change)="onMockPunchColorImageSelectedByColor($event, c.colorName, c.colorValue)" />
-                        <button type="button" class="raw-upload-btn color-upload-btn" (click)="mockColorInput.click()">
-                          {{ uploadingMockPunchColorImageId === (c.colorName.toLowerCase().trim() + '__' + c.colorValue.toLowerCase().trim()) ? 'Uploading…' : (c.imageUrl ? 'Replace image' : 'Upload image') }}
-                        </button>
+                        @if (canEditMockPunchColorImageUploads) {
+                          <input #mockColorInput type="file" accept="image/*" class="hidden" (change)="onMockPunchColorImageSelectedByColor($event, c.colorName, c.colorValue)" />
+                          <button type="button" class="raw-upload-btn color-upload-btn" (click)="mockColorInput.click()">
+                            {{ uploadingMockPunchColorImageId === (c.colorName.toLowerCase().trim() + '__' + c.colorValue.toLowerCase().trim()) ? 'Uploading…' : (c.imageUrl ? 'Replace image' : 'Upload image') }}
+                          </button>
+                        } @else {
+                          <span class="color-upload-readonly">{{ c.imageUrl ? 'Updated image uploaded' : 'Waiting for designer master update' }}</span>
+                        }
                       </div>
                     }
                   </div>
@@ -843,16 +843,6 @@
                   </div>
                 }
               }
-            </div>
-          }
-          @if (canShowColorUpdateSendBackAction) {
-            <div class="wiz-section mat-top">
-              <div class="section-head">
-                <span class="section-title bar-green">Production action</span>
-              </div>
-              <button type="button" class="btn btn-ghost" (click)="sendBackForColorUpdate()" [disabled]="saving">
-                {{ saving ? 'Updating…' : 'Send Back For Color Update' }}
-              </button>
             </div>
           }
         </div>

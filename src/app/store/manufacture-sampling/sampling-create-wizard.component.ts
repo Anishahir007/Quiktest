@@ -81,7 +81,6 @@ interface SampleFabricRequirementRow {
   id: string;
   partComponent: string;
   materialName: string;
-  jobRequirement: string;
   vendorName: string;
   quantity: number;
   uom: 'Meters' | 'Lots' | 'Rolls';
@@ -276,7 +275,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     },
   ];
   sampleFabricRequirementRows: SampleFabricRequirementRow[] = [];
-  readonly sampleJobRequirementOptions = ['Stitching', 'Cutting', 'Embroidery', 'Dyeing', 'Finishing', 'Packing'];
   sendingSampleRequirements = false;
   processCostRows: ProcessCostRow[] = [];
   priceListRows: PriceListRow[] = [];
@@ -573,7 +571,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         id: genId(),
         partComponent: String(x['partComponent'] ?? ''),
         materialName: String(x['materialName'] ?? x['fabricName'] ?? ''),
-        jobRequirement: String(x['jobRequirement'] ?? ''),
         vendorName: String(x['vendorName'] ?? ''),
         quantity: Number(x['quantity'] || 0),
         uom: (String(x['uom'] ?? 'Meters') as 'Meters' | 'Lots' | 'Rolls') || 'Meters',
@@ -725,13 +722,25 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       return this.saving ? 'Sending…' : 'Send To Production Manager';
     }
     if (this.currentWorkflowRole === 'production_master') {
-      return this.saving ? 'Sending…' : 'Send To Founder';
+      return this.saving ? 'Approving…' : 'Final Approve';
     }
     return this.saving ? 'Saving…' : 'Finalize & Save Sample';
   }
 
   get canShowColorUpdateSendBackAction(): boolean {
     return this.isUpdateMode && this.currentWorkflowRole === 'production_master' && this.currentStep === 5;
+  }
+
+  get isDesignerMasterColorUpdateMode(): boolean {
+    return (
+      this.isUpdateMode &&
+      this.currentWorkflowRole === 'designer_master' &&
+      String(this.workflowStage || '').toLowerCase() === 'color_update_requested'
+    );
+  }
+
+  get canEditMockPunchColorImageUploads(): boolean {
+    return this.isDesignerMasterColorUpdateMode;
   }
 
   private roleDisplay(role: SamplingWorkflowRole): string {
@@ -752,11 +761,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
     }
     if (this.currentWorkflowRole === 'production_master' && this.currentStep === 5) {
       return {
-        stage: 'ready_for_founder',
-        status: 'pending_founder',
-        stepNo: 19,
-        action: 'submitted_for_founder',
-        note: 'Submitted by production manager for founder final decision.',
+        stage: 'completed',
+        status: 'approved',
+        stepNo: 20,
+        action: 'final_approved',
+        note: 'Final sample approval completed by production manager.',
       };
     }
     if (this.currentWorkflowRole === 'founder' && this.currentStep === 5) {
@@ -880,6 +889,7 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   onMockPunchColorImageSelectedByColor(event: Event, colorName: string, colorValue: string): void {
+    if (!this.canEditMockPunchColorImageUploads) return;
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file || !this.storeId) return;
@@ -923,15 +933,22 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   removeMockPunchColorImageByColor(colorName: string, colorValue: string): void {
+    if (!this.canEditMockPunchColorImageUploads) return;
     const key = `${String(colorName || '').toLowerCase().trim()}__${String(colorValue || '').toLowerCase().trim()}`;
     if (!key) return;
     const rows = [...(this.mockPunchColorImages || [])];
-    const idx = rows.findIndex((r) => String(r.id || '') === key);
+    const idx = rows.findIndex((r) => this.colorKey(r.colorName, r.colorValue) === key);
     if (idx < 0 || !rows[idx].imageUrl) return;
     if (this.rawMaterialPreviewUrl === rows[idx].imageUrl) this.closeRawMaterialPreview();
     rows[idx] = { ...rows[idx], imageUrl: '' };
     this.mockPunchColorImages = rows;
     this.toast.show('Mock punch color image removed', 'info');
+  }
+
+  getApprovalStatusLabel(value: ApprovalState): string {
+    if (value === 'APPROVED') return 'Approved';
+    if (value === 'REWORK') return 'Rework Required';
+    return 'Rejected';
   }
 
   private validateColorUpdateCompletion(): boolean {
@@ -962,6 +979,41 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
       workflowStepTitle: getStepTitle(stepNo),
       note,
     };
+  }
+
+  get timelineEntriesForUi(): WorkflowTimelineEntry[] {
+    const list = Array.isArray(this.workflowTimeline) ? [...this.workflowTimeline] : [];
+    list.sort((a: any, b: any) => this.timelineAtMs(b) - this.timelineAtMs(a));
+    return list;
+  }
+
+  formatTimelineAt(entry: any): string {
+    const ms = this.timelineAtMs(entry);
+    if (!ms) return '—';
+    try {
+      return new Date(ms).toLocaleString();
+    } catch {
+      return '—';
+    }
+  }
+
+  formatTimelineAction(action: string | null | undefined): string {
+    return String(action || '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  private timelineAtMs(entry: any): number {
+    const raw = entry?.at;
+    if (!raw) return 0;
+    const asDate = raw?.toDate?.();
+    if (asDate instanceof Date) return asDate.getTime();
+    if (raw instanceof Date) return raw.getTime();
+    if (typeof raw === 'number') return raw;
+    const parsed = Date.parse(String(raw));
+    return Number.isNaN(parsed) ? 0 : parsed;
   }
 
   private resolveStoreSlug(): string {
@@ -1215,11 +1267,12 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   get canEditSampleFabricRequirements(): boolean {
-    return this.currentWorkflowRole === 'designer_master';
+    return this.currentWorkflowRole === 'designer_master' || this.currentWorkflowRole === 'founder';
   }
 
   get canViewSampleFabricRequirements(): boolean {
     if (this.currentWorkflowRole === 'designer_master') return true;
+    if (this.currentWorkflowRole === 'founder') return true;
     if (this.currentWorkflowRole === 'production_master') {
       return this.sampleFabricRequirementRows.length > 0;
     }
@@ -1227,16 +1280,15 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   get canSendSampleRequirements(): boolean {
-    if (!this.isUpdateMode) return false;
+    if (!this.storeId) return false;
     if (!this.canEditSampleFabricRequirements) return false;
     if (!this.sampleFabricRequirementRows.length) return false;
     return this.sampleFabricRequirementRows.every((x) => {
       const part = (x.partComponent || '').trim();
       const material = (x.materialName || '').trim();
-      const jobRequirement = (x.jobRequirement || '').trim();
       const vendor = (x.vendorName || '').trim();
       const qty = Number(x.quantity || 0);
-      return !!part && !!material && !!jobRequirement && !!vendor && qty > 0;
+      return !!part && !!material && !!vendor && qty > 0;
     });
   }
 
@@ -1382,7 +1434,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         id: genId(),
         partComponent: '',
         materialName: '',
-        jobRequirement: '',
         vendorName: '',
         quantity: 0,
         uom: 'Meters',
@@ -1407,9 +1458,16 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
   }
 
   async sendSampleRequirementsToBom(): Promise<void> {
-    if (!this.storeId || !this.updateSampleId || !this.canSendSampleRequirements) return;
+    if (!this.storeId || !this.canSendSampleRequirements) return;
     this.sendingSampleRequirements = true;
     try {
+      if (!this.updateSampleId) {
+        const codes = this.resolveCodesForSave();
+        const payload = this.buildAutoDraftPayload(codes);
+        const createdRef = await addDoc(collection(this.firestore, `stores/${this.storeId}/manufactureSamples`), payload);
+        this.updateSampleId = createdRef.id;
+        this.isUpdateMode = true;
+      }
       const normalizedStyleNo = (this.styleNo || '').trim();
       const requirementSheetId = `sampling_${this.updateSampleId}`;
       const requirementSheetDocRef = doc(this.firestore, `stores/${this.storeId}/requirementSheets/${requirementSheetId}`);
@@ -1442,7 +1500,6 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             netRequirement: qty,
             agreedW: 0,
             agreedL: 0,
-            jobRequirement: (x.jobRequirement || '').trim(),
             targetVendor: (x.vendorName || '').trim(),
             drop: false,
             lots: x.lots == null ? null : Number(x.lots),
@@ -1454,6 +1511,9 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
         updatedAt: Timestamp.now(),
         createdAt,
         source: 'sampling_fabric_requirement',
+        sourceLabel: 'Sampling',
+        sourceByName: (this.initiatedBy || '').trim() || 'Unknown',
+        sourceByRole: this.currentWorkflowRole,
       };
 
       await setDoc(requirementSheetDocRef, payload);
@@ -2197,14 +2257,12 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
           (x) =>
             (x.partComponent || '').trim() ||
             (x.materialName || '').trim() ||
-            (x.jobRequirement || '').trim() ||
             (x.vendorName || '').trim() ||
             Number(x.quantity || 0) > 0
         )
         .map((x) => ({
           partComponent: (x.partComponent || '').trim(),
           materialName: (x.materialName || '').trim(),
-          jobRequirement: (x.jobRequirement || '').trim(),
           vendorName: (x.vendorName || '').trim(),
           quantity: Number(x.quantity || 0),
           uom: x.uom || 'Meters',
@@ -2394,14 +2452,12 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
                 (x) =>
                   (x.partComponent || '').trim() ||
                   (x.materialName || '').trim() ||
-                  (x.jobRequirement || '').trim() ||
                   (x.vendorName || '').trim() ||
                   Number(x.quantity || 0) > 0
               )
               .map((x) => ({
                 partComponent: (x.partComponent || '').trim(),
                 materialName: (x.materialName || '').trim(),
-                jobRequirement: (x.jobRequirement || '').trim(),
                 vendorName: (x.vendorName || '').trim(),
                 quantity: Number(x.quantity || 0),
                 uom: x.uom || 'Meters',
@@ -2512,22 +2568,11 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
             `${this.sampleName || this.styleNo} has been approved by designer master.`
           );
           this.toast.show('Submitted to Production Master', 'success');
-        } else if (transition.action === 'submitted_for_founder') {
-          await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`), {
-            submittedByProductionMasterAt: Timestamp.now(),
-          });
-          await this.pushWorkflowNotification(
-            this.updateSampleId,
-            'founder',
-            'Sampling ready for founder final approval',
-            `${this.sampleName || this.styleNo} has been submitted by production manager.`
-          );
-          this.toast.show('Submitted to Founder', 'success');
         } else if (transition.action === 'final_approved') {
           await updateDoc(doc(this.firestore, `stores/${this.storeId}/manufactureSamples/${this.updateSampleId}`), {
-            finalizedByFounderAt: Timestamp.now(),
+            finalizedByProductionMasterAt: Timestamp.now(),
           });
-          this.toast.show('Sample finalized by Founder', 'success');
+          this.toast.show('Sample finalized by Production Manager', 'success');
         } else {
           this.toast.show('Sample updated', 'success');
         }
@@ -2633,14 +2678,12 @@ export class SamplingCreateWizardComponent implements OnInit, OnDestroy {
           (x) =>
             (x.partComponent || '').trim() ||
             (x.materialName || '').trim() ||
-            (x.jobRequirement || '').trim() ||
             (x.vendorName || '').trim() ||
             Number(x.quantity || 0) > 0
         )
         .map((x) => ({
           partComponent: (x.partComponent || '').trim(),
           materialName: (x.materialName || '').trim(),
-          jobRequirement: (x.jobRequirement || '').trim(),
           vendorName: (x.vendorName || '').trim(),
           quantity: Number(x.quantity || 0),
           uom: x.uom || 'Meters',

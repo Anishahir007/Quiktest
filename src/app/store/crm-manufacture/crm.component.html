@@ -1,220 +1,260 @@
 @if (storeId) {
-  <div class="crm-overview-container">
-  <div class="crm-toolbar">
-    <div class="crm-tabs">
-      <button class="crm-tab" [class.active]="activeTab==='overview'" (click)="setTab('overview')">Overview</button>
-      <button class="crm-tab" [class.active]="activeTab==='all-leads'" (click)="setTab('all-leads')">All Leads</button>
-      @if (canViewCrmReports) {
-        <button class="crm-tab" type="button" (click)="goToReportsPage()">Intelligence & Reports</button>
-      }
+<div class="crm">
+
+  <!-- ══════════ HEADER ══════════ -->
+  <div class="crm-header">
+    <div class="crm-header__left">
+      <div class="crm-header__icon">
+        <i class="bi bi-people-fill"></i>
+      </div>
+      <div>
+        <h1 class="crm-header__title">CRM</h1>
+        <p class="crm-header__sub">{{ leadSummary.total.count }} total leads</p>
+      </div>
     </div>
 
-    <div class="d-flex gap-2 flex-wrap align-items-center">
+    <div class="crm-header__actions">
       @if (isManufacturerStore && canAccessTransportMaster) {
-        <button type="button" class="btn btn-outline-secondary btn-sm" (click)="goToTransportMaster()" title="Transporter master (GST, mode, city)">
-          <i class="bi bi-truck-flatbed"></i> Transport master
+        <button type="button" class="crm-btn crm-btn--ghost" (click)="goToTransportMaster()" title="Transport master">
+          <i class="bi bi-truck-flatbed"></i>
+          <span class="crm-btn__label">Transport</span>
         </button>
       }
       @if (canUseBulkUpload) {
-        <button class="btn btn-outline-primary btn-sm" (click)="triggerBulkUpload()">
-          <i class="bi bi-upload"></i> Bulk Upload (CSV)
+        <button class="crm-btn crm-btn--ghost" (click)="triggerBulkUpload()">
+          <i class="bi bi-upload"></i>
+          <span class="crm-btn__label">Upload</span>
         </button>
-        <input #fileInput type="file" accept=".csv" class="d-none" (change)="handleBulkFile($event)" />
-        <button class="btn btn-outline-secondary btn-sm" (click)="downloadTemplate()">
-          <i class="bi bi-filetype-csv"></i> Template
+        <input #fileInput type="file" accept=".csv" class="crm-hidden" (change)="handleBulkFile($event)" />
+        <button class="crm-btn crm-btn--ghost" (click)="downloadTemplate()">
+          <i class="bi bi-filetype-csv"></i>
+          <span class="crm-btn__label">Template</span>
         </button>
       }
       @if (canCreateLeads) {
-        <button class="btn btn-success btn-sm" (click)="goToAddLead()">
-          <i class="bi bi-plus-circle"></i> Add New Lead
+        <button class="crm-btn crm-btn--primary" (click)="goToAddLead()">
+          <i class="bi bi-plus"></i>
+          <span class="crm-btn__label">Add Lead</span>
         </button>
       }
     </div>
   </div>
 
+  <!-- ══════════ TAB BAR ══════════ -->
+  <div class="crm-tabs">
+    <button class="crm-tab" [class.crm-tab--active]="activeTab==='overview'"   (click)="setTab('overview')">Overview</button>
+    <button class="crm-tab" [class.crm-tab--active]="activeTab==='all-leads'"  (click)="setTab('all-leads')">All Leads <span class="crm-tab__count">{{ leadSummary.total.count }}</span></button>
+    @if (canViewCrmReports) {
+      <button class="crm-tab" type="button" (click)="goToReportsPage()">
+        Intelligence <i class="bi bi-box-arrow-up-right" style="font-size:.65rem;opacity:.6"></i>
+      </button>
+    }
+  </div>
+
+
+  <!-- ══════════════════════════════
+       TAB: OVERVIEW
+  ══════════════════════════════════ -->
   @if (activeTab === 'overview') {
-  <div class="lead-summary-grid">
-    <div class="summary-card total-leads">
-        <div class="summary-icon"><i class="bi bi-people"></i></div>
-      <div>
-        <p class="summary-label">Total Leads</p>
-        <h3 class="summary-value">{{ leadSummary.total.count }}</h3>
-          <small class="summary-trend text-success">+{{ leadSummary.total.delta }} new this week</small>
+
+    <!-- KPI Strip -->
+    <div class="crm-kpi-grid">
+      <div class="crm-kpi">
+        <div class="crm-kpi__icon" style="--c:#3b82f6;--cb:#eff6ff"><i class="bi bi-people-fill"></i></div>
+        <div class="crm-kpi__body">
+          <div class="crm-kpi__value">{{ leadSummary.total.count }}</div>
+          <div class="crm-kpi__label">Total Leads</div>
         </div>
+        <div class="crm-kpi__trend">+{{ leadSummary.total.delta }} this week</div>
       </div>
-      <div class="summary-card converted-leads">
-        <div class="summary-icon"><i class="bi bi-check2-circle"></i></div>
-        <div>
-          <p class="summary-label">Qualified Leads</p>
-          <h3 class="summary-value">{{ stageCounts.qualified }}</h3>
-          <small class="summary-trend text-success">{{ qualificationRate | number:'1.0-0' }}% qualification rate</small>
+
+      <div class="crm-kpi">
+        <div class="crm-kpi__icon" style="--c:#009245;--cb:#e0f9f0"><i class="bi bi-check2-circle"></i></div>
+        <div class="crm-kpi__body">
+          <div class="crm-kpi__value">{{ stageCounts.qualified }}</div>
+          <div class="crm-kpi__label">Qualified</div>
         </div>
+        <div class="crm-kpi__trend">{{ qualificationRate | number:'1.0-0' }}% rate</div>
       </div>
-      <div class="summary-card inactive-leads">
-        <div class="summary-icon"><i class="bi bi-award"></i></div>
-        <div>
-          <p class="summary-label">Avg Lead Score</p>
-          <h3 class="summary-value">{{ avgLeadScore | number:'1.0-0' }}</h3>
-          <small class="summary-trend text-success">Quality indicator</small>
+
+      <div class="crm-kpi">
+        <div class="crm-kpi__icon" style="--c:#d97706;--cb:#fef3c7"><i class="bi bi-award"></i></div>
+        <div class="crm-kpi__body">
+          <div class="crm-kpi__value">{{ avgLeadScore | number:'1.0-0' }}</div>
+          <div class="crm-kpi__label">Avg Score</div>
         </div>
+        <div class="crm-kpi__trend">Quality indicator</div>
       </div>
-      <div class="summary-card converted-leads">
-        <div class="summary-icon"><i class="bi bi-clock-history"></i></div>
-        <div>
-          <p class="summary-label">Active Leads</p>
-          <h3 class="summary-value">{{ stageCounts.new + stageCounts.contacted + stageCounts.qualified }}</h3>
-          <small class="summary-trend text-success">Open pipeline leads</small>
+
+      <div class="crm-kpi">
+        <div class="crm-kpi__icon" style="--c:#7c3aed;--cb:#ede9fe"><i class="bi bi-clock-history"></i></div>
+        <div class="crm-kpi__body">
+          <div class="crm-kpi__value">{{ stageCounts.new + stageCounts.contacted + stageCounts.qualified }}</div>
+          <div class="crm-kpi__label">Active</div>
         </div>
+        <div class="crm-kpi__trend">Open pipeline</div>
       </div>
     </div>
 
-    <div class="overview-grid">
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Live lead stages</h6>
-          <small>Click any stage to view leads</small>
-        </div>
-        <div class="funnel-wrapper">
-          <div class="funnel-container">
-            <div class="funnel-visualization">
-              @for (stage of funnelStages; track stage.key) {
-                <div class="funnel-stage-wrapper">
-                  <button
-                    type="button"
-                    class="funnel-stage"
-                    [style.width.%]="stage.width"
-                    [style.background-color]="stage.color"
-                    (click)="goToLeadsByStage(stage.key)"
-                  >
-                    <span class="funnel-stage-label">{{ stage.label }} ({{ stage.count }})</span>
-                  </button>
-                </div>
-              }
-            </div>
-          </div>
-        </div>
-      </div>
+    <!-- Overview panels grid -->
+    <div class="crm-overview-grid">
 
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Recent Leads</h6>
-          <small>Latest leads added to system</small>
+      <!-- Funnel -->
+      <div class="crm-panel">
+        <div class="crm-panel__head">
+          <h2 class="crm-panel__title">Lead Funnel</h2>
+          <p class="crm-panel__sub">Click a stage to filter</p>
         </div>
-        <div class="recent-list">
-          @for (lead of recentLeads; track lead.id) {
-            <div class="recent-item" (click)="openLead(lead)">
-              <div class="recent-avatar">{{ (lead.fullName || 'L').slice(0, 2).toUpperCase() }}</div>
-              <div class="recent-meta">
-                <strong>{{ lead.fullName || '-' }}</strong>
-                <small>{{ lead.city || 'india' }}</small>
-              </div>
-              <div class="recent-right">
-                <span class="lead-badge" [ngClass]="getStageBadgeClass(lead.stage)">{{ getStageLabel(lead.stage) }}</span>
-                <span class="recent-score">Score: {{ lead.leadScore || 0 }}</span>
-              </div>
-            </div>
+        <div class="crm-funnel">
+          @for (stage of funnelStages; track stage.key) {
+            <button
+              type="button"
+              class="crm-funnel__stage"
+              [style.width.%]="stage.width"
+              [style.background]="stage.color"
+              (click)="goToLeadsByStage(stage.key)">
+              <span class="crm-funnel__label">{{ stage.label }}</span>
+              <span class="crm-funnel__count">{{ stage.count }}</span>
+            </button>
           }
         </div>
       </div>
+
+      <!-- Recent leads -->
+      <div class="crm-panel">
+        <div class="crm-panel__head">
+          <h2 class="crm-panel__title">Recent Leads</h2>
+          <button class="crm-panel__link" (click)="setTab('all-leads')">View all →</button>
+        </div>
+        <div class="crm-lead-list">
+          @for (lead of recentLeads; track lead.id) {
+            <div class="crm-lead-row" (click)="openLead(lead)">
+              <div class="crm-avatar">{{ (lead.fullName || 'L').slice(0,2).toUpperCase() }}</div>
+              <div class="crm-lead-row__body">
+                <div class="crm-lead-row__name">{{ lead.fullName || '—' }}</div>
+                <div class="crm-lead-row__sub">{{ lead.city || 'India' }}</div>
+              </div>
+              <div class="crm-lead-row__right">
+                <span class="crm-stage-pill crm-stage-pill--{{ lead.stage }}">{{ getStageLabel(lead.stage) }}</span>
+                <span class="crm-lead-row__score">{{ lead.leadScore || 0 }}</span>
+              </div>
+            </div>
+          }
+          @if (!recentLeads.length) {
+            <div class="crm-empty"><i class="bi bi-inbox"></i><span>No leads yet</span></div>
+          }
+        </div>
+      </div>
+
     </div>
   }
 
-  @if (activeTab === 'all-leads') {
-    <div class="all-leads-wrap">
-      <div class="all-leads-head">
-        <h5 class="mb-0">All Leads</h5>
-        <small class="text-muted">{{ filteredAllLeads.length }} records</small>
-        @if (isManufacturerStore && leadAgencyFilter) {
-          <small class="text-muted ms-2">· {{ selectedLeadAgencyFilterLabel }}</small>
-        }
-        @if (isManufacturerStore && leadCustomerTypeFilter) {
-          <small class="text-muted ms-2">· {{ selectedLeadCustomerTypeFilterLabel }}</small>
-        }
-      </div>
 
+  <!-- ══════════════════════════════
+       TAB: ALL LEADS
+  ══════════════════════════════════ -->
+  @if (activeTab === 'all-leads') {
+    <div class="crm-leads">
+
+      <!-- Bulk actions bar -->
       @if (selectedBulkLeadCount > 0) {
-        <div class="crm-bulk-actions">
+        <div class="crm-bulk-bar">
+          <span class="crm-bulk-bar__count">{{ selectedBulkLeadCount }} selected</span>
           @if (canBulkAssignLeads) {
-            <button type="button" class="crm-btn-bulk-assign" (click)="openBulkAssignModal()">
-              <i class="bi bi-person-check"></i>
-              Bulk Assign
+            <button type="button" class="crm-bulk-btn crm-bulk-btn--assign" (click)="openBulkAssignModal()">
+              <i class="bi bi-person-check"></i> Assign
             </button>
-            <button type="button" class="crm-btn-bulk-unassign" (click)="bulkUnassignLeads()">
-              <i class="bi bi-person-x"></i>
-              Bulk Unassign
+            <button type="button" class="crm-bulk-btn crm-bulk-btn--unassign" (click)="bulkUnassignLeads()">
+              <i class="bi bi-person-x"></i> Unassign
             </button>
           }
-          <span class="crm-bulk-selected-count">{{ selectedBulkLeadCount }} lead(s) selected</span>
+          <button type="button" class="crm-bulk-btn" (click)="selectedLeadIds.clear()">
+            <i class="bi bi-x-lg"></i> Clear
+          </button>
         </div>
       }
 
-      <div class="all-leads-toolbar">
-        <div class="search-box">
-          <i class="bi bi-search"></i>
+      <!-- Toolbar -->
+      <div class="crm-toolbar">
+        <!-- Search -->
+        <div class="crm-search">
+          <i class="bi bi-search crm-search__icon"></i>
           <input
             type="text"
-            placeholder="Search records..."
-            [(ngModel)]="leadSearchTerm"
-          />
+            class="crm-search__input"
+            placeholder="Search leads…"
+            [(ngModel)]="leadSearchTerm" />
+          @if (leadSearchTerm) {
+            <button class="crm-search__clear" (click)="leadSearchTerm=''"><i class="bi bi-x"></i></button>
+          }
         </div>
-        <div class="toolbar-actions">
-          <div class="filter-button-wrapper">
-            <button class="toolbar-btn" type="button" [class.active]="showFilters" (click)="showFilters=!showFilters; showColumns=false">
-              <i class="bi bi-funnel"></i> Filter
+
+        <!-- Toolbar buttons -->
+        <div class="crm-toolbar__actions">
+
+          <!-- Filter -->
+          <div class="crm-dropdown-wrap filter-button-wrapper">
+            <button class="crm-tool-btn" [class.crm-tool-btn--active]="showFilters" (click)="showFilters=!showFilters; showColumns=false">
+              <i class="bi bi-funnel"></i>
               @if (activeFilterCount > 0) {
-                <span class="filter-badge">{{ activeFilterCount }}</span>
+                <span class="crm-tool-badge">{{ activeFilterCount }}</span>
               }
             </button>
             @if (showFilters) {
-              <div class="dropdown-panel filter-dropdown">
-                <div class="filter-group">
-                  <label>Stage</label>
-                  <select class="toolbar-select w-100" [(ngModel)]="leadStageFilter">
+              <div class="crm-dropdown crm-dropdown--filter">
+                <div class="crm-dropdown__head">
+                  <span>Filters</span>
+                  <button class="crm-dropdown__reset" (click)="resetLeadFilters()">Reset all</button>
+                </div>
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">Stage</label>
+                  <select class="crm-select" [(ngModel)]="leadStageFilter">
                     <option value="">All Stages</option>
                     @for (stg of stageOptions; track stg) {
                       <option [value]="stg">{{ stg | titlecase }}</option>
                     }
                   </select>
                 </div>
-                <div class="filter-group">
-                  <label>Source</label>
-                  <select class="toolbar-select w-100" [(ngModel)]="leadSourceFilter">
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">Source</label>
+                  <select class="crm-select" [(ngModel)]="leadSourceFilter">
                     <option value="">All Sources</option>
                     @for (source of sourceOptions; track source) {
                       <option [value]="source">{{ source }}</option>
                     }
                   </select>
                 </div>
-                <div class="filter-group">
-                  <label>City</label>
-                  <select class="toolbar-select w-100" [(ngModel)]="leadCityFilter">
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">City</label>
+                  <select class="crm-select" [(ngModel)]="leadCityFilter">
                     <option value="">All Cities</option>
                     @for (city of cityOptions; track city) {
                       <option [value]="city">{{ city }}</option>
                     }
                   </select>
                 </div>
-                <div class="filter-group">
-                  <label>State</label>
-                  <select class="toolbar-select w-100" [(ngModel)]="leadStateFilter">
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">State</label>
+                  <select class="crm-select" [(ngModel)]="leadStateFilter">
                     <option value="">All States</option>
                     @for (state of stateOptions; track state) {
                       <option [value]="state">{{ state }}</option>
                     }
                   </select>
                 </div>
-                <div class="filter-group">
-                  <label>Created Date</label>
-                  <input class="toolbar-select w-100" type="date" [(ngModel)]="leadCreatedDateFilter" />
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">Created Date</label>
+                  <input class="crm-select" type="date" [(ngModel)]="leadCreatedDateFilter" />
                 </div>
-                <div class="filter-group">
-                  <label>Activity Type</label>
-                  <select
-                    class="toolbar-select w-100"
-                    [ngModel]="leadActivityTypeFilter"
-                    (ngModelChange)="onLeadActivityTypeChange($event)"
-                    name="filterActivityType"
-                  >
+
+                <div class="crm-filter-group">
+                  <label class="crm-filter-label">Activity Type</label>
+                  <select class="crm-select" [ngModel]="leadActivityTypeFilter" (ngModelChange)="onLeadActivityTypeChange($event)">
                     <option value="">All Activities</option>
                     <option value="dnp-activity">DNP / Call Back</option>
                     <option value="stage-change">Stage Change</option>
@@ -222,24 +262,24 @@
                     <option value="reminder-added">Reminder Added</option>
                   </select>
                 </div>
+
                 @if (leadActivityTypeFilter) {
-                  <div class="filter-group">
-                    <label>Activity Date</label>
-                    <input class="toolbar-select w-100" type="date" [(ngModel)]="leadActivityDateFilter" name="filterActivityDate" />
-                    <small class="text-muted d-block mt-1" style="font-size: 11px;">Filter by date when activity was marked</small>
+                  <div class="crm-filter-group">
+                    <label class="crm-filter-label">Activity Date</label>
+                    <input class="crm-select" type="date" [(ngModel)]="leadActivityDateFilter" />
+                    <small class="crm-filter-hint">Date when activity was marked</small>
                   </div>
                 }
-                <div class="filter-group">
-                  <label class="d-flex align-items-start gap-2 mb-0">
-                    <input type="checkbox" [(ngModel)]="leadExcludeDnp" class="mt-1" />
-                    <span>Without DNP mark (exclude DNP marked leads)</span>
-                  </label>
-                  <small class="text-muted d-block mt-1" style="font-size: 11px;">Show only leads with no DNP / Do Not Pursue mark</small>
-                </div>
+
+                <label class="crm-filter-check">
+                  <input type="checkbox" [(ngModel)]="leadExcludeDnp" />
+                  <span>Exclude DNP-marked leads</span>
+                </label>
+
                 @if (isManufacturerStore) {
-                  <div class="filter-group">
-                    <label>Agent (Agency)</label>
-                    <select class="toolbar-select w-100" [(ngModel)]="leadAgencyFilter">
+                  <div class="crm-filter-group">
+                    <label class="crm-filter-label">Agent</label>
+                    <select class="crm-select" [(ngModel)]="leadAgencyFilter">
                       <option value="">All agents</option>
                       <option value="__none__">No agent</option>
                       @for (ag of agentsList; track ag.id) {
@@ -247,439 +287,394 @@
                       }
                     </select>
                   </div>
-                  <div class="filter-group">
-                    <label>Customer Type</label>
-                    <select class="toolbar-select w-100" [(ngModel)]="leadCustomerTypeFilter">
-                      <option value="">All customer types</option>
-                      <option value="__none__">No customer type</option>
+                  <div class="crm-filter-group">
+                    <label class="crm-filter-label">Customer Type</label>
+                    <select class="crm-select" [(ngModel)]="leadCustomerTypeFilter">
+                      <option value="">All types</option>
+                      <option value="__none__">No type</option>
                       @for (ct of customerTypeOptions; track ct) {
                         <option [value]="ct">{{ ct }}</option>
                       }
                     </select>
                   </div>
                 }
-                <div class="dropdown-actions">
-                  <button class="toolbar-btn w-100" (click)="showFilters=false">Apply</button>
-                  <button class="toolbar-btn w-100" (click)="resetLeadFilters(); showFilters=false">Reset Filters</button>
-                </div>
+
+                <button class="crm-btn crm-btn--primary crm-btn--full" (click)="showFilters=false">Apply</button>
               </div>
             }
           </div>
-          <div class="columns-button-wrapper">
-            <button class="toolbar-btn" type="button" [class.active]="showColumns" (click)="showColumns=!showColumns; showFilters=false">
-              <i class="bi bi-layout-three-columns"></i> Columns
+
+          <!-- Columns -->
+          <div class="crm-dropdown-wrap columns-button-wrapper">
+            <button class="crm-tool-btn" [class.crm-tool-btn--active]="showColumns" (click)="showColumns=!showColumns; showFilters=false" title="Columns">
+              <i class="bi bi-layout-three-columns"></i>
             </button>
             @if (showColumns) {
-              <div class="dropdown-panel columns-dropdown">
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('name')" (change)="toggleColumn('name')" /> Name</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('assignedToName')" (change)="toggleColumn('assignedToName')" /> Assigned To</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('companyName')" (change)="toggleColumn('companyName')" /> Company</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('phone')" (change)="toggleColumn('phone')" /> Phone</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('email')" (change)="toggleColumn('email')" /> Email</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('source')" (change)="toggleColumn('source')" /> Source</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('stage')" (change)="toggleColumn('stage')" /> Stage</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('score')" (change)="toggleColumn('score')" /> Score</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('city')" (change)="toggleColumn('city')" /> City</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('state')" (change)="toggleColumn('state')" /> State</label>
-                <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('createdAt')" (change)="toggleColumn('createdAt')" /> Created Date</label>
+              <div class="crm-dropdown crm-dropdown--cols">
+                <div class="crm-dropdown__head"><span>Columns</span></div>
+                @for (col of ['name','assignedToName','companyName','phone','email','source','stage','score','city','state','createdAt']; track col) {
+                  <label class="crm-col-check">
+                    <input type="checkbox" [checked]="isColumnVisible(col)" (change)="toggleColumn(col)" />
+                    <span>{{ col === 'assignedToName' ? 'Assigned To' : col === 'companyName' ? 'Company' : col === 'createdAt' ? 'Created' : col | titlecase }}</span>
+                  </label>
+                }
                 @if (isManufacturerStore) {
-                  <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('agency')" (change)="toggleColumn('agency')" /> Agent (Agency)</label>
-                  <label class="column-checkbox"><input type="checkbox" [checked]="isColumnVisible('customerType')" (change)="toggleColumn('customerType')" /> Customer Type</label>
+                  <label class="crm-col-check"><input type="checkbox" [checked]="isColumnVisible('agency')" (change)="toggleColumn('agency')" /><span>Agent</span></label>
+                  <label class="crm-col-check"><input type="checkbox" [checked]="isColumnVisible('customerType')" (change)="toggleColumn('customerType')" /><span>Customer Type</span></label>
                 }
               </div>
             }
           </div>
-          <button class="toolbar-btn" type="button" (click)="resetLeadFilters()">Reset</button>
-          <button class="toolbar-btn" type="button" (click)="exportLeadsCsv()">
-            <i class="bi bi-download"></i> Export CSV
+
+          <button class="crm-tool-btn" type="button" (click)="exportLeadsCsv()" title="Export CSV">
+            <i class="bi bi-download"></i>
           </button>
         </div>
       </div>
 
-      <div class="all-leads-table-wrap">
-        <table class="table align-middle all-leads-table">
+      <!-- Record count -->
+      <div class="crm-leads__meta">
+        <span class="crm-leads__count">{{ filteredAllLeads.length }} records</span>
+        @if (isManufacturerStore && leadAgencyFilter) {
+          <span class="crm-leads__filter-tag">{{ selectedLeadAgencyFilterLabel }} <button (click)="leadAgencyFilter=''"><i class="bi bi-x"></i></button></span>
+        }
+        @if (isManufacturerStore && leadCustomerTypeFilter) {
+          <span class="crm-leads__filter-tag">{{ selectedLeadCustomerTypeFilterLabel }} <button (click)="leadCustomerTypeFilter=''"><i class="bi bi-x"></i></button></span>
+        }
+        @if (leadStageFilter) {
+          <span class="crm-leads__filter-tag">{{ leadStageFilter | titlecase }} <button (click)="leadStageFilter=''"><i class="bi bi-x"></i></button></span>
+        }
+      </div>
+
+      <!-- ── MOBILE CARD VIEW ── -->
+      <div class="crm-cards-mobile">
+        @for (lead of filteredAllLeads; track lead.id) {
+          <div class="crm-lead-card" (click)="openLead(lead)">
+            <div class="crm-lead-card__check" (click)="$event.stopPropagation()">
+              <input type="checkbox" [checked]="isLeadSelected(lead.id)" (change)="toggleLeadSelection(lead.id, $any($event.target).checked)" />
+            </div>
+            <div class="crm-lead-card__main">
+              <div class="crm-lead-card__top">
+                <div class="crm-avatar crm-avatar--sm">{{ (lead.fullName || 'L').slice(0,2).toUpperCase() }}</div>
+                <div class="crm-lead-card__info">
+                  <div class="crm-lead-card__name">{{ lead.fullName || '—' }}</div>
+                  @if (getCompanyName(lead) !== '-') {
+                    <div class="crm-lead-card__company">{{ getCompanyName(lead) }}</div>
+                  }
+                </div>
+                <div class="crm-lead-card__badges">
+                  <span class="crm-stage-pill crm-stage-pill--{{ lead.stage }}">{{ getStageLabel(lead.stage) }}</span>
+                </div>
+              </div>
+              <div class="crm-lead-card__row">
+                @if (lead.phone) { <span class="crm-lead-card__chip"><i class="bi bi-telephone"></i> {{ lead.phone }}</span> }
+                @if (lead.city) { <span class="crm-lead-card__chip"><i class="bi bi-geo-alt"></i> {{ lead.city }}</span> }
+                @if (lead.source) { <span class="crm-lead-card__chip"><i class="bi bi-broadcast"></i> {{ lead.source }}</span> }
+              </div>
+              @if (lead.assignedToName) {
+                <div class="crm-lead-card__assigned">
+                  <i class="bi bi-person-circle"></i> {{ lead.assignedToName }}
+                </div>
+              }
+            </div>
+            <div class="crm-lead-card__actions" (click)="$event.stopPropagation()">
+              @if (canEditLeads) {
+                <button class="crm-action-btn crm-action-btn--edit" (click)="openEditLead(lead)" title="Edit">
+                  <i class="bi bi-pencil"></i>
+                </button>
+              }
+              @if (canDeleteLeads) {
+                <button class="crm-action-btn crm-action-btn--del" (click)="deleteLead(lead)" title="Delete">
+                  <i class="bi bi-trash"></i>
+                </button>
+              }
+            </div>
+          </div>
+        }
+        @if (!filteredAllLeads.length) {
+          <div class="crm-empty crm-empty--lg">
+            <i class="bi bi-search"></i>
+            <span>No leads match your filters</span>
+            <button class="crm-btn crm-btn--ghost" (click)="resetLeadFilters()">Clear filters</button>
+          </div>
+        }
+      </div>
+
+      <!-- ── DESKTOP TABLE VIEW ── -->
+      <div class="crm-table-wrap">
+        <table class="crm-table">
           <thead>
             <tr>
-              <th style="width: 46px;">
-                <input
-                  type="checkbox"
+              <th class="crm-table__check">
+                <input type="checkbox"
                   [checked]="filteredAllLeads.length > 0 && selectedLeadIds.size === filteredAllLeads.length"
-                  (change)="toggleSelectAll($any($event.target).checked)"
-                />
+                  (change)="toggleSelectAll($any($event.target).checked)" />
               </th>
-              @if (isColumnVisible('name')) { <th>Name</th> }
+              @if (isColumnVisible('name'))           { <th>Name</th> }
               @if (isColumnVisible('assignedToName')) { <th>Assigned To</th> }
-              @if (isColumnVisible('companyName')) { <th>Company Name</th> }
-              @if (isColumnVisible('phone')) { <th>Phone</th> }
-              @if (isColumnVisible('email')) { <th>Email</th> }
-              @if (isColumnVisible('source')) { <th>Source</th> }
-              @if (isColumnVisible('stage')) { <th>Stage</th> }
-              @if (isColumnVisible('score')) { <th>Score</th> }
-              @if (isColumnVisible('city')) { <th>City</th> }
-              @if (isColumnVisible('state')) { <th>State</th> }
-              @if (isColumnVisible('createdAt')) { <th>Created Date</th> }
-              @if (isManufacturerStore && isColumnVisible('agency')) { <th>Agent (Agency)</th> }
-              @if (isManufacturerStore && isColumnVisible('customerType')) { <th>Customer Type</th> }
-              <th class="text-end">Actions</th>
+              @if (isColumnVisible('companyName'))    { <th>Company</th> }
+              @if (isColumnVisible('phone'))          { <th>Phone</th> }
+              @if (isColumnVisible('email'))          { <th>Email</th> }
+              @if (isColumnVisible('source'))         { <th>Source</th> }
+              @if (isColumnVisible('stage'))          { <th>Stage</th> }
+              @if (isColumnVisible('score'))          { <th>Score</th> }
+              @if (isColumnVisible('city'))           { <th>City</th> }
+              @if (isColumnVisible('state'))          { <th>State</th> }
+              @if (isColumnVisible('createdAt'))      { <th>Created</th> }
+              @if (isManufacturerStore && isColumnVisible('agency'))       { <th>Agent</th> }
+              @if (isManufacturerStore && isColumnVisible('customerType')) { <th>Type</th> }
+              <th class="crm-table__actions-head"></th>
             </tr>
           </thead>
           <tbody>
             @for (lead of filteredAllLeads; track lead.id) {
               <tr>
-                <td>
-                  <input
-                    type="checkbox"
-                    [checked]="isLeadSelected(lead.id)"
-                    (change)="toggleLeadSelection(lead.id, $any($event.target).checked)"
-                  />
+                <td class="crm-table__check">
+                  <input type="checkbox" [checked]="isLeadSelected(lead.id)" (change)="toggleLeadSelection(lead.id, $any($event.target).checked)" />
                 </td>
-                @if (isColumnVisible('name')) { <td class="lead-name" (click)="openLead(lead)">{{ lead.fullName || '-' }}</td> }
-                @if (isColumnVisible('assignedToName')) { <td>{{ lead.assignedToName || '-' }}</td> }
-                @if (isColumnVisible('companyName')) { <td class="company-name">{{ getCompanyName(lead) }}</td> }
-                @if (isColumnVisible('phone')) { <td>{{ lead.phone || '-' }}</td> }
-                @if (isColumnVisible('email')) { <td>{{ lead.email || '-' }}</td> }
-                @if (isColumnVisible('source')) { <td>{{ lead.source || '-' }}</td> }
-                @if (isColumnVisible('stage')) {
-                <td>
-                  <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <select
-                      class="form-select form-select-sm stage-select"
-                      [ngClass]="getStageBadgeClass(lead.stage)"
-                      [ngModel]="lead.stage"
-                      [disabled]="!canEditLeads"
-                      (ngModelChange)="updateLeadStage(lead, $event)"
-                    >
-                      @for (stg of stageOptions; track stg) {
-                        <option [value]="stg">{{ stg | titlecase }}</option>
-                      }
-                    </select>
-                    @if (leadActivityTypeFilter === 'dnp-activity' && getDnpCountForCurrentStage(lead) > 0) {
-                      <span
-                        class="badge bg-danger text-white"
-                        style="font-size: 11px; padding: 2px 6px;"
-                        [title]="'DNP count in current stage: ' + getDnpCountForCurrentStage(lead)"
-                      >
-                        <i class="bi bi-x-circle me-1"></i>{{ getDnpCountForCurrentStage(lead) }}
-                      </span>
-                    }
-                  </div>
-                </td>
+                @if (isColumnVisible('name')) {
+                  <td>
+                    <div class="crm-table__person" (click)="openLead(lead)">
+                      <div class="crm-avatar crm-avatar--xs">{{ (lead.fullName || 'L').slice(0,2).toUpperCase() }}</div>
+                      <span class="crm-table__name">{{ lead.fullName || '—' }}</span>
+                    </div>
+                  </td>
                 }
-                @if (isColumnVisible('score')) { <td>{{ lead.leadScore || 0 }}</td> }
-                @if (isColumnVisible('city')) { <td>{{ lead.city || '-' }}</td> }
-                @if (isColumnVisible('state')) { <td>{{ lead.state || '-' }}</td> }
-                @if (isColumnVisible('createdAt')) { <td>{{ lead.createdAt | date:'dd MMM yyyy' }}</td> }
-                @if (isManufacturerStore && isColumnVisible('agency')) { <td>{{ lead.agencyName || '—' }}</td> }
-                @if (isManufacturerStore && isColumnVisible('customerType')) { <td>{{ lead.customerType || '—' }}</td> }
-                <td class="text-end">
+                @if (isColumnVisible('assignedToName')) { <td class="crm-table__muted">{{ lead.assignedToName || '—' }}</td> }
+                @if (isColumnVisible('companyName'))    { <td class="crm-table__ellipsis">{{ getCompanyName(lead) }}</td> }
+                @if (isColumnVisible('phone'))          { <td class="crm-table__muted">{{ lead.phone || '—' }}</td> }
+                @if (isColumnVisible('email'))          { <td class="crm-table__ellipsis crm-table__muted">{{ lead.email || '—' }}</td> }
+                @if (isColumnVisible('source'))         { <td class="crm-table__muted">{{ lead.source || '—' }}</td> }
+                @if (isColumnVisible('stage')) {
+                  <td>
+                    <div class="crm-stage-wrap">
+                      <select class="crm-stage-select crm-stage-select--{{ lead.stage }}"
+                              [ngModel]="lead.stage"
+                              [disabled]="!canEditLeads"
+                              (ngModelChange)="updateLeadStage(lead, $event)">
+                        @for (stg of stageOptions; track stg) {
+                          <option [value]="stg">{{ stg | titlecase }}</option>
+                        }
+                      </select>
+                      @if (leadActivityTypeFilter === 'dnp-activity' && getDnpCountForCurrentStage(lead) > 0) {
+                        <span class="crm-dnp-badge" [title]="'DNP: ' + getDnpCountForCurrentStage(lead)">
+                          <i class="bi bi-x-circle-fill"></i>{{ getDnpCountForCurrentStage(lead) }}
+                        </span>
+                      }
+                    </div>
+                  </td>
+                }
+                @if (isColumnVisible('score'))    { <td><span class="crm-score">{{ lead.leadScore || 0 }}</span></td> }
+                @if (isColumnVisible('city'))     { <td class="crm-table__muted">{{ lead.city || '—' }}</td> }
+                @if (isColumnVisible('state'))    { <td class="crm-table__muted">{{ lead.state || '—' }}</td> }
+                @if (isColumnVisible('createdAt')){ <td class="crm-table__muted">{{ lead.createdAt | date:'dd MMM yy' }}</td> }
+                @if (isManufacturerStore && isColumnVisible('agency'))       { <td class="crm-table__muted">{{ lead.agencyName || '—' }}</td> }
+                @if (isManufacturerStore && isColumnVisible('customerType')) { <td class="crm-table__muted">{{ lead.customerType || '—' }}</td> }
+                <td class="crm-table__actions">
                   @if (canEditLeads) {
-                    <button class="btn btn-sm btn-success me-1" (click)="openEditLead(lead)" title="Edit Lead">
+                    <button class="crm-action-btn crm-action-btn--edit" (click)="openEditLead(lead)" title="Edit">
                       <i class="bi bi-pencil"></i>
                     </button>
                   }
                   @if (canDeleteLeads) {
-                    <button class="btn btn-sm btn-danger" (click)="deleteLead(lead)" title="Delete">
+                    <button class="crm-action-btn crm-action-btn--del" (click)="deleteLead(lead)" title="Delete">
                       <i class="bi bi-trash"></i>
                     </button>
                   }
                 </td>
               </tr>
             }
+            @if (!filteredAllLeads.length) {
+              <tr>
+                <td colspan="20">
+                  <div class="crm-empty crm-empty--lg">
+                    <i class="bi bi-search"></i>
+                    <span>No leads match your filters</span>
+                    <button class="crm-btn crm-btn--ghost" (click)="resetLeadFilters()">Clear filters</button>
+                  </div>
+                </td>
+              </tr>
+            }
           </tbody>
         </table>
       </div>
+
     </div>
   }
 
+
+  <!-- ══════════════════════════════
+       TAB: REPORTS (legacy, kept for router fallback)
+  ══════════════════════════════════ -->
   @if (activeTab === 'reports') {
-    <div class="reports-grid">
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Stage Distribution</h6>
-        </div>
+    <div class="crm-reports-grid">
+      <div class="crm-panel">
+        <div class="crm-panel__head"><h2 class="crm-panel__title">Stage Distribution</h2></div>
         <canvas baseChart [type]="'bar'" [data]="stageBarData" [options]="stageBarOptions" height="220"></canvas>
       </div>
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Lead Source Split</h6>
-        </div>
+      <div class="crm-panel">
+        <div class="crm-panel__head"><h2 class="crm-panel__title">Lead Source Split</h2></div>
         <canvas baseChart [type]="'doughnut'" [data]="sourceDoughnutData" [options]="sourceDoughnutOptions" height="220"></canvas>
       </div>
-    </div>
-
-    <div class="reports-grid mt-3">
-      <div class="panel">
-        <div class="panel-head">
-          <h6>New Leads Trend (Weekly)</h6>
-          <small>Last 8 weeks</small>
-        </div>
+      <div class="crm-panel">
+        <div class="crm-panel__head"><h2 class="crm-panel__title">New Leads Trend</h2><p class="crm-panel__sub">Last 8 weeks</p></div>
         <canvas baseChart [type]="'line'" [data]="leadTrendData" [options]="leadTrendOptions" height="220"></canvas>
       </div>
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Lead Score Buckets</h6>
-          <small>Quality distribution</small>
-        </div>
+      <div class="crm-panel">
+        <div class="crm-panel__head"><h2 class="crm-panel__title">Score Distribution</h2></div>
         <canvas baseChart [type]="'doughnut'" [data]="scoreBucketData" [options]="scoreBucketOptions" height="220"></canvas>
       </div>
     </div>
-
-    <div class="reports-grid mt-3">
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Stage Conversion</h6>
-          <small>% share of total leads</small>
-        </div>
-        <div class="mini-table">
-          <div class="mini-row mini-head">
-            <div>Stage</div><div class="text-end">Count</div><div class="text-end">%</div>
-          </div>
-          @for (r of stageConversionRows; track r.stage) {
-            <div class="mini-row">
-              <div>{{ r.stage }}</div>
-              <div class="text-end">{{ r.count }}</div>
-              <div class="text-end">{{ r.pct | number:'1.0-0' }}%</div>
-            </div>
-          }
-        </div>
-      </div>
-      <div class="panel">
-        <div class="panel-head">
-          <h6>Top Lead Sources</h6>
-          <small>Top 8 sources</small>
-        </div>
-        <div class="mini-table">
-          <div class="mini-row mini-head">
-            <div>Source</div><div class="text-end">Count</div><div class="text-end">%</div>
-          </div>
-          @for (s of topSources; track s.source) {
-            <div class="mini-row">
-              <div class="truncate">{{ s.source }}</div>
-              <div class="text-end">{{ s.count }}</div>
-              <div class="text-end">{{ s.pct | number:'1.0-0' }}%</div>
-            </div>
-          }
-        </div>
-      </div>
-      @if (isManufacturerStore) {
-        <div class="panel">
-          <div class="panel-head">
-            <h6>Leads by agent</h6>
-            <small>Configured agents + unassigned</small>
-          </div>
-          <div class="mini-table">
-            <div class="mini-row mini-head">
-              <div>Agent</div><div class="text-end">Leads</div>
-            </div>
-            @for (r of leadsByAgentRows; track r.key) {
-              <div class="mini-row">
-                <div class="truncate">{{ r.label }}</div>
-                <div class="text-end">{{ r.count }}</div>
-              </div>
-            }
-            @if (!leadsByAgentRows.length) {
-              <div class="mini-row"><div class="text-muted">No agents configured</div><div class="text-end">—</div></div>
-            }
-          </div>
-        </div>
-      }
-    </div>
   }
-  </div>
+
+</div>
 }
 
+
+<!-- ══════════════════════════════
+     MODAL: BULK ASSIGN
+══════════════════════════════════ -->
 @if (showBulkAssignModal) {
   <div class="crm-modal-backdrop" (click)="closeBulkAssignModal()"></div>
-  <div class="crm-modal-root" role="dialog" aria-modal="true" aria-label="Bulk assign leads" (click)="$event.stopPropagation()">
-    <div class="crm-modal-box">
-      <div class="crm-modal-header">
-        <h4 class="crm-modal-title">Assign leads</h4>
-        <button type="button" class="crm-modal-close" (click)="closeBulkAssignModal()">×</button>
+  <div class="crm-modal-root" (click)="$event.stopPropagation()">
+    <div class="crm-modal">
+      <div class="crm-modal__head">
+        <h3 class="crm-modal__title">Assign {{ selectedBulkLeadCount }} lead(s)</h3>
+        <button class="crm-modal__close" (click)="closeBulkAssignModal()"><i class="bi bi-x-lg"></i></button>
       </div>
-      <div class="crm-modal-body">
-        <div class="mb-3">
-          <label class="form-label">Assign to <span class="text-danger">*</span></label>
-          <select
-            class="form-select"
-            [(ngModel)]="bulkAssignSelectedUserId"
-            name="bulkAssignSelectedUserId"
-          >
+      <div class="crm-modal__body">
+        <div class="crm-field">
+          <label class="crm-label">Assign to <span class="crm-required">*</span></label>
+          <select class="crm-select crm-select--full" [(ngModel)]="bulkAssignSelectedUserId">
             <option value="">Select team member</option>
             @for (u of assignableStoreUsers; track u.id) {
-              <option [value]="u.id">{{ u.name }}@if (u.email) { ({{ u.email }})}</option>
+              <option [value]="u.id">{{ u.name }}@if (u.email) { · {{ u.email }}}</option>
             }
           </select>
-          @if (assignableStoreUsers.length === 0) {
-            <small class="text-muted d-block mt-1">No active store users found. Add users under Store → Users.</small>
+          @if (!assignableStoreUsers.length) {
+            <small class="crm-hint">No active store users found. Add users under Store → Users.</small>
           }
         </div>
       </div>
-      <div class="crm-modal-footer">
-        <button type="button" class="btn btn-outline-secondary" (click)="closeBulkAssignModal()">Cancel</button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          (click)="bulkAssignLeadsConfirm()"
-          [disabled]="!bulkAssignSelectedUserId"
-        >
-          Assign {{ selectedBulkLeadCount }} lead(s)
+      <div class="crm-modal__foot">
+        <button class="crm-btn crm-btn--ghost" (click)="closeBulkAssignModal()">Cancel</button>
+        <button class="crm-btn crm-btn--primary" (click)="bulkAssignLeadsConfirm()" [disabled]="!bulkAssignSelectedUserId">
+          Assign
         </button>
       </div>
     </div>
   </div>
 }
 
+
+<!-- ══════════════════════════════
+     MODAL: EDIT LEAD
+══════════════════════════════════ -->
 @if (showEditLeadModal && editLeadId) {
   <div class="crm-modal-backdrop" (click)="closeEditLead()"></div>
-  <div class="crm-modal-root" role="dialog" aria-modal="true" aria-label="Edit Lead" (click)="$event.stopPropagation()">
-    <div class="crm-modal-box">
-      <div class="crm-modal-header">
-        <h4 class="crm-modal-title">Edit Lead</h4>
-        <button type="button" class="crm-modal-close" (click)="closeEditLead()">×</button>
+  <div class="crm-modal-root" (click)="$event.stopPropagation()">
+    <div class="crm-modal crm-modal--wide">
+      <div class="crm-modal__head">
+        <h3 class="crm-modal__title">Edit Lead</h3>
+        <button class="crm-modal__close" (click)="closeEditLead()"><i class="bi bi-x-lg"></i></button>
       </div>
 
-      <div class="crm-modal-body">
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">First Name *</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.firstName" name="editFirstName" />
-          </div>
+      <div class="crm-modal__body">
+        <div class="crm-form-grid">
 
-          <div class="col-md-6">
-            <label class="form-label">Last Name</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.lastName" name="editLastName" />
+          <div class="crm-field">
+            <label class="crm-label">First Name <span class="crm-required">*</span></label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.firstName" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Company Name</label>
-            <input
-              class="form-control"
-              [(ngModel)]="editLeadForm.companyName"
-              name="editCompanyName"
-              placeholder="Business / shop name"
-            />
+          <div class="crm-field">
+            <label class="crm-label">Last Name</label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.lastName" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Phone *</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.phone" name="editPhone" />
+          <div class="crm-field">
+            <label class="crm-label">Company Name</label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.companyName" placeholder="Business / shop name" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Email</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.email" name="editEmail" />
+          <div class="crm-field">
+            <label class="crm-label">Phone <span class="crm-required">*</span></label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.phone" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Date of Birth</label>
-            <input class="form-control" type="date" [(ngModel)]="editLeadForm.dateOfBirth" name="editDateOfBirth" />
+          <div class="crm-field">
+            <label class="crm-label">Email</label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.email" type="email" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Anniversary</label>
-            <input class="form-control" type="date" [(ngModel)]="editLeadForm.anniversaryDate" name="editAnniversaryDate" />
+          <div class="crm-field">
+            <label class="crm-label">Date of Birth</label>
+            <input class="crm-input" type="date" [(ngModel)]="editLeadForm.dateOfBirth" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Customer GSTIN</label>
-            <input
-              class="form-control"
-              [(ngModel)]="editLeadForm.customerGstNumber"
-              name="editCustomerGstNumber"
-              placeholder="Customer / business GSTIN"
-            />
+          <div class="crm-field">
+            <label class="crm-label">Anniversary</label>
+            <input class="crm-input" type="date" [(ngModel)]="editLeadForm.anniversaryDate" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">City *</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.city" name="editCity" />
+          <div class="crm-field">
+            <label class="crm-label">Customer GSTIN</label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.customerGstNumber" placeholder="GSTIN" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">State *</label>
-            <input class="form-control" [(ngModel)]="editLeadForm.state" name="editState" />
+          <div class="crm-field">
+            <label class="crm-label">City <span class="crm-required">*</span></label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.city" />
           </div>
-
-          <div class="col-md-6">
-            <label class="form-label">PIN Code</label>
-            <input
-              class="form-control"
-              [(ngModel)]="editLeadForm.pin"
-              (ngModelChange)="onEditPinInputChange($event)"
-              name="editPin"
-              maxlength="6"
-              inputmode="numeric"
-            />
-            @if (editPinLookupError) {
-              <small class="text-danger d-block mt-1">{{ editPinLookupError }}</small>
-            }
+          <div class="crm-field">
+            <label class="crm-label">State <span class="crm-required">*</span></label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.state" />
+          </div>
+          <div class="crm-field">
+            <label class="crm-label">PIN Code</label>
+            <input class="crm-input" [(ngModel)]="editLeadForm.pin" (ngModelChange)="onEditPinInputChange($event)" maxlength="6" inputmode="numeric" />
+            @if (editPinLookupError) { <small class="crm-hint crm-hint--error">{{ editPinLookupError }}</small> }
           </div>
 
           @if (isManufacturerStore) {
-            <div class="col-12">
-              <label class="form-label">Transporter (Transport master)</label>
-              <select
-                class="form-select"
-                [ngModel]="editLeadForm.transportMasterId"
-                (ngModelChange)="onEditTransportMasterSelect($event)"
-                name="editTransportMasterId"
-              >
+            <div class="crm-field crm-field--full">
+              <label class="crm-label">Transporter</label>
+              <select class="crm-select crm-select--full" [ngModel]="editLeadForm.transportMasterId" (ngModelChange)="onEditTransportMasterSelect($event)">
                 <option value="">— Select transporter —</option>
                 @for (t of transportMastersList; track t.id) {
                   <option [value]="t.id">{{ t.name }}{{ t.city ? ' · ' + t.city : '' }}</option>
                 }
               </select>
-              <small class="text-muted"
-                ><a
-                  [routerLink]="['/stores', storeId, 'crm', 'transport-master']"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Transport master</a
-                ></small
-              >
+              <small class="crm-hint"><a [routerLink]="['/stores', storeId, 'crm', 'transport-master']" target="_blank">Manage transport master</a></small>
             </div>
           } @else {
-            <div class="col-md-6">
-              <label class="form-label">Transporter name</label>
-              <input class="form-control" [(ngModel)]="editLeadForm.transporterName" name="editTransporterName" />
+            <div class="crm-field">
+              <label class="crm-label">Transporter name</label>
+              <input class="crm-input" [(ngModel)]="editLeadForm.transporterName" />
             </div>
           }
 
           @if (isManufacturerStore) {
-            <div class="col-md-6">
-              <label class="form-label">Customer Type</label>
-              <select class="form-select" [(ngModel)]="editLeadForm.customerType" name="editCustomerType">
-                <option value="">Select customer type</option>
+            <div class="crm-field">
+              <label class="crm-label">Customer Type</label>
+              <select class="crm-select crm-select--full" [(ngModel)]="editLeadForm.customerType">
+                <option value="">Select type</option>
                 @for (ct of customerTypeDropdownOptions; track ct) {
                   <option [value]="ct">{{ ct }}</option>
                 }
               </select>
             </div>
-          }
-
-          <div class="col-md-6">
-            @if (isManufacturerStore) {
-              <label class="form-label">Agent (Agency)</label>
-              <select
-                class="form-select"
-                [(ngModel)]="editLeadForm.agencyId"
-                (ngModelChange)="onEditAgencySelect($event)"
-                name="editAgencyId"
-              >
+            <div class="crm-field">
+              <label class="crm-label">Agent (Agency)</label>
+              <select class="crm-select crm-select--full" [(ngModel)]="editLeadForm.agencyId" (ngModelChange)="onEditAgencySelect($event)">
                 <option value="">No agent</option>
                 @for (ag of agentsList; track ag.id) {
                   <option [value]="ag.id">{{ ag.name }}</option>
                 }
               </select>
-            } @else {
-              <label class="form-label">Agency Name</label>
-              <input class="form-control" [(ngModel)]="editLeadForm.agencyName" name="editAgencyName" />
-            }
-          </div>
+            </div>
+          } @else {
+            <div class="crm-field">
+              <label class="crm-label">Agency Name</label>
+              <input class="crm-input" [(ngModel)]="editLeadForm.agencyName" />
+            </div>
+          }
 
-          <div class="col-md-6">
-            <label class="form-label">Customer Source</label>
-            <select class="form-select" [(ngModel)]="editLeadForm.source" name="editSource">
+          <div class="crm-field">
+            <label class="crm-label">Source</label>
+            <select class="crm-select crm-select--full" [(ngModel)]="editLeadForm.source">
               <option value="">Select Source</option>
               @for (src of leadSourceOptions; track src) {
                 <option [value]="src">{{ src }}</option>
@@ -688,49 +683,58 @@
           </div>
 
           @if ((editLeadForm.source || '').toLowerCase() === 'referral') {
-            <div class="col-md-6">
-              <label class="form-label">Referral Code / Name</label>
-              <input class="form-control" [(ngModel)]="editLeadForm.referralDetails" name="editReferralDetails" />
+            <div class="crm-field">
+              <label class="crm-label">Referral Code / Name</label>
+              <input class="crm-input" [(ngModel)]="editLeadForm.referralDetails" />
             </div>
           }
 
-          <div class="col-md-6">
-            <label class="form-label">Lead Stage *</label>
-            <select class="form-select" [(ngModel)]="editLeadForm.stage" name="editStage" required>
+          <div class="crm-field">
+            <label class="crm-label">Lead Stage <span class="crm-required">*</span></label>
+            <select class="crm-select crm-select--full" [(ngModel)]="editLeadForm.stage">
               @for (stg of stageOptions; track stg) {
                 <option [value]="stg">{{ stg | titlecase }}</option>
               }
             </select>
-      </div>
-    </div>
-  </div>
+          </div>
 
-      <div class="crm-modal-footer">
-        <button type="button" class="btn btn-outline-secondary" (click)="closeEditLead()">Cancel</button>
-        <button type="button" class="btn btn-primary" (click)="saveEditLead()">Save</button>
+        </div>
+      </div>
+
+      <div class="crm-modal__foot">
+        <button class="crm-btn crm-btn--ghost" (click)="closeEditLead()">Cancel</button>
+        <button class="crm-btn crm-btn--primary" (click)="saveEditLead()">Save changes</button>
       </div>
     </div>
   </div>
 }
 
+
+<!-- ══════════════════════════════
+     MODAL: CSV BULK UPLOAD
+══════════════════════════════════ -->
 @if (showCsvModal && canUseBulkUpload) {
-  <div class="csv-modal">
-    <div class="csv-modal-content">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <h5>CSV Preview ({{ csvPreview.length }} rows)</h5>
-        <button class="btn btn-outline-success btn-sm" (click)="addRowToPreview()">
+  <div class="crm-csv-modal">
+    <div class="crm-csv-modal__inner">
+      <div class="crm-csv-modal__head">
+        <div>
+          <h3 class="crm-modal__title">CSV Preview</h3>
+          <p class="crm-modal__sub">{{ csvPreview.length }} rows</p>
+        </div>
+        <div class="crm-csv-modal__head-actions">
+          <button class="crm-btn crm-btn--ghost" (click)="addRowToPreview()">
             <i class="bi bi-plus-lg"></i> Add Row
-        </button>
+          </button>
+          <button class="crm-modal__close" (click)="cancelBulkUpload()"><i class="bi bi-x-lg"></i></button>
+        </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-bordered table-sm">
-          <thead class="table-light">
+      <div class="crm-csv-table-wrap">
+        <table class="crm-table crm-csv-table">
+          <thead>
             <tr>
-              @for (h of csvHeaders; track h) {
-                <th>{{ h }}</th>
-              }
-              <th>Actions</th> 
+              @for (h of csvHeaders; track h) { <th>{{ h }}</th> }
+              <th>Del</th>
             </tr>
           </thead>
           <tbody>
@@ -738,21 +742,11 @@
               <tr>
                 @for (h of csvHeaders; track h) {
                   <td>
-                    <input
-                      class="form-control form-control-sm"
-                      [(ngModel)]="csvPreview[i][h]"
-                      [class.is-invalid]="isCellInvalid(row, h)"
-                    />
+                    <input class="crm-csv-cell" [(ngModel)]="csvPreview[i][h]" [class.crm-csv-cell--invalid]="isCellInvalid(row, h)" />
                   </td>
                 }
-                <td class="text-center">
-                    <button 
-                        class="btn btn-sm btn-outline-danger" 
-                        title="Delete Row" 
-                        (click)="deleteRowFromPreview(i)"
-                    >
-                        <i class="bi bi-trash"></i>
-                    </button>
+                <td>
+                  <button class="crm-action-btn crm-action-btn--del" (click)="deleteRowFromPreview(i)"><i class="bi bi-trash"></i></button>
                 </td>
               </tr>
             }
@@ -760,27 +754,15 @@
         </table>
       </div>
 
-      <div class="modal-footer">
+      <div class="crm-csv-modal__foot">
         @if (importing) {
-          <div class="flex-grow-1">
-            <div class="progress" style="height: 6px;">
-              <div
-                class="progress-bar progress-bar-striped progress-bar-animated"
-                [style.width.%]="progress"
-              ></div>
-            </div>
+          <div class="crm-progress">
+            <div class="crm-progress__fill" [style.width.%]="progress"></div>
           </div>
         }
-
-        <button class="btn btn-secondary btn-sm" (click)="cancelBulkUpload()">
-          Cancel
-        </button>
-        <button
-          class="btn btn-success btn-sm"
-          (click)="confirmBulkUpload()"
-          [disabled]="importing || hasValidationErrors()"
-        >
-          Import
+        <button class="crm-btn crm-btn--ghost" (click)="cancelBulkUpload()">Cancel</button>
+        <button class="crm-btn crm-btn--primary" (click)="confirmBulkUpload()" [disabled]="importing || hasValidationErrors()">
+          @if (importing) { Importing… } @else { Import {{ csvPreview.length }} rows }
         </button>
       </div>
     </div>

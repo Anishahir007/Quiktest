@@ -14,6 +14,8 @@
 .btn-cost { background: #7c3aed; color: #fff; }
 .btn-cost:hover:not(.disabled) { background: #6d28d9; }
 .btn-cost.disabled { background: #e2e8f0; color: #94a3b8; cursor: not-allowed; opacity: 0.7; }
+.btn-timeline-tab { background: #0f766e; color: #fff; }
+.btn-timeline-tab:hover { background: #115e59; }
 .btn-bulk { background: #e2e8f0; color: #64748b; cursor: not-allowed; }
 .btn-bulk.enabled { background: #0d9488; color: #fff; cursor: pointer; }
 .btn-bulk.enabled:hover { background: #0f766e; }
@@ -446,3 +448,69 @@
 .btn-approve:hover { background: #4338ca; }
 .btn-close-sheet { padding: 0.75rem 1.5rem; background: #0f172a; color: #fff; border: none; border-radius: 1rem; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; }
 .btn-close-sheet:hover { background: #000; }
+
+.timeline-modal-box {
+  background: #fff;
+  border-radius: 1rem;
+  width: 100%;
+  max-width: 760px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+.timeline-modal-header {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.timeline-modal-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+.timeline-modal-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+.timeline-modal-body {
+  padding: 1rem 1.25rem 1.25rem;
+  overflow-y: auto;
+}
+.timeline-empty {
+  padding: 0.75rem 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+.sampling-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.sampling-timeline-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.7rem;
+  padding: 0.7rem 0.8rem;
+  background: #f8fafc;
+}
+.sampling-timeline-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.sampling-timeline-meta {
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+.sampling-timeline-note {
+  margin-top: 0.25rem;
+  font-size: 0.79rem;
+  color: #334155;
+}

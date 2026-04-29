@@ -121,11 +121,12 @@ export class ManufacturerDashboardComponent implements OnInit {
   public wipStatusPieData: ChartData<'pie'> = { labels: [], datasets: [] };
 
   public overviewLineOptions: ChartOptions = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { position:'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
-    elements: { line: { tension: 0.35 } },
-    scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } }
-  };
+     responsive: true, maintainAspectRatio: false,
+     plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false, backgroundColor: '#0f1117', padding: 12, titleColor: '#fff', bodyColor: 'rgba(255,255,255,.75)', borderColor: 'rgba(255,255,255,.1)', borderWidth: 1 } },
+     elements: { line: { tension: 0.4, borderWidth: 2 }, point: { radius: 0, hoverRadius: 5, hoverBorderWidth: 2, hoverBorderColor: '#fff' } },
+     scales: { x: { grid: { display: false }, border: { display: false }, ticks: { color: '#9ba3af', font: { size: 11 }, maxTicksLimit: 8 } }, y: { grid: { color: '#f0f1f3' }, border: { display: false, dash: [4,4] }, ticks: { color: '#9ba3af', font: { size: 11 }, precision: 0 } } },
+     interaction: { mode: 'index', intersect: false }
+   };
   public sparklineOptions: ChartOptions = {
     responsive:true,
     plugins:{ legend:{ display:false }, tooltip: {enabled:false} },
@@ -419,6 +420,8 @@ topProducts: TopProduct[] = [];
     lastOrderDate: this.normalizeTimestamp(c.lastOrderDate)
   });
   private num(v: any, fallback = 0) { const n = Number(v); return isNaN(n) ? fallback : n; }
+  protected readonly Math = Math;
+
 
   /* ------------ Unified revenue helpers (consistent everywhere) ------------ */
   private itemRevenue = (it: OrderItem) => {

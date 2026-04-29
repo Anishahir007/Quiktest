@@ -28,6 +28,7 @@
           <option value="DISPATCHED">Dispatched</option>
           <option value="DELIVERED">Delivered</option>
           <option value="CANCELLED">Cancelled</option>
+          <option value="CLOSED">Closed</option>
         </select>
       </div>
       <div class="so-filter-group">
@@ -100,7 +101,14 @@
                 <td>
                   <select
                     class="so-status-select"
-                    [ngClass]="'so-status-' + order.status.replace(' ', '-').toLowerCase()"
+                    [ngClass]="{
+                      'so-status-open':          order.status === 'OPEN',
+                      'so-status-in-production': order.status === 'IN PRODUCTION',
+                      'so-status-dispatched':    order.status === 'DISPATCHED',
+                      'so-status-delivered':     order.status === 'DELIVERED',
+                      'so-status-cancelled':     order.status === 'CANCELLED',
+                      'so-status-closed':        order.status === 'CLOSED'
+                    }"
                     [(ngModel)]="order.status"
                     (ngModelChange)="changeStatus(order, $event)"
                   >
@@ -109,6 +117,7 @@
                     <option value="DISPATCHED">DISPATCHED</option>
                     <option value="DELIVERED">DELIVERED</option>
                     <option value="CANCELLED">CANCELLED</option>
+                    <option value="CLOSED">CLOSED</option>
                   </select>
                 </td>
               }

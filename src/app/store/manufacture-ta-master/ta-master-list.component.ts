@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -33,6 +33,7 @@ export interface TaSheetRecord {
   imports: [CommonModule, FormsModule, TaMasterFormComponent],
   templateUrl: './ta-master-list.component.html',
   styleUrls: ['./ta-master-list.component.css'],
+  encapsulation: ViewEncapsulation.None
 })
 export class TaMasterListComponent implements OnInit {
   storeId = '';

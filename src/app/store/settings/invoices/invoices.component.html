@@ -1,531 +1,880 @@
-<div class="container-fluid">
-  <div class="row">
-    <div class="col-12">
-      <h4 class="mb-4">Invoice Customization</h4>
-      <p class="text-muted mb-4">
+<div class="inv-root">
+
+  <!-- PAGE HEADER -->
+  <div class="inv-page-header">
+    <div>
+      <h4 class="inv-page-title">Invoice Customization</h4>
+      <p class="inv-page-sub">
         @if (isManufacturerStore) {
-          Manufacturer store ke liye fixed professional tax-invoice format use hoga (POS + Orders + Preview me same).
+          Manufacturer store uses a fixed professional tax-invoice format.
         } @else {
-          Customize the appearance and content of your GST and Non-GST invoice formats. Changes will be applied to all future invoices.
+          Customize GST and Non-GST invoice appearance. All changes apply to future invoices.
         }
       </p>
     </div>
-  </div>
-
-  <form (ngSubmit)="saveInvoiceSettings()">
-    <!-- Format Selection Tabs -->
-    <div class="shopify-card mb-4">
-      @if (!isManufacturerStore) {
-      <div class="d-flex gap-2 border-bottom pb-3 mb-3">
-        <button 
-          type="button"
-          class="btn"
-          [class.btn-primary]="selectedFormat === 'format1'"
-          [class.btn-outline-primary]="selectedFormat !== 'format1'"
-          (click)="previewFormat('format1')"
-        >
-          GST Invoice
+    @if (!isManufacturerStore) {
+      <div class="inv-format-tabs">
+        <button type="button" class="inv-fmt-tab" [class.active]="selectedFormat==='format1'" (click)="previewFormat('format1')">
+          <i class="bi bi-receipt-cutoff"></i> GST Invoice
         </button>
-        <button 
-          type="button"
-          class="btn"
-          [class.btn-primary]="selectedFormat === 'format3'"
-          [class.btn-outline-primary]="selectedFormat !== 'format3'"
-          (click)="previewFormat('format3')"
-        >
-          Non-GST Invoice
+        <button type="button" class="inv-fmt-tab" [class.active]="selectedFormat==='format3'" (click)="previewFormat('format3')">
+          <i class="bi bi-file-text"></i> Non-GST Invoice
         </button>
       </div>
-      }
+    }
+  </div>
 
-      <div class="row g-4">
-        <!-- Left Column: Settings -->
-        <div class="col-lg-6">
-          @let currentFormat = getCurrentFormat();
-          
-          <div class="shopify-card mb-3">
-            <label class="form-label">Format Name</label>
-            <input 
-              type="text" 
-              class="form-control" 
-              [(ngModel)]="currentFormat.name" 
-              name="formatName"
-              readonly
-            />
+  <!-- MAIN LAYOUT -->
+  <div class="inv-layout">
+
+    <!-- ═══ SETTINGS PANEL ═══ -->
+    <div class="inv-settings">
+
+      <!-- Section Nav -->
+      <div class="inv-sec-nav">
+        <button class="inv-sec-btn" [class.active]="activeSection==='basic'"    (click)="setActiveSection('basic')">
+          <i class="bi bi-fonts"></i><span>Basic</span>
+        </button>
+        <button class="inv-sec-btn" [class.active]="activeSection==='colors'"   (click)="setActiveSection('colors')">
+          <i class="bi bi-palette2"></i><span>Colors</span>
+        </button>
+        <button class="inv-sec-btn" [class.active]="activeSection==='layout'"   (click)="setActiveSection('layout')">
+          <i class="bi bi-layout-wtf"></i><span>Layout</span>
+        </button>
+        <button class="inv-sec-btn" [class.active]="activeSection==='columns'"  (click)="setActiveSection('columns')">
+          <i class="bi bi-table"></i><span>Columns</span>
+        </button>
+        <button class="inv-sec-btn" [class.active]="activeSection==='content'"  (click)="setActiveSection('content')">
+          <i class="bi bi-card-text"></i><span>Content</span>
+        </button>
+        <button class="inv-sec-btn" [class.active]="activeSection==='advanced'" (click)="setActiveSection('advanced')">
+          <i class="bi bi-sliders2"></i><span>Advanced</span>
+        </button>
+      </div>
+
+      <!-- ─── BASIC ─── -->
+      @if (activeSection === 'basic') {
+        <div class="inv-sec-body">
+          <div class="inv-field">
+            <label class="inv-lbl">Invoice Header Title</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].headerText" placeholder="TAX INVOICE" />
           </div>
-
-          <div class="shopify-card mb-3">
-            <label class="form-label">Header Text</label>
-            <input 
-              type="text" 
-              class="form-control" 
-              [(ngModel)]="currentFormat.headerText" 
-              name="headerText"
-              placeholder="INVOICE"
-            />
+          <div class="inv-field">
+            <label class="inv-lbl">Invoice Number Prefix</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].invoicePrefix" placeholder="INV" />
+            <small class="text-muted">Preview: {{ invoiceSettings[selectedFormat].invoicePrefix || 'INV' }}-2025-001</small>
           </div>
-
-          @if (isManufacturerStore) {
-            <div class="shopify-card mb-3">
-              <label class="form-label">Top Heading</label>
-              <input 
-                type="text" 
-                class="form-control" 
-                [(ngModel)]="currentFormat.topHeading" 
-                name="topHeading"
-                placeholder="*SHREE GANESHAY NAMAH*"
-              />
-            </div>
-
-            <div class="shopify-card mb-3">
-              <label class="form-label">Terms Heading</label>
-              <input 
-                type="text" 
-                class="form-control" 
-                [(ngModel)]="currentFormat.termsHeading" 
-                name="termsHeading"
-                placeholder="TERMS & CONDITIONS"
-              />
-              <label class="form-label mt-2">Terms & Conditions Text</label>
-              <textarea 
-                class="form-control" 
-                rows="4"
-                [(ngModel)]="currentFormat.termsText" 
-                name="termsText"
-                placeholder="1. Condition line one..."
-              ></textarea>
-            </div>
-          }
-
-          <div class="shopify-card mb-3">
-            <div class="row">
-              <div class="col-md-6">
-                <label class="form-label">Header Color</label>
-                <input 
-                  type="color" 
-                  class="form-control form-control-color"
-                  [(ngModel)]="currentFormat.headerColor" 
-                  name="headerColor"
-                />
-                <input 
-                  type="text" 
-                  class="form-control mt-2" 
-                  maxlength="7"
-                  [(ngModel)]="currentFormat.headerColor" 
-                  name="headerColorHex"
-                  placeholder="#000000"
-                />
-              </div>
-              <div class="col-md-6">
-                <label class="form-label">Accent Color</label>
-                <input 
-                  type="color" 
-                  class="form-control form-control-color"
-                  [(ngModel)]="currentFormat.accentColor" 
-                  name="accentColor"
-                />
-                <input 
-                  type="text" 
-                  class="form-control mt-2" 
-                  maxlength="7"
-                  [(ngModel)]="currentFormat.accentColor" 
-                  name="accentColorHex"
-                  placeholder="#000000"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="shopify-card mb-3">
-            <label class="form-label">Font Family</label>
-            <select 
-              class="form-select" 
-              [(ngModel)]="currentFormat.fontFamily" 
-              name="fontFamily"
-              [ngStyle]="{ 'font-family': currentFormat.fontFamily }"
-            >
+          <div class="inv-field">
+            <label class="inv-lbl">Font Family</label>
+            <select class="form-select form-select-sm" [(ngModel)]="invoiceSettings[selectedFormat].fontFamily">
               @for (font of fontOptions; track font) {
-                <option [value]="font">{{ font }}</option>
+                <option [value]="font">{{ font.split(',')[0] }}</option>
               }
             </select>
           </div>
-
-          <div class="shopify-card mb-3">
-            <label class="form-label">Footer Text</label>
-            <textarea 
-              class="form-control" 
-              rows="3"
-              [(ngModel)]="currentFormat.footerText" 
-              name="footerText"
-              placeholder="Thank you for your business!"
-            ></textarea>
+          <div class="inv-field">
+            <label class="inv-lbl">Base Font Size: <strong>{{ invoiceSettings[selectedFormat].fontSizeBase }}px</strong></label>
+            <input type="range" class="form-range" [(ngModel)]="invoiceSettings[selectedFormat].fontSizeBase" min="9" max="16" step="1" />
+            <div class="inv-range-labels"><span>9px Small</span><span>16px Large</span></div>
+          </div>
+          <div class="inv-field">
+            <label class="inv-lbl">Date Format</label>
+            <select class="form-select form-select-sm" [(ngModel)]="invoiceSettings[selectedFormat].dateFormat">
+              <option value="short">Short — 01 Jan 2025</option>
+              <option value="medium">Medium — 1 Jan 2025</option>
+              <option value="long">Long — 1 Jan 2025, 10:30 AM</option>
+              <option value="full">Full with time</option>
+            </select>
+          </div>
+          <div class="inv-field">
+            <label class="inv-lbl">Footer Text</label>
+            <textarea class="form-control form-control-sm" rows="2" [(ngModel)]="invoiceSettings[selectedFormat].footerText"></textarea>
           </div>
 
-          <div class="shopify-card mb-3">
-            <div class="form-check form-switch mb-2">
-              <input 
-                class="form-check-input" 
-                type="checkbox" 
-                id="showLogo"
-                [(ngModel)]="currentFormat.showLogo" 
-                name="showLogo"
-              />
-              <label class="form-check-label" for="showLogo">
-                Show Store Logo
-              </label>
+          @if (isManufacturerStore) {
+            <div class="inv-divider">Manufacturer</div>
+            <div class="inv-field">
+              <label class="inv-lbl">Top Heading</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].topHeading" />
             </div>
-            <div class="form-check form-switch mb-2">
-              <input 
-                class="form-check-input" 
-                type="checkbox" 
-                id="showStoreAddress"
-                [(ngModel)]="currentFormat.showStoreAddress" 
-                name="showStoreAddress"
-              />
-              <label class="form-check-label" for="showStoreAddress">
-                Show Store Address
-              </label>
+            <div class="inv-field">
+              <label class="inv-lbl">Terms Heading</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].termsHeading" />
             </div>
-            <div class="form-check form-switch">
-              <input 
-                class="form-check-input" 
-                type="checkbox" 
-                id="showTaxBreakdown"
-                [(ngModel)]="currentFormat.showTaxBreakdown" 
-                name="showTaxBreakdown"
-              />
-              <label class="form-check-label" for="showTaxBreakdown">
-                Show Tax Breakdown
-              </label>
+            <div class="inv-field">
+              <label class="inv-lbl">Terms & Conditions Text</label>
+              <textarea class="form-control form-control-sm" rows="4" [(ngModel)]="invoiceSettings[selectedFormat].termsText"></textarea>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ─── COLORS ─── -->
+      @if (activeSection === 'colors') {
+        <div class="inv-sec-body">
+          <div class="inv-field">
+            <label class="inv-lbl">Quick Presets</label>
+            <div class="inv-presets">
+              @for (p of colorPresets; track p.label) {
+                <button type="button" class="inv-preset-dot" (click)="applyColorPreset(p)"
+                  [style.background]="p.header" [title]="p.label">
+                  <span class="inv-preset-inner" [style.background]="p.accent"></span>
+                </button>
+              }
+            </div>
+          </div>
+          <div class="inv-color-grid">
+            <div class="inv-field">
+              <label class="inv-lbl">Header BG</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].headerColor" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].headerColor" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Table Header</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].accentColor" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].accentColor" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Body Text</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].textColor" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].textColor" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Borders</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].borderColor" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].borderColor" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">TH Text Color</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].tableHeaderTextColor" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].tableHeaderTextColor" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Total Row BG</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].totalRowBg" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].totalRowBg" maxlength="7" />
+              </div>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Total Row Text</label>
+              <div class="inv-color-row">
+                <input type="color" class="inv-swatch" [(ngModel)]="invoiceSettings[selectedFormat].totalRowText" />
+                <input type="text" class="form-control form-control-sm inv-hex" [(ngModel)]="invoiceSettings[selectedFormat].totalRowText" maxlength="7" />
+              </div>
             </div>
           </div>
         </div>
+      }
 
-        <!-- Right Column: Preview -->
-        <div class="col-lg-6">
-          <div class="shopify-card">
-            <label class="form-label mb-3">Preview</label>
-            <div class="invoice-preview" [ngStyle]="{'font-family': currentFormat.fontFamily}">
-              @if (isManufacturerStore) {
-                <div style="padding: 10px; border: 1px solid #222; background: #fff; font-size: 10px;">
-                  <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; padding:4px 0;">{{ currentFormat.topHeading || '*SHREE GANESHAY NAMAH*' }}</div>
-                  <div style="display:grid; grid-template-columns:2fr 1fr; border-bottom:1px solid #222; min-height:90px;">
-                    <div style="border-right:1px solid #222; padding:8px;">
-                      <div style="font-size:16px; font-weight:700; text-transform:uppercase;">{{ storeDoc?.name || 'Manufacturer Company' }}</div>
-                      <div>GF SHOP-3 RAJHANS FABRIZO, SURAT, GUJARAT</div>
-                      <div>Contact: 9081811589, E-mail: info&#64;example.com</div>
-                      <div><strong>GSTIN: 24AAAAA0000A1Z5</strong></div>
-                    </div>
-                    <div style="display:flex; align-items:center; justify-content:center;">
-                      @if (storeLogo) {
-                        <img [src]="storeLogo" alt="Store Logo" style="max-width: 120px; max-height: 70px;" />
-                      } @else {
-                        <strong>LOGO</strong>
-                      }
-                    </div>
-                  </div>
-                  <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; padding:6px;">TAX INVOICE</div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid #222; min-height:74px;">
-                    <div style="border-right:1px solid #222; padding:8px; font-size:11px;">
-                      <div><strong>Invoice No:</strong> GT/259</div>
-                      <div><strong>Date:</strong> {{ getCurrentDate() }}</div>
-                    </div>
-                    <div style="padding:8px; font-size:11px;">
-                      <div><strong>Transport:</strong> Sample Transport</div>
-                      <div><strong>Agent:</strong> Sample Agent</div>
-                      <div><strong>Place of Supply:</strong> Mumbai</div>
-                    </div>
-                  </div>
-                  <div style="display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid #222;">
-                    <div style="border-right:1px solid #222; padding:6px;">
-                      <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; margin-bottom:4px;">Details Of Receiver (Billed to)</div>
-                      <div><strong>Name:</strong> CHANDRAKUMAR & BROTHERS</div>
-                      <div><strong>Address:</strong> Shop No 5 Badrikeswar Society, Subhas Road, Mumbai</div>
-                      <div><strong>City:</strong> Mumbai 400002, Maharashtra</div>
-                      <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
-                      <div><strong>Mob:</strong> 7039031155</div>
-                    </div>
-                    <div style="padding:6px;">
-                      <div style="text-align:center; font-weight:700; border-bottom:1px solid #222; margin-bottom:4px;">Details Of Consignee (Shipped to)</div>
-                      <div><strong>Name:</strong> CHANDRAKUMAR & BROTHERS</div>
-                      <div><strong>Address:</strong> 5 Badrikeswar Co-op House, Subhas Road, Mumbai</div>
-                      <div><strong>City:</strong> Mumbai, Maharashtra</div>
-                      <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
-                      <div><strong>Mob:</strong> 7039031155</div>
-                    </div>
-                  </div>
-                  <table style="width:100%; border-collapse: collapse; margin:0;">
-                    <thead>
-                      <tr style="background:#f5f5f5;">
-                        <th style="border:1px solid #222; padding:4px;">SR</th>
-                        <th style="border:1px solid #222; padding:4px;">DESC</th>
-                        <th style="border:1px solid #222; padding:4px;">COLOR</th>
-                        <th style="border:1px solid #222; padding:4px;">HSN</th>
-                        <th style="border:1px solid #222; padding:4px;">M</th>
-                        <th style="border:1px solid #222; padding:4px;">L</th>
-                        <th style="border:1px solid #222; padding:4px;">XL</th>
-                        <th style="border:1px solid #222; padding:4px;">2XL</th>
-                        <th style="border:1px solid #222; padding:4px;">PCS</th>
-                        <th style="border:1px solid #222; padding:4px;">RATE</th>
-                        <th style="border:1px solid #222; padding:4px;">AMOUNT</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">1</td>
-                        <td style="border:1px solid #222; padding:4px;">R-001</td>
-                        <td style="border:1px solid #222; padding:4px;">MAROON</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">620462</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">8</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">1495.00</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">11960.00</td>
-                      </tr>
-                      <tr>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px;">R-009</td>
-                        <td style="border:1px solid #222; padding:4px;">RANI PINK</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">620462</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:center;">2</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">8</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">1395.00</td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;">11160.00</td>
-                      </tr>
-                      <tr>
-                        <td colspan="8" style="border:1px solid #222; padding:4px; text-align:right;"><strong>TOTAL</strong></td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;"><strong>16</strong></td>
-                        <td style="border:1px solid #222; padding:4px;"></td>
-                        <td style="border:1px solid #222; padding:4px; text-align:right;"><strong>23120.00</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <div style="display:grid; grid-template-columns:2fr 1fr; border-top:1px solid #222; min-height:110px;">
-                    <div style="border-right:1px solid #222; padding:6px;">
-                      <div><strong>Remark:</strong></div>
-                      <div style="margin:6px 0;"><strong>In Words:</strong> Rupees Twenty Three Thousand One Hundred Twenty Only</div>
-                      <div style="font-size:9px;">
-                        <strong>{{ currentFormat.termsHeading || 'TERMS & CONDITIONS' }}</strong><br>
-                        <span style="white-space: pre-line;">{{ currentFormat.termsText }}</span>
-                      </div>
-                    </div>
-                    <div style="padding:0;">
-                      <table style="width:100%; border-collapse:collapse;">
-                        <tr><td style="border:1px solid #222; padding:4px;">Total Amount Before Tax</td><td style="border:1px solid #222; padding:4px; text-align:right;">23120.00</td></tr>
-                        <tr><td style="border:1px solid #222; padding:4px;">CGST Total</td><td style="border:1px solid #222; padding:4px; text-align:right;">2080.80</td></tr>
-                        <tr><td style="border:1px solid #222; padding:4px;">SGST Total</td><td style="border:1px solid #222; padding:4px; text-align:right;">2080.80</td></tr>
-                        <tr><td style="border:1px solid #222; padding:4px;"><strong>Total After Tax</strong></td><td style="border:1px solid #222; padding:4px; text-align:right;"><strong>27281.60</strong></td></tr>
-                      </table>
-                    </div>
-                  </div>
-                </div>
-              } @else if (selectedFormat === 'format1') {
-                <!-- Format 1 Preview -->
-                <div class="preview-header" [ngStyle]="{
-                  'background-color': currentFormat.headerColor,
-                  'color': '#ffffff',
-                  'padding': '20px',
-                  'text-align': 'center',
-                  'border-radius': '8px 8px 0 0'
-                }">
-                  @if (currentFormat.showLogo && storeLogo) {
-                    <img [src]="storeLogo" alt="Store Logo" style="max-width: 150px; max-height: 60px; margin-bottom: 10px;" />
-                  }
-                  <h3 style="margin: 0; font-size: 24px;">{{ currentFormat.headerText }}</h3>
-                  <p style="font-size: 14px; margin-top: 5px;">Store Name</p>
-                  <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.3);">
-                    <p style="margin: 3px 0;">Invoice #: INV-001</p>
-                    <p style="margin: 3px 0;">Date: {{ getCurrentDate() }}</p>
-                  </div>
-                </div>
-                
-                <div class="preview-body" style="padding: 20px; background: #fff;">
-                  <div style="display: flex; justify-content: space-between; margin-bottom: 20px;">
-                    <div style="flex: 1;">
-                      <h4 style="font-size: 14px; margin-bottom: 10px; border-bottom: 1px solid #ddd; padding-bottom: 5px;">Bill To:</h4>
-                      <p style="margin: 3px 0;"><strong>Customer Name</strong></p>
-                      <p style="margin: 3px 0;">Phone: 1234567890</p>
-                      <p style="margin: 3px 0;">Address Line 1</p>
-                      <p style="margin: 3px 0;">City, State - PIN</p>
-                    </div>
-                    @if (currentFormat.showStoreAddress) {
-                      <div style="flex: 1;">
-                        <h4 style="font-size: 14px; margin-bottom: 10px; border-bottom: 1px solid #ddd; padding-bottom: 5px;">From:</h4>
-                        <p style="margin: 3px 0;"><strong>Store Name</strong></p>
-                        <p style="margin: 3px 0;">Store Address</p>
-                        <p style="margin: 3px 0;">Phone: 9876543210</p>
-                      </div>
-                    }
-                  </div>
-
-                  <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-                    <thead [ngStyle]="{'background-color': currentFormat.accentColor, 'color': '#fff'}">
-                      <tr>
-                        <th style="padding: 10px; text-align: left;">Item</th>
-                        <th style="padding: 10px; text-align: left;">SKU</th>
-                        <th style="padding: 10px; text-align: left;">Size</th>
-                        <th style="padding: 10px; text-align: right;">Qty</th>
-                        <th style="padding: 10px; text-align: right;">Price</th>
-                        <th style="padding: 10px; text-align: right;">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr style="border-bottom: 1px solid #ddd;">
-                        <td style="padding: 10px;">Sample Product</td>
-                        <td style="padding: 10px;">SKU-001</td>
-                        <td style="padding: 10px;">M</td>
-                        <td style="padding: 10px; text-align: right;">1</td>
-                        <td style="padding: 10px; text-align: right;">₹1,000.00</td>
-                        <td style="padding: 10px; text-align: right;">₹1,000.00</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  <div style="margin-top: 20px;">
-                    <div style="display: flex; justify-content: space-between; padding: 8px 0;">
-                      <span>Subtotal:</span>
-                      <span>₹1,000.00</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding: 8px 0;">
-                      <span>Shipping:</span>
-                      <span>₹0.00</span>
-                    </div>
-                    @if (currentFormat.showTaxBreakdown) {
-                      <div style="display: flex; justify-content: space-between; padding: 8px 0;">
-                        <span>Tax:</span>
-                        <span>₹180.00</span>
-                      </div>
-                    }
-                    <div style="display: flex; justify-content: space-between; padding: 8px 0; border-top: 2px solid" [ngStyle]="{'border-color': currentFormat.accentColor, 'color': currentFormat.accentColor, 'font-weight': 'bold', 'font-size': '16px', 'margin-top': '10px'}">
-                      <span>Total:</span>
-                      <span>₹1,180.00</span>
-                    </div>
-                  </div>
-
-                  <div style="margin-top: 30px; text-align: center; color: #666; font-size: 10px;">
-                    <p>Payment Method: Cash</p>
-                    <p>{{ currentFormat.footerText }}</p>
-                  </div>
-                </div>
-              } @else {
-                <!-- Format 3 Preview -->
-                <div class="preview-header" style="text-align: center; margin-bottom: 15px;">
-                  @if (currentFormat.showLogo && storeLogo) {
-                    <div style="margin-bottom: 10px;">
-                      <img [src]="storeLogo" alt="Store Logo" style="max-width: 80px; max-height: 80px; border-radius: 50%;" />
-                    </div>
-                  }
-                  <div [ngStyle]="{'font-size': '20px', 'font-weight': 'bold', 'color': currentFormat.headerColor, 'margin-bottom': '5px'}">Store Name</div>
-                  <div style="font-size: 10px; color: #333; line-height: 1.5; margin-bottom: 10px;">
-                    Store Address<br>
-                    Ph: 1234567890 | email&#64;store.com
-                  </div>
-                  <div [ngStyle]="{'font-size': '18px', 'font-weight': 'bold', 'color': currentFormat.headerColor, 'margin': '10px 0', 'text-decoration': 'underline', 'text-decoration-color': currentFormat.headerColor}">{{ currentFormat.headerText }}</div>
-                  <div style="display: flex; justify-content: space-between; font-size: 10px; margin-top: 8px;">
-                    <div><strong>Invoice No:</strong> INV-001</div>
-                    <div><strong>Date:</strong> {{ getCurrentDate() }}</div>
-                  </div>
-                </div>
-                
-                <div class="preview-body" style="padding: 15px; background: #fff; font-size: 11px;">
-                  <div style="margin-bottom: 15px;">
-                    <div [ngStyle]="{'font-size': '12px', 'font-weight': 'bold', 'color': currentFormat.accentColor, 'margin-bottom': '5px'}">Bill To:</div>
-                    <div style="font-size: 10px; color: #333; line-height: 1.5;">
-                      <strong>Customer Name</strong><br>
-                      Address Line 1,<br>
-                      City, State 123456<br>
-                      Ph: 1234567890
-                    </div>
-                  </div>
-                  
-                  <table style="width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 10px;">
-                    <thead>
-                      <tr [ngStyle]="{'background': currentFormat.accentColor, 'color': 'white'}">
-                        <th style="padding: 8px 5px; text-align: left; font-weight: bold; border: 1px solid #ddd;">#</th>
-                        <th style="padding: 8px 5px; text-align: left; font-weight: bold; border: 1px solid #ddd;">Item</th>
-                        <th style="padding: 8px 5px; text-align: center; font-weight: bold; border: 1px solid #ddd;">Qty</th>
-                        <th style="padding: 8px 5px; text-align: right; font-weight: bold; border: 1px solid #ddd;">Rate</th>
-                        <th style="padding: 8px 5px; text-align: right; font-weight: bold; border: 1px solid #ddd;">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr style="border-bottom: 1px solid #ddd;">
-                        <td style="padding: 6px 5px; text-align: center; border: 1px solid #ddd;">1</td>
-                        <td style="padding: 6px 5px; border: 1px solid #ddd;">Sample Product (M) [SKU-001]<br><small style="color: #666;">HSN: 621142</small></td>
-                        <td style="padding: 6px 5px; text-align: center; border: 1px solid #ddd;">1</td>
-                        <td style="padding: 6px 5px; text-align: right; border: 1px solid #ddd;">₹1,000.00</td>
-                        <td style="padding: 6px 5px; text-align: right; border: 1px solid #ddd;"><strong>₹1,000.00</strong></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  
-                  <div style="margin-top: 15px;">
-                    <div style="display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px;" [ngStyle]="{'color': currentFormat.headerColor}">
-                      <span>Subtotal:</span>
-                      <span>₹1,000.00</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding: 5px 0; font-size: 11px;" [ngStyle]="{'color': currentFormat.headerColor}">
-                      <span>Shipping:</span>
-                      <span>₹0.00</span>
-                    </div>
-                    @if (currentFormat.showTaxBreakdown) {
-                      <div style="margin-top: 10px;">
-                        <div style="display: flex; justify-content: space-between; padding: 3px 0; font-size: 11px;" [ngStyle]="{'color': currentFormat.headerColor}">
-                          <span>IGST:</span>
-                          <span>₹0.00</span>
-                        </div>
-                        <div style="display: flex; justify-content: space-between; padding: 3px 0; font-size: 11px;" [ngStyle]="{'color': currentFormat.headerColor}">
-                          <span>Total Tax:</span>
-                          <span>₹180.00</span>
-                        </div>
-                      </div>
-                    }
-                    <div style="display: flex; justify-content: space-between; padding: 8px 0; border-top: 2px solid" [ngStyle]="{'border-color': currentFormat.accentColor, 'color': currentFormat.accentColor, 'font-weight': 'bold', 'font-size': '14px', 'margin-top': '8px'}">
-                      <span>Grand Total:</span>
-                      <span>₹1,180.00</span>
-                    </div>
-                    <div style="margin-top: 10px; padding: 8px; background: #fff3cd; border: 1px solid #ffc107; font-size: 10px; font-weight: bold; border-radius: 4px;">
-                      Amount in words: <strong>INR One Thousand One Hundred Eighty Rupees Only</strong>
-                    </div>
-                  </div>
-                  
-                  <div style="margin-top: 15px; font-size: 9px; color: #666;">
-                    <strong>Terms:</strong> Subject to local jurisdiction. Goods once sold will not be taken back.
-                  </div>
-                  
-                  <div style="margin-top: 25px; display: flex; justify-content: space-between;">
-                    <div style="text-align: center; width: 160px; font-size: 10px;">
-                      <div style="border-top: 1px solid #000; padding-top: 5px; margin-top: 30px;">Receiver's Signature</div>
-                    </div>
-                    <div style="text-align: center; width: 160px; font-size: 10px;">
-                      <div style="border-top: 1px solid #000; padding-top: 5px; margin-top: 30px;">For Store Name</div>
-                      <div style="margin-top: 5px; font-size: 9px;">Authorised Signatory</div>
-                    </div>
-                  </div>
-                  
-                  <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #ddd; text-align: center; font-size: 9px; color: #666;">
-                    <p><strong>Payment:</strong> cash</p>
-                    <p>{{ currentFormat.footerText }}</p>
-                    <p style="margin-top: 8px;">This is a Computer Generated Invoice</p>
-                  </div>
+      <!-- ─── LAYOUT ─── -->
+      @if (activeSection === 'layout') {
+        <div class="inv-sec-body">
+          <div class="inv-field">
+            <label class="inv-lbl">Header Layout</label>
+            <div class="inv-opt-grid">
+              @for (opt of headerLayoutOptions; track opt.value) {
+                <div class="inv-opt-card" [class.selected]="invoiceSettings[selectedFormat].headerLayout === opt.value"
+                     (click)="setHeaderLayout(opt.value)">
+                  <div class="inv-opt-name">{{ opt.label }}</div>
+                  <div class="inv-opt-desc">{{ opt.desc }}</div>
                 </div>
               }
             </div>
           </div>
+          <div class="inv-field">
+            <label class="inv-lbl">Table Style</label>
+            <div class="inv-opt-grid">
+              @for (opt of tableStyleOptions; track opt.value) {
+                <div class="inv-opt-card" [class.selected]="invoiceSettings[selectedFormat].tableStyle === opt.value"
+                     (click)="setTableStyle(opt.value)">
+                  <div class="inv-opt-name">{{ opt.label }}</div>
+                  <div class="inv-opt-desc">{{ opt.desc }}</div>
+                </div>
+              }
+            </div>
+          </div>
+          <div class="inv-two-col">
+            <div class="inv-field">
+              <label class="inv-lbl">Logo Position</label>
+              <select class="form-select form-select-sm" [(ngModel)]="invoiceSettings[selectedFormat].logoPosition">
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Logo Size</label>
+              <select class="form-select form-select-sm" [(ngModel)]="invoiceSettings[selectedFormat].logoSize">
+                <option value="small">Small (50px)</option>
+                <option value="medium">Medium (70px)</option>
+                <option value="large">Large (100px)</option>
+              </select>
+            </div>
+          </div>
+          <div class="inv-two-col">
+            <div class="inv-field">
+              <label class="inv-lbl">Paper Size</label>
+              <select class="form-select form-select-sm" [(ngModel)]="invoiceSettings[selectedFormat].paperSize">
+                <option value="a4">A4</option>
+                <option value="a5">A5</option>
+                <option value="letter">Letter</option>
+              </select>
+            </div>
+            <div class="inv-field">
+              <label class="inv-lbl">Corner Radius: <strong>{{ invoiceSettings[selectedFormat].borderRadius }}px</strong></label>
+              <input type="range" class="form-range" [(ngModel)]="invoiceSettings[selectedFormat].borderRadius" min="0" max="20" step="2" />
+            </div>
+          </div>
+          <div class="inv-field">
+            <label class="inv-lbl">Header Padding: <strong>{{ invoiceSettings[selectedFormat].headerPadding }}px</strong></label>
+            <input type="range" class="form-range" [(ngModel)]="invoiceSettings[selectedFormat].headerPadding" min="6" max="32" step="2" />
+          </div>
+          <div class="inv-divider">Visibility</div>
+          <div class="inv-toggles">
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showLogo" /><span class="inv-track"></span><span>Show Logo</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showStoreAddress" /><span class="inv-track"></span><span>Store Address</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showTaxBreakdown" /><span class="inv-track"></span><span>Tax Breakdown</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showBankDetails" /><span class="inv-track"></span><span>Bank Details</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showSignature" /><span class="inv-track"></span><span>Signature Block</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showAmountInWords" /><span class="inv-track"></span><span>Amount in Words</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showWatermark" /><span class="inv-track"></span><span>Watermark</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showSerialNumbers" /><span class="inv-track"></span><span>SR Numbers</span></label>
+          </div>
         </div>
+      }
+
+      <!-- ─── COLUMNS ─── -->
+      @if (activeSection === 'columns') {
+        <div class="inv-sec-body">
+          <p class="text-muted small mb-3">Control which columns appear in the product table.</p>
+          <div class="inv-toggles">
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showSerialNumbers" /><span class="inv-track"></span><span>SR No. (#)</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showSkuColumn" /><span class="inv-track"></span><span>SKU / Code</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showHsnColumn" /><span class="inv-track"></span><span>HSN Code</span></label>
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showDiscountColumn" /><span class="inv-track"></span><span>Discount</span></label>
+          </div>
+          <div class="inv-divider">Column Preview</div>
+          <div style="overflow-x:auto;">
+            <table class="inv-col-preview-tbl">
+              <thead>
+                <tr>
+                  @if (invoiceSettings[selectedFormat].showSerialNumbers) { <th>#</th> }
+                  <th>Description</th>
+                  @if (invoiceSettings[selectedFormat].showSkuColumn) { <th>SKU</th> }
+                  @if (invoiceSettings[selectedFormat].showHsnColumn) { <th>HSN</th> }
+                  <th>Size</th>
+                  <th>Qty</th>
+                  <th>Rate</th>
+                  @if (invoiceSettings[selectedFormat].showDiscountColumn) { <th>Disc</th> }
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td>1</td> }
+                  <td>Sample Product</td>
+                  @if (invoiceSettings[selectedFormat].showSkuColumn) { <td>SKU-001</td> }
+                  @if (invoiceSettings[selectedFormat].showHsnColumn) { <td>621142</td> }
+                  <td>M</td>
+                  <td>2</td>
+                  <td>₹500</td>
+                  @if (invoiceSettings[selectedFormat].showDiscountColumn) { <td>5%</td> }
+                  <td>₹1,000</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <!-- ─── CONTENT ─── -->
+      @if (activeSection === 'content') {
+        <div class="inv-sec-body">
+          <div class="inv-field">
+            <label class="inv-lbl">Custom Note (below items)</label>
+            <textarea class="form-control form-control-sm" rows="3" [(ngModel)]="invoiceSettings[selectedFormat].customNote" placeholder="e.g. All prices inclusive of GST..."></textarea>
+          </div>
+          <div class="inv-field">
+            <label class="inv-lbl">Signature Label</label>
+            <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].signatureLabel" placeholder="Authorised Signatory" />
+          </div>
+          @if (invoiceSettings[selectedFormat].showBankDetails) {
+            <div class="inv-field">
+              <label class="inv-lbl">Bank Details</label>
+              <textarea class="form-control form-control-sm" rows="4" [(ngModel)]="invoiceSettings[selectedFormat].bankDetails"
+                placeholder="Bank: HDFC Bank&#10;A/C No: 12345678&#10;IFSC: HDFC0001234"></textarea>
+            </div>
+          }
+          @if (invoiceSettings[selectedFormat].showWatermark) {
+            <div class="inv-field">
+              <label class="inv-lbl">Watermark Text</label>
+              <input type="text" class="form-control form-control-sm" [(ngModel)]="invoiceSettings[selectedFormat].watermarkText" placeholder="ORIGINAL" />
+            </div>
+          }
+        </div>
+      }
+
+      <!-- ─── ADVANCED ─── -->
+      @if (activeSection === 'advanced') {
+        <div class="inv-sec-body">
+          <div class="inv-info-box">
+            <i class="bi bi-info-circle-fill me-2"></i>
+            Advanced settings affect the generated PDF output.
+          </div>
+          <div class="inv-toggles">
+            <label class="inv-toggle"><input type="checkbox" [(ngModel)]="invoiceSettings[selectedFormat].showPoweredBy" /><span class="inv-track"></span><span>Show Powered By Footer</span></label>
+          </div>
+          <div class="inv-danger-zone">
+            <div class="inv-danger-title"><i class="bi bi-exclamation-triangle-fill me-1"></i>Reset Format</div>
+            <p class="small text-muted mb-2">Resets this format to factory defaults. Overwrites on next save.</p>
+            <button type="button" class="btn btn-danger btn-sm" (click)="resetToDefaults()">
+              Reset "{{ invoiceSettings[selectedFormat].name }}" to Defaults
+            </button>
+          </div>
+        </div>
+      }
+
+      <!-- Save Bar -->
+      <div class="inv-save-bar">
+        <button type="button" class="inv-save-btn" [disabled]="loading" (click)="saveInvoiceSettings()">
+          <i class="bi bi-check2-all me-1"></i>
+          {{ loading ? 'Saving...' : 'Save Settings' }}
+        </button>
       </div>
     </div>
 
-    <div class="shopify-card text-end">
-      <button type="submit" class="btn btn-primary" [disabled]="loading">
-        {{ loading ? 'Saving...' : 'Save Invoice Settings' }}
-      </button>
-    </div>
-  </form>
-</div>
+    <!-- ═══ PREVIEW PANEL ═══ -->
+    <div class="inv-preview-wrap">
+      <div class="inv-preview-bar">
+        <span><i class="bi bi-eye me-1"></i> Live Preview</span>
+        <span class="text-muted" style="font-size:0.78rem;">Updates instantly as you change settings</span>
+      </div>
 
+      <div class="inv-preview-bg">
+        <!-- The actual invoice paper -->
+        <div class="inv-paper"
+          [ngStyle]="{
+            'font-family': invoiceSettings[selectedFormat].fontFamily,
+            'font-size': getFontSizePx(),
+            'color': invoiceSettings[selectedFormat].textColor,
+            'border-radius': invoiceSettings[selectedFormat].borderRadius + 'px',
+            'overflow': 'hidden',
+            'border': '1px solid ' + invoiceSettings[selectedFormat].borderColor
+          }">
+
+          <!-- Watermark -->
+          @if (invoiceSettings[selectedFormat].showWatermark) {
+            <div class="inv-watermark">{{ invoiceSettings[selectedFormat].watermarkText || 'ORIGINAL' }}</div>
+          }
+
+          <!-- ════════════ MANUFACTURER FORMAT ════════════ -->
+          @if (isManufacturerStore) {
+            <div style="background:#fff;">
+              <!-- Top heading bar -->
+              <div [ngStyle]="{'text-align':'center','font-weight':'700','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'5px 0','background':invoiceSettings[selectedFormat].headerColor,'color':'#fff'}">
+                {{ invoiceSettings[selectedFormat].topHeading || '*SHREE GANESHAY NAMAH*' }}
+              </div>
+              <!-- Store row -->
+              <div style="display:grid;grid-template-columns:2fr 1fr;" [ngStyle]="{'border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                <div [ngStyle]="{'border-right':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'8px'}">
+                  <div [ngStyle]="{'font-size':getFontSizePx(4),'font-weight':'700','text-transform':'uppercase'}">{{ storeName }}</div>
+                  <div>{{ storeAddress }}</div>
+                  <div>Contact: {{ storePhone }}</div>
+                  <div><strong>GSTIN:</strong> {{ storeGstin }}</div>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:center;padding:8px;">
+                  @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                    <img [src]="storeLogo" alt="Logo" [style.max-height]="getLogoSizePx()" style="max-width:100%;" />
+                  } @else {
+                    <span style="color:#aaa;font-weight:700;">LOGO</span>
+                  }
+                </div>
+              </div>
+              <!-- Invoice title -->
+              <div [ngStyle]="{'text-align':'center','font-weight':'700','padding':'6px','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor,'font-size':getFontSizePx(2)}">
+                {{ invoiceSettings[selectedFormat].headerText || 'TAX INVOICE' }}
+              </div>
+              <!-- Meta row -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;" [ngStyle]="{'border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                <div [ngStyle]="{'border-right':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'6px'}">
+                  <div><strong>Invoice No:</strong> {{ invoiceSettings[selectedFormat].invoicePrefix || 'INV' }}-2025-001</div>
+                  <div><strong>Date:</strong> {{ getCurrentDate() }}</div>
+                </div>
+                <div style="padding:6px;">
+                  <div><strong>Transport:</strong> Sample Transport Co.</div>
+                  <div><strong>Agent:</strong> Sample Agent</div>
+                  <div><strong>Place of Supply:</strong> Mumbai, Maharashtra</div>
+                </div>
+              </div>
+              <!-- Bill/Ship row -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;" [ngStyle]="{'border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                <div [ngStyle]="{'border-right':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'6px'}">
+                  <div [ngStyle]="{'text-align':'center','font-weight':'700','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'margin-bottom':'4px','background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor,'padding':'2px'}">Details Of Receiver (Billed to)</div>
+                  <div><strong>Name:</strong> CHANDRAKUMAR &amp; BROTHERS</div>
+                  <div><strong>Address:</strong> Shop No 5, Subhas Road, Mumbai</div>
+                  <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
+                  <div><strong>Mob:</strong> 7039031155</div>
+                </div>
+                <div style="padding:6px;">
+                  <div [ngStyle]="{'text-align':'center','font-weight':'700','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'margin-bottom':'4px','background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor,'padding':'2px'}">Details Of Consignee (Shipped to)</div>
+                  <div><strong>Name:</strong> CHANDRAKUMAR &amp; BROTHERS</div>
+                  <div><strong>Address:</strong> 5 Badrikeswar, Subhas Road, Mumbai</div>
+                  <div><strong>GSTIN:</strong> 27AAAFC1077D1ZX</div>
+                  <div><strong>Mob:</strong> 7039031155</div>
+                </div>
+              </div>
+              <!-- Product table -->
+              <table style="width:100%;border-collapse:collapse;">
+                <thead>
+                  <tr [ngStyle]="{'background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor}">
+                    @if (invoiceSettings[selectedFormat].showSerialNumbers) {
+                      <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">SR</th>
+                    }
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">DESC</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">COLOR</th>
+                    @if (invoiceSettings[selectedFormat].showHsnColumn) {
+                      <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">HSN</th>
+                    }
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">M</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">L</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">XL</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">PCS</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">RATE</th>
+                    <th [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">AMOUNT</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr [ngStyle]="{'background':getTableRowBg(0)}">
+                    @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">1</td> }
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">R-001</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">MAROON</td>
+                    @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">620462</td> }
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">6</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">1,495.00</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">8,970.00</td>
+                  </tr>
+                  <tr [ngStyle]="{'background':getTableRowBg(1)}">
+                    @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td> }
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">R-009</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}">RANI PINK</td>
+                    @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">620462</td> }
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'center'}">2</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">6</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">1,395.00</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">8,370.00</td>
+                  </tr>
+                  <tr [ngStyle]="{'background':invoiceSettings[selectedFormat].totalRowBg,'color':invoiceSettings[selectedFormat].totalRowText,'font-weight':'700'}">
+                    <td [attr.colspan]="invoiceSettings[selectedFormat].showHsnColumn ? (invoiceSettings[selectedFormat].showSerialNumbers ? 4 : 3) : (invoiceSettings[selectedFormat].showSerialNumbers ? 3 : 2)"
+                        [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">TOTAL</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">12</td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px'}"></td>
+                    <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'4px','text-align':'right'}">17,340.00</td>
+                  </tr>
+                </tbody>
+              </table>
+              <!-- Bottom: terms + tax -->
+              <div style="display:grid;grid-template-columns:2fr 1fr;" [ngStyle]="{'border-top':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                <div [ngStyle]="{'border-right':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'6px','font-size':getFontSizePx(-1)}">
+                  @if (invoiceSettings[selectedFormat].showAmountInWords) {
+                    <div><strong>In Words:</strong> Rupees Seventeen Thousand Three Hundred Forty Only</div>
+                  }
+                  @if (invoiceSettings[selectedFormat].customNote) {
+                    <div style="margin-top:4px;font-style:italic;">{{ invoiceSettings[selectedFormat].customNote }}</div>
+                  }
+                  @if (invoiceSettings[selectedFormat].termsText) {
+                    <div style="margin-top:6px;">
+                      <strong>{{ invoiceSettings[selectedFormat].termsHeading || 'TERMS & CONDITIONS' }}</strong><br>
+                      <span style="white-space:pre-line;">{{ invoiceSettings[selectedFormat].termsText }}</span>
+                    </div>
+                  }
+                  @if (invoiceSettings[selectedFormat].showBankDetails && invoiceSettings[selectedFormat].bankDetails) {
+                    <div style="margin-top:6px;"><strong>Bank Details:</strong><br><span style="white-space:pre-line;">{{ invoiceSettings[selectedFormat].bankDetails }}</span></div>
+                  }
+                </div>
+                <div>
+                  <table style="width:100%;border-collapse:collapse;">
+                    <tr>
+                      <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px'}">Total Before Tax</td>
+                      <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px','text-align':'right'}">14,694.92</td>
+                    </tr>
+                    @if (invoiceSettings[selectedFormat].showTaxBreakdown) {
+                      <tr>
+                        <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px'}">CGST &#64; 9%</td>
+                        <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px','text-align':'right'}">1,322.54</td>
+                      </tr>
+                      <tr>
+                        <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px'}">SGST &#64; 9%</td>
+                        <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px','text-align':'right'}">1,322.54</td>
+                      </tr>
+                    }
+                    <tr [ngStyle]="{'background':invoiceSettings[selectedFormat].totalRowBg,'color':invoiceSettings[selectedFormat].totalRowText,'font-weight':'700'}">
+                      <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px'}">Total After Tax</td>
+                      <td [ngStyle]="{'border':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding':'3px','text-align':'right'}">17,340.00</td>
+                    </tr>
+                  </table>
+                  @if (invoiceSettings[selectedFormat].showSignature) {
+                    <div style="text-align:center;padding:20px 8px 6px;font-size:0.85em;">
+                      <div [ngStyle]="{'border-top':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding-top':'4px','margin-top':'20px'}">
+                        {{ invoiceSettings[selectedFormat].signatureLabel || 'Authorised Signatory' }}
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+              @if (invoiceSettings[selectedFormat].footerText) {
+                <div [ngStyle]="{'text-align':'center','padding':'6px','font-size':getFontSizePx(-2),'border-top':'1px solid '+invoiceSettings[selectedFormat].borderColor,'color':'#666'}">
+                  {{ invoiceSettings[selectedFormat].footerText }}
+                </div>
+              }
+            </div>
+          }
+
+          <!-- ════════════ GST FORMAT 1 ════════════ -->
+          @else if (selectedFormat === 'format1') {
+            <div style="background:#fff;">
+
+              <!-- CLASSIC header -->
+              @if (invoiceSettings[selectedFormat].headerLayout === 'classic') {
+                <div [ngStyle]="{'background':invoiceSettings[selectedFormat].headerColor,'color':'#fff','padding':invoiceSettings[selectedFormat].headerPadding+'px'}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                    <div style="display:flex;align-items:center;gap:12px;">
+                      @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                        <img [src]="storeLogo" [style.max-height]="getLogoSizePx()" style="max-width:120px;object-fit:contain;" />
+                      }
+                      <div>
+                        <div [ngStyle]="{'font-size':getFontSizePx(5),'font-weight':'700'}">{{ invoiceSettings[selectedFormat].headerText }}</div>
+                        <div [ngStyle]="{'font-size':getFontSizePx(-1),'opacity':'.85'}">{{ storeName }}</div>
+                      </div>
+                    </div>
+                    <div style="text-align:right;font-size:0.85em;opacity:.9;">
+                      <div>{{ invoiceSettings[selectedFormat].invoicePrefix }}-2025-001</div>
+                      <div>{{ getCurrentDate() }}</div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <!-- MODERN header -->
+              @if (invoiceSettings[selectedFormat].headerLayout === 'modern') {
+                <div [ngStyle]="{'background':invoiceSettings[selectedFormat].headerColor,'color':'#fff','padding':invoiceSettings[selectedFormat].headerPadding+'px','text-align':'center'}">
+                  @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                    <img [src]="storeLogo" [style.max-height]="getLogoSizePx()" style="object-fit:contain;margin-bottom:8px;display:block;margin-left:auto;margin-right:auto;" />
+                  }
+                  <div [ngStyle]="{'font-size':getFontSizePx(7),'font-weight':'700','letter-spacing':'0.08em'}">{{ invoiceSettings[selectedFormat].headerText }}</div>
+                  <div [ngStyle]="{'font-size':getFontSizePx(1),'opacity':'.85'}">{{ storeName }}</div>
+                  <div [ngStyle]="{'border-top':'1px solid rgba(255,255,255,0.3)','margin-top':'10px','padding-top':'8px','display':'flex','justify-content':'center','gap':'24px','font-size':getFontSizePx(-1),'opacity':'.9'}">
+                    <span>Invoice: {{ invoiceSettings[selectedFormat].invoicePrefix }}-2025-001</span>
+                    <span>Date: {{ getCurrentDate() }}</span>
+                  </div>
+                </div>
+              }
+
+              <!-- MINIMAL header -->
+              @if (invoiceSettings[selectedFormat].headerLayout === 'minimal') {
+                <div [ngStyle]="{'padding':invoiceSettings[selectedFormat].headerPadding+'px','border-bottom':'3px solid '+invoiceSettings[selectedFormat].headerColor,'display':'flex','justify-content':'space-between','align-items':'flex-end'}">
+                  <div>
+                    @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                      <img [src]="storeLogo" [style.max-height]="getLogoSizePx()" style="display:block;margin-bottom:6px;" />
+                    }
+                    <div [ngStyle]="{'font-size':getFontSizePx(6),'font-weight':'700','color':invoiceSettings[selectedFormat].headerColor}">{{ invoiceSettings[selectedFormat].headerText }}</div>
+                    <div style="color:#888;font-size:0.85em;">{{ storeName }}</div>
+                  </div>
+                  <div style="text-align:right;font-size:0.85em;color:#555;">
+                    <div style="font-weight:600;">{{ invoiceSettings[selectedFormat].invoicePrefix }}-2025-001</div>
+                    <div>{{ getCurrentDate() }}</div>
+                  </div>
+                </div>
+              }
+
+              <!-- BANNER header -->
+              @if (invoiceSettings[selectedFormat].headerLayout === 'banner') {
+                <div>
+                  <div [ngStyle]="{'background':invoiceSettings[selectedFormat].headerColor,'height':'8px'}"></div>
+                  <div [ngStyle]="{'padding':invoiceSettings[selectedFormat].headerPadding+'px','display':'flex','justify-content':'space-between','align-items':'center','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                    @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                      <img [src]="storeLogo" [style.max-height]="getLogoSizePx()" />
+                    } @else {
+                      <strong [ngStyle]="{'font-size':getFontSizePx(3),'color':invoiceSettings[selectedFormat].headerColor}">{{ storeName }}</strong>
+                    }
+                    <div style="text-align:right;">
+                      <div [ngStyle]="{'font-size':getFontSizePx(5),'font-weight':'700','color':invoiceSettings[selectedFormat].headerColor}">{{ invoiceSettings[selectedFormat].headerText }}</div>
+                      <div style="color:#888;font-size:0.85em;">{{ invoiceSettings[selectedFormat].invoicePrefix }}-2025-001 · {{ getCurrentDate() }}</div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <!-- Body -->
+              <div [ngStyle]="{'padding':invoiceSettings[selectedFormat].headerPadding+'px'}">
+                <!-- Bill to / From -->
+                <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:14px;">
+                  <div>
+                    <div [ngStyle]="{'font-size':getFontSizePx(-1),'font-weight':'700','color':invoiceSettings[selectedFormat].accentColor,'border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding-bottom':'3px','margin-bottom':'5px'}">BILL TO</div>
+                    <div style="font-weight:600;">Customer Name</div>
+                    <div style="color:#666;">Ph: 9876543210</div>
+                    <div style="color:#666;">123 Main Street, Mumbai 400001</div>
+                  </div>
+                  @if (invoiceSettings[selectedFormat].showStoreAddress) {
+                    <div style="text-align:right;">
+                      <div [ngStyle]="{'font-size':getFontSizePx(-1),'font-weight':'700','color':invoiceSettings[selectedFormat].accentColor,'border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'padding-bottom':'3px','margin-bottom':'5px'}">FROM</div>
+                      <div style="font-weight:600;">{{ storeName }}</div>
+                      <div style="color:#666;">{{ storeAddress }}</div>
+                      <div style="color:#666;">GSTIN: {{ storeGstin }}</div>
+                    </div>
+                  }
+                </div>
+
+                <!-- Product Table -->
+                <table style="width:100%;border-collapse:collapse;margin-bottom:14px;">
+                  <thead>
+                    <tr [ngStyle]="{'background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) {
+                        <th [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">#</th>
+                      }
+                      <th [ngStyle]="{'padding':'7px 6px','text-align':'left','border':getTableCellBorder()}">Item</th>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <th [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">SKU</th> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <th [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">HSN</th> }
+                      <th [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">Size</th>
+                      <th [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">Qty</th>
+                      <th [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">Rate</th>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <th [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">Disc</th> }
+                      <th [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr [ngStyle]="{'background':getTableRowBg(0),'border-bottom':getTableRowBorder()}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">1</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">Sample Product</td>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <td [ngStyle]="{'padding':'7px 6px','color':'#888','border':getTableCellBorder()}">SKU-001</td> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'padding':'7px 6px','color':'#888','border':getTableCellBorder()}">621142</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">M</td>
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">2</td>
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">₹500</td>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">—</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">₹1,000</td>
+                    </tr>
+                    <tr [ngStyle]="{'background':getTableRowBg(1),'border-bottom':getTableRowBorder()}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">2</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">Another Product</td>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <td [ngStyle]="{'padding':'7px 6px','color':'#888','border':getTableCellBorder()}">SKU-002</td> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'padding':'7px 6px','color':'#888','border':getTableCellBorder()}">621142</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','border':getTableCellBorder()}">L</td>
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">1</td>
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">₹800</td>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">5%</td> }
+                      <td [ngStyle]="{'padding':'7px 6px','text-align':'right','border':getTableCellBorder()}">₹760</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <!-- Totals -->
+                <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                  <div style="min-width:220px;">
+                    <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                      <span>Subtotal:</span><span>₹1,800.00</span>
+                    </div>
+                    <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                      <span>Shipping:</span><span>₹0.00</span>
+                    </div>
+                    @if (invoiceSettings[selectedFormat].showTaxBreakdown) {
+                      <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                        <span>CGST (9%):</span><span>₹162.00</span>
+                      </div>
+                      <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor}">
+                        <span>SGST (9%):</span><span>₹162.00</span>
+                      </div>
+                    }
+                    @if (invoiceSettings[selectedFormat].showDiscountColumn) {
+                      <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','border-bottom':'1px solid '+invoiceSettings[selectedFormat].borderColor,'color':'green'}">
+                        <span>Discount:</span><span>- ₹40.00</span>
+                      </div>
+                    }
+                    <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'8px 6px','background':invoiceSettings[selectedFormat].totalRowBg,'color':invoiceSettings[selectedFormat].totalRowText,'font-weight':'700','font-size':getFontSizePx(2),'margin-top':'4px','border-radius':'4px'}">
+                      <span>TOTAL:</span><span>₹2,124.00</span>
+                    </div>
+                  </div>
+                </div>
+
+                @if (invoiceSettings[selectedFormat].showAmountInWords) {
+                  <div style="padding:6px 8px;background:#f9fafb;border:1px dashed #ddd;font-size:0.85em;margin-bottom:10px;">
+                    <strong>Amount in words:</strong> Rupees Two Thousand One Hundred Twenty Four Only
+                  </div>
+                }
+
+                @if (invoiceSettings[selectedFormat].showBankDetails && invoiceSettings[selectedFormat].bankDetails) {
+                  <div style="margin-bottom:10px;font-size:0.85em;padding:6px;border:1px solid #eee;">
+                    <strong>Bank Details:</strong><br>
+                    <span style="white-space:pre-line;">{{ invoiceSettings[selectedFormat].bankDetails }}</span>
+                  </div>
+                }
+
+                @if (invoiceSettings[selectedFormat].customNote) {
+                  <div style="font-style:italic;color:#888;font-size:0.85em;margin-bottom:10px;">{{ invoiceSettings[selectedFormat].customNote }}</div>
+                }
+
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;">
+                  <div style="font-size:0.78em;color:#999;">
+                    <div>Payment: Cash</div>
+                    <div>{{ invoiceSettings[selectedFormat].footerText }}</div>
+                    @if (invoiceSettings[selectedFormat].showPoweredBy) {
+                      <div style="margin-top:4px;">Powered by RetailNinja</div>
+                    }
+                  </div>
+                  @if (invoiceSettings[selectedFormat].showSignature) {
+                    <div style="text-align:center;min-width:140px;">
+                      <div [ngStyle]="{'border-top':'1px solid #999','padding-top':'4px','margin-top':'28px','font-size':'0.85em'}">
+                        {{ invoiceSettings[selectedFormat].signatureLabel || 'Authorised Signatory' }}
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- ════════════ NON-GST FORMAT 3 ════════════ -->
+          @else {
+            <div style="background:#fff;">
+              <!-- Header -->
+              <div [ngStyle]="{'padding':invoiceSettings[selectedFormat].headerPadding+'px','text-align':'center','border-bottom':'2px solid '+invoiceSettings[selectedFormat].headerColor}">
+                @if (invoiceSettings[selectedFormat].showLogo && storeLogo) {
+                  <img [src]="storeLogo" [style.max-height]="getLogoSizePx()" style="margin-bottom:6px;" />
+                }
+                <div [ngStyle]="{'font-size':getFontSizePx(6),'font-weight':'700','color':invoiceSettings[selectedFormat].headerColor}">{{ storeName }}</div>
+                @if (invoiceSettings[selectedFormat].showStoreAddress) {
+                  <div style="font-size:0.85em;color:#666;">{{ storeAddress }}</div>
+                }
+                <div [ngStyle]="{'font-size':getFontSizePx(5),'font-weight':'700','color':invoiceSettings[selectedFormat].headerColor,'margin':'8px 0 6px','text-decoration':'underline'}">
+                  {{ invoiceSettings[selectedFormat].headerText }}
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.85em;">
+                  <div><strong>Invoice No:</strong> {{ invoiceSettings[selectedFormat].invoicePrefix }}-2025-001</div>
+                  <div><strong>Date:</strong> {{ getCurrentDate() }}</div>
+                </div>
+              </div>
+
+              <!-- Body -->
+              <div [ngStyle]="{'padding':invoiceSettings[selectedFormat].headerPadding+'px'}">
+                <div style="margin-bottom:12px;">
+                  <div [ngStyle]="{'font-weight':'700','color':invoiceSettings[selectedFormat].accentColor,'margin-bottom':'4px'}">BILL TO:</div>
+                  <div style="font-size:0.9em;">
+                    <strong>Customer Name</strong><br>
+                    123 Main Street, City 400001<br>
+                    Ph: 9876543210
+                  </div>
+                </div>
+
+                <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:0.9em;">
+                  <thead>
+                    <tr [ngStyle]="{'background':invoiceSettings[selectedFormat].accentColor,'color':invoiceSettings[selectedFormat].tableHeaderTextColor}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) { <th [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">#</th> }
+                      <th [ngStyle]="{'padding':'6px 5px','text-align':'left','border':getTableCellBorder()}">Item</th>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <th [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">SKU</th> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <th [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">HSN</th> }
+                      <th [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">Qty</th>
+                      <th [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">Rate</th>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <th [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">Disc</th> }
+                      <th [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr [ngStyle]="{'background':getTableRowBg(0),'border-bottom':getTableRowBorder()}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder(),'text-align':'center'}">1</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">Sample Product (M)</td>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <td [ngStyle]="{'padding':'6px 5px','color':'#888','border':getTableCellBorder()}">SKU-001</td> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'padding':'6px 5px','color':'#888','border':getTableCellBorder()}">621142</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'center','border':getTableCellBorder()}">2</td>
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">₹500</td>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <td [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">—</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'right','font-weight':'600','border':getTableCellBorder()}">₹1,000</td>
+                    </tr>
+                    <tr [ngStyle]="{'background':getTableRowBg(1),'border-bottom':getTableRowBorder()}">
+                      @if (invoiceSettings[selectedFormat].showSerialNumbers) { <td [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder(),'text-align':'center'}">2</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','border':getTableCellBorder()}">Another Product (L)</td>
+                      @if (invoiceSettings[selectedFormat].showSkuColumn) { <td [ngStyle]="{'padding':'6px 5px','color':'#888','border':getTableCellBorder()}">SKU-002</td> }
+                      @if (invoiceSettings[selectedFormat].showHsnColumn) { <td [ngStyle]="{'padding':'6px 5px','color':'#888','border':getTableCellBorder()}">621142</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'center','border':getTableCellBorder()}">1</td>
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">₹800</td>
+                      @if (invoiceSettings[selectedFormat].showDiscountColumn) { <td [ngStyle]="{'padding':'6px 5px','text-align':'right','border':getTableCellBorder()}">5%</td> }
+                      <td [ngStyle]="{'padding':'6px 5px','text-align':'right','font-weight':'600','border':getTableCellBorder()}">₹760</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
+                  <div style="min-width:200px;">
+                    <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','color':invoiceSettings[selectedFormat].headerColor}">
+                      <span>Subtotal:</span><span>₹1,760</span>
+                    </div>
+                    @if (invoiceSettings[selectedFormat].showTaxBreakdown) {
+                      <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','color':invoiceSettings[selectedFormat].headerColor}">
+                        <span>Tax (18%):</span><span>₹316.80</span>
+                      </div>
+                    }
+                    @if (invoiceSettings[selectedFormat].showDiscountColumn) {
+                      <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'4px 0','color':'green'}">
+                        <span>Discount:</span><span>- ₹40.00</span>
+                      </div>
+                    }
+                    <div [ngStyle]="{'display':'flex','justify-content':'space-between','padding':'7px 6px','background':invoiceSettings[selectedFormat].totalRowBg,'color':invoiceSettings[selectedFormat].totalRowText,'font-weight':'700','margin-top':'4px','border-radius':'4px'}">
+                      <span>Grand Total:</span><span>₹2,076.80</span>
+                    </div>
+                  </div>
+                </div>
+
+                @if (invoiceSettings[selectedFormat].showAmountInWords) {
+                  <div style="margin-bottom:8px;padding:5px 8px;background:#fff3cd;border:1px solid #ffc107;font-size:0.82em;font-weight:600;border-radius:4px;">
+                    <strong>In Words:</strong> INR Two Thousand Seventy Six Rupees Eighty Paise Only
+                  </div>
+                }
+
+                @if (invoiceSettings[selectedFormat].showBankDetails && invoiceSettings[selectedFormat].bankDetails) {
+                  <div style="margin-bottom:8px;font-size:0.85em;padding:6px;border:1px solid #eee;">
+                    <strong>Bank Details:</strong><br>
+                    <span style="white-space:pre-line;">{{ invoiceSettings[selectedFormat].bankDetails }}</span>
+                  </div>
+                }
+
+                @if (invoiceSettings[selectedFormat].customNote) {
+                  <div style="color:#888;font-style:italic;font-size:0.85em;margin-bottom:8px;">{{ invoiceSettings[selectedFormat].customNote }}</div>
+                }
+
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px;">
+                  <div style="font-size:0.78em;color:#888;">
+                    {{ invoiceSettings[selectedFormat].footerText }}
+                    @if (invoiceSettings[selectedFormat].showPoweredBy) { <div>Powered by RetailNinja</div> }
+                  </div>
+                  @if (invoiceSettings[selectedFormat].showSignature) {
+                    <div style="text-align:center;min-width:140px;font-size:0.85em;">
+                      <div [ngStyle]="{'border-top':'1px solid #000','padding-top':'4px','margin-top':'28px'}">
+                        {{ invoiceSettings[selectedFormat].signatureLabel || 'Authorised Signatory' }}
+                      </div>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+        </div><!-- /inv-paper -->
+      </div><!-- /inv-preview-bg -->
+    </div><!-- /inv-preview-wrap -->
+
+  </div><!-- /inv-layout -->
+</div>

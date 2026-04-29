@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { SamplingListComponent } from './sampling-list.component';
 import { SamplingCreateWizardComponent } from './sampling-create-wizard.component';
 import { SamplingApprovalsComponent } from './sampling-approvals.component';
+import { SamplingTimelineComponent } from './sampling-timeline.component';
 import { moduleAccessGuard } from '../guards/module-access.guard';
 
 export const manufactureSamplingRoutes: Routes = [
@@ -47,6 +48,32 @@ export const manufactureSamplingRoutes: Routes = [
       breadcrumb: [
         { label: 'Sampling', link: '../' },
         { label: 'Update sample', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'timeline',
+    component: SamplingTimelineComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-sampling',
+      title: 'Style-wise timeline status',
+      breadcrumb: [
+        { label: 'Sampling', link: '../' },
+        { label: 'Timeline', link: '' }
+      ]
+    }
+  },
+  {
+    path: 'timeline/:id',
+    component: SamplingTimelineComponent,
+    canActivate: [moduleAccessGuard],
+    data: {
+      moduleKey: 'manufacture-sampling',
+      title: 'Sample timeline',
+      breadcrumb: [
+        { label: 'Sampling', link: '../' },
+        { label: 'Timeline', link: '' }
       ]
     }
   },

@@ -12,34 +12,24 @@
   <div class="req-form-content">
     <div class="req-form-grid">
       <div class="req-field">
-        <label>SALES ORDER *</label>
-        <select
-          class="req-input"
-          [(ngModel)]="salesOrderId"
-          (ngModelChange)="onSalesOrderChange()"
-          [disabled]="mode === 'view'"
-        >
-          <option value="">Select Sales Order</option>
-          @for (so of salesOrders; track so.id) {
-            <option [value]="so.id">{{ so.soNumber }}</option>
-          }
-        </select>
-      </div>
-      <div class="req-field">
-        <label>STYLE PROFILE *</label>
+        <label>STYLE NUMBER (SAMPLING) *</label>
         <select
           class="req-input"
           [(ngModel)]="styleId"
           (ngModelChange)="onStyleChange()"
           [disabled]="mode === 'view'"
         >
-          <option value="">Select Style</option>
+          <option value="">Select Style Number</option>
           @for (st of styleOptions; track st.id) {
-            <option [value]="st.id">{{ st.styleNo }} - {{ st.name }}</option>
+            <option [value]="st.id">{{ st.styleNo }}</option>
           }
         </select>
+      </div>
+      <div class="req-field">
+        <label>STYLE PROFILE</label>
+        <input type="text" class="req-input" [ngModel]="styleName" readonly />
         @if (mode !== 'view') {
-          <p class="req-bom-hint">Choosing a style loads fabric, trim &amp; accessories from that sample’s BOM (Sampling).</p>
+          <p class="req-bom-hint">Choosing a style number loads BOM from Sampling.</p>
         }
       </div>
       <div class="req-field">
@@ -82,55 +72,44 @@
         <table class="req-inner-table">
           <thead>
             <tr>
-              <th>CATEGORY</th>
-              <th>DESCRIPTION</th>
-              <th>COLOR</th>
-              <th>NET REQUIREMENT</th>
+              <th>PART (COMPONENT)</th>
+              <th>MATERIAL NAME</th>
+              <th>VENDOR / SUPPLIER</th>
+              <th>QUANTITY</th>
               <th>UNIT</th>
-              <th>AGREED W</th>
-              <th>AGREED L</th>
-              <th>TARGET VENDOR</th>
-              <th>DROP</th>
+              <th>LOTS (OPTIONAL)</th>
+              <th>ROLLS (OPTIONAL)</th>
+              <th>ETD</th>
+              <th>ACTION</th>
             </tr>
           </thead>
           <tbody>
             @for (row of components; track row.id; let i = $index) {
               <tr>
                 <td>
-                  <select
+                  <input
+                    type="text"
                     class="req-cell-input"
-                    [(ngModel)]="row.category"
-                    [disabled]="mode === 'view'"
-                    (change)="onCategoryChange(row)"
-                  >
-                    <option value="FABRIC">FABRIC</option>
-                    <option value="TRIMS">TRIMS</option>
-                    <option value="ACCESSORIES">ACCESSORIES</option>
-                    <option value="PACKAGING">PACKAGING</option>
-                  </select>
+                    [(ngModel)]="row.partComponent"
+                    placeholder="e.g. Kurta / Black"
+                    [readonly]="mode === 'view'"
+                  />
                 </td>
                 <td>
                   <input
                     type="text"
                     class="req-cell-input"
                     [(ngModel)]="row.description"
-                    [attr.list]="'req-bom-dl-' + i"
-                    placeholder="From sample BOM or type / pick inventory"
+                    placeholder="Material name"
                     [readonly]="mode === 'view'"
-                    (blur)="onDescriptionBlur(row)"
                   />
-                  <datalist [attr.id]="'req-bom-dl-' + i">
-                    @for (opt of getInventoryOptionsFor(row); track opt.id) {
-                      <option [value]="opt.itemName"></option>
-                    }
-                  </datalist>
                 </td>
                 <td>
                   <input
                     type="text"
                     class="req-cell-input"
-                    [(ngModel)]="row.color"
-                    placeholder="From inventory"
+                    [(ngModel)]="row.targetVendor"
+                    placeholder="Preferred source"
                     [readonly]="mode === 'view'"
                   />
                 </td>
@@ -139,6 +118,7 @@
                     type="number"
                     class="req-cell-input"
                     [(ngModel)]="row.netRequirement"
+                    min="0"
                     [readonly]="mode === 'view'"
                   />
                 </td>
@@ -159,7 +139,8 @@
                   <input
                     type="number"
                     class="req-cell-input"
-                    [(ngModel)]="row.agreedW"
+                    [(ngModel)]="row.lots"
+                    min="0"
                     [readonly]="mode === 'view'"
                   />
                 </td>
@@ -167,7 +148,8 @@
                   <input
                     type="number"
                     class="req-cell-input"
-                    [(ngModel)]="row.agreedL"
+                    [(ngModel)]="row.rolls"
+                    min="0"
                     [readonly]="mode === 'view'"
                   />
                 </td>
@@ -175,17 +157,12 @@
                   <input
                     type="text"
                     class="req-cell-input"
-                    [(ngModel)]="row.targetVendor"
-                    placeholder="Preferred source"
-                    [readonly]="mode === 'view'"
+                    [ngModel]="row.etd || '—'"
+                    readonly
+                    title="ETD is managed in PO workflow"
                   />
                 </td>
                 <td class="req-center req-drop-cell">
-                  <input
-                    type="checkbox"
-                    [(ngModel)]="row.drop"
-                    [disabled]="mode === 'view'"
-                  />
                   @if (mode !== 'view') {
                     <button
                       type="button"

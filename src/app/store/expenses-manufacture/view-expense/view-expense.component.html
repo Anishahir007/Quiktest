@@ -1,47 +1,62 @@
-@if (!loading && expense) {
-  <div class="card shadow-sm expense-detail-card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <h5 class="mb-0">Expense Details</h5>
-      <span class="badge bg-light text-muted">{{ expense.dateStr }}</span>
+<div class="exp-view-page">
+  <div class="exp-view-header">
+    <div>
+      <h1 class="exp-view-title">Expense Details</h1>
+      @if (expense) {
+        <p class="exp-view-subtitle">{{ expense.dateStr }}</p>
+      }
     </div>
-    <div class="card-body">
-      <div class="row mb-3">
-        <div class="col-md-4">
-          <small class="text-muted d-block">Type</small>
-          <strong>{{ expense.customType || expense.type }}</strong>
-        </div>
-        <div class="col-md-4">
-          <small class="text-muted d-block">Expense name</small>
-          <strong>{{ expense.name }}</strong>
-        </div>
-        <div class="col-md-4">
-          <small class="text-muted d-block">GST type</small>
-          <strong>{{ expense.gstCategoryLabel }}</strong>
-        </div>
-      </div>
+    <a
+      class="exp-btn exp-btn--ghost"
+      [routerLink]="['/stores', storeId, 'expenses']">
+      ← Back to Expenses
+    </a>
+  </div>
 
-      <div class="row mb-3">
-        <div class="col-md-4">
-          <small class="text-muted d-block">GST %</small>
-          <strong>{{ expense.gstRateLabel }}</strong>
+  @if (loading) {
+    <p class="exp-view-loading">Loading…</p>
+  } @else if (expense) {
+    <div class="exp-detail-card expense-detail-card">
+
+      <div class="exp-detail-grid">
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">Type</span>
+          <strong class="exp-detail-value">{{ expense.customType || expense.type }}</strong>
         </div>
-        <div class="col-md-4">
-          <small class="text-muted d-block">Amount (before GST)</small>
-          <strong>{{ expense.amountStr }}</strong>
+
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">Expense name</span>
+          <strong class="exp-detail-value">{{ expense.name }}</strong>
         </div>
-        <div class="col-md-4">
-          <small class="text-muted d-block">Total (incl. GST)</small>
-          <strong>{{ expense.totalAmountStr }}</strong>
+
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">GST type</span>
+          <strong class="exp-detail-value">{{ expense.gstCategoryLabel }}</strong>
+        </div>
+
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">GST %</span>
+          <strong class="exp-detail-value">{{ expense.gstRateLabel }}</strong>
+        </div>
+
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">Amount (before GST)</span>
+          <strong class="exp-detail-value">{{ expense.amountStr }}</strong>
+        </div>
+
+        <div class="exp-detail-field">
+          <span class="exp-detail-label">Total (incl. GST)</span>
+          <strong class="exp-detail-value exp-detail-value--total">{{ expense.totalAmountStr }}</strong>
         </div>
       </div>
 
       @if (expense.notes) {
-        <div class="mb-3">
-          <small class="text-muted d-block">Notes</small>
-          <p class="mb-0">{{ expense.notes }}</p>
+        <div class="exp-detail-notes">
+          <span class="exp-detail-label">Notes</span>
+          <p class="exp-detail-notes-text">{{ expense.notes }}</p>
         </div>
       }
-    </div>
-  </div>
-}
 
+    </div>
+  }
+</div>

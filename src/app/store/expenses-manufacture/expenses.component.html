@@ -2,19 +2,22 @@
   <div class="expense-page">
 
 
-    <div class="expense-table">
-      <app-dynamic-table
-        [data]="expenses"
-        [columns]="tableColumns"
-        [pageSize]="10"
-        [hasActions]="true"
-        [customActions]="customActions"
-        [buttonLabel]="'Add Expense'"
-        [buttonRoute]="'/stores/' + storeId + '/expenses/add'"
-        [rowRouteBase]="'/stores/' + storeId + '/expenses/view'"
-        [rowIdField]="'id'">
-      </app-dynamic-table>
-    </div>
+    @if (loading) {
+      <p class="expense-loading">Loading expenses…</p>
+    } @else {
+      <div class="expense-table">
+        <app-dynamic-table
+          [data]="expenses"
+          [columns]="tableColumns"
+          [pageSize]="10"
+          [hasActions]="true"
+          [customActions]="customActions"
+          [buttonLabel]="'Add Expense'"
+          [buttonRoute]="'/stores/' + storeId + '/expenses/add'"
+          [rowRouteBase]="'/stores/' + storeId + '/expenses/view'"
+          [rowIdField]="'id'">
+        </app-dynamic-table>
+      </div>
+    }
   </div>
 }
-

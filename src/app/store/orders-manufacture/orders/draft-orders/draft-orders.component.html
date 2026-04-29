@@ -92,6 +92,68 @@
     </div>
   }
 
+  <!-- Mobile order cards (d-block d-md-none) -->
+<div class="d-block d-md-none mobile-order-list">
+  <p class="section-label">Recent orders</p>
+
+  @for (draft of draftTableRows; track draft.id) {
+  <div class="mobile-order-card"
+     [class.mobile-order-card--warn]="draft.rowHighlightClass === 'table-warning'"
+     (click)="openDraftView(draft.id)"
+     role="button"
+     tabindex="0"
+     (keydown.enter)="openDraftView(draft.id)">
+
+      <div class="moc-top">
+        <div>
+          <div class="moc-name">{{ draft.customerName || '—' }}</div>
+          <div class="moc-date">{{ draft.date }} · {{ draft.id }}</div>
+        </div>
+        <!-- status badge -->
+        <span class="moc-badge"
+              [class.moc-badge--paid]="draft.balanceDue === 0"
+              [class.moc-badge--due]="draft.balanceDue > 0"
+              [class.moc-badge--warn]="draft.rowHighlightClass === 'table-warning'">
+          {{ draft.rowHighlightClass === 'table-warning' ? 'Pending stock'
+             : draft.balanceDue === 0 ? 'Paid' : 'Balance due' }}
+        </span>
+      </div>
+
+      <div class="moc-meta">
+        <span>{{ draft.itemCount }} items</span>
+        <span>{{ draft.locationName }}</span>
+      </div>
+
+      <div class="moc-amounts">
+        <div class="moc-chip">
+          <div class="moc-chip-label">Paid</div>
+          <div class="moc-chip-val">₹{{ draft.paid | number:'1.0-0' }}</div>
+        </div>
+        <div class="moc-chip">
+          <div class="moc-chip-label">Balance</div>
+          <div class="moc-chip-val"
+               [class.text-danger]="draft.balanceDue > 0">
+            ₹{{ draft.balanceDue | number:'1.0-0' }}
+          </div>
+        </div>
+        <div class="moc-chip">
+          <div class="moc-chip-label">Total</div>
+          <div class="moc-chip-val">₹{{ draft.total | number:'1.0-0' }}</div>
+        </div>
+      </div>
+
+      <div class="moc-actions">
+        @for (action of draftCustomActions; track action.label) {
+         <button class="moc-btn" type="button"
+        (click)="$event.stopPropagation(); action.click?.(draft)">
+  {{ action.label }}
+</button>
+        }
+      </div>
+
+    </div>
+  }
+</div>
   @if (pendingBreakdownVisible) {
     <div class="draft-pending-modal-backdrop" (click)="closePendingBreakdown()" role="presentation">
       <div class="draft-pending-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">

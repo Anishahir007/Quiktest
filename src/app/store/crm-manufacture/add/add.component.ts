@@ -83,7 +83,8 @@ export class AddComponent implements OnInit {
     'Family Store',
     'E-commerce',
     'Chain Store',
-    'Website'
+    'Website',
+    'Reseller'
   ];
 
   constructor(

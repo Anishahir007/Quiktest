@@ -34,6 +34,7 @@ interface RequirementComponentDisplay {
   agreedL: number;
   drop: boolean;
   vendor: string;
+  etd: string;
 }
 
 interface InventoryMini {
@@ -58,6 +59,11 @@ export interface RequirementSheetRecord {
   status: RequirementStatus;
   poStatus: PoStatusType;
   source?: string;
+  sourceLabel?: string;
+  sourceByName?: string;
+  sourceByRole?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
   materialCategories: string[];
   components: RequirementComponentDisplay[];
 }
@@ -126,6 +132,8 @@ export class RequirementListComponent implements OnInit {
       const snap = await getDocs(ref);
       const rows = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
       this.sheets = rows.map((d) => {
+        const createdAtRaw = d['createdAt']?.toDate?.() ?? d['createdAt'] ?? null;
+        const updatedAtRaw = d['updatedAt']?.toDate?.() ?? d['updatedAt'] ?? null;
         const rawComponents = d['components'] || [];
         const categories = Array.isArray(rawComponents)
           ? Array.from(
@@ -149,6 +157,7 @@ export class RequirementListComponent implements OnInit {
               agreedL: Number(c['agreedL'] ?? 0) || 0,
               drop: !!c['drop'],
               vendor: String(c['targetVendor'] ?? ''),
+              etd: String(c['etd'] ?? ''),
             }))
           : [];
         return {
@@ -163,9 +172,19 @@ export class RequirementListComponent implements OnInit {
           status: (d['status'] as RequirementStatus) || 'DRAFT',
           poStatus: d['poStatus'] === 'PO_GENERATED' ? 'PO_GENERATED' : 'PENDING',
           source: String(d['source'] ?? ''),
+          sourceLabel: String(d['sourceLabel'] ?? ''),
+          sourceByName: String(d['sourceByName'] ?? ''),
+          sourceByRole: String(d['sourceByRole'] ?? ''),
+          createdAt: createdAtRaw ? new Date(createdAtRaw) : undefined,
+          updatedAt: updatedAtRaw ? new Date(updatedAtRaw) : undefined,
           materialCategories: categories,
           components,
         };
+      });
+      this.sheets.sort((a, b) => {
+        const aTime = a.updatedAt?.getTime() || a.createdAt?.getTime() || 0;
+        const bTime = b.updatedAt?.getTime() || b.createdAt?.getTime() || 0;
+        return bTime - aTime;
       });
       this.loading = false;
     } catch(e) {
@@ -240,6 +259,11 @@ export class RequirementListComponent implements OnInit {
     return this.isSamplingJobCardView
       ? 'Sampling se aayi job requirements aur procurement status track karein'
       : 'Manage material allocations and identify procurement needs';
+  }
+
+  isSamplingSource(sheet: RequirementSheetRecord): boolean {
+    const src = String(sheet.source || '').trim().toLowerCase();
+    return src === 'sampling_fabric_requirement' || (sheet.id || '').startsWith('sampling_');
   }
 
   openManualSamplingJobCardRaise(): void {
@@ -319,9 +343,30 @@ export class RequirementListComponent implements OnInit {
     this.loadSheets();
   }
 
+  private hasMissingBuyerOrVendor(sheet: RequirementSheetRecord): { missingBuyer: boolean; missingVendor: boolean } {
+    const missingBuyer = !(sheet.buyerEntity || '').trim();
+    const missingVendor = (sheet.components || []).some((comp) => {
+      if (comp.drop) return false;
+      if (Number(comp.required || 0) <= 0) return false;
+      return !(comp.vendor || '').trim();
+    });
+    return { missingBuyer, missingVendor };
+  }
+
   async approveSheet(sheet: RequirementSheetRecord): Promise<void> {
     if (!this.storeId) return;
     if (sheet.status === 'APPROVED') return;
+    const { missingBuyer, missingVendor } = this.hasMissingBuyerOrVendor(sheet);
+    if (missingBuyer || missingVendor) {
+      if (missingBuyer && missingVendor) {
+        this.toast.show('Fill Buyer Entity and Vendor / Supplier details before approving', 'error');
+      } else if (missingBuyer) {
+        this.toast.show('Fill Buyer Entity before approving', 'error');
+      } else {
+        this.toast.show('Fill Vendor / Supplier details before approving', 'error');
+      }
+      return;
+    }
     try {
       await updateDoc(doc(this.firestore, `stores/${this.storeId}/requirementSheets/${sheet.id}`), {
         status: 'APPROVED',
@@ -335,6 +380,17 @@ export class RequirementListComponent implements OnInit {
   }
 
   generatePo(sheet: RequirementSheetRecord): void {
+    const { missingBuyer, missingVendor } = this.hasMissingBuyerOrVendor(sheet);
+    if (missingBuyer || missingVendor) {
+      if (missingBuyer && missingVendor) {
+        this.toast.show('Fill Buyer Entity and Vendor / Supplier details before PO generation', 'error');
+      } else if (missingBuyer) {
+        this.toast.show('Fill Buyer Entity before PO generation', 'error');
+      } else {
+        this.toast.show('Fill Vendor / Supplier details before PO generation', 'error');
+      }
+      return;
+    }
     if (sheet.status !== 'APPROVED') {
       this.toast.show('Approve the sheet before generating PO', 'info');
       return;

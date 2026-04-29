@@ -1,104 +1,208 @@
 <div class="mm-page">
+
+  <!-- ═══ HEADER ═══ -->
   <div class="mm-header">
-    <div>
+    <div class="mm-header-left">
       <h1 class="mm-title">Manufacture Master</h1>
       <p class="mm-subtitle">Centralized master data for production planning, sourcing and execution</p>
     </div>
     <button class="mm-btn" (click)="openAddModal()">+ Add Master</button>
   </div>
 
+  <!-- ═══ TABS ═══ -->
   <div class="mm-tabs">
-    <button class="mm-tab" [class.active]="activeType === 'product'" (click)="setActiveType('product')">Product</button>
-    <button class="mm-tab" [class.active]="activeType === 'fabric'" (click)="setActiveType('fabric')">Fabric</button>
-    <button class="mm-tab" [class.active]="activeType === 'vendor'" (click)="setActiveType('vendor')">Vendor</button>
+    <button class="mm-tab" [class.active]="activeType === 'product'" (click)="setActiveType('product')">
+      Product Master
+    </button>
+    <button class="mm-tab" [class.active]="activeType === 'fabric'" (click)="setActiveType('fabric')">
+      Fabric Master
+    </button>
+    <button class="mm-tab" [class.active]="activeType === 'vendor'" (click)="setActiveType('vendor')">
+      Vendor Master
+    </button>
   </div>
 
-  <div class="mm-card">
-    <h3>{{ activeType | titlecase }} Master List</h3>
-    <div class="mm-list">
-      @if (activeType === 'product') {
-        @for (p of products; track p.id) {
-          <div class="mm-row">
-            <div><strong>{{ p.productName }}</strong> <span class="muted">({{ p.productCode || 'N/A' }})</span></div>
-            <div class="muted">{{ p.category || '—' }} · {{ p.uom }} · {{ p.productType || 'Single' }} · {{ p.status }}</div>
-          </div>
-        }
-      }
-
-      @if (activeType === 'fabric') {
-        @for (f of fabrics; track f.id) {
-          <div class="mm-row">
-            <div><strong>{{ f.fabricName }}</strong> <span class="muted">({{ f.fabricCode || 'N/A' }})</span></div>
-            <div class="muted">
-              {{ f.color || '—' }} · {{ f.fabricType || '—' }} · {{ f.composition || '—' }} · {{ f.gsm || 0 }} GSM · {{ f.width || 0 }} width ·
-              Shrinkage {{ f.shrinkagePct || 0 }}% · Rate {{ f.rate || 0 }} · HSN {{ f.hsnCode || '—' }} ·
-              Wastage {{ f.defaultWastagePct }}% + Extra {{ f.extraOrderAllowancePct }}%
-            </div>
-            @if ((sampleOrderQty || 0) > 0) {
-              <div class="mm-plan">
-                For order qty {{ sampleOrderQty }} → Planned fabric qty:
-                <strong>{{ getPlannedFabricQty(sampleOrderQty, f) }}</strong> {{ f.uom }}
-              </div>
-            }
-          </div>
-        }
-      }
-
-      @if (activeType === 'vendor') {
-        @for (v of vendors; track v.id) {
-          <div class="mm-row">
-            <div><strong>{{ v.vendorName }}</strong> <span class="muted">({{ v.vendorCode || 'N/A' }})</span></div>
-            <div class="muted">{{ v.vendorType || '—' }} · {{ v.phone || '—' }} · {{ v.gstin || '—' }}</div>
-          </div>
-        }
-      }
-
-      @if (getVisibleList().length === 0) {
-        <div class="muted">No {{ activeType }} masters added yet.</div>
-      }
-    </div>
-  </div>
-
+  <!-- ═══ FABRIC PLANNING HELPER ═══ -->
   @if (activeType === 'fabric') {
     <div class="mm-card mm-card-sm">
-      <h3>Fabric Planning Helper</h3>
-      <div class="mm-form-grid">
-        <div class="mm-field">
-          <label>Sample order qty</label>
-          <input type="number" class="mm-input" [(ngModel)]="sampleOrderQty" placeholder="e.g. 100" />
+      <div class="mm-card-header">
+        <h3>Fabric Planning Helper</h3>
+      </div>
+      <div class="mm-card-body">
+        <div class="mm-plan-row">
+          <div class="mm-field">
+            <label>Sample order qty</label>
+            <div class="mm-input-group">
+              <input type="number" class="mm-input" [(ngModel)]="sampleOrderQty" placeholder="e.g. 100" />
+              <span class="mm-input-addon">PCS</span>
+            </div>
+          </div>
+          <p class="mm-plan-hint">Planned qty = Base qty × (1 + wastage% + extra allowance%). Results shown below for each fabric.</p>
         </div>
       </div>
-      <p class="muted">Planned qty = Base qty × (1 + wastage% + extra allowance%).</p>
     </div>
   }
 
+  <!-- ═══ MASTER LIST CARD ═══ -->
+  <div class="mm-card">
+    <div class="mm-card-header">
+      <h3>{{ activeType | titlecase }} Master List</h3>
+      <span class="mm-meta-chip">{{ getVisibleList().length }} records</span>
+    </div>
+    <div class="mm-card-body">
+      <div class="mm-list">
+
+        <!-- PRODUCT LIST -->
+        @if (activeType === 'product') {
+          @if (products.length === 0) {
+            <div class="mm-empty">
+              <span class="mm-empty-icon">📦</span>
+              <span>No product masters added yet.</span>
+            </div>
+          }
+          @for (p of products; track p.id) {
+            <div class="mm-row">
+              <div class="mm-row-title">
+                {{ p.productName }}
+                <span class="mm-badge-code">{{ p.productCode || 'N/A' }}</span>
+                <span class="mm-badge-status" [class.active]="p.status === 'ACTIVE'" [class.inactive]="p.status !== 'ACTIVE'">
+                  {{ p.status }}
+                </span>
+              </div>
+              <div class="mm-row-meta">
+                @if (p.category) { <span class="mm-meta-chip">{{ p.category }}</span> }
+                <span class="mm-meta-chip">{{ p.uom }}</span>
+                <span class="mm-meta-chip">{{ p.productType || 'Single' }}</span>
+                @if (p.productType === 'Combo' && p.components?.length) {
+                  <span class="mm-meta-chip">{{ p.components?.length }} components</span>
+                }
+              </div>
+              @if (p.productType === 'Combo' && p.components?.length) {
+                <div class="mm-row-meta" style="margin-top:4px">
+                  @for (c of p.components; track c.componentProductId) {
+                    <span class="mm-meta-chip">{{ c.componentProductName || c.componentProductId }} × {{ c.quantity }}</span>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+
+        <!-- FABRIC LIST -->
+        @if (activeType === 'fabric') {
+          @if (fabrics.length === 0) {
+            <div class="mm-empty">
+              <span class="mm-empty-icon">🧵</span>
+              <span>No fabric masters added yet.</span>
+            </div>
+          }
+          @for (f of fabrics; track f.id) {
+            <div class="mm-row">
+              <div class="mm-row-title">
+                {{ f.fabricName }}
+                <span class="mm-badge-code">{{ f.fabricCode || 'N/A' }}</span>
+                <span class="mm-badge-status" [class.active]="f.status === 'ACTIVE'" [class.inactive]="f.status !== 'ACTIVE'">
+                  {{ f.status }}
+                </span>
+              </div>
+              <div class="mm-row-meta">
+                @if (f.color)       { <span class="mm-meta-chip">{{ f.color }}</span> }
+                @if (f.fabricType)  { <span class="mm-meta-chip">{{ f.fabricType }}</span> }
+                @if (f.composition) { <span class="mm-meta-chip">{{ f.composition }}</span> }
+                @if (f.gsm)         { <span class="mm-meta-chip">{{ f.gsm }} GSM</span> }
+                @if (f.width)       { <span class="mm-meta-chip">{{ f.width }}" wide</span> }
+                @if (f.rate)        { <span class="mm-meta-chip">₹{{ f.rate }}/{{ f.uom }}</span> }
+                @if (f.hsnCode)     { <span class="mm-meta-chip">HSN {{ f.hsnCode }}</span> }
+                <span class="mm-meta-chip">Wastage {{ f.defaultWastagePct }}%</span>
+                <span class="mm-meta-chip">Extra {{ f.extraOrderAllowancePct }}%</span>
+                @if (f.shrinkagePct) { <span class="mm-meta-chip">Shrink {{ f.shrinkagePct }}%</span> }
+                @if (f.minOrderQty)  { <span class="mm-meta-chip">MOQ {{ f.minOrderQty }}</span> }
+                @if (f.leadTimeDays) { <span class="mm-meta-chip">{{ f.leadTimeDays }}d lead</span> }
+              </div>
+              @if ((sampleOrderQty || 0) > 0) {
+                <div class="mm-plan">
+                  For {{ sampleOrderQty }} pcs → Planned: <strong>{{ getPlannedFabricQty(sampleOrderQty, f) }} {{ f.uom }}</strong>
+                </div>
+              }
+            </div>
+          }
+        }
+
+        <!-- VENDOR LIST -->
+        @if (activeType === 'vendor') {
+          @if (vendors.length === 0) {
+            <div class="mm-empty">
+              <span class="mm-empty-icon">🏭</span>
+              <span>No vendor masters added yet.</span>
+            </div>
+          }
+          @for (v of vendors; track v.id) {
+            <div class="mm-row">
+              <div class="mm-row-title">
+                {{ v.vendorName }}
+                <span class="mm-badge-code">{{ v.vendorCode || 'N/A' }}</span>
+                <span class="mm-badge-status" [class.active]="v.status === 'ACTIVE'" [class.inactive]="v.status !== 'ACTIVE'">
+                  {{ v.status }}
+                </span>
+              </div>
+              <div class="mm-row-meta">
+                @if (v.vendorType) { <span class="mm-meta-chip">{{ v.vendorType }}</span> }
+                @if (v.phone)      { <span class="mm-meta-chip">{{ v.phone }}</span> }
+                @if (v.gstin)      { <span class="mm-meta-chip">GST {{ v.gstin }}</span> }
+                @if (v.email)      { <span class="mm-meta-chip">{{ v.email }}</span> }
+              </div>
+            </div>
+          }
+        }
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════ ADD MASTER MODAL ═══════════════════ -->
   @if (showAddModal) {
     <div class="mm-modal-overlay" (click)="closeAddModal()">
       <div class="mm-modal" (click)="$event.stopPropagation()">
+
         <div class="mm-modal-head">
           <div>
             <div class="mm-modal-title">Add Master</div>
-            <div class="mm-modal-sub">Select master type and fill details</div>
+            <div class="mm-modal-sub">Select master type and fill in details</div>
           </div>
           <button class="mm-close" (click)="closeAddModal()">✕</button>
         </div>
 
         <div class="mm-modal-body">
-          <div class="mm-form-grid">
-            <div class="mm-field mm-span-2">
-              <label>Master type</label>
-              <select class="mm-input" [(ngModel)]="formType" (change)="onFormTypeChange()">
-                <option value="product">Product Master</option>
-                <option value="fabric">Fabric Master</option>
-                <option value="vendor">Vendor Master</option>
-              </select>
-            </div>
 
-            @if (formType === 'product') {
-              <div class="mm-field"><label>Product code</label><input class="mm-input" [(ngModel)]="form['productCode']" readonly /></div>
-              <div class="mm-field"><label>Product name *</label><input class="mm-input" [(ngModel)]="form['productName']" /></div>
-              <div class="mm-field"><label>Category</label><input class="mm-input" [(ngModel)]="form['category']" /></div>
-              <div class="mm-field"><label>UOM</label><input class="mm-input" [(ngModel)]="form['uom']" /></div>
+          <!-- Type selector -->
+          <div class="mm-type-tabs">
+            <button class="mm-type-tab" [class.active]="formType === 'product'"
+                    (click)="formType = 'product'; onFormTypeChange()">Product</button>
+            <button class="mm-type-tab" [class.active]="formType === 'fabric'"
+                    (click)="formType = 'fabric'; onFormTypeChange()">Fabric</button>
+            <button class="mm-type-tab" [class.active]="formType === 'vendor'"
+                    (click)="formType = 'vendor'; onFormTypeChange()">Vendor</button>
+          </div>
+
+          <!-- ── PRODUCT FORM ── -->
+          @if (formType === 'product') {
+            <div class="mm-form-grid">
+              <div class="mm-field">
+                <label>Product code (auto)</label>
+                <input class="mm-input" [(ngModel)]="form['productCode']" readonly />
+              </div>
+              <div class="mm-field">
+                <label>Product name *</label>
+                <input class="mm-input" [(ngModel)]="form['productName']" placeholder="e.g. Kurti, Dress" />
+              </div>
+              <div class="mm-field">
+                <label>Category</label>
+                <input class="mm-input" [(ngModel)]="form['category']" placeholder="e.g. Tops" />
+              </div>
+              <div class="mm-field">
+                <label>UOM</label>
+                <input class="mm-input" [(ngModel)]="form['uom']" placeholder="PCS" />
+              </div>
               <div class="mm-field">
                 <label>Product type</label>
                 <select class="mm-input" [(ngModel)]="form['productType']" (change)="onProductTypeChange()">
@@ -106,59 +210,80 @@
                   <option value="Combo">Combo</option>
                 </select>
               </div>
-              <div class="mm-field"><label>Status</label><select class="mm-input" [(ngModel)]="form['status']"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>
+              <div class="mm-field">
+                <label>Status</label>
+                <select class="mm-input" [(ngModel)]="form['status']">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </div>
+            </div>
 
-              @if (form['productType'] === 'Combo') {
-                <div class="mm-field mm-span-2">
-                  <div class="d-flex justify-content-between align-items-center mb-2">
-                    <label class="mb-0">Components (BOM) *</label>
-                    <button type="button" class="mm-btn mm-btn-light" (click)="addBomRow()">+ Add Component</button>
-                  </div>
+            @if (form['productType'] === 'Combo') {
+              <div class="mm-section-divider">
+                <span class="mm-section-divider-label">Bill of Materials (BOM)</span>
+                <div class="mm-section-divider-line"></div>
+              </div>
 
-                  @if (availableComponentProducts.length === 0) {
-                    <div class="muted mb-2">No products found. Please create single products first.</div>
-                    <button type="button" class="mm-btn" (click)="openQuickProductModal()">+ Add Product</button>
-                  }
+              @if (availableComponentProducts.length === 0) {
+                <div class="mm-empty" style="padding:16px">
+                  <span>No single products found. Create single products first.</span>
+                  <button type="button" class="mm-btn mm-btn-sm" (click)="openQuickProductModal()">+ Quick Add Product</button>
+                </div>
+              } @else {
+                <div class="mm-bom-header">
+                  <span class="mm-info">Minimum 1 component required for Combo</span>
+                  <button type="button" class="mm-btn mm-btn-sm mm-btn-light" (click)="addBomRow()">+ Add Component</button>
+                </div>
 
-                  @if ((form['components'] || []).length === 0) {
-                    <div class="muted">At least 1 component is required for Combo product.</div>
-                  }
-
-                  <div class="mm-list">
+                @if ((form['components'] || []).length === 0) {
+                  <div class="mm-info" style="padding:12px;text-align:center">No components added yet.</div>
+                } @else {
+                  <div class="mm-bom-list">
                     @for (row of (form['components'] || []); track $index; let i = $index) {
-                      <div class="mm-row">
-                        <div class="mm-form-grid">
-                          <div class="mm-field">
-                            <label>Component product</label>
-                            <select class="mm-input" [(ngModel)]="row.componentProductId">
-                              <option value="">-- Select product --</option>
-                              @for (p of availableComponentProducts; track p.id) {
-                                <option [value]="p.id" [disabled]="isComponentDuplicate(p.id, i)">
-                                  {{ p.productName }} ({{ p.productCode || 'N/A' }})
-                                </option>
-                              }
-                            </select>
-                            @if (isComponentDuplicate(row.componentProductId, i)) {
-                              <div class="muted text-danger">Duplicate component not allowed.</div>
+                      <div class="mm-bom-row">
+                        <div class="mm-field">
+                          <label>Component product</label>
+                          <select class="mm-input" [(ngModel)]="row.componentProductId">
+                            <option value="">— Select product —</option>
+                            @for (p of availableComponentProducts; track p.id) {
+                              <option [value]="p.id" [disabled]="isComponentDuplicate(p.id, i)">
+                                {{ p.productName }} ({{ p.productCode || 'N/A' }})
+                              </option>
                             }
-                          </div>
-                          <div class="mm-field">
-                            <label>Quantity</label>
-                            <input type="number" min="1" class="mm-input" [(ngModel)]="row.quantity" />
-                          </div>
+                          </select>
+                          @if (isComponentDuplicate(row.componentProductId, i)) {
+                            <span class="mm-warning">Duplicate component not allowed</span>
+                          }
                         </div>
-                        <button type="button" class="mm-btn mm-btn-light" (click)="removeBomRow(i)">Remove</button>
+                        <div class="mm-field">
+                          <label>Qty</label>
+                          <input type="number" min="1" class="mm-input" [(ngModel)]="row.quantity" />
+                        </div>
+                        <button type="button" class="mm-bom-remove" (click)="removeBomRow(i)" title="Remove">✕</button>
                       </div>
                     }
                   </div>
-                </div>
+                }
               }
             }
+          }
 
-            @if (formType === 'fabric') {
-              <div class="mm-field"><label>Fabric code</label><input class="mm-input" [(ngModel)]="form['fabricCode']" /></div>
-              <div class="mm-field"><label>Fabric name *</label><input class="mm-input" [(ngModel)]="form['fabricName']" /></div>
-              <div class="mm-field"><label>Color</label><input class="mm-input" [(ngModel)]="form['color']" placeholder="Red, Blue, Black" /></div>
+          <!-- ── FABRIC FORM ── -->
+          @if (formType === 'fabric') {
+            <div class="mm-form-grid">
+              <div class="mm-field">
+                <label>Fabric code</label>
+                <input class="mm-input" [(ngModel)]="form['fabricCode']" placeholder="FAB-001" />
+              </div>
+              <div class="mm-field">
+                <label>Fabric name *</label>
+                <input class="mm-input" [(ngModel)]="form['fabricName']" placeholder="e.g. Cotton Cambric" />
+              </div>
+              <div class="mm-field">
+                <label>Color</label>
+                <input class="mm-input" [(ngModel)]="form['color']" placeholder="Red, Blue, Black…" />
+              </div>
               <div class="mm-field">
                 <label>Fabric type</label>
                 <select class="mm-input" [(ngModel)]="form['fabricType']">
@@ -167,33 +292,106 @@
                   <option value="Other">Other</option>
                 </select>
               </div>
-              <div class="mm-field"><label>Composition</label><input class="mm-input" [(ngModel)]="form['composition']" /></div>
-              <div class="mm-field"><label>GSM</label><input type="number" class="mm-input" [(ngModel)]="form['gsm']" /></div>
-              <div class="mm-field"><label>Width</label><input type="number" class="mm-input" [(ngModel)]="form['width']" /></div>
-              <div class="mm-field"><label>Shrinkage %</label><input type="number" class="mm-input" [(ngModel)]="form['shrinkagePct']" placeholder="Wash shrinkage %" /></div>
-              <div class="mm-field"><label>Rate (optional)</label><input type="number" class="mm-input" [(ngModel)]="form['rate']" placeholder="Cost per meter" /></div>
-              <div class="mm-field"><label>HSN code</label><input class="mm-input" [(ngModel)]="form['hsnCode']" placeholder="GST HSN" /></div>
-              <div class="mm-field"><label>UOM</label><input class="mm-input" [(ngModel)]="form['uom']" /></div>
-              <div class="mm-field"><label>Default wastage (%)</label><input type="number" class="mm-input" [(ngModel)]="form['defaultWastagePct']" /></div>
-              <div class="mm-field"><label>Extra allowance (%)</label><input type="number" class="mm-input" [(ngModel)]="form['extraOrderAllowancePct']" /></div>
-              <div class="mm-field"><label>Preferred vendor</label><select class="mm-input" [(ngModel)]="form['preferredVendorId']"><option value="">-- Select --</option>@for (v of vendors; track v.id) { <option [value]="v.id">{{ v.vendorName }}</option> }</select></div>
-              <div class="mm-field"><label>Min order qty</label><input type="number" class="mm-input" [(ngModel)]="form['minOrderQty']" /></div>
-              <div class="mm-field"><label>Lead time (days)</label><input type="number" class="mm-input" [(ngModel)]="form['leadTimeDays']" /></div>
-              <div class="mm-field"><label>Status</label><select class="mm-input" [(ngModel)]="form['status']"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>
-            }
+              <div class="mm-field">
+                <label>Composition</label>
+                <input class="mm-input" [(ngModel)]="form['composition']" placeholder="100% Cotton" />
+              </div>
+              <div class="mm-field">
+                <label>UOM</label>
+                <input class="mm-input" [(ngModel)]="form['uom']" placeholder="METER" />
+              </div>
 
-            @if (formType === 'vendor') {
+              <div class="mm-section-divider mm-span-2">
+                <span class="mm-section-divider-label">Specifications</span>
+                <div class="mm-section-divider-line"></div>
+              </div>
+
+              <div class="mm-field">
+                <label>GSM</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['gsm']" placeholder="120" />
+              </div>
+              <div class="mm-field">
+                <label>Width (inches)</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['width']" placeholder="44" />
+              </div>
+              <div class="mm-field">
+                <label>Shrinkage %</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['shrinkagePct']" placeholder="Wash shrinkage" />
+              </div>
+              <div class="mm-field">
+                <label>Rate per {{ form['uom'] || 'meter' }}</label>
+                <div class="mm-input-group">
+                  <span class="mm-input-addon">₹</span>
+                  <input type="number" class="mm-input" [(ngModel)]="form['rate']" placeholder="0.00" style="border-radius:0 var(--r-md) var(--r-md) 0;border-left:none;" />
+                </div>
+              </div>
+              <div class="mm-field">
+                <label>HSN code</label>
+                <input class="mm-input" [(ngModel)]="form['hsnCode']" placeholder="GST HSN" />
+              </div>
+              <div class="mm-field">
+                <label>Status</label>
+                <select class="mm-input" [(ngModel)]="form['status']">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </div>
+
+              <div class="mm-section-divider mm-span-2">
+                <span class="mm-section-divider-label">Planning &amp; Procurement</span>
+                <div class="mm-section-divider-line"></div>
+              </div>
+
+              <div class="mm-field">
+                <label>Default wastage %</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['defaultWastagePct']" placeholder="5" />
+              </div>
+              <div class="mm-field">
+                <label>Extra allowance %</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['extraOrderAllowancePct']" placeholder="10" />
+              </div>
+              <div class="mm-field">
+                <label>Min order qty</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['minOrderQty']" placeholder="50" />
+              </div>
+              <div class="mm-field">
+                <label>Lead time (days)</label>
+                <input type="number" class="mm-input" [(ngModel)]="form['leadTimeDays']" placeholder="7" />
+              </div>
               <div class="mm-field mm-span-2">
-                <label>Select existing vendor *</label>
-                <select class="mm-input" [(ngModel)]="form['sourceVendorId']" (change)="onPurchaseVendorChange()">
-                  <option value="">-- Select from Manufacture Purchase Vendors --</option>
-                  @for (v of purchaseVendors; track v.id) {
-                    <option [value]="v.id">{{ v.name }} ({{ v.vendorUniqueId || v.vendorCode || ('VND-' + (v.id | slice:0:8 | uppercase)) }})</option>
+                <label>Preferred vendor</label>
+                <select class="mm-input" [(ngModel)]="form['preferredVendorId']">
+                  <option value="">— Select vendor —</option>
+                  @for (v of vendors; track v.id) {
+                    <option [value]="v.id">{{ v.vendorName }}</option>
                   }
                 </select>
               </div>
-              <div class="mm-field"><label>Vendor code</label><input class="mm-input" [(ngModel)]="form['vendorCode']" readonly /></div>
-              <div class="mm-field"><label>Vendor name *</label><input class="mm-input" [(ngModel)]="form['vendorName']" readonly /></div>
+            </div>
+          }
+
+          <!-- ── VENDOR FORM ── -->
+          @if (formType === 'vendor') {
+            <div class="mm-form-grid">
+              <div class="mm-field mm-span-2">
+                <label>Select existing vendor *</label>
+                <select class="mm-input" [(ngModel)]="form['sourceVendorId']" (change)="onPurchaseVendorChange()">
+                  <option value="">— Select from Purchase Vendors —</option>
+                  @for (v of purchaseVendors; track v.id) {
+                    <option [value]="v.id">
+                      {{ v.name }} ({{ v.vendorUniqueId || v.vendorCode || ('VND-' + (v.id | slice:0:8 | uppercase)) }})
+                    </option>
+                  }
+                </select>
+              </div>
+              <div class="mm-field">
+                <label>Vendor code</label>
+                <input class="mm-input" [(ngModel)]="form['vendorCode']" readonly />
+              </div>
+              <div class="mm-field">
+                <label>Vendor name</label>
+                <input class="mm-input" [(ngModel)]="form['vendorName']" readonly />
+              </div>
               <div class="mm-field">
                 <label>Vendor type</label>
                 <select class="mm-input" [(ngModel)]="form['vendorType']">
@@ -202,14 +400,32 @@
                   }
                 </select>
               </div>
-              <div class="mm-field"><label>GSTIN</label><input class="mm-input" [(ngModel)]="form['gstin']" readonly /></div>
-              <div class="mm-field"><label>Phone</label><input class="mm-input" [(ngModel)]="form['phone']" readonly /></div>
-              <div class="mm-field"><label>Email</label><input class="mm-input" [(ngModel)]="form['email']" readonly /></div>
-              <div class="mm-field mm-span-2"><label>Address</label><textarea rows="2" class="mm-input" [(ngModel)]="form['address']" readonly></textarea></div>
-              <div class="mm-field"><label>Status</label><select class="mm-input" [(ngModel)]="form['status']"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option></select></div>
-            }
+              <div class="mm-field">
+                <label>GSTIN</label>
+                <input class="mm-input" [(ngModel)]="form['gstin']" readonly />
+              </div>
+              <div class="mm-field">
+                <label>Phone</label>
+                <input class="mm-input" [(ngModel)]="form['phone']" readonly />
+              </div>
+              <div class="mm-field">
+                <label>Email</label>
+                <input class="mm-input" [(ngModel)]="form['email']" readonly />
+              </div>
+              <div class="mm-field mm-span-2">
+                <label>Address</label>
+                <textarea rows="2" class="mm-input" [(ngModel)]="form['address']" readonly></textarea>
+              </div>
+              <div class="mm-field">
+                <label>Status</label>
+                <select class="mm-input" [(ngModel)]="form['status']">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+              </div>
+            </div>
+          }
 
-          </div>
         </div>
 
         <div class="mm-modal-foot">
@@ -220,13 +436,14 @@
     </div>
   }
 
+  <!-- ═══════════════════ QUICK PRODUCT MODAL ═══════════════════ -->
   @if (showQuickProductModal) {
     <div class="mm-modal-overlay" (click)="closeQuickProductModal()">
-      <div class="mm-modal" (click)="$event.stopPropagation()">
+      <div class="mm-modal" style="max-width:480px" (click)="$event.stopPropagation()">
         <div class="mm-modal-head">
           <div>
-            <div class="mm-modal-title">Add Product</div>
-            <div class="mm-modal-sub">Create single products for Combo components</div>
+            <div class="mm-modal-title">Quick Add Product</div>
+            <div class="mm-modal-sub">Create a single product for Combo components</div>
           </div>
           <button class="mm-close" (click)="closeQuickProductModal()">✕</button>
         </div>
@@ -234,21 +451,15 @@
           <div class="mm-form-grid">
             <div class="mm-field mm-span-2">
               <label>Product name *</label>
-              <input class="mm-input" [(ngModel)]="quickProductForm['productName']" />
-            </div>
-            <div class="mm-field">
-              <label>Product type</label>
-              <select class="mm-input" [(ngModel)]="quickProductForm['productType']" disabled>
-                <option value="Single">Single</option>
-              </select>
+              <input class="mm-input" [(ngModel)]="quickProductForm['productName']" placeholder="e.g. Dupatta" />
             </div>
             <div class="mm-field">
               <label>Category</label>
-              <input class="mm-input" [(ngModel)]="quickProductForm['category']" />
+              <input class="mm-input" [(ngModel)]="quickProductForm['category']" placeholder="e.g. Accessories" />
             </div>
             <div class="mm-field">
               <label>UOM</label>
-              <input class="mm-input" [(ngModel)]="quickProductForm['uom']" />
+              <input class="mm-input" [(ngModel)]="quickProductForm['uom']" placeholder="PCS" />
             </div>
           </div>
         </div>
@@ -259,5 +470,5 @@
       </div>
     </div>
   }
-</div>
 
+</div>

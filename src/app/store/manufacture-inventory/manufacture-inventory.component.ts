@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -34,6 +34,7 @@ export interface ManufactureInventoryItem {
   imports: [CommonModule, FormsModule],
   templateUrl: './manufacture-inventory.component.html',
   styleUrls: ['./manufacture-inventory.component.css'],
+  encapsulation: ViewEncapsulation.None
 })
 export class ManufactureInventoryComponent implements OnInit {
   storeId = '';

@@ -72,6 +72,12 @@
               <div class="req-style-main">{{ sheet.styleNo }}</div>
               <div class="req-style-sub">{{ sheet.styleName }}</div>
               <div class="req-style-meta">
+                @if (isSamplingSource(sheet)) {
+                  <span class="req-pill">Source: Sampling</span>
+                }
+                @if ((sheet.sourceByName || '').trim()) {
+                  <span class="req-pill">From: {{ sheet.sourceByName }}</span>
+                }
                 <span class="req-pill">SO: {{ sheet.salesOrderNumber }}</span>
                 @if (sheet.buyerEntity) {
                   <span class="req-pill">Buyer: {{ sheet.buyerEntity }}</span>
@@ -186,7 +192,7 @@
                           <td class="req-cell-vendor">
                             {{ comp.vendor || '—' }}
                           </td>
-                          <td class="req-cell-etd">—</td>
+                          <td class="req-cell-etd">{{ comp.etd || '—' }}</td>
                         </tr>
                       }
                     }

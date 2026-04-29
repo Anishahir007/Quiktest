@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, HostListener, ViewEncapsulation } from '@angular/core';
 import {
   collection,
   getDoc,
@@ -53,7 +53,8 @@ interface CrmListFiltersSnapshot {
   standalone: true,
   imports: [FormsModule, CommonModule, RouterModule, DynamicTableComponent, BaseChartDirective],
   templateUrl: './crm.component.html',
-  styleUrl: './crm.component.css'
+  styleUrl: './crm.component.css',
+  encapsulation: ViewEncapsulation.None
 })
 export class CrmComponent implements OnInit, OnDestroy {
   @ViewChild('fileInput') fileInput!: ElementRef<HTMLInputElement>;
@@ -628,7 +629,11 @@ export class CrmComponent implements OnInit, OnDestroy {
         // no-op, explicit for clarity
       }
 
-      this.customers = rows;
+   this.customers = rows.sort((a, b) => {
+  const aTime = a.createdAt?.getTime?.() ?? 0;
+  const bTime = b.createdAt?.getTime?.() ?? 0;
+  return bTime - aTime;
+});
 
       this.generateFilterOptions();
       this.computeLeadSummary();

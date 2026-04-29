@@ -1,0 +1,105 @@
+<div class="timeline-page">
+  <div class="timeline-head">
+    <div>
+      <p class="timeline-kicker">Sampling Module</p>
+      @if (mode === 'status') {
+        <h1 class="timeline-title">Style-Wise Production Status</h1>
+        <p class="timeline-sub muted">Sampling / Procurement / Production / QC / Timeline track</p>
+      } @else {
+        <h1 class="timeline-title">Sample Timeline Module</h1>
+        <p class="timeline-sub">
+          Design Code: {{ styleNo || '—' }} · Sample: {{ sampleName || '—' }}
+        </p>
+        <p class="timeline-sub muted">
+          Stage: {{ workflowStage || '—' }} · Status: {{ workflowStatus || '—' }}
+        </p>
+      }
+    </div>
+    <button type="button" class="btn-back" (click)="goBack()">
+      {{ mode === 'status' ? '← Back to sampling list' : '← Back to status tab' }}
+    </button>
+  </div>
+
+  @if (mode === 'status') {
+    @if (loading) {
+      <div class="timeline-empty">Loading status...</div>
+    } @else if (!statusRows.length) {
+      <div class="timeline-empty">No sampling styles available.</div>
+    } @else {
+      <div class="status-table-wrap">
+        <table class="status-table">
+          <thead>
+            <tr>
+              <th>Style No</th>
+              <th>Buyer</th>
+              <th>Order Qty</th>
+              <th>Sampling</th>
+              <th>Procurement</th>
+              <th>Production</th>
+              <th>QC Status</th>
+              <th>Timeline</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of statusRows; track row.id) {
+              <tr>
+                <td>
+                  <div class="style-main">{{ row.styleNo || '—' }}</div>
+                  <div class="style-sub">{{ row.sampleName || '—' }}</div>
+                </td>
+                <td>{{ row.buyer || '—' }}</td>
+                <td>{{ row.orderQty || 0 }}</td>
+                <td><span class="pill" [class]="getStatusClass(row.samplingStatus)">{{ row.samplingStatus }}</span></td>
+                <td><span class="pill" [class]="getStatusClass(row.procurementStatus)">{{ row.procurementStatus }}</span></td>
+                <td><span class="pill" [class]="getStatusClass(row.productionStatus)">{{ row.productionStatus }}</span></td>
+                <td><span class="pill" [class]="getStatusClass(row.qcStatus)">{{ row.qcStatus }}</span></td>
+                <td><span class="pill" [class]="getStatusClass(row.timelineStatus)">{{ row.timelineStatus }}</span></td>
+                <td>
+                  <button type="button" class="link-btn" (click)="openSampleDetails(row.id)">View Details</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  } @else {
+    <div class="detail-tabs">
+      @for (tab of detailTabs; track tab.label) {
+        <span class="detail-tab" [class.active]="tab.active">{{ tab.label }}</span>
+      }
+    </div>
+
+    @if (loading) {
+      <div class="timeline-empty">Loading timeline...</div>
+    } @else {
+      <div class="timeline-track-wrap">
+        <div class="timeline-track-list">
+          @for (stage of timelineStageCards; track stage.id; let i = $index) {
+            <div class="track-row">
+              <div class="track-dot" [class.completed]="stage.status === 'completed'" [class.in-progress]="stage.status === 'in_progress'"></div>
+              @if (i < timelineStageCards.length - 1) {
+                <div class="track-line" [class.completed]="stage.status === 'completed'"></div>
+              }
+              <div class="track-card" [class.in-progress]="stage.status === 'in_progress'" [class.pending]="stage.status === 'pending'">
+                <div class="track-card-head">
+                  <div class="track-title">{{ stage.title }}</div>
+                  <div class="track-time">{{ stage.atLabel }}</div>
+                </div>
+                <div class="track-subtitle">{{ stage.subtitle }}</div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="progress-foot">
+          <div class="progress-bar">
+            <div class="progress-fill" [style.width.%]="detailProgressPercent"></div>
+          </div>
+          <div class="progress-text">{{ detailProgressPercent }}% complete</div>
+        </div>
+      </div>
+    }
+  }
+</div>

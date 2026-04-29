@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import {
@@ -36,6 +36,7 @@ export interface DraftPendingBreakdownRow {
   imports: [CommonModule, RouterModule, DynamicTableComponent],
   templateUrl: './draft-orders.component.html',
   styleUrls: ['./draft-orders.component.css'],
+  encapsulation: ViewEncapsulation.None
 })
 export class DraftOrdersComponent implements OnInit {
   storeId = '';

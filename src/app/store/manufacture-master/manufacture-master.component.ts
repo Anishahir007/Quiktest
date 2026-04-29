@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewEncapsulation } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Firestore, addDoc, collection, getDocs, query, orderBy, doc, updateDoc } from '@angular/fire/firestore';
@@ -79,7 +79,8 @@ interface PurchaseVendor {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './manufacture-master.component.html',
-  styleUrls: ['./manufacture-master.component.css']
+  styleUrls: ['./manufacture-master.component.css'],
+  encapsulation: ViewEncapsulation.None
 })
 export class ManufactureMasterComponent implements OnInit {
   storeId = '';

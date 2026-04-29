@@ -1072,3 +1072,51 @@ textarea.form-input {
 .mat-top {
   margin-top: 0.85rem;
 }
+
+.sampling-timeline-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sampling-timeline-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.65rem;
+  padding: 0.55rem 0.65rem;
+  background: #f8fafc;
+}
+
+.sampling-timeline-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #0f172a;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sampling-timeline-meta {
+  margin-top: 0.2rem;
+  font-size: 0.66rem;
+  color: #64748b;
+}
+
+.sampling-timeline-note {
+  margin-top: 0.25rem;
+  font-size: 0.72rem;
+  color: #334155;
+}
+
+.approval-status-line {
+  margin-top: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.color-upload-readonly {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+}

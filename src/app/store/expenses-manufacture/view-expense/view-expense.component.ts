@@ -1,6 +1,6 @@
 import { Component, OnInit, AfterViewInit, OnDestroy, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 import { ToastService } from '../../../services/toast.service';
 import gsap from 'gsap';
@@ -8,7 +8,7 @@ import gsap from 'gsap';
 @Component({
   selector: 'app-view-expense',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterModule],
   templateUrl: './view-expense.component.html',
   styleUrls: ['./view-expense.component.css']
 })

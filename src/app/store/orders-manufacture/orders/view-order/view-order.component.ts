@@ -59,8 +59,9 @@ type BiltyDispatchEntry = {
   standalone: true,
   templateUrl: './view-order.component.html',
   styleUrls: ['./view-order.component.css'],
+    encapsulation: ViewEncapsulation.None,
   imports: [CommonModule, FormsModule, RouterModule, CurrencyPipe, DecimalPipe],
-  encapsulation: ViewEncapsulation.None
+ 
 })
 export class ViewOrderComponent implements OnInit {
   storeId = '';

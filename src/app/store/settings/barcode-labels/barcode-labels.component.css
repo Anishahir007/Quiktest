@@ -1,5 +1,1203 @@
-.barcode-labels-page .shopify-card {
-  background: var(--bs-body-bg, #fff);
+/* ═══════════════════════════════════════════
+   BARCODE LABEL DESIGNER — compact 2-col
+═══════════════════════════════════════════ */
+
+.bl-page {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #f8f9fb;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 56px);
+  overflow: hidden;
+}
+
+/* ── header ── */
+.bl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.bl-header-left { display: flex; align-items: center; gap: 12px; }
+
+.bl-header-icon {
+  width: 38px;
+  height: 38px;
+  background: #111827;
   border-radius: 8px;
-  border: 1px solid var(--bs-border-color, #e5e7eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.bl-title    { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
+.bl-subtitle { font-size: 0.75rem; color: #6b7280; margin: 0; }
+
+.bl-header-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* ── buttons ── */
+.bl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.bl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.bl-btn-ghost { background: #f3f4f6; color: #374151; border: 1px solid #e5e7eb; }
+.bl-btn-ghost:hover:not(:disabled) { background: #e5e7eb; }
+.bl-btn-primary { background: #111827; color: #fff; }
+.bl-btn-primary:hover:not(:disabled) { background: #1f2937; }
+
+/* ── spinner ── */
+.bl-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: bl-spin 0.7s linear infinite;
+}
+
+.bl-spinner-lg {
+  width: 24px;
+  height: 24px;
+  border: 2px solid #e5e7eb;
+  border-top-color: #111827;
+}
+
+@keyframes bl-spin { to { transform: rotate(360deg); } }
+
+.bl-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 3rem;
+  color: #6b7280;
+  font-size: 13px;
+}
+
+/* ── body: left config + right preview ── */
+.bl-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── left config column (scrollable) ── */
+.bl-config {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  background: #f8f9fb;
+}
+
+/* two-column row inside config */
+.bl-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ── cards ── */
+.bl-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  /* overflow: hidden; */
+}
+
+.bl-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #111827;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.bl-card-head > i { color: #6b7280; font-size: 13px; }
+
+.bl-divider { height: 1px; background: #e5e7eb; margin: 4px 0; }
+
+/* ── size cards ── */
+.bl-size-cards {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+}
+
+.bl-size-card {
+  flex: 1;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 7px;
+  padding: 8px 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.12s;
+}
+
+.bl-size-card:hover { border-color: #9ca3af; }
+.bl-size-card.selected { border-color: #111827; background: #f9fafb; }
+
+.bl-size-vis {
+  background: #f9fafb;
+  border: 1px solid #d1d5db;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.bl-size-bar { width: 60%; height: 35%; background: #374151; border-radius: 1px; opacity: 0.18; }
+.bl-size-card.selected .bl-size-bar { opacity: 0.5; }
+
+.bl-size-name { font-size: 11px; font-weight: 700; color: #111827; }
+.bl-size-dim  { font-size: 9px; color: #9ca3af; }
+
+/* ── radio rows ── */
+.bl-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background 0.12s;
+}
+
+.bl-radio-row:last-of-type { border-bottom: none; }
+.bl-radio-row input { accent-color: #111827; flex-shrink: 0; }
+.bl-radio-row:hover { background: #f9fafb; }
+.bl-radio-row.selected { background: #f0fdf4; }
+
+.bl-radio-title { font-size: 12px; font-weight: 600; color: #111827; }
+.bl-radio-desc  { font-size: 10px; color: #6b7280; }
+
+/* ── check pills ── */
+.bl-checks-inline { display: flex; gap: 6px; padding: 6px 12px 10px; }
+
+.bl-check-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.bl-check-pill input { display: none; }
+.bl-check-pill.on { background: #111827; border-color: #111827; color: #fff; }
+
+/* ── fields grid ── */
+.bl-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+}
+
+.bl-fields-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.bl-field { padding: 8px 12px; border-bottom: 1px solid #f3f4f6; }
+.bl-fields-grid .bl-field:nth-child(odd) { border-right: 1px solid #f3f4f6; }
+.bl-fields-grid-3 .bl-field { border-right: 1px solid #f3f4f6; }
+.bl-fields-grid-3 .bl-field:last-child { border-right: none; }
+
+.bl-lbl {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bl-field-hint { font-size: 10px; color: #9ca3af; margin-top: 3px; }
+
+.bl-sel {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 12px;
+  background: #fff;
+  color: #111827;
+}
+
+.bl-sel:focus { border-color: #374151; outline: none; }
+
+.bl-sel-sm {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 11px;
+  background: #fff;
+  color: #111827;
+}
+
+.bl-fields-grid input[type="range"],
+.bl-field input[type="range"] {
+  width: 100%;
+  accent-color: #111827;
+  cursor: pointer;
+  height: 18px;
+}
+
+/* ── switch ── */
+.bl-switch {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.bl-switch input { opacity: 0; width: 0; height: 0; }
+
+.bl-track {
+  position: absolute;
+  inset: 0;
+  background: #d1d5db;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.bl-track::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-radius: 50%;
+  top: 3px;
+  left: 3px;
+  transition: transform 0.18s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.bl-switch input:checked + .bl-track { background: #111827; }
+.bl-switch input:checked + .bl-track::before { transform: translateX(16px); }
+
+.bl-switch-sm { width: 26px; height: 15px; }
+.bl-switch-sm .bl-track::before { width: 9px; height: 9px; top: 3px; }
+.bl-switch-sm input:checked + .bl-track::before { transform: translateX(11px); }
+
+.bl-switch-row { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.bl-switch-lbl  { font-size: 12px; font-weight: 500; color: #374151; }
+
+/* ── content list ── */
+.bl-content-list { display: flex; flex-direction: column; }
+
+.bl-content-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-bottom: 1px solid #f3f4f6;
+  transition: background 0.12s;
+  opacity: 0.5;
+}
+
+.bl-content-item:last-child { border-bottom: none; }
+.bl-content-item.on { opacity: 1; }
+.bl-content-item:hover { background: #f9fafb; opacity: 1; }
+
+.bl-ci-icon { font-size: 13px; color: #9ca3af; flex-shrink: 0; }
+.bl-content-item.on .bl-ci-icon { color: #374151; }
+
+.bl-ci-text { flex: 1; min-width: 0; }
+.bl-ci-label { font-size: 12px; font-weight: 600; color: #111827; display: block; }
+.bl-ci-desc  { font-size: 10px; color: #9ca3af; display: block; }
+
+.bl-inline-input {
+  padding: 4px 7px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 11px;
+  color: #111827;
+  background: #fff;
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.bl-inline-input:focus { border-color: #374151; outline: none; }
+
+/* ── slider list ── */
+.bl-slider-list { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+.bl-slrow { display: flex; align-items: center; gap: 8px; }
+
+.bl-sl-lbl { font-size: 10px; font-weight: 600; color: #6b7280; width: 44px; flex-shrink: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.bl-sl-val { font-size: 11px; font-weight: 700; color: #374151; width: 36px; text-align: right; flex-shrink: 0; }
+
+.bl-slrow input[type="range"] { flex: 1; accent-color: #111827; cursor: pointer; height: 18px; }
+
+/* ── pill group (bold/normal) ── */
+.bl-pill-group { display: flex; gap: 3px; }
+
+.bl-pill-group label {
+  padding: 3px 9px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+
+.bl-pill-group label input { display: none; }
+.bl-pill-group label.on { background: #111827; border-color: #111827; color: #fff; }
+
+/* ── sheet stats ── */
+.bl-sheet-stats {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 8px 14px;
+  background: #f9fafb;
+  border-top: 1px solid #e5e7eb;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bl-sstat { display: flex; flex-direction: column; align-items: center; }
+.bl-sstat-n { font-size: 15px; font-weight: 800; color: #111827; line-height: 1; }
+.bl-sstat-l { font-size: 9px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 1px; }
+.bl-sstat-total .bl-sstat-n { color: #059669; }
+.bl-sstat-x, .bl-sstat-eq { font-size: 12px; color: #9ca3af; font-weight: 600; }
+.bl-sstat-div { width: 1px; height: 24px; background: #e5e7eb; }
+
+/* warn */
+.bl-warn {
+  font-size: 11px;
+  color: #b45309;
+  background: #fffbeb;
+  border-top: 1px solid #fde68a;
+  padding: 6px 12px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── RIGHT: sticky preview ── */
+.bl-preview-col {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-left: 1px solid #e5e7eb;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.bl-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+  background: #f9fafb;
+}
+
+.bl-preview-title { font-size: 12px; font-weight: 700; color: #111827; display: flex; align-items: center; gap: 6px; }
+.bl-preview-title i { color: #6b7280; }
+
+.bl-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bl-zoom button {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #374151;
+  line-height: 1;
+}
+
+.bl-zoom button:hover { background: #f3f4f6; }
+.bl-zoom span { font-size: 11px; font-weight: 700; color: #374151; min-width: 36px; text-align: center; }
+
+/* label preview stage */
+.bl-preview-stage {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  background: #f3f4f6;
+  min-height: 0;
+}
+
+/* individual label */
+.bl-lp {
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+  box-sizing: border-box;
+  overflow: hidden;
+  gap: 1px;
+  transition: box-shadow 0.15s;
+}
+
+.bl-lp:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.15); }
+
+.bl-lp-name {
+  font-weight: 700;
+  color: #111827;
+  text-align: center;
+  line-height: 1.2;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-lp-store {
+  color: #9ca3af;
+  text-align: center;
+  line-height: 1.2;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-lp-meta {
+  color: #6b7280;
+  text-align: center;
+  line-height: 1.2;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-lp-barcode {
+  width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.bl-lp-sku {
+  font-weight: 700;
+  color: #111827;
+  text-align: center;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-lp-price {
+  color: #6b7280;
+  text-align: center;
+  width: 100%;
+}
+
+.bl-lp-custom {
+  color: #9ca3af;
+  font-style: italic;
+  text-align: center;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* test data section */
+.bl-test-section {
+  border-top: 1px solid #e5e7eb;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  background: #f9fafb;
+}
+
+.bl-test-head {
+  font-size: 10px;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bl-test-row { display: flex; gap: 4px; margin-bottom: 4px; }
+.bl-test-row:last-child { margin-bottom: 0; }
+
+.bl-ti {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #111827;
+  background: #fff;
+}
+
+.bl-ti:focus { border-color: #374151; outline: none; }
+.bl-ti-sku { flex: 1.2; }
+.bl-ti-xs  { flex: 0.7; min-width: 32px; }
+
+/* ── responsive ── */
+@media (max-width: 960px) {
+  .bl-page { height: auto; overflow: auto; }
+  .bl-body { grid-template-columns: 1fr; overflow: auto; }
+  .bl-preview-col { border-left: none; border-top: 1px solid #e5e7eb; height: 500px; }
+  .bl-preview-stage { flex-direction: row; flex-wrap: wrap; }
+  .bl-row-2 { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .bl-fields-grid { grid-template-columns: 1fr; }
+  .bl-fields-grid-3 { grid-template-columns: 1fr; }
+  .bl-fields-grid .bl-field:nth-child(odd) { border-right: none; }
+  .bl-size-cards { gap: 4px; }
+  .bl-header-actions .bl-btn span { display: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   BARCODE LABEL DESIGNER — CSS ADDITIONS
+   Append these rules to barcode-labels.component.css
+   (or paste into your existing stylesheet)
+══════════════════════════════════════════════════════════════════════ */
+
+/* ── Custom size card variant ────────────────────────────────────────── */
+.bl-size-vis-custom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #d1d5db;
+  border-radius: 4px;
+  background: #f9fafb;
+  color: #9ca3af;
+  font-size: 14px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.bl-size-card.selected .bl-size-vis-custom {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.bl-size-card-custom .bl-size-dim {
+  color: #9ca3af;
+  font-style: italic;
+}
+
+/* ── Custom dimension input block ─────────────────────────────────────── */
+.bl-custom-dims-wrap {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  background: #f0f4ff;
+  border: 1.5px solid #c7d7fd;
+  border-radius: 10px;
+}
+
+/* Page-specific variant — slightly different accent */
+.bl-custom-dims-wrap-page {
+  margin: 0 14px 12px;
+  background: #f0f9f4;
+  border-color: #a7f3d0;
+}
+
+.bl-custom-dims-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4b5563;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bl-custom-dims {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bl-dim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 80px;
+  max-width: 120px;
+}
+
+.bl-dim-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.bl-dim-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.bl-dim-input-wrap input[type="number"] {
+  width: 100%;
+  padding: 7px 30px 7px 10px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #111827;
+  background: #ffffff;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.bl-dim-input-wrap input[type="number"]::-webkit-inner-spin-button,
+.bl-dim-input-wrap input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+
+.bl-dim-input-wrap input[type="number"]:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.bl-dim-unit {
+  position: absolute;
+  right: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #9ca3af;
+  pointer-events: none;
+  text-transform: lowercase;
+}
+
+.bl-dim-x {
+  font-size: 16px;
+  font-weight: 700;
+  color: #9ca3af;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+/* Live result pill */
+.bl-dim-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 7px;
+  padding: 5px 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.bl-dim-result-val {
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+.bl-dim-result-lbl {
+  font-size: 9px;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ── Quick-preset buttons for custom page ────────────────────────────── */
+.bl-dim-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #d1fae5;
+}
+
+.bl-dim-presets-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.bl-preset-btn {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1.5px solid #a7f3d0;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #059669;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.bl-preset-btn:hover {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+/* ── Roll paper info banner ──────────────────────────────────────────── */
+.bl-roll-info {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 7px;
+  font-size: 11px;
+  color: #92400e;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.bl-roll-info i { flex-shrink: 0; margin-top: 1px; }
+
+/* ── Sheet stats: page dim display update ────────────────────────────── */
+/* The existing .bl-sstat-n is reused; no changes needed there.
+   But for roll paper the label count shows 0 — add a special display */
+.bl-sheet-stats .bl-sstat-n:empty::after {
+  content: '—';
+  color: #9ca3af;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   BARCODE LABEL DESIGNER — CSS ADDITIONS
+   Append these rules to barcode-labels.component.css
+   (or paste into your existing stylesheet)
+══════════════════════════════════════════════════════════════════════ */
+
+/* ── Custom size card variant ────────────────────────────────────────── */
+.bl-size-vis-custom {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #d1d5db;
+  border-radius: 4px;
+  background: #f9fafb;
+  color: #9ca3af;
+  font-size: 14px;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.bl-size-card.selected .bl-size-vis-custom {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.bl-size-card-custom .bl-size-dim {
+  color: #9ca3af;
+  font-style: italic;
+}
+
+/* ── Custom dimension input block ─────────────────────────────────────── */
+.bl-custom-dims-wrap {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  background: #f0f4ff;
+  border: 1.5px solid #c7d7fd;
+  border-radius: 10px;
+}
+
+/* Page-specific variant — slightly different accent */
+.bl-custom-dims-wrap-page {
+  margin: 0 14px 12px;
+  background: #f0f9f4;
+  border-color: #a7f3d0;
+}
+
+.bl-custom-dims-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #4b5563;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bl-custom-dims {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bl-dim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 80px;
+  max-width: 120px;
+}
+
+.bl-dim-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.bl-dim-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.bl-dim-input-wrap input[type="number"] {
+  width: 100%;
+  padding: 7px 30px 7px 10px;
+  border: 1.5px solid #d1d5db;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #111827;
+  background: #ffffff;
+  text-align: center;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.bl-dim-input-wrap input[type="number"]::-webkit-inner-spin-button,
+.bl-dim-input-wrap input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+
+.bl-dim-input-wrap input[type="number"]:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.bl-dim-unit {
+  position: absolute;
+  right: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #9ca3af;
+  pointer-events: none;
+  text-transform: lowercase;
+}
+
+.bl-dim-x {
+  font-size: 16px;
+  font-weight: 700;
+  color: #9ca3af;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+/* Live result pill */
+.bl-dim-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 7px;
+  padding: 5px 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.bl-dim-result-val {
+  font-size: 13px;
+  font-weight: 800;
+  color: #111827;
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+}
+
+.bl-dim-result-lbl {
+  font-size: 9px;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* ── Quick-preset buttons for custom page ────────────────────────────── */
+.bl-dim-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #d1fae5;
+}
+
+.bl-dim-presets-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.bl-preset-btn {
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1.5px solid #a7f3d0;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #059669;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.bl-preset-btn:hover {
+  background: #059669;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+/* ── Roll paper info banner ──────────────────────────────────────────── */
+.bl-roll-info {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 7px;
+  font-size: 11px;
+  color: #92400e;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.5;
+}
+
+.bl-roll-info i { flex-shrink: 0; margin-top: 1px; }
+
+/* ── Sheet stats: page dim display update ────────────────────────────── */
+/* The existing .bl-sstat-n is reused; no changes needed there.
+   But for roll paper the label count shows 0 — add a special display */
+.bl-sheet-stats .bl-sstat-n:empty::after {
+  content: '—';
+  color: #9ca3af;
+}
+
+/* ══════════════════════════════════════════════════════
+   GRID LAYOUT CONTROLS — append to component CSS
+══════════════════════════════════════════════════════ */
+
+.bl-grid-controls {
+  margin: 0 0 2px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.bl-grid-controls-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: #f9fafb;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.bl-grid-controls-head > i { font-size: 12px; }
+
+/* Each row in the grid controls section */
+.bl-grid-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  border-bottom: 1px solid #f3f4f6;
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+
+.bl-grid-row:last-child { border-bottom: none; }
+
+.bl-grid-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: #374151;
+  flex-shrink: 0;
+  min-width: 110px;
+}
+
+.bl-grid-lbl--dim { color: #9ca3af; }
+
+.bl-grid-hint {
+  font-size: 10px;
+  color: #9ca3af;
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Orientation: add icons to pill-group labels */
+.bl-grid-row .bl-pill-group label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bl-grid-row .bl-pill-group label i { font-size: 11px; }
+
+/* Columns / rows override input + Auto button */
+.bl-override-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+}
+
+.bl-override-input {
+  width: 68px;
+  padding: 4px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #111827;
+  text-align: center;
+  background: #fff;
+  -moz-appearance: textfield;
+  appearance: textfield;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+
+.bl-override-input::-webkit-inner-spin-button,
+.bl-override-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+
+.bl-override-input:focus {
+  outline: none;
+  border-color: #374151;
+  box-shadow: 0 0 0 2px rgba(55,65,81,0.1);
+}
+
+.bl-override-input:disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* Clear (× Auto) button */
+.bl-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: all 0.13s;
+  white-space: nowrap;
+}
+
+.bl-auto-btn:hover {
+  background: #111827;
+  border-color: #111827;
+  color: #fff;
+}
+
+.bl-auto-btn i { font-size: 11px; }
+
+/* "Auto (N cols now)" informational tag */
+.bl-auto-tag {
+  font-size: 10px;
+  color: #9ca3af;
+  font-style: italic;
 }
